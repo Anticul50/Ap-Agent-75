@@ -153,7 +153,8 @@ const geminiRouterAdapter: LlmProviderAdapter = {
   id: "gemini",
   label: "Google Gemini (Server-side)",
   isLocal: false,
-  costPer1MTokensEur: 0.35,
+  // Costul real se contorizează în generateWithTextFallback (tokeni din usageMetadata × prețul din pricing.config).
+  costPer1MTokensEur: 0,
   isConfigured: () => Boolean(process.env.GEMINI_API_KEY),
   async generate(req: LlmGenerateRequest) {
     const contents = req.messages.map((m) => ({
@@ -789,6 +790,48 @@ async function withTimeout<T>(promise: Promise<T>, ms: number, label: string): P
   }
 }
 
+/** Contorizare costuri: fiecare apel AI se înregistrează cu modelul și consumul real (sau estimat). */
+function trackAi(
+  model: string,
+  usage: { tokensIn?: number; tokensOut?: number; audioInSeconds?: number; audioOutSeconds?: number },
+  taskId: string
+): void {
+  try {
+    defaultBudgetGuard.recordUsage({ model, ...usage, taskId, agentId: "AP Agent" });
+  } catch {
+    // contorizarea nu are voie să oprească răspunsul
+  }
+}
+
+function geminiUsage(resp: any): { tokensIn: number; tokensOut: number } {
+  const u = resp?.usageMetadata || {};
+  return {
+    tokensIn: Number(u.promptTokenCount || 0),
+    tokensOut: Number(u.candidatesTokenCount || 0) + Number(u.thoughtsTokenCount || 0),
+  };
+}
+
+/** Secunde de audio PCM 16-bit mono din base64 (rata în Hz). */
+function pcmSecondsFromBase64(b64: string, sampleRate: number): number {
+  return Math.max(0, (b64.length * 3) / 4 / 2 / sampleRate);
+}
+
+/** Embedding-uri deja calculate (aceeași frază nu se mai plătește de două ori). */
+const embeddingCache = new Map<string, number[]>();
+async function embedTextCached(text: string, taskId: string): Promise<number[]> {
+  const key = crypto.createHash("sha256").update(text).digest("hex");
+  const hit = embeddingCache.get(key);
+  if (hit) return hit;
+  const res = await ai.models.embedContent({ model: "gemini-embedding-2", contents: [text] });
+  const values: number[] = (res as any).embedding?.values || (res as any).embeddings?.[0]?.values || [];
+  trackAi("gemini-embedding-2", { tokensIn: estimateTokens(text) }, taskId);
+  if (values.length > 0) {
+    if (embeddingCache.size > 5000) embeddingCache.delete(embeddingCache.keys().next().value as string);
+    embeddingCache.set(key, values);
+  }
+  return values;
+}
+
 async function generateWithTextFallback({
   contents,
   config = {},
@@ -827,7 +870,7 @@ async function generateWithTextFallback({
     const timeoutMs = model === "gemini-4-hydrogen" ? 8000 : 18000;
 
     try {
-      return await withTimeout(
+      const resp = await withTimeout(
         ai.models.generateContent({
           model,
           contents,
@@ -836,6 +879,8 @@ async function generateWithTextFallback({
         timeoutMs,
         model
       );
+      trackAi(model, geminiUsage(resp), "text");
+      return resp;
     } catch (err: any) {
       lastError = err;
       const msg = String(err?.message || "");
@@ -847,7 +892,7 @@ async function generateWithTextFallback({
         const withoutSearch = stripGoogleSearch(finalConfig);
         if (withoutSearch) {
           try {
-            return await withTimeout(
+            const resp = await withTimeout(
               ai.models.generateContent({
                 model,
                 contents,
@@ -856,6 +901,8 @@ async function generateWithTextFallback({
               15000,
               `${model}-no-search`
             );
+            trackAi(model, geminiUsage(resp), "text");
+            return resp;
           } catch (retryErr: any) {
             lastError = retryErr;
             console.warn(`Retry fără googleSearch pe ${model} eșuat:`, retryErr?.message || retryErr);
@@ -1427,6 +1474,7 @@ async function geminiTranscribe(audioBase64: string, mimeType: string): Promise<
     7000,
     "gemini-3.5-transcribe"
   );
+  trackAi("gemini-3.5-transcribe", { audioInSeconds: (audioBase64.length * 3) / 4 / 16000 }, "transcribe");
   return (resp.output_text || "").trim() || null;
 }
 
@@ -1502,6 +1550,7 @@ async function synthesizeSpeechWav(
 
         const base64Audio = interaction.output_audio?.data;
         if (base64Audio) {
+          trackAi(model, { tokensIn: estimateTokens(cleanText), audioOutSeconds: pcmSecondsFromBase64(base64Audio, 24000) }, "tts");
           return { audioBase64: base64Audio, ttsUnavailable: false };
         }
       } catch (err: any) {
@@ -2242,6 +2291,7 @@ app.post("/api/embeddings/embed", async (req, res) => {
       model: "gemini-embedding-2",
       contents,
     });
+    trackAi("gemini-embedding-2", { tokensIn: estimateTokens(String(text || "")) }, "embed");
 
     const values: number[] =
       (result as any).embedding?.values || (result as any).embeddings?.[0]?.values || [];
@@ -2273,12 +2323,7 @@ app.post("/api/embeddings/match", async (req, res) => {
     // 1. Compute query vector via gemini-embedding-2
     if (process.env.GEMINI_API_KEY) {
       try {
-        const queryRes = await ai.models.embedContent({
-          model: "gemini-embedding-2",
-          contents: [query.trim()],
-        });
-        const queryVec: number[] =
-          (queryRes as any).embedding?.values || (queryRes as any).embeddings?.[0]?.values || [];
+        const queryVec: number[] = await embedTextCached(query.trim(), "embed-match");
 
         if (queryVec.length > 0) {
           // 2. Score items
@@ -2287,14 +2332,8 @@ app.post("/api/embeddings/match", async (req, res) => {
               let itemVec: number[] = Array.isArray(item.vector) ? item.vector : [];
               if (itemVec.length === 0 && item.text) {
                 try {
-                  const itemRes = await ai.models.embedContent({
-                    model: "gemini-embedding-2",
-                    contents: [String(item.text).slice(0, 1500)],
-                  });
-                  itemVec =
-                    (itemRes as any).embedding?.values ||
-                    (itemRes as any).embeddings?.[0]?.values ||
-                    [];
+                  // O amintire se plătește o singură dată, nu la fiecare căutare.
+                  itemVec = await embedTextCached(String(item.text).slice(0, 1500), "embed-match");
                 } catch {
                   itemVec = [];
                 }
@@ -2384,6 +2423,7 @@ app.post("/api/decisions/evaluate", async (req, res) => {
       input,
       questions,
     });
+    trackAi("gemini-decision-1", { tokensIn: estimateTokens(JSON.stringify({ input, questions })) }, "decision");
 
     return res.json({
       ok: true,
@@ -2587,6 +2627,7 @@ Nu inventa date care nu apar în imagine.`,
         },
       },
     });
+    trackAi("gemini-4-hydrogen", geminiUsage(response), "ocr");
 
     const parsed = JSON.parse(response.text || "{}");
     const cleanCuiDigits = typeof parsed.cui === "string"
@@ -2852,6 +2893,11 @@ async function startServer() {
             liveSession.sendRealtimeInput({
               audio: { data: String(payload.audio), mimeType: "audio/pcm;rate=16000" },
             });
+            trackAi(
+              mode === "translate" ? "gemini-4-live-translate" : "gemini-4-live",
+              { audioInSeconds: pcmSecondsFromBase64(String(payload.audio), 16000) },
+              "gemini-live-session"
+            );
           }
         } else if (payload.type === "context" && mode !== "translate") {
           if (liveSession) {
@@ -2945,40 +2991,31 @@ async function startServer() {
               for (const part of message.serverContent?.modelTurn?.parts ?? []) {
                 if (part.inlineData?.data) {
                   clientWs.send(JSON.stringify({ audio: part.inlineData.data }));
+                  trackAi(
+                    mode === "translate" ? "gemini-4-live-translate" : "gemini-4-live",
+                    { audioOutSeconds: pcmSecondsFromBase64(String(part.inlineData.data), 24000) },
+                    "gemini-live-session"
+                  );
                 }
                 if (part.text) {
                   clientWs.send(JSON.stringify({ text: part.text }));
-                  defaultBudgetGuard.recordUsage({
-                    tokensIn: 0,
-                    tokensOut: estimateTokens(part.text),
-                    costPer1MTokensEur: 0.45,
-                    taskId: "gemini-live-session",
-                    agentId: "GeminiLive",
-                  });
+                  trackAi(
+                    mode === "translate" ? "gemini-4-live-translate" : "gemini-4-live",
+                    { tokensOut: estimateTokens(part.text) },
+                    "gemini-live-session"
+                  );
                 }
               }
 
               if (message.serverContent?.inputTranscription?.text) {
                 const inTxt = String(message.serverContent.inputTranscription.text);
                 clientWs.send(JSON.stringify({ inputTranscript: inTxt }));
-                defaultBudgetGuard.recordUsage({
-                  tokensIn: estimateTokens(inTxt),
-                  tokensOut: 0,
-                  costPer1MTokensEur: 0.45,
-                  taskId: "gemini-live-session",
-                  agentId: "GeminiLive",
-                });
+                // Transcrierile Live sunt incluse în costul audio; nu se numără separat.
               }
               if (message.serverContent?.outputTranscription?.text) {
                 const outTxt = String(message.serverContent.outputTranscription.text);
                 clientWs.send(JSON.stringify({ outputTranscript: outTxt }));
-                defaultBudgetGuard.recordUsage({
-                  tokensIn: 0,
-                  tokensOut: estimateTokens(outTxt),
-                  costPer1MTokensEur: 0.45,
-                  taskId: "gemini-live-session",
-                  agentId: "GeminiLive",
-                });
+                // Transcrierile Live sunt incluse în costul audio; nu se numără separat.
               }
               if (message.serverContent?.interactionStatus) {
                 const status =

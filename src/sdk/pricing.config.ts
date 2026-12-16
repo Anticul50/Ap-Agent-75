@@ -19,8 +19,8 @@ export const MODEL_PRICING: Record<string, ModelPricing> = {
     outputAudioUsdPer1M: null, // DE COMPLETAT
   },
   "gemini-3.5-flash-lite": {
-    inputTextUsdPer1M: 0.50,
-    outputTextUsdPer1M: 1.50,
+    inputTextUsdPer1M: null, // DE COMPLETAT (prețul nu a fost verificat la sursă)
+    outputTextUsdPer1M: null, // DE COMPLETAT
     inputAudioUsdPer1M: null, // DE COMPLETAT
     outputAudioUsdPer1M: null, // DE COMPLETAT
   },
