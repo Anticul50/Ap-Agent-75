@@ -5,12 +5,14 @@
  *   POST /api/voice/tts     — { text } -> { audioBase64, mimeType, provider, ttsUnavailable }
  *   POST /api/voice/stt     — { audio (base64), mimeType, interim? } -> { text, provider }
  *                             interim: true = text provizoriu, doar Groq (fără rezervă Gemini)
+ *   POST /api/voice/wake    — { audio (WAV scurt) } -> { wake, rest, heard } pentru ascultarea în fundal
  */
 import type { Express } from "express";
 import { sttOrder, ttsOrder } from "../config";
 import { groqAvailable, transcribeGroq } from "./groq-stt";
 import { hybridSpeak, hybridTranscribe } from "./hybrid";
 import { piperStatus, preparePiper, synthesizePiper } from "./piper-tts";
+import { matchWakePhrase } from "../wake-phrase";
 
 export type GeminiVoiceDeps = {
   /** TTS Gemini existent; întoarce audio base64 sau null. */
@@ -52,6 +54,30 @@ export function registerVoiceHybridRoutes(app: Express, deps: GeminiVoiceDeps): 
     if (!text.trim()) return res.status(400).json({ error: "Textul lipsește." });
     const result = await hybridSpeak(text, makeTtsProviders(deps));
     res.json(result);
+  });
+
+  /**
+   * POST /api/voice/wake — { audio (base64 WAV, fraze scurte), mimeType } -> { wake, rest, heard }
+   * Folosit de ascultarea în fundal (Android, desktop): doar Groq, fără rezervă (cost mic, rapid).
+   * Textul auzit NU se păstrează pe server.
+   */
+  app.post("/api/voice/wake", async (req, res) => {
+    const audio = typeof req.body?.audio === "string" ? req.body.audio : "";
+    const mime = typeof req.body?.mimeType === "string" ? req.body.mimeType : "audio/wav";
+    const clean = audio.includes(",") ? audio.split(",").pop() || "" : audio;
+    const bytes = Buffer.from(clean, "base64");
+    if (bytes.length < 512) return res.status(400).json({ error: "Fragment prea scurt." });
+    // ~4 s de WAV 16 kHz mono = 128 KB; peste ~7 s nu e o frază de trezire.
+    if (bytes.length > 240_000) return res.status(413).json({ error: "Fragment prea lung pentru trezire." });
+    if (!groqAvailable()) {
+      return res.status(503).json({ error: "Ascultarea în fundal are nevoie de GROQ_API_KEY.", wake: false, rest: "" });
+    }
+    const providers = makeSttProviders(deps);
+    const result = await hybridTranscribe(bytes, mime, { "groq-whisper": providers["groq-whisper"] }, ["groq-whisper"], 4000);
+    const heard = String(result.text || "").trim();
+    const m = matchWakePhrase(heard);
+    // Textul care NU e frază de trezire nu se întoarce și nu se jurnalizează.
+    res.json({ wake: m.matched, rest: m.rest, heard: m.matched ? heard : "", provider: result.provider });
   });
 
   app.post("/api/voice/stt", async (req, res) => {

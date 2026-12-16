@@ -1,0 +1,104 @@
+/**
+ * Stratul de platformă: același cod de interfață rulează în browser, în aplicația Android și pe desktop.
+ *
+ * - Android: aplicația nativă (apps/android) expune `window.APNative` și trimite evenimente
+ *   prin `window.dispatchEvent(new CustomEvent("ap-native", { detail }))`.
+ * - Desktop: aplicația Electron (apps/desktop) expune `window.APDesktop`.
+ * - Browser: niciuna; ascultarea merge doar cât timp pagina e deschisă.
+ */
+
+export type Platform = "android" | "desktop" | "web";
+
+export interface BackgroundListenOptions {
+  /** Interval de liniște, ex. „23:00”–„07:00”: nu se trimite nimic în acest interval. */
+  quietFrom?: string;
+  quietTo?: string;
+  /** Adresa serverului AP Agent (implicit: pagina curentă). */
+  serverUrl?: string;
+}
+
+export type NativeEvent =
+  | { type: "state"; state: "off" | "starting" | "listening" | "paused" | "quiet" | "error"; detail?: string }
+  | { type: "wake"; rest: string }
+  | { type: "command"; text: string }
+  | { type: "talk" } // butonul „Vorbește” din notificare
+  | { type: "error"; message: string };
+
+interface APNativeApi {
+  platform(): string;
+  startBackgroundListening(optionsJson: string): void;
+  stopBackgroundListening(): void;
+  getStatus(): string;
+  setSpeaking(speaking: boolean): void;
+  openBatterySettings?(): void;
+}
+
+interface APDesktopApi {
+  platform: "desktop";
+  setBackgroundMode?(on: boolean): void;
+}
+
+declare global {
+  interface Window {
+    APNative?: APNativeApi;
+    APDesktop?: APDesktopApi;
+  }
+}
+
+export function currentPlatform(): Platform {
+  if (typeof window === "undefined") return "web";
+  if (window.APNative) return "android";
+  if (window.APDesktop) return "desktop";
+  return "web";
+}
+
+export const isAndroidApp = () => currentPlatform() === "android";
+export const isDesktopApp = () => currentPlatform() === "desktop";
+
+/** Abonare la evenimentele aplicației native. Întoarce funcția de dezabonare. */
+export function onNativeEvent(handler: (ev: NativeEvent) => void): () => void {
+  if (typeof window === "undefined") return () => {};
+  const listener = (e: Event) => {
+    const detail = (e as CustomEvent).detail;
+    if (detail && typeof detail.type === "string") handler(detail as NativeEvent);
+  };
+  window.addEventListener("ap-native", listener);
+  return () => window.removeEventListener("ap-native", listener);
+}
+
+export function nativeStartListening(opts: BackgroundListenOptions): boolean {
+  if (!window.APNative) return false;
+  window.APNative.startBackgroundListening(
+    JSON.stringify({ serverUrl: window.location.origin, ...opts })
+  );
+  return true;
+}
+
+export function nativeStopListening(): void {
+  window.APNative?.stopBackgroundListening();
+}
+
+export function nativeSetSpeaking(speaking: boolean): void {
+  try {
+    window.APNative?.setSpeaking(speaking);
+  } catch {}
+}
+
+export function nativeOpenBatterySettings(): void {
+  try {
+    window.APNative?.openBatterySettings?.();
+  } catch {}
+}
+
+/** Ora curentă e în intervalul de liniște? Acceptă intervale peste miezul nopții. */
+export function inQuietHours(from?: string, to?: string, now = new Date()): boolean {
+  const parse = (s?: string) => {
+    const m = /^(\d{1,2}):(\d{2})$/.exec(String(s || ""));
+    return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+  };
+  const a = parse(from);
+  const b = parse(to);
+  if (a === null || b === null || a === b) return false;
+  const t = now.getHours() * 60 + now.getMinutes();
+  return a < b ? t >= a && t < b : t >= a || t < b;
+}

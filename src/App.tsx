@@ -4,6 +4,8 @@
  */
 
 import React, { useState, useEffect, useRef, useMemo } from "react";
+import { currentPlatform, inQuietHours, nativeOpenBatterySettings, nativeSetSpeaking, nativeStartListening, nativeStopListening, onNativeEvent } from "./platform/native-bridge";
+import { WebWakeListener } from "./voice-hybrid/background-wake-web";
 import { applyFeedback, EMPTY_FEEDBACK, evaluateAnticipations, pruneActivity, type ActivityEntry, type AnticipationFeedback, type Suggestion } from "./sdk/anticipation";
 import { classifyAction, describeAction, isCancelUtterance, isConfirmUtterance } from "./sdk/action-policy";
 import {
@@ -770,6 +772,7 @@ export default function App() {
     toggleSpeaking,
     stopSpeaking,
     stopAll: stopVoiceAll,
+    runTextTurn,
   } = useAgentVoice({
     language: "ro-RO",
     rate: voiceSpeed,
@@ -1165,6 +1168,90 @@ export default function App() {
     stopVoiceAll(true);
     return startLiveSession(mode as any, lang as any);
   };
+
+  // ── Ascultare în fundal („Agent, …”): Android nativ, desktop sau pagina deschisă ──
+  const platform = useMemo(() => currentPlatform(), []);
+  const [bgListen, setBgListen] = useState<{ enabled: boolean; quietFrom: string; quietTo: string }>(() => {
+    try {
+      const raw = localStorage.getItem("ap_bg_listen_v1");
+      if (raw) return { enabled: false, quietFrom: "23:00", quietTo: "07:00", ...JSON.parse(raw) };
+    } catch {}
+    return { enabled: false, quietFrom: "23:00", quietTo: "07:00" };
+  });
+  const [bgState, setBgState] = useState<string>("off");
+  const bgListenRef = useRef(bgListen);
+  bgListenRef.current = bgListen;
+  const webWakeRef = useRef<WebWakeListener | null>(null);
+  const runTextTurnRef = useRef(runTextTurn);
+  runTextTurnRef.current = runTextTurn;
+  const toggleListeningLatestRef = useRef(toggleListening);
+  toggleListeningLatestRef.current = toggleListening;
+
+  useEffect(() => {
+    try {
+      localStorage.setItem("ap_bg_listen_v1", JSON.stringify(bgListen));
+    } catch {}
+  }, [bgListen]);
+
+  const handleWake = (rest: string) => {
+    setVoiceError("");
+    if (rest.trim().split(/\s+/).filter(Boolean).length >= 1) {
+      setVoiceNotice(`Am auzit: „${rest}”`);
+      void runTextTurnRef.current(rest);
+    } else {
+      setVoiceNotice("Te ascult...");
+      void toggleListeningLatestRef.current();
+    }
+  };
+
+  // Android: serviciul nativ face ascultarea; aici primim doar comenzile și starea.
+  useEffect(() => {
+    if (platform !== "android") return;
+    return onNativeEvent((ev) => {
+      if (ev.type === "state") setBgState(ev.state);
+      else if (ev.type === "command") {
+        setVoiceNotice(`Am auzit: „${ev.text}”`);
+        void runTextTurnRef.current(ev.text);
+      } else if (ev.type === "error") setVoiceError(ev.message);
+    });
+  }, [platform]);
+
+  useEffect(() => {
+    const { enabled, quietFrom, quietTo } = bgListen;
+    if (platform === "android") {
+      if (enabled) nativeStartListening({ quietFrom, quietTo });
+      else nativeStopListening();
+      return;
+    }
+    // Desktop și browser: ascultarea rulează în pagină.
+    if (enabled && !webWakeRef.current) {
+      const l = new WebWakeListener({
+        onWake: handleWake,
+        onState: (st, detail) => {
+          setBgState(st);
+          if (st === "error" && detail) setVoiceError(detail);
+        },
+        isQuiet: () => inQuietHours(bgListenRef.current.quietFrom, bgListenRef.current.quietTo),
+      });
+      webWakeRef.current = l;
+      l.start().catch(() => {
+        webWakeRef.current = null;
+        setBgListen((p) => ({ ...p, enabled: false }));
+      });
+    } else if (!enabled && webWakeRef.current) {
+      webWakeRef.current.stop();
+      webWakeRef.current = null;
+    }
+  }, [bgListen.enabled, bgListen.quietFrom, bgListen.quietTo, platform]);
+
+  useEffect(() => () => webWakeRef.current?.stop(), []);
+
+  // Cât timp agentul ascultă, gândește sau vorbește, nu căutăm „Agent…” (nu se aude pe el însuși).
+  const voiceBusy = listening || speaking || processingVoice || liveActive || liveConnecting || liveSpeaking;
+  useEffect(() => {
+    webWakeRef.current?.setPaused(voiceBusy);
+    if (platform === "android") nativeSetSpeaking(voiceBusy);
+  }, [voiceBusy, platform]);
 
   const lastMessage = messages[messages.length - 1];
 
@@ -2364,6 +2451,78 @@ export default function App() {
                   <span className="text-sm font-medium">Viteză redare vocală</span>
                   <input type="range" aria-label="Viteză redare vocală" min="0.7" max="1.6" step="0.1" value={voiceSpeed} onChange={(e) => setVoiceSpeed(parseFloat(e.target.value))} className="accent-purple-600" />
                   <span className="text-xs text-purple-400">{voiceSpeed}x</span>
+                </div>
+              )}
+
+              {settingsSection === "voice" && (
+                <div className="flex flex-col gap-2 pt-2 border-t border-purple-900/40">
+                  <label className="flex items-center justify-between gap-3 min-h-[44px]">
+                    <span>
+                      <span className="text-sm font-medium block">Ascultare în fundal: „Agent, …”</span>
+                      <span className="text-xs text-purple-300/70 block">
+                        Spui „Agent” urmat de ce vrei, de exemplu „Agent, ce am azi?”.
+                      </span>
+                    </span>
+                    <input
+                      type="checkbox"
+                      aria-label="Ascultare în fundal"
+                      checked={bgListen.enabled}
+                      onChange={(e) => setBgListen((p) => ({ ...p, enabled: e.target.checked }))}
+                      className="accent-purple-600 w-5 h-5 shrink-0"
+                    />
+                  </label>
+                  <p className="text-xs text-purple-300/70">
+                    {platform === "android"
+                      ? "Merge și cu ecranul stins sau din alte aplicații. Telefonul arată o notificare cât timp ascultă și o poți opri de acolo."
+                      : platform === "desktop"
+                      ? "Merge cât timp aplicația desktop rulează, chiar dacă fereastra e ascunsă."
+                      : "În browser merge doar cât timp pagina e deschisă. Pentru ascultare cu ecranul stins: aplicația Android sau desktop."}
+                  </p>
+                  <p className="text-xs text-purple-300/70">
+                    Detectarea vorbirii se face pe dispozitiv. Doar frazele scurte (sub 5 secunde) pleacă la Groq ca să verifice dacă ai spus „Agent”; restul nu pleacă nicăieri. Are nevoie de cheia Groq pe server.
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                    <span>Liniște între</span>
+                    <input
+                      type="time"
+                      aria-label="Începutul intervalului de liniște"
+                      value={bgListen.quietFrom}
+                      onChange={(e) => setBgListen((p) => ({ ...p, quietFrom: e.target.value }))}
+                      className="min-h-[44px] bg-[#1a1533] border border-purple-900/60 rounded-lg px-2 text-white"
+                    />
+                    <span>și</span>
+                    <input
+                      type="time"
+                      aria-label="Sfârșitul intervalului de liniște"
+                      value={bgListen.quietTo}
+                      onChange={(e) => setBgListen((p) => ({ ...p, quietTo: e.target.value }))}
+                      className="min-h-[44px] bg-[#1a1533] border border-purple-900/60 rounded-lg px-2 text-white"
+                    />
+                  </div>
+                  {bgListen.enabled && (
+                    <p role="status" className="text-xs text-emerald-300">
+                      {bgState === "listening"
+                        ? "Ascult."
+                        : bgState === "paused"
+                        ? "În pauză cât timp vorbim."
+                        : bgState === "quiet"
+                        ? "Interval de liniște: nu ascult."
+                        : bgState === "starting"
+                        ? "Pornesc..."
+                        : bgState === "error"
+                        ? "Nu pot asculta acum (vezi mesajul de eroare)."
+                        : "Oprit."}
+                    </p>
+                  )}
+                  {platform === "android" && (
+                    <button
+                      type="button"
+                      onClick={() => nativeOpenBatterySettings()}
+                      className="min-h-[44px] self-start px-3 rounded-xl bg-[#1a1533] border border-purple-800/50 text-xs text-purple-200"
+                    >
+                      Permite rularea fără restricții de baterie
+                    </button>
+                  )}
                 </div>
               )}
             </div>

@@ -1740,8 +1740,15 @@ export function useAgentVoice({
     if (!silent) callbacks.current.onInfo?.("Oprit.");
   };
 
+  /**
+   * Un rând rostit, venit din altă parte (ascultarea în fundal de pe Android/desktop):
+   * trece prin același drum ca vorbirea obișnuită (stop, confirmare, /api/chat, voce).
+   */
+  const runTextTurn = (text: string) => handleHandsFreeUtterance(text);
+
   return {
     stopAll,
+    runTextTurn,
     listening,
     processing,
     speaking,
