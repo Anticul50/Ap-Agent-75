@@ -1215,8 +1215,10 @@ export default function App() {
       <header className="h-16 px-4 flex items-center justify-between border-b border-purple-900/30 bg-[#0b0914]/90 backdrop-blur-md sticky top-0 z-40">
         <div className="flex items-center gap-3">
           <button
+            type="button"
             onClick={() => setSidebarOpen(true)}
-            className="p-2.5 rounded-xl bg-purple-950/40 border border-purple-500/30 text-purple-300 hover:bg-purple-900/40 transition-colors"
+            aria-label="Deschide meniul"
+            className="w-11 h-11 flex items-center justify-center rounded-xl bg-purple-950/40 border border-purple-500/30 text-purple-300 hover:bg-purple-900/40 transition-colors"
           >
             <Menu className="w-5 h-5" />
           </button>
@@ -1242,7 +1244,10 @@ export default function App() {
               if (speaking) stopSpeaking();
               setAutoSpeak((v) => !v);
             }}
-            className={`p-2 rounded-full border transition-colors ${
+            type="button"
+            aria-label={autoSpeak ? "Răspunsurile se citesc cu voce. Apasă pentru a opri vocea" : "Răspunsurile nu se citesc. Apasă pentru a porni vocea"}
+            aria-pressed={autoSpeak}
+            className={`w-11 h-11 flex items-center justify-center rounded-full border transition-colors ${
               autoSpeak
                 ? "bg-purple-950/40 border-purple-500/30 text-purple-300 hover:bg-purple-900/40"
                 : "bg-slate-900/60 border-slate-700/50 text-slate-400"
@@ -1252,14 +1257,16 @@ export default function App() {
             {autoSpeak ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
           </button>
           <button
+            type="button"
             onClick={() => setActiveView("integrations")}
-            className="flex items-center gap-1.5 text-xs text-purple-300 bg-purple-950/40 border border-purple-500/30 px-3 py-1.5 rounded-full hover:bg-purple-900/40 transition-colors"
+            aria-label={`Google Workspace: ${googleToken ? "conectat" : "deconectat"}. Deschide integrările`}
+            className="min-h-[44px] flex items-center gap-1.5 text-xs text-purple-300 bg-purple-950/40 border border-purple-500/30 px-3 py-1.5 rounded-full hover:bg-purple-900/40 transition-colors"
           >
             <Share2 className="w-3.5 h-3.5 text-purple-400" />
             <span className="hidden sm:inline">Workspace</span>
             <span>{googleToken ? "Conectat" : "Deconectat"}</span>
           </button>
-          <div className="w-10 h-10 rounded-full bg-gradient-to-tr from-purple-600 to-indigo-500 flex items-center justify-center text-white font-bold text-sm shadow-lg shadow-purple-500/20 border border-purple-400/30">
+          <div aria-hidden="true" className="w-10 h-10 rounded-full bg-gradient-to-tr from-purple-600 to-indigo-500 flex items-center justify-center text-white font-bold text-sm shadow-lg shadow-purple-500/20 border border-purple-400/30">
             CJ
           </div>
         </div>
@@ -1267,12 +1274,12 @@ export default function App() {
 
       {/* Due Reminder Banner */}
       {dueAlert && (
-        <div className="bg-gradient-to-r from-purple-700 to-indigo-700 text-white px-4 py-2.5 text-xs font-semibold flex items-center justify-between shadow-lg">
+        <div role="alert" className="bg-gradient-to-r from-purple-700 to-indigo-700 text-white px-4 py-2.5 text-xs font-semibold flex items-center justify-between shadow-lg">
           <div className="flex items-center gap-2">
             <Bell className="w-4 h-4 animate-bounce" />
             <span>{dueAlert}</span>
           </div>
-          <button onClick={() => setDueAlert(null)} className="text-white/80 hover:text-white underline">
+          <button type="button" onClick={() => setDueAlert(null)} className="min-h-[44px] px-3 text-white/80 hover:text-white underline">
             Închide
           </button>
         </div>
@@ -1280,7 +1287,15 @@ export default function App() {
 
       {/* Sidebar Drawer */}
       {sidebarOpen && (
-        <div className="fixed inset-0 z-50 flex">
+        <div
+          className="fixed inset-0 z-50 flex"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Meniu"
+          onKeyDown={(e) => {
+            if (e.key === "Escape") setSidebarOpen(false);
+          }}
+        >
           <div onClick={() => setSidebarOpen(false)} className="fixed inset-0 bg-black/70 backdrop-blur-xs"></div>
           <div className="relative w-80 bg-[#120f24] border-r border-purple-900/40 p-5 flex flex-col justify-between shadow-2xl z-10 overflow-y-auto">
             <div className="flex flex-col gap-6">
@@ -1294,7 +1309,13 @@ export default function App() {
                     <p className="text-[11px] text-purple-300/70">Personal Operational Intelligence</p>
                   </div>
                 </div>
-                <button onClick={() => setSidebarOpen(false)} className="text-purple-400 hover:text-white p-1">
+                <button
+                  type="button"
+                  autoFocus
+                  onClick={() => setSidebarOpen(false)}
+                  aria-label="Închide meniul"
+                  className="w-11 h-11 flex items-center justify-center text-purple-400 hover:text-white"
+                >
                   <X className="w-5 h-5" />
                 </button>
               </div>
@@ -1399,7 +1420,6 @@ export default function App() {
                 <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
                 <div>
                   <p className="text-xs font-semibold text-white">{assistantName} activ</p>
-                  <p className="text-[10px] text-purple-300/60">Grand Vision 2027-2030</p>
                 </div>
               </div>
               <PWAInstallButton compact />
@@ -1518,7 +1538,7 @@ export default function App() {
                 <Mic className="w-9 h-9 text-white" strokeWidth={1.8} />
                 {listening && (
                   <span className="text-[11px] font-mono text-rose-200 mt-1 tabular-nums">
-                    0:{String(recordingSeconds).padStart(2, "0")}
+                    {Math.floor(recordingSeconds / 60)}:{String(recordingSeconds % 60).padStart(2, "0")}
                   </span>
                 )}
                 {liveConnecting && !liveActive && (
@@ -1562,7 +1582,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => (liveActive || liveConnecting ? stopLiveSession() : stopSpeaking())}
-                    className="px-4 py-1.5 rounded-full bg-[#16122d] border border-emerald-500/40 text-emerald-200 hover:text-white text-xs font-semibold flex items-center gap-1.5"
+                    className="min-h-[44px] px-4 py-1.5 rounded-full bg-[#16122d] border border-emerald-500/40 text-emerald-200 hover:text-white text-xs font-semibold flex items-center gap-1.5"
                   >
                     <VolumeX className="w-3.5 h-3.5" />
                     <span>{liveActive || liveConnecting ? "Oprește Live" : "Oprește vocea"}</span>
@@ -1579,7 +1599,7 @@ export default function App() {
                         pauseWakeWord();
                         void startLiveSession("translate", liveTargetLang);
                       }}
-                      className="px-3.5 py-1.5 rounded-full bg-[#181231] border border-purple-500/40 text-purple-200 hover:text-white hover:border-purple-400 text-xs font-semibold flex items-center gap-1.5 transition-all shadow-[0_0_10px_rgba(168,85,247,0.2)]"
+                      className="min-h-[44px] px-3.5 py-1.5 rounded-full bg-[#181231] border border-purple-500/40 text-purple-200 hover:text-white hover:border-purple-400 text-xs font-semibold flex items-center gap-1.5 transition-all shadow-[0_0_10px_rgba(168,85,247,0.2)]"
                       title="Activează traducerea vocală în timp real cu gemini-4-live-translate"
                     >
                       <Languages className="w-3.5 h-3.5 text-purple-300" />
@@ -1593,7 +1613,7 @@ export default function App() {
                         pauseWakeWord();
                         void toggleListening();
                       }}
-                      className="px-3.5 py-1.5 rounded-full bg-[#141028] border border-slate-700/60 text-slate-300 hover:text-white hover:border-purple-400/50 text-xs font-semibold flex items-center gap-1.5 transition-all"
+                      className="min-h-[44px] px-3.5 py-1.5 rounded-full bg-[#141028] border border-slate-700/60 text-slate-300 hover:text-white hover:border-purple-400/50 text-xs font-semibold flex items-center gap-1.5 transition-all"
                       title="Înregistrează un mesaj vocal și primește răspuns vocal"
                     >
                       <Mic className="w-3.5 h-3.5 text-slate-300" />
@@ -1710,6 +1730,26 @@ export default function App() {
               )}
             </div>
 
+            {lastMessage?.role === "model" && lastMessage.text && (
+              <section
+                aria-label="Ultimul răspuns"
+                aria-live="polite"
+                className="w-full max-w-md sm:max-w-lg rounded-2xl bg-[#120f24] border border-purple-500/30 px-4 py-3 text-left"
+              >
+                <p className="text-xs font-semibold text-purple-300 mb-1">{assistantName}</p>
+                <div className="text-[15px] leading-relaxed text-slate-100 whitespace-pre-wrap break-words max-h-72 overflow-y-auto">
+                  {lastMessage.text}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveView("chat")}
+                  className="mt-2 min-h-[44px] text-sm font-medium text-purple-300 hover:text-white underline underline-offset-4"
+                >
+                  Vezi toată conversația
+                </button>
+              </section>
+            )}
+
             {showKeyboard && (
               <ComposerBox
                 value={inputMessage}
@@ -1749,7 +1789,8 @@ export default function App() {
             <button
               type="button"
               onClick={() => setShowKeyboard(!showKeyboard)}
-              className="text-sm sm:text-base font-medium text-slate-300 hover:text-purple-300 transition-colors mt-1"
+              aria-expanded={showKeyboard}
+              className="min-h-[44px] px-3 text-sm sm:text-base font-medium text-slate-300 hover:text-purple-300 transition-colors mt-1"
             >
               {showKeyboard ? "Ascunde tastatura" : "Tastatură opțională"}
             </button>
@@ -2384,8 +2425,9 @@ export default function App() {
       {/* Bottom Navigation Bar */}
       <nav className="h-16 px-4 bg-[#0b0914] border-t border-purple-900/40 flex items-center justify-around z-30">
         <button
+          type="button"
           onClick={() => setActiveView("chat")}
-          className="flex items-center gap-2 px-4 py-2 rounded-full bg-[#16122d] border border-purple-900/50 text-purple-200 text-xs font-semibold hover:border-purple-500 transition-all"
+          className="min-h-[44px] flex items-center gap-2 px-4 py-2 rounded-full bg-[#16122d] border border-purple-900/50 text-purple-200 text-xs font-semibold hover:border-purple-500 transition-all"
         >
           <span>‹</span>
           <span>Chat</span>
@@ -2405,7 +2447,9 @@ export default function App() {
               void toggleListening();
             }
           }}
-          className={`w-10 h-10 rounded-full border flex items-center justify-center transition-all ${
+          type="button"
+          aria-label={listening || liveActive ? "Oprește conversația vocală" : "Vorbește"}
+          className={`w-11 h-11 rounded-full border flex items-center justify-center transition-all ${
             listening || liveActive
               ? "bg-rose-600 border-rose-400 text-white animate-pulse"
               : "bg-[#16122d] border-purple-900/50 text-purple-300 hover:text-white"
@@ -2416,27 +2460,29 @@ export default function App() {
         </button>
 
         <button
+          type="button"
           onClick={() => setActiveView("home")}
-          className="w-10 h-10 rounded-full bg-[#16122d] border border-purple-900/50 flex items-center justify-center text-purple-300 hover:text-white transition-all"
+          aria-label="Acasă"
+          aria-current={activeView === "home" ? "page" : undefined}
+          className="w-11 h-11 rounded-full bg-[#16122d] border border-purple-900/50 flex items-center justify-center text-purple-300 hover:text-white transition-all"
         >
           <Circle className="w-3.5 h-3.5 fill-purple-400 text-purple-400" />
         </button>
 
         <button
+          type="button"
           onClick={() => setSidebarOpen(true)}
-          className="w-10 h-10 rounded-full bg-[#16122d] border border-purple-900/50 flex items-center justify-center text-purple-300 hover:text-white transition-all"
+          aria-label="Toate secțiunile"
+          className="w-11 h-11 rounded-full bg-[#16122d] border border-purple-900/50 flex items-center justify-center text-purple-300 hover:text-white transition-all"
         >
-          <div className="flex gap-0.5">
+          <div aria-hidden="true" className="flex gap-0.5">
             <span className="w-1 h-1 rounded-full bg-purple-400"></span>
             <span className="w-1 h-1 rounded-full bg-purple-400"></span>
             <span className="w-1 h-1 rounded-full bg-purple-400"></span>
           </div>
         </button>
 
-        <div className="px-4 py-2 rounded-full bg-blue-600 text-white text-xs font-semibold flex items-center gap-2 shadow-md shadow-blue-600/30">
-          <span className="w-2 h-2 rounded-full bg-white animate-pulse"></span>
-          <span>Public</span>
-        </div>
+
       </nav>
       <OfflineIndicator />
       {typeof window !== "undefined" && window.location.search.includes("debug=voice") && (
