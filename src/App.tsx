@@ -1320,98 +1320,60 @@ export default function App() {
                 </button>
               </div>
 
-              <nav className="flex flex-col gap-1.5 text-sm">
-                <button
-                  onClick={() => { setActiveView("home"); setSidebarOpen(false); }}
-                  className={`flex items-center gap-3 px-4 py-3 rounded-2xl transition-all ${activeView === "home" ? "bg-gradient-to-r from-purple-600 to-indigo-600 text-white font-semibold shadow-lg shadow-purple-600/20" : "text-purple-200/80 hover:bg-purple-950/40"}`}
+              <nav aria-label="Secțiuni" className="flex flex-col gap-1.5 text-sm">
+                {(
+                  [
+                    { view: "home", label: "Acasă", Icon: Circle },
+                    { view: "chat", label: "Conversații", Icon: MessageSquare },
+                    { view: "tasks", label: "Sarcini", Icon: CheckSquare },
+                    { view: "routines", label: "Rutine și memento-uri", Icon: Bell },
+                    { view: "modules", label: "Module AP (Hunter și celelalte)", Icon: Layers },
+                    { view: "memory", label: "Memorie", Icon: Sparkles },
+                    { view: "library", label: "Bibliotecă", Icon: BookOpen },
+                    { view: "settings", label: "Setări", Icon: Settings },
+                  ] as const
+                ).map(({ view, label, Icon }) => (
+                  <button
+                    key={view}
+                    type="button"
+                    aria-current={activeView === view || (view === "modules" && activeView === "hunter") ? "page" : undefined}
+                    onClick={() => { setActiveView(view); setSidebarOpen(false); }}
+                    className={`min-h-[44px] flex items-center gap-3 px-4 py-3 rounded-2xl text-left transition-all ${activeView === view || (view === "modules" && activeView === "hunter") ? "bg-gradient-to-r from-purple-600 to-indigo-600 text-white font-semibold shadow-lg shadow-purple-600/20" : "text-purple-200/80 hover:bg-purple-950/40"}`}
+                  >
+                    <Icon aria-hidden="true" className="w-4 h-4 shrink-0" />
+                    <span>{label}</span>
+                  </button>
+                ))}
+
+                <details
+                  className="mt-2 border-t border-purple-900/30 pt-2"
+                  open={["integrations", "history", "models", "adk"].includes(activeView)}
                 >
-                  <Circle className="w-4 h-4 fill-purple-400 text-purple-400" />
-                  <span>Acasă</span>
-                </button>
-                <button
-                  onClick={() => { setActiveView("chat"); setSidebarOpen(false); }}
-                  className={`flex items-center gap-3 px-4 py-3 rounded-2xl transition-all ${activeView === "chat" ? "bg-gradient-to-r from-purple-600 to-indigo-600 text-white font-semibold shadow-lg shadow-purple-600/20" : "text-purple-200/80 hover:bg-purple-950/40"}`}
-                >
-                  <MessageSquare className="w-4 h-4" />
-                  <span>Conversații</span>
-                </button>
-                <button
-                  onClick={() => { setActiveView("tasks"); setSidebarOpen(false); }}
-                  className={`flex items-center gap-3 px-4 py-3 rounded-2xl transition-all ${activeView === "tasks" ? "bg-gradient-to-r from-purple-600 to-indigo-600 text-white font-semibold shadow-lg shadow-purple-600/20" : "text-purple-200/80 hover:bg-purple-950/40"}`}
-                >
-                  <CheckSquare className="w-4 h-4" />
-                  <span>Task-uri & Execuție</span>
-                </button>
-                <button
-                  onClick={() => { setActiveView("routines"); setSidebarOpen(false); }}
-                  className={`flex items-center gap-3 px-4 py-3 rounded-2xl transition-all ${activeView === "routines" ? "bg-gradient-to-r from-purple-600 to-indigo-600 text-white font-semibold shadow-lg shadow-purple-600/20" : "text-purple-200/80 hover:bg-purple-950/40"}`}
-                >
-                  <Bell className="w-4 h-4" />
-                  <span>Rutine & Memento-uri</span>
-                </button>
-                <button
-                  onClick={() => { setActiveView("hunter"); setSidebarOpen(false); }}
-                  className={`flex items-center gap-3 px-4 py-3 rounded-2xl transition-all ${activeView === "hunter" ? "bg-gradient-to-r from-purple-600 to-indigo-600 text-white font-semibold shadow-lg shadow-purple-600/20" : "text-purple-200/80 hover:bg-purple-950/40"}`}
-                >
-                  <Search className="w-4 h-4" />
-                  <span>Hunter (Firme & PDF)</span>
-                </button>
-                <button
-                  onClick={() => { setActiveView("modules"); setSidebarOpen(false); }}
-                  className={`flex items-center gap-3 px-4 py-3 rounded-2xl transition-all ${activeView === "modules" ? "bg-gradient-to-r from-purple-600 to-indigo-600 text-white font-semibold shadow-lg shadow-purple-600/20" : "text-purple-200/80 hover:bg-purple-950/40"}`}
-                >
-                  <Layers className="w-4 h-4" />
-                  <span>Module AP</span>
-                </button>
-                <button
-                  onClick={() => { setActiveView("integrations"); setSidebarOpen(false); }}
-                  className={`flex items-center gap-3 px-4 py-3 rounded-2xl transition-all ${activeView === "integrations" ? "bg-gradient-to-r from-purple-600 to-indigo-600 text-white font-semibold shadow-lg shadow-purple-600/20" : "text-purple-200/80 hover:bg-purple-950/40"}`}
-                >
-                  <Share2 className="w-4 h-4" />
-                  <span>Integrări & Workspace</span>
-                </button>
-                <button
-                  onClick={() => { setActiveView("history"); setSidebarOpen(false); }}
-                  className={`flex items-center gap-3 px-4 py-3 rounded-2xl transition-all ${activeView === "history" ? "bg-gradient-to-r from-purple-600 to-indigo-600 text-white font-semibold shadow-lg shadow-purple-600/20" : "text-purple-200/80 hover:bg-purple-950/40"}`}
-                >
-                  <Clock className="w-4 h-4" />
-                  <span>Istoric</span>
-                </button>
-                <button
-                  onClick={() => { setActiveView("models"); setSidebarOpen(false); }}
-                  className={`flex items-center gap-3 px-4 py-3 rounded-2xl transition-all ${activeView === "models" ? "bg-gradient-to-r from-purple-600 to-indigo-600 text-white font-semibold shadow-lg shadow-purple-600/20" : "text-purple-200/80 hover:bg-purple-950/40"}`}
-                >
-                  <Cpu className="w-4 h-4" />
-                  <span>Modele AI</span>
-                </button>
-                <button
-                  onClick={() => { setActiveView("adk"); setSidebarOpen(false); }}
-                  className={`flex items-center gap-3 px-4 py-3 rounded-2xl transition-all ${activeView === "adk" ? "bg-gradient-to-r from-purple-600 to-indigo-600 text-white font-semibold shadow-lg shadow-purple-600/20" : "text-purple-200/80 hover:bg-purple-950/40"}`}
-                >
-                  <Smartphone className="w-4 h-4 text-indigo-400" />
-                  <span>Google ADK (Android)</span>
-                </button>
-                <button
-                  onClick={() => { setActiveView("memory"); setSidebarOpen(false); }}
-                  className={`flex items-center gap-3 px-4 py-3 rounded-2xl transition-all ${activeView === "memory" ? "bg-gradient-to-r from-purple-600 to-indigo-600 text-white font-semibold shadow-lg shadow-purple-600/20" : "text-purple-200/80 hover:bg-purple-950/40"}`}
-                >
-                  <Sparkles className="w-4 h-4" />
-                  <span>Memorie</span>
-                </button>
-                <button
-                  onClick={() => { setActiveView("library"); setSidebarOpen(false); }}
-                  className={`flex items-center gap-3 px-4 py-3 rounded-2xl transition-all ${activeView === "library" ? "bg-gradient-to-r from-purple-600 to-indigo-600 text-white font-semibold shadow-lg shadow-purple-600/20" : "text-purple-200/80 hover:bg-purple-950/40"}`}
-                >
-                  <BookOpen className="w-4 h-4" />
-                  <span>Bibliotecă</span>
-                </button>
-                <button
-                  onClick={() => { setActiveView("settings"); setSidebarOpen(false); }}
-                  className={`flex items-center gap-3 px-4 py-3 rounded-2xl transition-all ${activeView === "settings" ? "bg-gradient-to-r from-purple-600 to-indigo-600 text-white font-semibold shadow-lg shadow-purple-600/20" : "text-purple-200/80 hover:bg-purple-950/40"}`}
-                >
-                  <Settings className="w-4 h-4" />
-                  <span>Setări</span>
-                </button>
+                  <summary className="min-h-[44px] flex items-center px-4 cursor-pointer text-purple-300/80 font-semibold">
+                    Avansat
+                  </summary>
+                  <div className="flex flex-col gap-1.5 mt-1">
+                    {(
+                      [
+                        { view: "integrations", label: "Integrări și Google Workspace", Icon: Share2 },
+                        { view: "history", label: "Istoric", Icon: Clock },
+                        { view: "models", label: "Modele AI", Icon: Cpu },
+                        { view: "adk", label: "Google ADK (Android)", Icon: Smartphone },
+                      ] as const
+                    ).map(({ view, label, Icon }) => (
+                      <button
+                        key={view}
+                        type="button"
+                        aria-current={activeView === view ? "page" : undefined}
+                        onClick={() => { setActiveView(view); setSidebarOpen(false); }}
+                        className={`min-h-[44px] flex items-center gap-3 px-4 py-3 rounded-2xl text-left transition-all ${activeView === view ? "bg-gradient-to-r from-purple-600 to-indigo-600 text-white font-semibold shadow-lg shadow-purple-600/20" : "text-purple-200/80 hover:bg-purple-950/40"}`}
+                      >
+                        <Icon aria-hidden="true" className="w-4 h-4 shrink-0" />
+                        <span>{label}</span>
+                      </button>
+                    ))}
+                  </div>
+                </details>
               </nav>
             </div>
 
@@ -1950,7 +1912,7 @@ export default function App() {
 
         {activeView === "hunter" && (
           <AgentHunter
-            onBackHome={() => setActiveView("home")}
+            onBackHome={() => setActiveView("modules")}
             initialCompany={hunterCompany}
             autoSearchCui={pendingHunterCui}
             onAutoSearchConsumed={() => setPendingHunterCui(null)}
@@ -1983,7 +1945,20 @@ export default function App() {
               ].map((mod, i) => (
                 <div
                   key={i}
+                  role={mod.view ? "button" : undefined}
+                  tabIndex={mod.view ? 0 : undefined}
+                  aria-label={mod.view ? `Deschide ${mod.name}` : undefined}
                   onClick={mod.view ? () => setActiveView(mod.view) : undefined}
+                  onKeyDown={
+                    mod.view
+                      ? (e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            setActiveView(mod.view!);
+                          }
+                        }
+                      : undefined
+                  }
                   className={`p-5 bg-[#120f24] border border-purple-900/40 rounded-2xl flex items-center justify-between hover:border-purple-600 transition-colors ${mod.view ? "cursor-pointer" : ""}`}
                 >
                   <div className="flex items-center gap-4">
