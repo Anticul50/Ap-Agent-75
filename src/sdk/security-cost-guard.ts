@@ -4,7 +4,41 @@ import type {
   BudgetSnapshot,
   PermissionMandate,
   SecurityAssessment,
-} from "./types";
+} from "./types.ts";
+import { calculateCostEur } from "./pricing.config.ts";
+
+let initializeApp: any = null;
+let getApps: any = null;
+let getFirestore: any = null;
+let doc: any = null;
+let getDoc: any = null;
+let setDoc: any = null;
+let firebaseConfig: any = null;
+
+try {
+  const fbApp = require("firebase/app");
+  initializeApp = fbApp.initializeApp;
+  getApps = fbApp.getApps;
+  const fbFs = require("firebase/firestore");
+  getFirestore = fbFs.getFirestore;
+  doc = fbFs.doc;
+  getDoc = fbFs.getDoc;
+  setDoc = fbFs.setDoc;
+  
+  if (typeof process !== "undefined" && process.versions?.node) {
+    const fs = (process as any).getBuiltinModule?.("node:fs") || require("fs");
+    const path = (process as any).getBuiltinModule?.("node:path") || require("path");
+    const configPath = path.resolve(process.cwd(), "firebase-applet-config.json");
+    if (fs.existsSync(configPath)) {
+      firebaseConfig = JSON.parse(fs.readFileSync(configPath, "utf-8"));
+    }
+  }
+} catch {
+  // Fallback for environments without Firebase SDK or config
+}
+
+const app = initializeApp && getApps && firebaseConfig ? (getApps().length === 0 ? initializeApp(firebaseConfig) : getApps()[0]) : null;
+const db = app && getFirestore && firebaseConfig ? getFirestore(app, firebaseConfig.firestoreDatabaseId) : null;
 
 const INJECTION_PATTERNS: Array<{ label: string; regex: RegExp }> = [
   { label: "ignore_instructions", regex: /ignore\s+(?:all\s+)?(?:previous|prior|above|system)\s+(?:instructions|prompts?|rules?)/gi },
@@ -16,18 +50,12 @@ const INJECTION_PATTERNS: Array<{ label: string; regex: RegExp }> = [
   { label: "encoded_injection", regex: /(?:aWdub3Jl|c3lzdGVt|amFpbGJyZWFr|cmV2ZWFs)/g },
 ];
 
-/**
- * Normalizes Unicode homoglyphs/zero-width overrides and quarantines untrusted
- * external content inside explicit structural delimiters so external data cannot
- * escalate into tool execution or prompt instructions.
- */
 export function guardUntrustedContent(
   rawText: string,
   sourceLabel = "external_source",
   maxChars = 14_000
 ): SecurityAssessment {
   const input = String(rawText || "");
-  // Normalize NFKC and strip invisible Unicode bidi overrides and zero-width characters
   let cleaned = input
     .normalize("NFKC")
     .replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, "");
@@ -134,10 +162,6 @@ export interface ResearchRateLimiterOptions {
   windowMs?: number;
 }
 
-/**
- * Prevents runaway autonomous loops from repeatedly querying the same
- * search/company endpoint and burning quota or external API budgets.
- */
 export class ResearchRateLimiter {
   private readonly cooldownMs: number;
   private readonly maxUniqueQueriesPerWindow: number;
@@ -180,35 +204,45 @@ export class ResearchRateLimiter {
 
 export const defaultResearchRateLimiter = new ResearchRateLimiter();
 
+export interface UnknownCostCall {
+  model: string;
+  timestamp: string;
+  tokensIn: number;
+  tokensOut: number;
+  audioInSeconds: number;
+  audioOutSeconds: number;
+}
+
 interface PersistedBudgetLedger {
   monthKey: string;
   dateKey: string;
   monthlySpentEur: number;
   dailySpentEur: number;
+  dailyLiveVoiceSeconds: number;
   totalCalls: number;
   totalTokensIn: number;
   totalTokensOut: number;
+  totalAudioInSeconds: number;
+  totalAudioOutSeconds: number;
   blockedCalls: number;
+  unknownCalls: UnknownCostCall[];
   perAgentDailySpend: Record<string, number>;
 }
 
-/**
- * Runtime API spend controller:
- * - Default runtime monthly ceiling: 6 EUR/month (≈ 30 lei), expandable up to 10 EUR ONLY with explicit user approval
- * - Proportional daily ceiling: monthlyCeilingEur / 30 (6 EUR / 30 = 0.20 EUR/day)
- * - Separated clearly from the 300 EUR Google Cloud development budget
- * - Persists ledger safely on Node.js filesystem when ledgerPath is configured
- */
 export class CostBudgetGuard {
   private config: BudgetConfig;
   private monthKey: string;
   private dateKey: string;
   private monthlySpentEur = 0;
   private dailySpentEur = 0;
+  private dailyLiveVoiceSeconds = 0;
   private totalCalls = 0;
   private totalTokensIn = 0;
   private totalTokensOut = 0;
+  private totalAudioInSeconds = 0;
+  private totalAudioOutSeconds = 0;
   private blockedCalls = 0;
+  private unknownCalls: UnknownCostCall[] = [];
   private readonly perTaskSpend = new Map<string, number>();
   private readonly perAgentDailySpend = new Map<string, number>();
   private readonly ledgerFilePath: string | null;
@@ -229,11 +263,12 @@ export class CostBudgetGuard {
       totalProjectCeilingEur: config?.totalProjectCeilingEur ?? 300,
       devCloudBudgetEur: config?.devCloudBudgetEur ?? config?.totalProjectCeilingEur ?? 300,
       userApprovedExtendedCeiling: approved,
+      maxLiveVoiceSecondsPerDay: config?.maxLiveVoiceSecondsPerDay ?? 600, // 10 minutes default
     };
     this.monthKey = this.currentMonthKey();
     this.dateKey = this.todayKey();
     this.ledgerFilePath = config?.ledgerFilePath ?? null;
-    this.loadLedgerFromDisk();
+    this.loadLedgerFromDiskOrSync();
   }
 
   private currentMonthKey(): string {
@@ -255,6 +290,8 @@ export class CostBudgetGuard {
       this.totalCalls = 0;
       this.totalTokensIn = 0;
       this.totalTokensOut = 0;
+      this.totalAudioInSeconds = 0;
+      this.totalAudioOutSeconds = 0;
       this.blockedCalls = 0;
       changed = true;
     }
@@ -262,87 +299,111 @@ export class CostBudgetGuard {
     if (today !== this.dateKey) {
       this.dateKey = today;
       this.dailySpentEur = 0;
+      this.dailyLiveVoiceSeconds = 0;
       this.perTaskSpend.clear();
       this.perAgentDailySpend.clear();
       changed = true;
     }
 
     if (changed) {
-      this.saveLedgerToDisk();
+      this.saveLedgerToFirestoreAndDisk();
     }
   }
 
-  private getNodeFs(): { existsSync: any; mkdirSync: any; readFileSync: any; writeFileSync: any; dirname: any } | null {
+  private loadLedgerFromDiskOrSync(): void {
     try {
-      if (typeof process === "undefined" || !process.versions?.node || !this.ledgerFilePath) {
-        return null;
-      }
-      const getBuiltin = (process as any).getBuiltinModule;
-      if (typeof getBuiltin === "function") {
-        const fs = getBuiltin("node:fs");
-        const path = getBuiltin("node:path");
-        if (fs && path) {
-          return {
-            existsSync: fs.existsSync,
-            mkdirSync: fs.mkdirSync,
-            readFileSync: fs.readFileSync,
-            writeFileSync: fs.writeFileSync,
-            dirname: path.dirname,
-          };
-        }
-      }
-      return null;
-    } catch {
-      return null;
-    }
-  }
-
-  private loadLedgerFromDisk(): void {
-    const nodeFs = this.getNodeFs();
-    if (!nodeFs || !this.ledgerFilePath) return;
-    try {
-      if (!nodeFs.existsSync(this.ledgerFilePath)) return;
-      const raw = nodeFs.readFileSync(this.ledgerFilePath, "utf-8");
-      const parsed = JSON.parse(raw) as Partial<PersistedBudgetLedger>;
-      if (parsed.monthKey === this.monthKey) {
-        this.monthlySpentEur = Number(parsed.monthlySpentEur || 0);
-        this.totalCalls = Number(parsed.totalCalls || 0);
-        this.totalTokensIn = Number(parsed.totalTokensIn || 0);
-        this.totalTokensOut = Number(parsed.totalTokensOut || 0);
-        this.blockedCalls = Number(parsed.blockedCalls || 0);
-      }
-      if (parsed.dateKey === this.dateKey) {
-        this.dailySpentEur = Number(parsed.dailySpentEur || 0);
-        if (parsed.perAgentDailySpend && typeof parsed.perAgentDailySpend === "object") {
-          for (const [k, v] of Object.entries(parsed.perAgentDailySpend)) {
-            this.perAgentDailySpend.set(k, Number(v || 0));
+      if (this.ledgerFilePath && typeof process !== "undefined" && process.versions?.node) {
+        const fs = (process as any).getBuiltinModule?.("node:fs") || require("fs");
+        if (fs.existsSync(this.ledgerFilePath)) {
+          const raw = fs.readFileSync(this.ledgerFilePath, "utf-8");
+          const parsed = JSON.parse(raw) as Partial<PersistedBudgetLedger>;
+          if (parsed.monthKey === this.monthKey) {
+            this.monthlySpentEur = Number(parsed.monthlySpentEur || 0);
+          }
+          if (parsed.dateKey === this.dateKey) {
+            this.dailySpentEur = Number(parsed.dailySpentEur || 0);
+            this.dailyLiveVoiceSeconds = Number(parsed.dailyLiveVoiceSeconds || 0);
+            this.totalCalls = Number(parsed.totalCalls || 0);
+            this.totalTokensIn = Number(parsed.totalTokensIn || 0);
+            this.totalTokensOut = Number(parsed.totalTokensOut || 0);
+            this.totalAudioInSeconds = Number(parsed.totalAudioInSeconds || 0);
+            this.totalAudioOutSeconds = Number(parsed.totalAudioOutSeconds || 0);
+            this.blockedCalls = Number(parsed.blockedCalls || 0);
+            this.unknownCalls = Array.isArray(parsed.unknownCalls) ? parsed.unknownCalls : [];
           }
         }
       }
-    } catch {
-      // Ignore corrupt disk ledger
-    }
+    } catch {}
+
+    void this.loadFromFirestore().catch(() => {});
   }
 
-  private saveLedgerToDisk(): void {
-    const nodeFs = this.getNodeFs();
-    if (!nodeFs || !this.ledgerFilePath) return;
+  private async loadFromFirestore(): Promise<void> {
+    if (!db || !doc || !getDoc) return;
     try {
-      nodeFs.mkdirSync(nodeFs.dirname(this.ledgerFilePath), { recursive: true });
-      const payload: PersistedBudgetLedger = {
-        monthKey: this.monthKey,
-        dateKey: this.dateKey,
-        monthlySpentEur: this.monthlySpentEur,
-        dailySpentEur: this.dailySpentEur,
-        totalCalls: this.totalCalls,
-        totalTokensIn: this.totalTokensIn,
-        totalTokensOut: this.totalTokensOut,
-        blockedCalls: this.blockedCalls,
-        perAgentDailySpend: Object.fromEntries(this.perAgentDailySpend.entries()),
-      };
-      nodeFs.writeFileSync(this.ledgerFilePath, JSON.stringify(payload, null, 2), "utf-8");
-    } catch {
-      // Non-fatal
+      const dayDocRef = doc(db, "cost_ledger", `day_${this.dateKey}`);
+      const snap = await getDoc(dayDocRef);
+      if (snap.exists()) {
+        const data = snap.data() as PersistedBudgetLedger;
+        if (data.dateKey === this.dateKey) {
+          this.dailySpentEur = Number(data.dailySpentEur || this.dailySpentEur);
+          this.dailyLiveVoiceSeconds = Number(data.dailyLiveVoiceSeconds || this.dailyLiveVoiceSeconds);
+          this.totalCalls = Number(data.totalCalls || this.totalCalls);
+          this.totalTokensIn = Number(data.totalTokensIn || this.totalTokensIn);
+          this.totalTokensOut = Number(data.totalTokensOut || this.totalTokensOut);
+          this.totalAudioInSeconds = Number(data.totalAudioInSeconds || this.totalAudioInSeconds);
+          this.totalAudioOutSeconds = Number(data.totalAudioOutSeconds || this.totalAudioOutSeconds);
+          this.blockedCalls = Number(data.blockedCalls || this.blockedCalls);
+          if (Array.isArray(data.unknownCalls)) {
+            this.unknownCalls = data.unknownCalls;
+          }
+        }
+      }
+
+      const monthDocRef = doc(db, "cost_ledger", `month_${this.monthKey}`);
+      const monthSnap = await getDoc(monthDocRef);
+      if (monthSnap.exists()) {
+        const mData = monthSnap.data() as PersistedBudgetLedger;
+        if (mData.monthKey === this.monthKey) {
+          this.monthlySpentEur = Number(mData.monthlySpentEur || this.monthlySpentEur);
+        }
+      }
+    } catch {}
+  }
+
+  private saveLedgerToFirestoreAndDisk(): void {
+    const payload: PersistedBudgetLedger = {
+      monthKey: this.monthKey,
+      dateKey: this.dateKey,
+      monthlySpentEur: this.monthlySpentEur,
+      dailySpentEur: this.dailySpentEur,
+      dailyLiveVoiceSeconds: this.dailyLiveVoiceSeconds,
+      totalCalls: this.totalCalls,
+      totalTokensIn: this.totalTokensIn,
+      totalTokensOut: this.totalTokensOut,
+      totalAudioInSeconds: this.totalAudioInSeconds,
+      totalAudioOutSeconds: this.totalAudioOutSeconds,
+      blockedCalls: this.blockedCalls,
+      unknownCalls: this.unknownCalls,
+      perAgentDailySpend: Object.fromEntries(this.perAgentDailySpend.entries()),
+    };
+
+    try {
+      if (this.ledgerFilePath && typeof process !== "undefined" && process.versions?.node) {
+        const fs = (process as any).getBuiltinModule?.("node:fs") || require("fs");
+        const path = (process as any).getBuiltinModule?.("node:path") || require("path");
+        fs.mkdirSync(path.dirname(this.ledgerFilePath), { recursive: true });
+        fs.writeFileSync(this.ledgerFilePath, JSON.stringify(payload, null, 2), "utf-8");
+      }
+    } catch {}
+
+    if (db && doc && setDoc) {
+      void setDoc(doc(db, "cost_ledger", `day_${this.dateKey}`), payload, { merge: true }).catch(() => {});
+      void setDoc(
+        doc(db, "cost_ledger", `month_${this.monthKey}`),
+        { monthKey: this.monthKey, monthlySpentEur: this.monthlySpentEur, updatedAt: new Date().toISOString() },
+        { merge: true }
+      ).catch(() => {});
     }
   }
 
@@ -372,6 +433,18 @@ export class CostBudgetGuard {
     this.config = { ...this.config, ...next };
   }
 
+  public canSpendLiveVoice(additionalSeconds = 0): { allowed: boolean; reason?: string } {
+    this.rollPeriodIfNeeded();
+    const maxSecs = this.config.maxLiveVoiceSecondsPerDay ?? 600;
+    if (this.dailyLiveVoiceSeconds + additionalSeconds > maxSecs) {
+      return {
+        allowed: false,
+        reason: "Plafonul zilnic de 10 minute pentru vocea live a fost atins. Sesiunea se închide.",
+      };
+    }
+    return { allowed: true };
+  }
+
   public canSpend(
     estimatedEur: number,
     taskId?: string,
@@ -387,7 +460,7 @@ export class CostBudgetGuard {
 
     if (this.monthlySpentEur + estimatedEur > activeMonthlyCap) {
       this.blockedCalls += 1;
-      this.saveLedgerToDisk();
+      this.saveLedgerToFirestoreAndDisk();
       return {
         allowed: false,
         reason: `Plafonul lunar runtime (${activeMonthlyCap} EUR/lună) a fost atins. Comutare pe mod degradat (fără model AI).`,
@@ -396,7 +469,7 @@ export class CostBudgetGuard {
 
     if (this.dailySpentEur + estimatedEur > this.config.dailyCeilingEur) {
       this.blockedCalls += 1;
-      this.saveLedgerToDisk();
+      this.saveLedgerToFirestoreAndDisk();
       return {
         allowed: false,
         reason: `Plafonul zilnic de cost (${this.config.dailyCeilingEur} EUR) a fost atins. Comutare pe mod degradat (fără model AI).`,
@@ -407,7 +480,7 @@ export class CostBudgetGuard {
       const currentAgentSpend = this.perAgentDailySpend.get(agentId) ?? 0;
       if (currentAgentSpend + estimatedEur > this.config.perAgentDailyCeilingEur) {
         this.blockedCalls += 1;
-        this.saveLedgerToDisk();
+        this.saveLedgerToFirestoreAndDisk();
         return {
           allowed: false,
           reason: `Plafonul zilnic pentru sub-agentul „${agentId}” (${this.config.perAgentDailyCeilingEur} EUR) a fost atins.`,
@@ -420,7 +493,7 @@ export class CostBudgetGuard {
       const currentTaskSpend = this.perTaskSpend.get(taskId) ?? 0;
       if (currentTaskSpend + estimatedEur > taskCeiling) {
         this.blockedCalls += 1;
-        this.saveLedgerToDisk();
+        this.saveLedgerToFirestoreAndDisk();
         return {
           allowed: false,
           reason: `Plafonul de cost pe sarcină (${taskCeiling} EUR) a fost depășit.`,
@@ -432,21 +505,61 @@ export class CostBudgetGuard {
   }
 
   public recordUsage(params: {
-    tokensIn: number;
-    tokensOut: number;
-    costPer1MTokensEur: number;
+    tokensIn?: number;
+    tokensOut?: number;
+    model?: string;
+    audioInSeconds?: number;
+    audioOutSeconds?: number;
+    costPer1MTokensEur?: number;
     taskId?: string;
     agentId?: string;
   }): number {
     this.rollPeriodIfNeeded();
-    const totalTokens = Math.max(0, params.tokensIn) + Math.max(0, params.tokensOut);
-    const cost = Number(((totalTokens / 1_000_000) * Math.max(0, params.costPer1MTokensEur)).toFixed(6));
+    const tokensIn = Math.max(0, params.tokensIn ?? 0);
+    const tokensOut = Math.max(0, params.tokensOut ?? 0);
+    const audioInSecs = Math.max(0, params.audioInSeconds ?? 0);
+    const audioOutSecs = Math.max(0, params.audioOutSeconds ?? 0);
+
+    const audioInTokens = audioInSecs * 25;
+    const audioOutTokens = audioOutSecs * 25;
+
+    let cost = 0;
+    if (params.model) {
+      const calc = calculateCostEur(
+        params.model,
+        tokensIn,
+        tokensOut,
+        audioInTokens,
+        audioOutTokens
+      );
+      if (calc.costEur !== null) {
+        cost = calc.costEur;
+      } else {
+        this.unknownCalls.push({
+          model: params.model,
+          timestamp: new Date().toISOString(),
+          tokensIn,
+          tokensOut,
+          audioInSeconds: audioInSecs,
+          audioOutSeconds: audioOutSecs,
+        });
+      }
+    } else if (params.costPer1MTokensEur !== undefined) {
+      const totalTokens = tokensIn + tokensOut + audioInTokens + audioOutTokens;
+      cost = Number(((totalTokens / 1_000_000) * Math.max(0, params.costPer1MTokensEur)).toFixed(6));
+    }
 
     this.totalCalls += 1;
-    this.totalTokensIn += Math.max(0, params.tokensIn);
-    this.totalTokensOut += Math.max(0, params.tokensOut);
-    this.monthlySpentEur = Number((this.monthlySpentEur + cost).toFixed(6));
-    this.dailySpentEur = Number((this.dailySpentEur + cost).toFixed(6));
+    this.totalTokensIn += tokensIn + audioInTokens;
+    this.totalTokensOut += tokensOut + audioOutTokens;
+    this.totalAudioInSeconds += audioInSecs;
+    this.totalAudioOutSeconds += audioOutSecs;
+    this.dailyLiveVoiceSeconds += audioInSecs + audioOutSecs;
+
+    if (cost > 0) {
+      this.monthlySpentEur = Number((this.monthlySpentEur + cost).toFixed(6));
+      this.dailySpentEur = Number((this.dailySpentEur + cost).toFixed(6));
+    }
 
     if (params.taskId && cost > 0) {
       this.perTaskSpend.set(
@@ -460,8 +573,24 @@ export class CostBudgetGuard {
         Number(((this.perAgentDailySpend.get(params.agentId) ?? 0) + cost).toFixed(6))
       );
     }
-    this.saveLedgerToDisk();
+
+    this.saveLedgerToFirestoreAndDisk();
     return cost;
+  }
+
+  public getBudgetApiSummary() {
+    this.rollPeriodIfNeeded();
+    return {
+      costAzi: this.dailySpentEur,
+      costLunaAsta: this.monthlySpentEur,
+      minuteVoceAzi: Number((this.dailyLiveVoiceSeconds / 60).toFixed(2)),
+      plafoanele: {
+        monthlyCeilingEur: this.config.monthlyCeilingEur,
+        dailyCeilingEur: this.config.dailyCeilingEur,
+        maxLiveVoiceMinutesPerDay: (this.config.maxLiveVoiceSecondsPerDay ?? 600) / 60,
+      },
+      apeluriNecunoscute: this.unknownCalls,
+    };
   }
 
   public getSnapshot(): BudgetSnapshot {

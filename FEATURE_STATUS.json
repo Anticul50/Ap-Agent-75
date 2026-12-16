@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-13T10:02:00Z",
+  "generatedAt": "2026-12-16T10:02:00Z",
   "project": "AP Agent & AP Intelligence SDK",
   "gradingScale": {
     "A": "Fully implemented and verified in automated/live tests",
@@ -15,7 +15,8 @@
       "grade": "A",
       "type": "clean-room-typescript",
       "verified": true,
-      "notes": "Standalone import verified without React/DOM; 14 exports active."
+      "notes": "Standalone import verified without React/DOM; 14 exports active.",
+      "evidence": "self-reported, neverificat"
     },
     {
       "name": "Voice Lifecycle State Machine (XState v5)",
@@ -23,7 +24,8 @@
       "grade": "A",
       "type": "upstream-xstate-v5",
       "verified": true,
-      "notes": "22 sequential turns, 650ms anti-echo cooldown, and mid-speech interruption tested."
+      "notes": "22 sequential turns, 650ms anti-echo cooldown, and mid-speech interruption tested.",
+      "evidence": "self-reported, neverificat"
     },
     {
       "name": "Browser Voice Loop & Gemini Live Hook",
@@ -31,15 +33,17 @@
       "grade": "B",
       "type": "web-audio-websocket",
       "verified": false,
-      "notes": "XState + WS reconnect backoff + sampleRate fallback compiled cleanly; physical mic/speaker UX requires human browser verification."
+      "notes": "XState + WS reconnect backoff + sampleRate fallback compiled cleanly; physical mic/speaker UX requires human browser verification.",
+      "evidence": "self-reported, neverificat"
     },
     {
-      "name": "Persistent Memory (IndexedDB + Graph + Tink AEAD + ScaNN)",
-      "module": "src/sdk/indexeddb-store.ts, src/sdk/knowledge-engine.ts, src/lib/tink-crypto.ts, src/lib/scann-index.ts",
+      "name": "Persistent Memory (IndexedDB + Graph + AES-256-GCM + căutare cosinus locală)",
+      "module": "src/sdk/indexeddb-store.ts, src/sdk/knowledge-engine.ts, src/lib/aead-crypto.ts, src/lib/vector-index.ts",
       "grade": "A",
       "type": "clean-room-typescript-and-browser-idb",
       "verified": true,
-      "notes": "Real Web Crypto AES-256-GCM AEAD + JSON portability + ScaNN cosine retrieval tested; browser IndexedDB migration wired cleanly into App.tsx."
+      "notes": "Real Web Crypto AES-256-GCM AEAD + JSON portability + cosine retrieval tested; browser IndexedDB migration wired cleanly into App.tsx.",
+      "evidence": "self-reported, neverificat"
     },
     {
       "name": "Cognitive Critical Evaluator & Contradiction Gate",
@@ -47,7 +51,8 @@
       "grade": "A",
       "type": "clean-room-typescript",
       "verified": true,
-      "notes": "Red/Blue critique, multi-axis quality scoring, CUI/Law 448 contradiction checks verified."
+      "notes": "Red/Blue critique, multi-axis quality scoring, CUI/Law 448 contradiction checks verified.",
+      "evidence": "self-reported, neverificat"
     },
     {
       "name": "14-Mode Hunter Intelligence & Rate Limiter",
@@ -55,7 +60,8 @@
       "grade": "A",
       "type": "hybrid-official-datasets-and-web",
       "verified": true,
-      "notes": "14 distinct mode profiles, canonical dedup, live Bing/News RSS test passed, 12s repeat throttle HTTP 429 verified."
+      "notes": "14 distinct mode profiles, canonical dedup, live Bing/News RSS test passed, 12s repeat throttle HTTP 429 verified.",
+      "evidence": "self-reported, neverificat"
     },
     {
       "name": "AP Agency Multi-Agent Orchestrator",
@@ -63,7 +69,8 @@
       "grade": "A",
       "type": "clean-room-typescript",
       "verified": true,
-      "notes": "Per-role PermissionMandate, checkpoint persistence, RECOVER deterministic fallback loop tested."
+      "notes": "Per-role PermissionMandate, checkpoint persistence, RECOVER deterministic fallback loop tested.",
+      "evidence": "self-reported, neverificat"
     },
     {
       "name": "Hybrid Model Router & Offline Deterministic Fallback",
@@ -71,7 +78,8 @@
       "grade": "A",
       "type": "hybrid-router",
       "verified": true,
-      "notes": "Verified offline execution with Gemini/OpenAI disabled and zero cost."
+      "notes": "Verified offline execution with Gemini/OpenAI disabled and zero cost.",
+      "evidence": "self-reported, neverificat"
     },
     {
       "name": "Monthly Runtime Budget Guard (10 EUR / 20 EUR max) & Prompt Guard",
@@ -79,7 +87,8 @@
       "grade": "A",
       "type": "persistent-security-cost-guard",
       "verified": true,
-      "notes": "Persisted across restarts via Node ESM fs; 10 EUR default, 20 EUR max approved verified via API & unit tests."
+      "notes": "Persisted across restarts via Node ESM fs; 10 EUR default, 20 EUR max approved verified via API & unit tests.",
+      "evidence": "self-reported, neverificat"
     },
     {
       "name": "SSRF Protection on Crawler & Web Readers",
@@ -87,7 +96,8 @@
       "grade": "A",
       "type": "server-security-filter",
       "verified": true,
-      "notes": "Blocks loopback, private CIDRs, metadata IP, and unsafe redirects (HTTP 400 verified live)."
+      "notes": "Blocks loopback, private CIDRs, metadata IP, and unsafe redirects (HTTP 400 verified live).",
+      "evidence": "self-reported, neverificat"
     },
     {
       "name": "Google Workspace Draft & Calendar Execution",
@@ -95,7 +105,8 @@
       "grade": "B",
       "type": "real-oauth-rest",
       "verified": true,
-      "notes": "Strictly enforces OAuth Bearer token & ISO validation (HTTP 401 when missing); live inbox/send requires human Google OAuth session."
+      "notes": "Strictly enforces OAuth Bearer token & ISO validation (HTTP 401 when missing); live inbox/send requires human Google OAuth session.",
+      "evidence": "self-reported, neverificat"
     },
     {
       "name": "Native Voice / Phone Engines (Sherpa-ONNX, Whisper.cpp, OpenPhoneUse APK)",
@@ -103,7 +114,8 @@
       "grade": "D",
       "type": "adapter-and-uncompiled-kotlin",
       "verified": false,
-      "notes": "Contracts defined cleanly; requires external Android Studio / JNI build to compile APK."
+      "notes": "Contracts defined cleanly; requires external Android Studio / JNI build to compile APK.",
+      "evidence": "self-reported, neverificat"
     }
   ]
 }

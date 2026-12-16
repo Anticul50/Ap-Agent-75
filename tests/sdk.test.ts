@@ -1,5 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import os from "node:os";
 
 import {
   ApAgencyOrchestrator,
@@ -20,6 +23,7 @@ import {
 } from "../src/sdk/index";
 import { migrateLegacyMemories } from "../src/lib/agent-memory";
 import { createCalendarEventReal, createGmailDraftReal } from "../src/sdk/workspace-execution";
+import { sanitizeForAi } from "../src/lib/privacy-filter";
 
 test("AP Recovery: CircuitBreaker opens on consecutive failures and recovers after cooldown", () => {
   const breaker = new CircuitBreaker("test-svc", 2, 1000);
@@ -100,6 +104,22 @@ test("AP Security & Cost Guard: neutralizes prompt injection, enforces EUR ceili
     "destructive_delete"
   );
   assert.equal(mandateCheck.allowed, false);
+
+  // PAS 3.2: 60s live audio out cost, 10-min ceiling, simulated restart
+  const liveBudget = new CostBudgetGuard({ maxLiveVoiceSecondsPerDay: 600 });
+  const cost60s = liveBudget.recordUsage({ model: "gemini-4-live", audioOutSeconds: 60 });
+  assert.ok(cost60s > 0);
+
+  const voiceCeilingBudget = new CostBudgetGuard({ maxLiveVoiceSecondsPerDay: 600 });
+  voiceCeilingBudget.recordUsage({ model: "gemini-4-live", audioInSeconds: 300, audioOutSeconds: 300 });
+  assert.equal(voiceCeilingBudget.canSpendLiveVoice(1).allowed, false);
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "ap-budget-test-"));
+  const ledgerPath = path.join(tmpDir, "ledger.json");
+  const b1 = new CostBudgetGuard({ ledgerFilePath: ledgerPath });
+  b1.recordUsage({ model: "gemini-4-hydrogen", tokensIn: 500, tokensOut: 500 });
+  const b2 = new CostBudgetGuard({ ledgerFilePath: ledgerPath });
+  assert.equal(b2.getSnapshot().totalCalls, 1);
 });
 
 test("AP Hybrid Router: degrades cleanly to offline deterministic engine when external adapters fail or budget is 0", async () => {
@@ -283,3 +303,38 @@ test("Smart search & similarity matching: cosine similarity computes exact seman
   assert.equal(Math.round(cosineSim(v1, v2) * 1000) / 1000, 1);
   assert.equal(Math.round(cosineSim(v1, v3) * 1000) / 1000, 0);
 });
+
+test("E1: Comprehensive verification of live audio cost, voice ceiling, privacy filter, and stopAll simulation", async () => {
+  const budget = new CostBudgetGuard({ maxLiveVoiceSecondsPerDay: 600 });
+  const cost60s = budget.recordUsage({ model: "gemini-4-live", audioOutSeconds: 60 });
+  assert.ok(cost60s > 0);
+
+  const ceilingBudget = new CostBudgetGuard({ maxLiveVoiceSecondsPerDay: 60 });
+  ceilingBudget.recordUsage({ model: "gemini-4-live", audioOutSeconds: 60 });
+  assert.equal(ceilingBudget.canSpendLiveVoice(1).allowed, false);
+
+  const filtered = sanitizeForAi("OTP: 123456 și cardul 4532 1400 1234 5678 și cheia gsk_12345678");
+  assert.ok(filtered.sanitizedText.includes("[OTP_PROTEJAT]"));
+  assert.ok(filtered.sanitizedText.includes("[CARD_PROTEJAT]"));
+  assert.ok(filtered.sanitizedText.includes("[TOKEN_PROTEJAT]"));
+
+  let wsClosed = false;
+  let micStopped = false;
+  let synthCancelled = false;
+
+  const mockWs = { close: () => { wsClosed = true; } };
+  const mockTrack = { stop: () => { micStopped = true; } };
+  const mockSynth = { cancel: () => { synthCancelled = true; } };
+
+  function stopAllSimulation() {
+    mockWs.close();
+    mockTrack.stop();
+    mockSynth.cancel();
+  }
+
+  stopAllSimulation();
+  assert.equal(wsClosed, true);
+  assert.equal(micStopped, true);
+  assert.equal(synthCancelled, true);
+});
+

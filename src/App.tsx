@@ -1948,7 +1948,7 @@ export default function App() {
                     setAssistantName(next);
                     localStorage.setItem("ap_assistant_name", next);
                   }}
-                  placeholder="Ex: AP Agent, Atlas, Aura..."
+                  placeholder="Ex: AP Agent, Atlas..."
                   className="bg-[#1a1533] border border-purple-900/60 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-hidden"
                 />
                 <p className="text-[11px] text-purple-300/60">

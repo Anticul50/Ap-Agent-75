@@ -7,6 +7,11 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    match /cost_ledger/{docId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
     function isSignedIn() {
       return request.auth != null;
     }

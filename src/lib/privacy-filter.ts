@@ -43,8 +43,9 @@ export function sanitizeForAi(
   };
 
   if (config.maskSecretsAndTokens) {
-    replacePattern(/\b(AIza[0-9A-Za-z\-_]{20,}|sk-[0-9A-Za-z\-_]{16,}|ghp_[0-9A-Za-z]{20,}|ya29\.[0-9A-Za-z\-_]+)\b/g, "TOKEN_PROTEJAT", "Token/Cheie API");
+    replacePattern(/\b(gsk_[0-9A-Za-z\-_]{8,}|AIza[0-9A-Za-z\-_]{20,}|sk-[0-9A-Za-z\-_]{16,}|ghp_[0-9A-Za-z]{20,}|ya29\.[0-9A-Za-z\-_]+)\b/g, "TOKEN_PROTEJAT", "Token/Cheie API");
     replacePattern(/(parola|password|pin|cod secret)\s*[:=]\s*[^\s,;]+/gi, "$1: [CONFIDENȚIAL]", "Parolă/PIN");
+    replacePattern(/\b(?:cod|otp|cod\s+de\s+(?:confirmare|acces|verificare|securitate))\b[^0-9]{0,20}(\d{4,8})\b/gi, "OTP_PROTEJAT", "Cod OTP");
   }
 
   if (config.maskCardsAndIban) {

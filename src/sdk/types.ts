@@ -115,6 +115,7 @@ export interface BudgetConfig {
   totalProjectCeilingEur: number;
   devCloudBudgetEur: number;
   userApprovedExtendedCeiling?: boolean;
+  maxLiveVoiceSecondsPerDay?: number;
 }
 
 export interface BudgetSnapshot {
