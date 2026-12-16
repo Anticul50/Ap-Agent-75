@@ -1330,7 +1330,7 @@ export default function App() {
                     { view: "modules", label: "Module AP (Hunter și celelalte)", Icon: Layers },
                     { view: "memory", label: "Memorie", Icon: Sparkles },
                     { view: "library", label: "Bibliotecă", Icon: BookOpen },
-                    { view: "settings", label: "Setări", Icon: Settings },
+                    { view: "history", label: "Istoric", Icon: Clock },
                   ] as const
                 ).map(({ view, label, Icon }) => (
                   <button
@@ -1347,16 +1347,17 @@ export default function App() {
 
                 <details
                   className="mt-2 border-t border-purple-900/30 pt-2"
-                  open={["integrations", "history", "models", "adk"].includes(activeView)}
+                  open={["settings", "integrations", "models", "adk"].includes(activeView)}
                 >
-                  <summary className="min-h-[44px] flex items-center px-4 cursor-pointer text-purple-300/80 font-semibold">
-                    Avansat
+                  <summary className="min-h-[44px] flex items-center gap-3 px-4 cursor-pointer text-purple-200 font-semibold">
+                    <Settings aria-hidden="true" className="w-4 h-4 shrink-0" />
+                    Setări
                   </summary>
                   <div className="flex flex-col gap-1.5 mt-1">
                     {(
                       [
+                        { view: "settings", label: "Asistent, voce și confidențialitate", Icon: Settings },
                         { view: "integrations", label: "Integrări și Google Workspace", Icon: Share2 },
-                        { view: "history", label: "Istoric", Icon: Clock },
                         { view: "models", label: "Modele AI", Icon: Cpu },
                         { view: "adk", label: "Google ADK (Android)", Icon: Smartphone },
                       ] as const
