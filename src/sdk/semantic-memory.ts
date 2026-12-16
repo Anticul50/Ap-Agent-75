@@ -1,0 +1,182 @@
+/**
+ * Memoria după sens (server). Alege amintirile relevante pentru o replică după înțeles,
+ * nu după cuvinte comune: „locuință” găsește „casă”, „bani” găsește „buget”.
+ *
+ * Lanț hibrid, ca la voce:
+ *   1. local  — model multilingv mic (paraphrase-multilingual-MiniLM-L12-v2) rulat pe server
+ *               cu Transformers.js; gratuit, fără API. Se descarcă o singură dată (~120 MB).
+ *   2. gemini — gemini-embedding-2 (cu cache: aceeași frază nu se plătește de două ori).
+ *   3. null   — dacă niciunul nu merge, apelantul păstrează selecția pe cuvinte de până acum.
+ *
+ * Vectorii nu se amestecă între furnizori: o căutare folosește un singur furnizor.
+ */
+import { createHash } from "node:crypto";
+import path from "node:path";
+
+export const LOCAL_EMBED_MODEL = "Xenova/paraphrase-multilingual-MiniLM-L12-v2";
+const RETRY_AFTER_FAILURE_MS = 10 * 60 * 1000;
+const SEMANTIC_TIMEOUT_MS = 6000;
+
+type Provider = "local" | "gemini";
+
+const state = {
+  local: { status: "idle" as "idle" | "loading" | "ready" | "failed", error: "", failedAt: 0 },
+  lastProvider: "" as Provider | "lexical" | "",
+  lastLatencyMs: 0,
+};
+
+let extractor: any = null;
+let loadingPromise: Promise<boolean> | null = null;
+const vectorCache = new Map<string, number[]>(); // cheie: furnizor + hash text
+
+function cacheKey(provider: Provider, text: string): string {
+  return `${provider}:${createHash("sha256").update(text).digest("hex")}`;
+}
+
+function remember(key: string, vec: number[]) {
+  if (vectorCache.size > 20000) vectorCache.delete(vectorCache.keys().next().value as string);
+  vectorCache.set(key, vec);
+}
+
+export function semanticMemoryStatus() {
+  return {
+    local: { ...state.local, model: LOCAL_EMBED_MODEL },
+    lastProvider: state.lastProvider,
+    lastLatencyMs: state.lastLatencyMs,
+    cachedVectors: vectorCache.size,
+  };
+}
+
+async function loadLocal(): Promise<boolean> {
+  if (state.local.status === "ready") return true;
+  if (state.local.status === "failed" && Date.now() - state.local.failedAt < RETRY_AFTER_FAILURE_MS) return false;
+  if (loadingPromise) return loadingPromise;
+  loadingPromise = (async () => {
+    try {
+      state.local.status = "loading";
+      const tf: any = await import("@huggingface/transformers");
+      tf.env.cacheDir =
+        process.env.AP_HF_CACHE_DIR || path.join(process.cwd(), ".ap-agent-models", "hf-cache");
+      extractor = await tf.pipeline("feature-extraction", LOCAL_EMBED_MODEL, { dtype: "q8" });
+      state.local.status = "ready";
+      state.local.error = "";
+      return true;
+    } catch (err: any) {
+      state.local.status = "failed";
+      state.local.failedAt = Date.now();
+      state.local.error = String(err?.message || err).slice(0, 300);
+      console.warn(`[memorie] Model local indisponibil: ${state.local.error}`);
+      return false;
+    } finally {
+      loadingPromise = null;
+    }
+  })();
+  return loadingPromise;
+}
+
+/** Pornește descărcarea modelului local în fundal, ca prima căutare să nu aștepte. */
+export function warmUpSemanticMemory(): void {
+  void loadLocal();
+}
+
+async function embedLocal(texts: string[]): Promise<number[][] | null> {
+  if (!(await loadLocal()) || !extractor) return null;
+  const missing = texts.filter((t) => !vectorCache.has(cacheKey("local", t)));
+  if (missing.length > 0) {
+    const out = await extractor(missing, { pooling: "mean", normalize: true });
+    const rows: number[][] = typeof out?.tolist === "function" ? out.tolist() : [];
+    if (rows.length !== missing.length) return null;
+    missing.forEach((t, i) => remember(cacheKey("local", t), rows[i]!));
+  }
+  return texts.map((t) => vectorCache.get(cacheKey("local", t))!);
+}
+
+async function embedWith(
+  embedOne: (text: string) => Promise<number[]>,
+  texts: string[]
+): Promise<number[][] | null> {
+  const vecs: number[][] = [];
+  for (const t of texts) {
+    const key = cacheKey("gemini", t);
+    let v = vectorCache.get(key);
+    if (!v) {
+      v = await embedOne(t);
+      if (!v || v.length === 0) return null;
+      remember(key, v);
+    }
+    vecs.push(v);
+  }
+  return vecs;
+}
+
+function cosine(a: number[], b: number[]): number {
+  let dot = 0;
+  let na = 0;
+  let nb = 0;
+  const n = Math.min(a.length, b.length);
+  for (let i = 0; i < n; i++) {
+    dot += a[i]! * b[i]!;
+    na += a[i]! * a[i]!;
+    nb += b[i]! * b[i]!;
+  }
+  return na && nb ? dot / (Math.sqrt(na) * Math.sqrt(nb)) : 0;
+}
+
+function withTimeout<T>(p: Promise<T>, ms: number): Promise<T | null> {
+  return new Promise((resolve) => {
+    const t = setTimeout(() => resolve(null), ms);
+    p.then(
+      (v) => {
+        clearTimeout(t);
+        resolve(v);
+      },
+      () => {
+        clearTimeout(t);
+        resolve(null);
+      }
+    );
+  });
+}
+
+export type MemoryLike = { key?: unknown; value?: unknown; priority?: unknown };
+
+function memoryText(m: MemoryLike): string {
+  return `${String(m.key ?? "")}: ${String(m.value ?? "")}`.slice(0, 600);
+}
+
+/**
+ * Alege cele mai relevante `limit` amintiri după sens. Amintirile cu prioritate 1 rămân mereu incluse.
+ * Întoarce null dacă nu s-a putut face căutarea după sens (apelantul păstrează selecția veche).
+ */
+export async function selectMemoryBySense<T extends MemoryLike>(
+  query: string,
+  items: T[],
+  limit: number,
+  geminiEmbed?: (text: string) => Promise<number[]>
+): Promise<{ items: T[]; provider: Provider } | null> {
+  const q = query.trim();
+  if (!q || !Array.isArray(items) || items.length <= limit) return null;
+  const t0 = Date.now();
+  const texts = items.map(memoryText);
+
+  let provider: Provider = "local";
+  let vecs = await withTimeout(embedLocal([q, ...texts]), SEMANTIC_TIMEOUT_MS);
+  if (!vecs && geminiEmbed) {
+    provider = "gemini";
+    vecs = await withTimeout(embedWith(geminiEmbed, [q, ...texts]), SEMANTIC_TIMEOUT_MS);
+  }
+  if (!vecs) {
+    state.lastProvider = "lexical";
+    return null;
+  }
+
+  const [qv, ...iv] = vecs;
+  const scored = items.map((item, i) => ({ item, score: cosine(qv!, iv[i]!) }));
+  const pinned = scored.filter((s) => Number(s.item.priority) === 1);
+  const rest = scored.filter((s) => Number(s.item.priority) !== 1).sort((a, b) => b.score - a.score);
+  const chosen = [...pinned, ...rest].slice(0, Math.max(limit, pinned.length)).map((s) => s.item);
+
+  state.lastProvider = provider;
+  state.lastLatencyMs = Date.now() - t0;
+  return { items: chosen, provider };
+}

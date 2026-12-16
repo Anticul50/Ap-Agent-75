@@ -495,6 +495,34 @@ export function retrieveContextForTurn(
   return combined;
 }
 
+/**
+ * Candidați pentru căutarea după sens pe server: întâi cele găsite pe cuvinte, apoi restul
+ * amintirilor active autorizate (după prioritate și noutate), până la `cap`.
+ * Serverul alege dintre ei, după înțeles, cele care contează pentru replica curentă.
+ */
+export function candidateMemoriesForTurn(
+  items: MemoryItem[],
+  query: string,
+  agentScope: AgentScope = "AP Agent",
+  cap = 150
+): MemoryItem[] {
+  const first = retrieveContextForTurn(items, query, agentScope, Math.min(cap, 40));
+  const seen = new Set(first.map((m) => m.id));
+  const rest = items
+    .filter(
+      (m) =>
+        !seen.has(m.id) &&
+        !m.validTo &&
+        (!Array.isArray(m.sharedWith) || m.sharedWith.includes(agentScope))
+    )
+    .sort(
+      (a, b) =>
+        (a.priority ?? 2) - (b.priority ?? 2) ||
+        String(b.updatedAt || "").localeCompare(String(a.updatedAt || ""))
+    );
+  return [...first, ...rest].slice(0, cap);
+}
+
 // ---------- AES-256-GCM Backup & Restore (Web Crypto API, procesare locală) ----------
 
 function bytesToBase64(bytes: Uint8Array): string {

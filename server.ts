@@ -30,6 +30,7 @@ import { registerVoiceHybridRoutes, makeSttProviders, makeTtsProviders, type Gem
 import { hybridSpeak, hybridTranscribe } from "./src/voice-hybrid/server/hybrid";
 import { buildConversationGuidance, type ClientClock } from "./src/sdk/conversation-guidance";
 import { createDefaultProviders } from "./src/sdk/providers.config";
+import { selectMemoryBySense, semanticMemoryStatus, warmUpSemanticMemory } from "./src/sdk/semantic-memory";
 import {
   fetchWeatherLive,
   fetchWebPageText,
@@ -977,11 +978,20 @@ async function runAgentTurn({
           .join("\n\n")
       : "";
   const relevantSkills = selectRelevantSkillsText(sanitizedMessage);
+  // Memoria după sens: dintre candidații trimiși de aplicație, cele mai relevante după înțeles
+  // (model local -> Gemini -> selecția pe cuvinte de până acum).
+  const bySense = await selectMemoryBySense(
+    sanitizedMessage,
+    Array.isArray(memory) ? memory : [],
+    14,
+    (text) => embedTextCached(text, "memory-sense")
+  );
+  const memoryForTurn = bySense ? bySense.items : Array.isArray(memory) ? memory.slice(0, 14) : [];
   const dynamicInstruction =
     getSystemInstruction(assistantName) +
     `\n\nPlaybook-uri și skill-uri active pentru această solicitare:\n${relevantSkills}` +
     buildOperationalContext({
-      memory,
+      memory: memoryForTurn,
       memoryEdges,
       tasks,
       reminders,
@@ -1719,6 +1729,12 @@ app.post("/api/tts", async (req, res) => {
 });
 
 registerVoiceHybridRoutes(app, geminiVoiceDeps());
+
+// Memoria după sens: modelul local se pregătește în fundal; starea e vizibilă pentru diagnoză.
+warmUpSemanticMemory();
+app.get("/api/memory/status", (_req, res) => {
+  res.json(semanticMemoryStatus());
+});
 
 // Quick action / command parser endpoint
 app.post("/api/command", async (req, res) => {

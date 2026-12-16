@@ -31,6 +31,7 @@ import type { CompanyProfile } from "./lib/company-search";
 import {
   migrateLegacyMemories,
   retrieveContextForTurn,
+  candidateMemoriesForTurn,
   upsertMemory,
 } from "./lib/agent-memory";
 import {
@@ -564,7 +565,8 @@ export default function App() {
   const sanitizedMemory = useMemo(
     () =>
       memoryActive
-        ? retrieveContextForTurn(memoryItems, inputMessage, "AP Agent", 14).map((m) => ({
+        ? // Candidați pentru memoria după sens: serverul alege dintre ei după înțeles.
+          candidateMemoriesForTurn(memoryItems, inputMessage, "AP Agent", 150).map((m) => ({
             ...m,
             value: sanitizeForAi(m.value, privacyConfig).sanitizedText,
           }))
