@@ -844,6 +844,7 @@ export function useAgentVoice({
   };
 
   const playBase64Wav = async (audioBase64: string, fallbackText?: string) => {
+    if (externalMicBusyRef.current) return;
     stopSpeaking(false);
     userCanceledSpeechRef.current = false;
     const runId = ++speechRunIdRef.current;
@@ -994,6 +995,8 @@ export function useAgentVoice({
    * La STOP sau la întrerupere, coada se oprește și nimic nu mai e redat.
    */
   const speakSentenceQueue = async (text: string) => {
+    // Un singur motor de voce: cât timp Gemini Live e activ, lanțul hibrid tace.
+    if (externalMicBusyRef.current) return;
     const clean = cleanTextForSpeech(text);
     if (!clean) return;
     stopSpeaking(false);
@@ -1048,6 +1051,8 @@ export function useAgentVoice({
     skipServerTts = false
   ) => {
     if (!text.trim()) return;
+    // Un singur motor de voce: cât timp Gemini Live e activ, lanțul hibrid tace.
+    if (externalMicBusyRef.current) return;
     speakingRef.current = true;
     engineRef.current?.disarmWakeWord();
 
@@ -1724,7 +1729,7 @@ export function useAgentVoice({
   );
 
   /** STOP global: oprește vocea, anulează răspunsul în curs și aruncă înregistrarea neterminată. */
-  const stopAll = () => {
+  const stopAll = (silent = false) => {
     if (listeningRef.current) {
       discardRecordingRef.current = true;
       stopRecordingInternal();
@@ -1732,7 +1737,7 @@ export function useAgentVoice({
     stopSpeaking(true);
     voiceTurnActiveRef.current = false;
     setProcessing(false);
-    callbacks.current.onInfo?.("Oprit.");
+    if (!silent) callbacks.current.onInfo?.("Oprit.");
   };
 
   return {

@@ -769,6 +769,7 @@ export default function App() {
     speakText,
     toggleSpeaking,
     stopSpeaking,
+    stopAll: stopVoiceAll,
   } = useAgentVoice({
     language: "ro-RO",
     rate: voiceSpeed,
@@ -778,7 +779,8 @@ export default function App() {
     tasks,
     reminders,
     routines,
-    externalMicBusy: liveActive,
+    // Gemini Live ocupă vocea din clipa în care începe conectarea, nu doar după.
+    externalMicBusy: liveActive || liveConnecting,
     history: messages.map((m) => ({ role: m.role, text: m.text })),
     // „Confirm” / „Anulează” rostite cât timp există acțiuni în așteptare: răspund direct, fără model.
     interceptUtterance: (text: string) => {
@@ -1158,6 +1160,12 @@ export default function App() {
     setTasks((prev) => prev.filter((t) => t.id !== id));
   };
 
+  /** Pornește Gemini Live doar după ce lanțul hibrid a tăcut și și-a anulat răspunsul în curs. */
+  const startLive = (mode?: "live" | "translate", lang?: string) => {
+    stopVoiceAll(true);
+    return startLiveSession(mode as any, lang as any);
+  };
+
   const lastMessage = messages[messages.length - 1];
 
   const handleAssistiveGesture = (ev: GestureEvent) => {
@@ -1505,7 +1513,7 @@ export default function App() {
                     stopLiveSession();
                   } else {
                     pauseWakeWord();
-                    void startLiveSession("live");
+                    void startLive("live");
                   }
                 }}
                 disabled={processingVoice}
@@ -1582,7 +1590,7 @@ export default function App() {
                         setVoiceError("");
                         unlockAudio(false);
                         pauseWakeWord();
-                        void startLiveSession("translate", liveTargetLang);
+                        void startLive("translate", liveTargetLang);
                       }}
                       className="min-h-[44px] px-3.5 py-1.5 rounded-full bg-[#181231] border border-purple-500/40 text-purple-200 hover:text-white hover:border-purple-400 text-xs font-semibold flex items-center gap-1.5 transition-all shadow-[0_0_10px_rgba(168,85,247,0.2)]"
                       title="Activează traducerea vocală în timp real cu gemini-4-live-translate"
@@ -1614,7 +1622,7 @@ export default function App() {
                       const newLang = e.target.value;
                       setLiveTargetLang(newLang);
                       stopLiveSession(true);
-                      setTimeout(() => void startLiveSession("translate", newLang), 150);
+                      setTimeout(() => void startLive("translate", newLang), 150);
                     }}
                     aria-label="Selectează limba țintă pentru traducere"
                     className="text-xs font-mono bg-[#16122d] text-emerald-300 border border-emerald-500/40 rounded-full px-3 py-1 focus:outline-hidden"
@@ -1765,7 +1773,7 @@ export default function App() {
                     stopLiveSession();
                   } else {
                     if (listening) void toggleListening();
-                    void startLiveSession();
+                    void startLive();
                   }
                 }}
               />
@@ -1920,7 +1928,7 @@ export default function App() {
             onToggleLive={() => {
               unlockAudio();
               if (liveActive) stopLiveSession();
-              else void startLiveSession();
+              else void startLive();
             }}
             voiceNotice={voiceNotice}
             voiceError={voiceError}

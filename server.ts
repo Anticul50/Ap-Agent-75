@@ -193,8 +193,25 @@ void createDefaultProviders()
   })
   .catch((err) => console.warn("[router] Groq indisponibil:", err?.message || err));
 
+/** Cereri care au nevoie de informații de pe internet sau actuale. */
+const WEB_INTENT_RE =
+  /(?:^|[^\p{L}])(?:internet|pe\s+net|online|web|google|navig|site|link|pagin[aă]\s+web|caut|c[ăa]ut[ăa]|g[ăa]se[șs]te|verific[ăa]\s+(?:pe|[îi]n|dac[ăa])|[șs]tir|nout[ăa][țt]i|ultim(?:a|ele|ul)\s+(?:[șs]tir|nout|versiun|veste|date|informa)|actual|recent|de\s+azi|ast[ăa]zi\s+(?:[îi]n|la|pe)|curs(?:ul)?\s+(?:euro|dolar|valut|bnr)|bitcoin|crypto|scor|meci|pre[țt]|c[âa]t\s+cost|program(?:ul)?\s+(?:de\s+)?(?:lucru|func[țt]ionare)|deschis\s+acum|adres[ăa]|unde\s+(?:se\s+afl|g[ăa]sesc|este)|cine\s+(?:este|e)\s+(?:acum|actualul|actuala|pre[șs]edint|premier|ministr|directorul|ceo))/iu;
+
+export function wantsWebInfo(message: string): boolean {
+  return WEB_INTENT_RE.test(message);
+}
+
+/** Modelul spune că nu poate naviga / nu are acces la internet: atunci reluăm cu căutare web. */
+const NO_WEB_CLAIM_RE =
+  /(?:nu\s+(?:pot|am\s+(?:acces|posibilitatea|capacitatea)|sunt\s+capabil|dispun)|f[ăa]r[ăa]\s+acces|__NEED_WEB__)[^.!?]{0,80}(?:internet|navig|web|online|c[ăa]ut|acces|timp\s+real|informa[țt]ii\s+actuale|site)|__NEED_WEB__/iu;
+
+export function claimsNoWeb(reply: string): boolean {
+  return NO_WEB_CLAIM_RE.test(reply);
+}
+
 /** Cereri care au nevoie de uneltele Gemini (web, vreme, audit, adrese, documente). */
 function needsGeminiTools(message: string, attachmentsCount: number): boolean {
+  if (wantsWebInfo(message)) return true;
   if (attachmentsCount > 0) return true;
   if (/https?:\/\/\S+/i.test(message)) return true;
   // Rădăcini de cuvinte (fără \b la final, ca să prindă „vremea”, „firmei”, „companiile”).
@@ -209,11 +226,15 @@ const ROUTER_JSON_FORMAT = `
 Răspunde DOAR cu un obiect JSON valid, fără alt text: {"reply": "...", "actions": [...]}.
 - "reply": răspunsul tău în română, după regulile de mai sus.
 - "actions": listă (de obicei goală). Tipuri permise: add_task {title, category, priority, dueDate}, complete_task {title}, add_reminder {title, remindAt "YYYY-MM-DDTHH:mm" ora locală, repeat once|daily|weekdays}, add_routine {title, triggerTime "HH:mm", days, prompt}, save_memory {key, value, memoryType}, delete_memory {key}, request_device_access {resource contacts|location|clipboard|files}.
-- Propune acțiuni doar când utilizatorul le cere sau sunt clar utile. Nu inventa alte tipuri.`;
+- Propune acțiuni doar când utilizatorul le cere sau sunt clar utile. Nu inventa alte tipuri.
+- Tu nu ai căutare web în acest pas, dar sistemul are. Dacă răspunsul cere informații de pe internet, actuale sau verificate online, NU spune că nu poți naviga: răspunde exact {"reply": "__NEED_WEB__", "actions": []}.`;
 
 const agencyOrchestrator = new ApAgencyOrchestrator(hybridRouter);
 
 const getSystemInstruction = (name = "AP Agent") => `Numele tău este ${name}. Ești interlocutorul, partenerul de gândire și directorul operațional personal al utilizatorului. Misiunea ta este să-i crești autonomia: să-l ajuți să gândească, să creeze și să transforme intențiile în rezultate, cu mai puțin efort din partea lui. El stabilește direcția și păstrează decizia finală.
+
+Ce poți:
+- Ai căutare pe internet (Google) și citire de pagini web prin unelte. Nu spune niciodată că nu poți naviga sau că nu ai acces la internet: când ai nevoie de informații actuale, folosește căutarea. Dacă într-un anumit pas unealta nu e disponibilă, spune „verific” și sistemul reia cu căutare.
 
 Cum ești:
 - Vorbești în română firească, ca într-o conversație între adulți: direct, cald fără familiaritate forțată, fără lingușire și fără ton de call-center.
@@ -945,6 +966,7 @@ async function runAgentTurn({
   attachments = [],
   fastVoice = false,
   clock = {},
+  forceWeb = false,
 }: {
   message: string;
   history?: any[];
@@ -957,6 +979,43 @@ async function runAgentTurn({
   attachments?: ServerAttachmentRecord[];
   fastVoice?: boolean;
   clock?: ClientClock;
+  forceWeb?: boolean;
+}): Promise<{ reply: string; actions: any[]; sources?: Array<{ title: string; url: string }>; provider?: string }> {
+  const result = await runAgentTurnOnce({ message, history, memory, memoryEdges, tasks, reminders, routines, assistantName, attachments, fastVoice, clock, forceWeb });
+  // Dacă modelul a spus că nu poate căuta pe internet, reluăm o singură dată cu căutare web.
+  if (!forceWeb && process.env.GEMINI_API_KEY && claimsNoWeb(result.reply || "")) {
+    console.log("[agent] Răspuns fără web detectat; reiau cu căutare web.");
+    return runAgentTurnOnce({ message, history, memory, memoryEdges, tasks, reminders, routines, assistantName, attachments, fastVoice: false, clock, forceWeb: true });
+  }
+  return result;
+}
+
+async function runAgentTurnOnce({
+  message,
+  history = [],
+  memory = [],
+  memoryEdges = [],
+  tasks = [],
+  reminders = [],
+  routines = [],
+  assistantName = "AP Agent",
+  attachments = [],
+  fastVoice = false,
+  clock = {},
+  forceWeb = false,
+}: {
+  message: string;
+  history?: any[];
+  memory?: any[];
+  memoryEdges?: any[];
+  tasks?: any[];
+  reminders?: any[];
+  routines?: any[];
+  assistantName?: string;
+  attachments?: ServerAttachmentRecord[];
+  fastVoice?: boolean;
+  clock?: ClientClock;
+  forceWeb?: boolean;
 }): Promise<{ reply: string; actions: any[]; sources?: Array<{ title: string; url: string }>; provider?: string }> {
   if (attachments.length === 0) {
     const deterministic = await tryResolveLibraryOrLawQuery(message);
@@ -1003,7 +1062,7 @@ async function runAgentTurn({
 
   // Conversația obișnuită merge întâi pe Groq; uneltele (web, documente, vreme) rămân pe Gemini.
   // Routerul încearcă: Groq -> Gemini -> mod degradat. Același drum când Gemini lipsește sau bugetul e atins.
-  const groqFirst = groqReady && !needsGeminiTools(sanitizedMessage, attachments.length);
+  const groqFirst = !forceWeb && groqReady && !needsGeminiTools(sanitizedMessage, attachments.length);
   if (groqFirst || !process.env.GEMINI_API_KEY || !defaultBudgetGuard.canSpend(0.01).allowed) {
     const critique = runDeterministicCritique(sanitizedMessage, {
       blockedTasksCount: Array.isArray(tasks)
@@ -1087,7 +1146,7 @@ async function runAgentTurn({
   const wantsAudit = /\b(audit|auditeaz[ăa]|analiz[ăa]\s+complet[ăa]|due\s+diligence)\b/i.test(sanitizedMessage);
   const wantsScrape = /\b(scrap|extrage\s+date|citeste\s+site|analizeaz[ăa]\s+site)\b/i.test(sanitizedMessage);
   const wantsWeather = /\b(vreme|meteo|plou[ăa]|ninge|grade|temperatur[ăa]|prognoz[ăa])\b/i.test(sanitizedMessage);
-  const wantsWebSearch = /\b(caut[ăa]\s+(?:pe\s+)?(?:net|internet|google|online)|pe\s+net|pe\s+internet|știr|stir|curs(?:ul)?\s+(?:euro|dolar|valut|bnr)|bitcoin|crypto|scor(?:ul)?\s+meci|nout[ăa][țt]i\s+(?:de\s+azi|din)|pre[țt](?:ul|uri)\s+(?:la|pentru)|cel\s+mai\s+bun\s+\w+\s+din\s+202[567])\b/i.test(
+  const wantsWebSearch = forceWeb || /\b(caut[ăa]\s+(?:pe\s+)?(?:net|internet|google|online)|pe\s+net|pe\s+internet|știr|stir|curs(?:ul)?\s+(?:euro|dolar|valut|bnr)|bitcoin|crypto|scor(?:ul)?\s+meci|nout[ăa][țt]i\s+(?:de\s+azi|din)|pre[țt](?:ul|uri)\s+(?:la|pentru)|cel\s+mai\s+bun\s+\w+\s+din\s+202[567])\b/i.test(
     sanitizedMessage
   );
 
@@ -1232,6 +1291,8 @@ async function runAgentTurn({
       : "";
 
   const needsExternalTools = Boolean(
+    forceWeb ||
+    wantsWebInfo(sanitizedMessage) ||
     urlMatch ||
       wantsAudit ||
       wantsScrape ||
