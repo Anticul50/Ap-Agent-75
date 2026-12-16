@@ -6,6 +6,14 @@ import {
   type VoiceController,
   type VoiceMachineStateName,
 } from "../sdk/voice-machine";
+import {
+  BARGE_IN_MIN_SPEECH_MS,
+  END_OF_TURN_SILENCE_MS,
+  MAX_CONTINUATIONS,
+  endsWithContinuation,
+  isStopCommand,
+  mergeContinuation,
+} from "../voice-hybrid/turn-policy";
 
 const SILENT_WAV_DATA_URI =
   "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
@@ -230,6 +238,37 @@ export function useAgentVoice({
   const ttsUnlockedRef = useRef(false);
   const processingHandsFreeRef = useRef(false);
 
+  // Ture de conversație: fiecare cerere poartă numărul turei. La STOP sau la întrerupere numărul
+  // crește, cererile în curs se anulează, iar orice răspuns întârziat (text sau audio) e ignorat.
+  const turnIdRef = useRef(0);
+  const inflightAbortRef = useRef<AbortController | null>(null);
+  const discardRecordingRef = useRef(false);
+  // Idee neterminată („…și”, „…pentru că”): fragmentul se păstrează și se lipește de continuare.
+  const pendingPrefixRef = useRef("");
+  const continuationCountRef = useRef(0);
+  // Ascultare în timpul redării, pentru întrerupere (doar în conversația continuă).
+  const bargeStreamRef = useRef<MediaStream | null>(null);
+  const bargeRafRef = useRef<number | null>(null);
+
+  const cancelTurn = () => {
+    turnIdRef.current += 1;
+    try {
+      inflightAbortRef.current?.abort();
+    } catch {}
+    inflightAbortRef.current = null;
+    pendingPrefixRef.current = "";
+    continuationCountRef.current = 0;
+  };
+
+  const stopBargeMonitor = () => {
+    if (bargeRafRef.current !== null) {
+      cancelAnimationFrame(bargeRafRef.current);
+      bargeRafRef.current = null;
+    }
+    bargeStreamRef.current?.getTracks().forEach((t) => t.stop());
+    bargeStreamRef.current = null;
+  };
+
   const contextRef = useRef({ memory, tasks, reminders, routines, history });
   contextRef.current = { memory, tasks, reminders, routines, history };
 
@@ -360,7 +399,10 @@ export function useAgentVoice({
   };
 
   const stopSpeaking = (fromUser = true) => {
+    stopBargeMonitor();
     if (fromUser) {
+      // STOP de la utilizator: anulează și răspunsul în curs, nu doar vocea.
+      cancelTurn();
       userCanceledSpeechRef.current = true;
       voiceTurnActiveRef.current = false;
       voiceCtrlRef.current?.send({ type: "INTERRUPT_SPEECH", resumeListening: false });
@@ -399,11 +441,20 @@ export function useAgentVoice({
       return;
     }
 
+    if (isStopCommand(clean)) {
+      stopSpeaking(true);
+      callbacks.current.onInfo?.("M-am oprit. Spune-mi când continuăm.");
+      return;
+    }
+
     processingHandsFreeRef.current = true;
     voiceTurnActiveRef.current = false;
     userCanceledSpeechRef.current = false;
     setProcessing(true);
     callbacks.current.onText(clean);
+    const turn = turnIdRef.current;
+    const controller = new AbortController();
+    inflightAbortRef.current = controller;
 
     try {
       const ctx = contextRef.current;
@@ -422,9 +473,13 @@ export function useAgentVoice({
           includeAudio: true,
           voiceName: cfg.voiceName,
           fastVoice: true,
+          clientTime: new Date().toISOString(),
+          timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
         }),
+        signal: controller.signal,
       });
       const data = await res.json();
+      if (turnIdRef.current !== turn) return;
       if (!res.ok || data.error) {
         callbacks.current.onError(data.error || `Eroare server (${res.status}).`);
         return;
@@ -442,10 +497,12 @@ export function useAgentVoice({
         );
       }
     } catch (err: any) {
+      if (err?.name === "AbortError" || turnIdRef.current !== turn) return;
       callbacks.current.onError(
         "Eroare comunicare: " + (err?.message || "necunoscută")
       );
     } finally {
+      if (inflightAbortRef.current === controller) inflightAbortRef.current = null;
       processingHandsFreeRef.current = false;
       setProcessing(false);
       // If speech playback didn't take over, immediately re-arm hands-free listening
@@ -516,6 +573,89 @@ export function useAgentVoice({
         }
       }, 300);
     }
+  };
+
+  /** Utilizatorul a început să vorbească peste agent: oprim vocea imediat și ascultăm. */
+  const interruptByUser = () => {
+    stopBargeMonitor();
+    stopSpeaking(false);
+    userCanceledSpeechRef.current = false;
+    voiceTurnActiveRef.current = true;
+    callbacks.current.onInfo?.("Te ascult...");
+    if (!listeningRef.current && !externalMicBusyRef.current) void toggleListening();
+  };
+
+  /**
+   * Ascultă cât timp agentul vorbește (doar în conversația continuă). Dacă utilizatorul vorbește
+   * peste agent mai mult de BARGE_IN_MIN_SPEECH_MS, redarea se oprește. Pragul se calibrează
+   * în primele 400 ms pe ecoul rămas după anularea ecoului din browser.
+   */
+  const startBargeMonitor = async () => {
+    if (!continuousConversationRef.current || bargeStreamRef.current || externalMicBusyRef.current) return;
+    if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) return;
+    const runAtStart = speechRunIdRef.current;
+    let stream: MediaStream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      });
+    } catch {
+      return;
+    }
+    if (speechRunIdRef.current !== runAtStart || !speakingRef.current || bargeStreamRef.current) {
+      stream.getTracks().forEach((t) => t.stop());
+      return;
+    }
+    bargeStreamRef.current = stream;
+    const ctx = getOrCreateAudioContext();
+    if (!ctx) {
+      stopBargeMonitor();
+      return;
+    }
+    const source = ctx.createMediaStreamSource(stream);
+    const analyser = ctx.createAnalyser();
+    analyser.fftSize = 512;
+    source.connect(analyser);
+    const data = new Uint8Array(analyser.fftSize);
+    const startedAt = Date.now();
+    let noiseFloor = 0.01;
+    let loudSince: number | null = null;
+
+    const tick = () => {
+      if (bargeStreamRef.current !== stream) {
+        try {
+          source.disconnect();
+        } catch {}
+        return;
+      }
+      analyser.getByteTimeDomainData(data);
+      let sumSq = 0;
+      for (let i = 0; i < data.length; i++) {
+        const v = (data[i]! - 128) / 128;
+        sumSq += v * v;
+      }
+      const rms = Math.sqrt(sumSq / data.length);
+      const now = Date.now();
+      if (now - startedAt < 400) {
+        noiseFloor = Math.max(noiseFloor, rms);
+      } else {
+        const threshold = Math.max(0.035, noiseFloor * 2.5);
+        if (rms > threshold) {
+          if (loudSince === null) loudSince = now;
+          if (now - loudSince >= BARGE_IN_MIN_SPEECH_MS) {
+            try {
+              source.disconnect();
+            } catch {}
+            interruptByUser();
+            return;
+          }
+        } else {
+          loudSince = null;
+        }
+      }
+      bargeRafRef.current = requestAnimationFrame(tick);
+    };
+    bargeRafRef.current = requestAnimationFrame(tick);
   };
 
   const speakWithBrowserFallback = (text: string) => {
@@ -643,16 +783,22 @@ export function useAgentVoice({
       source.buffer = decoded;
       source.playbackRate.value = rate;
       source.connect(ctx.destination);
+      const runId = speechRunIdRef.current;
       activeSourceRef.current = source;
       voiceCtrlRef.current?.send({ type: "START_SPEAKING" });
       engineRef.current?.disarmWakeWord();
       setSpeaking(true);
+      speakingRef.current = true;
       source.onended = () => {
+        // O redare oprită (STOP sau întrerupere) nu mai pornește nimic după ea.
+        if (speechRunIdRef.current !== runId) return;
+        stopBargeMonitor();
         activeSourceRef.current = null;
         setSpeaking(false);
         maybeContinueConversation();
       };
       source.start(0);
+      void startBargeMonitor();
       return true;
     } catch {
       return false;
@@ -686,6 +832,7 @@ export function useAgentVoice({
       setSpeaking(true);
       audio.onended = () => {
         if (speechRunIdRef.current === runId) {
+          stopBargeMonitor();
           revokeCurrentObjectUrl();
           setSpeaking(false);
           maybeContinueConversation();
@@ -699,6 +846,7 @@ export function useAgentVoice({
       };
 
       await audio.play();
+      void startBargeMonitor();
     } catch {
       revokeCurrentObjectUrl();
       try {
@@ -733,14 +881,18 @@ export function useAgentVoice({
     }
 
     if (!skipServerTts) {
+      const turnAtStart = turnIdRef.current;
       try {
         const res = await fetch("/api/tts", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ text, voiceName }),
         });
+        // Dacă între timp ai spus STOP, vocea sosită târziu nu se mai redă.
+        if (turnIdRef.current !== turnAtStart) return;
         if (res.ok) {
           const data = await res.json();
+          if (turnIdRef.current !== turnAtStart) return;
           if (data.audioBase64) {
             await playBase64Wav(data.audioBase64, text);
             return;
@@ -870,6 +1022,13 @@ export function useAgentVoice({
         stream.getTracks().forEach((track) => track.stop());
         streamRef.current = null;
 
+        if (discardRecordingRef.current) {
+          // Oprit de utilizator: înregistrarea nu se trimite.
+          discardRecordingRef.current = false;
+          voiceTurnActiveRef.current = false;
+          return;
+        }
+
         const rearmWakeIfNeeded = () => {
           if (
             wakeWordEnabledRef.current &&
@@ -931,7 +1090,10 @@ export function useAgentVoice({
         }
 
         setProcessing(true);
-        callbacks.current.onInfo?.(`${assistantName} transcrie și procesează...`);
+        const turn = turnIdRef.current;
+        const controller = new AbortController();
+        inflightAbortRef.current = controller;
+        const stale = () => turnIdRef.current !== turn;
 
         try {
           const base64Audio = await new Promise<string>((resolve, reject) => {
@@ -945,7 +1107,98 @@ export function useAgentVoice({
             reader.onerror = () => reject(new Error("Eroare la citirea fișierului audio."));
             reader.readAsDataURL(uploadBlob);
           });
+          if (stale()) return;
 
+          // 1. Ascultare: lanțul hibrid de pe server (Groq Whisper -> Gemini).
+          callbacks.current.onInfo?.(`${assistantName} ascultă ce ai spus...`);
+          let heard = "";
+          try {
+            const sttRes = await fetch("/api/voice/stt", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ audio: base64Audio, mimeType: uploadMime }),
+              signal: controller.signal,
+            });
+            if (sttRes.ok) {
+              const stt = await sttRes.json();
+              heard = String(stt?.text || "").trim();
+            }
+          } catch (sttErr: any) {
+            if (sttErr?.name === "AbortError") return;
+          }
+          if (stale()) return;
+
+          if (heard) {
+            // 2. „Stop”, „Stai”, „Gata”: nu răspundem nimic, rămânem pe subiect.
+            if (isStopCommand(heard)) {
+              pendingPrefixRef.current = "";
+              continuationCountRef.current = 0;
+              voiceTurnActiveRef.current = false;
+              callbacks.current.onInfo?.("M-am oprit. Spune-mi când continuăm.");
+              return;
+            }
+
+            // 3. Idee neterminată („…și”, „…pentru că”): mai ascultăm și lipim continuarea.
+            const combined = mergeContinuation(pendingPrefixRef.current, heard);
+            if (endsWithContinuation(combined) && continuationCountRef.current < MAX_CONTINUATIONS) {
+              pendingPrefixRef.current = combined;
+              continuationCountRef.current += 1;
+              callbacks.current.onText(combined);
+              callbacks.current.onInfo?.("Continuă, te ascult...");
+              voiceTurnActiveRef.current = true;
+              setTimeout(() => {
+                if (!stale() && !listeningRef.current && !externalMicBusyRef.current) void toggleListening();
+              }, 150);
+              return;
+            }
+            pendingPrefixRef.current = "";
+            continuationCountRef.current = 0;
+            callbacks.current.onText(combined);
+
+            // 4. Răspunsul, prin routerul existent. Ora și fusul orar vin de pe dispozitiv.
+            callbacks.current.onInfo?.(`${assistantName} se gândește...`);
+            const ctxData = contextRef.current;
+            const chatRes = await fetch("/api/chat", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                message: combined,
+                history: (ctxData.history || []).slice(-30),
+                memory: ctxData.memory || [],
+                tasks: ctxData.tasks || [],
+                reminders: ctxData.reminders || [],
+                routines: ctxData.routines || [],
+                assistantName,
+                includeAudio: true,
+                voiceName,
+                fastVoice: true,
+                clientTime: new Date().toISOString(),
+                timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+              }),
+              signal: controller.signal,
+            });
+            const chatData = await chatRes.json();
+            if (stale()) return;
+            if (!chatRes.ok || chatData.error) {
+              callbacks.current.onError(chatData.error || `Eroare server (${chatRes.status}).`);
+              return;
+            }
+            if (chatData.reply && callbacks.current.onAudioResult) {
+              callbacks.current.onAudioResult(
+                combined,
+                chatData.reply,
+                chatData.audioBase64,
+                Array.isArray(chatData.actions) ? chatData.actions : [],
+                Boolean(chatData.ttsUnavailable),
+                Array.isArray(chatData.sources) ? chatData.sources : [],
+                Boolean(chatData.degraded)
+              );
+            }
+            return;
+          }
+
+          // Rezervă: transcrierea n-a mers -> fluxul vechi, într-un singur apel (Gemini multimodal).
+          callbacks.current.onInfo?.(`${assistantName} transcrie și procesează...`);
           const res = await fetch("/api/voice-audio", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -961,9 +1214,11 @@ export function useAgentVoice({
               history: contextRef.current.history.slice(-10),
               includeAudio: true,
             }),
+            signal: controller.signal,
           });
 
           const rawText = await res.text();
+          if (stale()) return;
           let data: any = {};
           try {
             data = JSON.parse(rawText);
@@ -976,6 +1231,11 @@ export function useAgentVoice({
             return;
           }
 
+          if (data.transcript && isStopCommand(data.transcript)) {
+            voiceTurnActiveRef.current = false;
+            callbacks.current.onInfo?.("M-am oprit. Spune-mi când continuăm.");
+            return;
+          }
           if (data.transcript) {
             callbacks.current.onText(data.transcript);
           }
@@ -991,11 +1251,13 @@ export function useAgentVoice({
             );
           }
         } catch (err: any) {
+          if (err?.name === "AbortError" || stale()) return;
           voiceCtrlRef.current?.send({ type: "ERROR", message: err?.message || "Eroare procesare vocală" });
           callbacks.current.onError(
             "Eroare la procesarea vocală: " + (err?.message || "necunoscută")
           );
         } finally {
+          if (inflightAbortRef.current === controller) inflightAbortRef.current = null;
           setProcessing(false);
           voiceCtrlRef.current?.send({ type: "PROCESS_COMPLETE", hasAudioReply: speakingRef.current });
           rearmWakeIfNeeded();
@@ -1087,12 +1349,13 @@ export function useAgentVoice({
               }
             }
 
-            // Auto-stop after 800ms of silence once speech was detected (min 600ms total)
+            // Finalul ideii: o pauză scurtă nu te taie. Așteptăm END_OF_TURN_SILENCE_MS de liniște
+            // (înainte 800 ms); dacă fraza se termină în „și…”, „pentru că…”, ascultăm mai departe.
             if (
               autoStopOnSilence &&
               speechStartedAt &&
               now - startedAt > 600 &&
-              now - lastLoudAt > 800
+              now - lastLoudAt > END_OF_TURN_SILENCE_MS
             ) {
               stopRecordingInternal();
               return;
@@ -1240,7 +1503,31 @@ export function useAgentVoice({
     };
   }, []);
 
+  // La închiderea componentei: eliberăm microfonul de întrerupere și anulăm cererile în curs.
+  useEffect(
+    () => () => {
+      stopBargeMonitor();
+      try {
+        inflightAbortRef.current?.abort();
+      } catch {}
+    },
+    []
+  );
+
+  /** STOP global: oprește vocea, anulează răspunsul în curs și aruncă înregistrarea neterminată. */
+  const stopAll = () => {
+    if (listeningRef.current) {
+      discardRecordingRef.current = true;
+      stopRecordingInternal();
+    }
+    stopSpeaking(true);
+    voiceTurnActiveRef.current = false;
+    setProcessing(false);
+    callbacks.current.onInfo?.("Oprit.");
+  };
+
   return {
+    stopAll,
     listening,
     processing,
     speaking,
