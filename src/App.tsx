@@ -4,6 +4,7 @@
  */
 
 import React, { useState, useEffect, useRef, useMemo } from "react";
+import { classifyAction, describeAction, isCancelUtterance, isConfirmUtterance } from "./sdk/action-policy";
 import {
   Mic, Volume2, VolumeX, Send, Plus, CheckCircle2,
   Circle, Trash2, Calendar as CalendarIcon, Clock, FileText, Settings,
@@ -104,6 +105,10 @@ export default function App() {
   const [showKeyboard, setShowKeyboard] = useState(false);
   const [voiceSpeed, setVoiceSpeed] = useState(1);
   const [voiceNotice, setVoiceNotice] = useState("");
+  // Acțiuni propuse de agent care așteaptă confirmarea utilizatorului (ștergeri, date de pe telefon…).
+  const [pendingActions, setPendingActions] = useState<Array<{ id: string; action: AgentAction; label: string }>>([]);
+  const pendingActionsRef = useRef(pendingActions);
+  pendingActionsRef.current = pendingActions;
   const [voiceError, setVoiceError] = useState("");
   const [dueAlert, setDueAlert] = useState<string | null>(null);
   const [gesturesEnabled, setGesturesEnabled] = useState(false);
@@ -307,7 +312,8 @@ export default function App() {
     }
   }, [googleToken]);
 
-  const executeAgentActions = (actions: AgentAction[]): string[] => {
+  /** Execută efectiv acțiunile și raportează rezultatul real (✓ făcut, ✗ nereușit). */
+  const runActionsNow = (actions: AgentAction[]): string[] => {
     if (!Array.isArray(actions) || actions.length === 0) return [];
     const summaries: string[] = [];
     let nextMem = memoryItems;
@@ -326,19 +332,23 @@ export default function App() {
           dueDate: act.dueDate || "Astăzi",
         };
         setTasks((prev) => [newTask, ...prev]);
-        summaries.push(`Task adăugat: ${act.title}`);
+        summaries.push(`✓ Sarcină adăugată: ${act.title}`);
         appendJournal("voice_add_task", act.title);
       } else if (act.type === "complete_task" && act.title) {
         const query = act.title.toLowerCase();
-        setTasks((prev) =>
-          prev.map((t) =>
-            t.title.toLowerCase().includes(query)
-              ? { ...t, completed: true, status: "Verificată" }
-              : t
-          )
+        const matchIds = new Set(
+          tasks.filter((t) => !t.completed && t.title.toLowerCase().includes(query)).map((t) => t.id)
         );
-        summaries.push(`Task finalizat: ${act.title}`);
-        appendJournal("voice_complete_task", act.title);
+        if (matchIds.size === 0) {
+          summaries.push(`✗ Nu am găsit o sarcină deschisă: ${act.title}`);
+          appendJournal("voice_complete_task_not_found", act.title);
+          continue;
+        }
+        setTasks((prev) =>
+          prev.map((t) => (matchIds.has(t.id) ? { ...t, completed: true, status: "Verificată" } : t))
+        );
+        summaries.push(`✓ Finalizat: ${act.title}${matchIds.size > 1 ? ` (${matchIds.size} sarcini)` : ""}`);
+        appendJournal("voice_complete_task", `${act.title} (${matchIds.size})`);
       } else if (act.type === "add_reminder" && act.title) {
         const pad = (n: number) => String(n).padStart(2, "0");
         const fallbackDate = new Date(Date.now() + 15 * 60 * 1000);
@@ -352,7 +362,7 @@ export default function App() {
           fired: false,
         };
         setReminders((prev) => [newRem, ...prev]);
-        summaries.push(`Memento setat: ${act.title}`);
+        summaries.push(`✓ Memento setat: ${act.title} (${newRem.remindAt})`);
         appendJournal("voice_add_reminder", `${act.title} (${newRem.remindAt})`);
       } else if (act.type === "add_routine" && act.title) {
         const newRt: Routine = {
@@ -364,7 +374,7 @@ export default function App() {
           active: true,
         };
         setRoutines((prev) => [newRt, ...prev]);
-        summaries.push(`Rutină creată: ${act.title}`);
+        summaries.push(`✓ Rutină creată: ${act.title}`);
         appendJournal("voice_add_routine", `${act.title} (${newRt.triggerTime})`);
       } else if (act.type === "save_memory" && act.key && act.value) {
         const outcome = upsertMemory(nextMem, nextEdges, {
@@ -386,7 +396,7 @@ export default function App() {
             : outcome.status === "duplicate_merged"
             ? " (consolidat)"
             : "";
-        summaries.push(`Memorat: ${act.key}${statusTag}`);
+        summaries.push(`✓ Reținut: ${act.key}${statusTag}`);
         appendJournal("voice_save_memory", `${act.key}: ${act.value}${statusTag}`);
       } else if (act.type === "delete_memory" && act.key) {
         const keyLower = act.key.toLowerCase();
@@ -395,12 +405,17 @@ export default function App() {
             .filter((m) => m.key.toLowerCase().includes(keyLower))
             .map((m) => m.id)
         );
+        if (removedIds.size === 0) {
+          summaries.push(`✗ Nu am găsit în memorie: ${act.key}`);
+          appendJournal("voice_delete_memory_not_found", act.key);
+          continue;
+        }
         nextMem = nextMem.filter((m) => !removedIds.has(m.id));
         nextEdges = nextEdges.filter(
           (e) => !removedIds.has(e.fromId) && (!e.toId || !removedIds.has(e.toId))
         );
         memChanged = true;
-        summaries.push(`Șters din memorie: ${act.key}`);
+        summaries.push(`✓ Șters din memorie: ${act.key}${removedIds.size > 1 ? ` (${removedIds.size} intrări)` : ""}`);
         appendJournal("voice_delete_memory", act.key);
       } else if (act.type === "open_hunter" && act.company) {
         const comp = act.company as CompanyProfile;
@@ -422,11 +437,11 @@ export default function App() {
           nextEdges = outcome.edges;
           memChanged = true;
         }
-        summaries.push(`Fișă Hunter încărcată: ${comp.name || act.title || "Companie"}`);
+        summaries.push(`✓ Fișă Hunter încărcată: ${comp.name || act.title || "Companie"}`);
         appendJournal("hunter_company_lookup", comp.name || comp.cui || "Companie");
       } else if (act.type === "request_device_access") {
         const resType: DeviceResourceType = act.resource || "contacts";
-        summaries.push(`Solicitare acces dispozitiv: ${resType}`);
+        summaries.push(`✓ Cerere de acces trimisă telefonului: ${resType} (rezultatul apare separat)`);
         void requestPhoneResourceAccess(resType).then((result) => {
           appendJournal(`device_access_${resType}`, result.summary);
           if (result.ok && result.data) {
@@ -466,6 +481,84 @@ export default function App() {
     }
 
     return summaries;
+  };
+
+  /**
+   * Poarta acțiunilor: modelul doar propune. Acțiunile sigure se execută și se raportează cu
+   * rezultatul real; cele care cer confirmare așteaptă; tipurile necunoscute sunt blocate.
+   */
+  const executeAgentActions = (actions: AgentAction[]): string[] => {
+    if (!Array.isArray(actions) || actions.length === 0) return [];
+    const safe: AgentAction[] = [];
+    const waiting: Array<{ id: string; action: AgentAction; label: string }> = [];
+    const summaries: string[] = [];
+    for (const act of actions) {
+      let risk = classifyAction(act);
+      // Finalizarea a mai multor sarcini deodată cere confirmare.
+      if (risk === "safe" && act.type === "complete_task" && act.title) {
+        const q = act.title.toLowerCase();
+        if (tasks.filter((t) => !t.completed && t.title.toLowerCase().includes(q)).length > 1) risk = "confirm";
+      }
+      const label = describeAction(act);
+      if (risk === "safe") safe.push(act);
+      else if (risk === "confirm") {
+        waiting.push({ id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, action: act, label });
+        summaries.push(`⏳ Aștept confirmarea: ${label}`);
+        appendJournal("action_pending_confirmation", label);
+      } else {
+        summaries.push(`✗ Blocat (acțiune necunoscută): ${label}`);
+        appendJournal("action_blocked", label);
+      }
+    }
+    const done = runActionsNow(safe);
+    if (waiting.length > 0) {
+      setPendingActions((prev) => [...prev, ...waiting]);
+      setVoiceNotice(
+        `Aștept confirmarea ta pentru: ${waiting.map((w) => w.label).join("; ")}. Spune „confirm” sau „anulează”.`
+      );
+    }
+    return [...done, ...summaries];
+  };
+
+  const addModelNote = (text: string, executed?: string[]) => {
+    setMessages((prev) => [
+      ...prev,
+      {
+        id: `${Date.now()}-note`,
+        role: "model",
+        text,
+        executedActions: executed,
+        timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+      },
+    ]);
+  };
+
+  /** Confirmarea utilizatorului: execută acțiunile în așteptare și raportează rezultatul real. */
+  const confirmPendingActions = (): string => {
+    const list = pendingActionsRef.current;
+    if (list.length === 0) return "";
+    setPendingActions([]);
+    const results = runActionsNow(list.map((p) => p.action));
+    appendJournal("action_confirmed", list.map((p) => p.label).join("; "));
+    const ok = results.filter((r) => r.startsWith("✓")).length;
+    const text =
+      ok === results.length
+        ? `Confirmat și executat: ${list.map((p) => p.label).join("; ")}.`
+        : `Am încercat după confirmare. Reușite: ${ok} din ${results.length}.`;
+    addModelNote(text, results);
+    setVoiceNotice("");
+    return text;
+  };
+
+  const cancelPendingActions = (): string => {
+    const list = pendingActionsRef.current;
+    if (list.length === 0) return "";
+    setPendingActions([]);
+    appendJournal("action_canceled", list.map((p) => p.label).join("; "));
+    const text = `Anulat. Nu am făcut: ${list.map((p) => p.label).join("; ")}.`;
+    addModelNote(text);
+    setVoiceNotice("");
+    return text;
   };
 
   const sanitizedMemory = useMemo(
@@ -626,6 +719,13 @@ export default function App() {
     routines,
     externalMicBusy: liveActive,
     history: messages.map((m) => ({ role: m.role, text: m.text })),
+    // „Confirm” / „Anulează” rostite cât timp există acțiuni în așteptare: răspund direct, fără model.
+    interceptUtterance: (text: string) => {
+      if (pendingActionsRef.current.length === 0) return null;
+      if (isConfirmUtterance(text)) return confirmPendingActions();
+      if (isCancelUtterance(text)) return cancelPendingActions();
+      return null;
+    },
     onText: (transcript: string) => {
       setInputMessage(transcript);
     },
@@ -1473,6 +1573,37 @@ export default function App() {
                 <p className="text-xs text-rose-300 bg-rose-950/60 border border-rose-500/40 px-3 py-2 rounded-xl max-w-md">
                   {voiceError}
                 </p>
+              )}
+
+              {pendingActions.length > 0 && (
+                <section
+                  aria-label="Acțiuni care așteaptă confirmarea ta"
+                  aria-live="polite"
+                  className="text-xs text-amber-100 bg-amber-950/60 border border-amber-500/40 px-3 py-2 rounded-xl max-w-md w-full"
+                >
+                  <p className="font-semibold mb-1">Aștept confirmarea ta:</p>
+                  <ul className="list-disc pl-4 mb-2">
+                    {pendingActions.map((p) => (
+                      <li key={p.id}>{p.label}</li>
+                    ))}
+                  </ul>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => confirmPendingActions()}
+                      className="min-h-[44px] min-w-[44px] px-4 rounded-lg bg-amber-500 text-black font-semibold"
+                    >
+                      Confirmă
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => cancelPendingActions()}
+                      className="min-h-[44px] min-w-[44px] px-4 rounded-lg border border-amber-500/60"
+                    >
+                      Anulează
+                    </button>
+                  </div>
+                </section>
               )}
             </div>
 

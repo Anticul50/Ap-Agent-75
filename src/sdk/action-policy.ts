@@ -1,0 +1,85 @@
+/**
+ * Politica acțiunilor AP Agent: ce se execută direct, ce cere confirmarea utilizatorului
+ * și ce e blocat. Modelul de conversație doar PROPUNE acțiuni; AP Agent decide aici.
+ */
+import type { AgentAction } from "../lib/agent-types";
+
+export type ActionRisk = "safe" | "confirm" | "blocked";
+
+/** Acțiuni cunoscute și sigure: adaugă ceva, nu șterge și nu scoate date de pe telefon. */
+const SAFE: ReadonlySet<string> = new Set([
+  "add_task",
+  "complete_task", // devine „confirm” dacă se potrivesc mai multe sarcini (vezi App)
+  "add_reminder",
+  "add_routine",
+  "save_memory", // memoria păstrează istoricul: o informație înlocuită nu se pierde
+  "open_hunter",
+]);
+
+/** Acțiuni care cer confirmarea explicită a utilizatorului. */
+const CONFIRM: ReadonlySet<string> = new Set([
+  "delete_memory", // ștergere ireversibilă
+  "request_device_access", // contacte, locație, clipboard, fișiere de pe telefon
+]);
+
+export function classifyAction(action: AgentAction): ActionRisk {
+  const type = String(action?.type || "");
+  if (CONFIRM.has(type)) return "confirm";
+  if (SAFE.has(type)) return "safe";
+  return "blocked"; // tip necunoscut: nu se execută
+}
+
+const RESOURCE_LABEL: Record<string, string> = {
+  contacts: "contactele",
+  location: "locația",
+  clipboard: "clipboard-ul",
+  files: "fișierele",
+};
+
+/** Descriere scurtă, în română, a acțiunii propuse. */
+export function describeAction(action: AgentAction): string {
+  switch (action.type) {
+    case "add_task":
+      return `adaug sarcina „${action.title}”`;
+    case "complete_task":
+      return `marchez ca finalizată sarcina „${action.title}”`;
+    case "add_reminder":
+      return `setez mementoul „${action.title}”`;
+    case "add_routine":
+      return `creez rutina „${action.title}”`;
+    case "save_memory":
+      return `rețin „${action.key}”`;
+    case "delete_memory":
+      return `șterg din memorie „${action.key}”`;
+    case "request_device_access":
+      return `citesc de pe telefon ${RESOURCE_LABEL[String(action.resource)] || "date"}`;
+    case "open_hunter":
+      return `deschid fișa Hunter a companiei`;
+    default:
+      return `acțiunea „${String((action as any)?.type || "necunoscută")}”`;
+  }
+}
+
+function normalize(text: string): string {
+  return text
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .replace(/[^\p{L}\s-]/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** „Da”, „Confirm”, „Fă-o”, „Sigur”… (răspuns scurt, fără alt conținut). */
+export function isConfirmUtterance(text: string): boolean {
+  const t = normalize(text);
+  if (!t || t.split(" ").length > 5) return false;
+  return /^(?:da|confirm|confirma|confirmat|sigur|ok|okay|fa-o|fa o|executa|da te rog|da confirm|da sigur|e in regula|in regula|accept)(?:\s+(?:te rog|acum|confirm))?$/.test(t);
+}
+
+/** „Nu”, „Anulează”, „Lasă”… (răspuns scurt, fără alt conținut). */
+export function isCancelUtterance(text: string): boolean {
+  const t = normalize(text);
+  if (!t || t.split(" ").length > 5) return false;
+  return /^(?:nu|anuleaza|anulat|lasa|lasa asta|renunta|renunt|nu mai|nu te rog|nu acum|refuz)(?:\s+(?:te rog|acum|asta))?$/.test(t);
+}

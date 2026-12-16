@@ -170,6 +170,7 @@ export function useAgentVoice({
   history = [],
   autoStopOnSilence = true,
   externalMicBusy = false,
+  interceptUtterance,
 }: {
   onText: (text: string) => void;
   onAudioResult?: (
@@ -194,6 +195,11 @@ export function useAgentVoice({
   history?: Array<{ role: "user" | "model"; text: string }>;
   autoStopOnSilence?: boolean;
   externalMicBusy?: boolean;
+  /**
+   * Interceptează o replică înainte de model (ex. „confirm”/„anulează” pentru acțiuni în așteptare).
+   * Întoarce textul de rostit dacă a tratat-o, altfel null.
+   */
+  interceptUtterance?: (text: string) => string | null;
 }) {
   const [listening, setListening] = useState(false);
   const [processing, setProcessing] = useState(false);
@@ -292,8 +298,8 @@ export function useAgentVoice({
   const contextRef = useRef({ memory, tasks, reminders, routines, history });
   contextRef.current = { memory, tasks, reminders, routines, history };
 
-  const callbacks = useRef({ onText, onAudioResult, onError, onInfo });
-  callbacks.current = { onText, onAudioResult, onError, onInfo };
+  const callbacks = useRef({ onText, onAudioResult, onError, onInfo, interceptUtterance });
+  callbacks.current = { onText, onAudioResult, onError, onInfo, interceptUtterance };
 
   const assistantConfigRef = useRef({ assistantName, voiceName });
   assistantConfigRef.current = { assistantName, voiceName };
@@ -469,6 +475,13 @@ export function useAgentVoice({
     if (isStopCommand(clean)) {
       stopSpeaking(true);
       callbacks.current.onInfo?.("M-am oprit. Spune-mi când continuăm.");
+      return;
+    }
+
+    const intercepted = callbacks.current.interceptUtterance?.(clean);
+    if (intercepted) {
+      callbacks.current.onInfo?.(intercepted);
+      void speakText(intercepted);
       return;
     }
 
@@ -1300,6 +1313,14 @@ export function useAgentVoice({
             pendingPrefixRef.current = "";
             continuationCountRef.current = 0;
             callbacks.current.onText(combined);
+
+            // Confirmare/anulare pentru acțiuni în așteptare: tratate de AP Agent, nu de model.
+            const intercepted = callbacks.current.interceptUtterance?.(combined);
+            if (intercepted) {
+              callbacks.current.onInfo?.(intercepted);
+              void speakText(intercepted);
+              return;
+            }
 
             // 4. Răspunsul, prin routerul existent. Ora și fusul orar vin de pe dispozitiv.
             callbacks.current.onInfo?.(`${assistantName} se gândește...`);

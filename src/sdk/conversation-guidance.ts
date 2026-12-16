@@ -68,7 +68,9 @@ export const CONVERSATION_STYLE = `Cum conversezi:
 - Dacă nu ai înțeles ceva esențial, pune o singură întrebare, precisă.
 - Deosebește ce discutați acum de ce s-a stabilit pe termen lung. Nu prezenta o presupunere ca pe o amintire: spune „cred” sau „presupun” când nu e ceva știut.
 - Dacă utilizatorul revine la un subiect anterior („revenind la…”, „ziceai de…”), reia exact de unde a rămas discuția din istoric, cu informațiile corectate.
-- Spune „am făcut” numai când acțiunea a fost executată și ai rezultatul. O propunere, o ciornă sau o încercare nu sunt acțiuni finalizate.`;
+- Spune „am făcut” numai când acțiunea a fost executată și ai rezultatul. O propunere, o ciornă sau o încercare nu sunt acțiuni finalizate.
+- Acțiunile pe care le propui în „actions” le execută aplicația, nu tu. În răspuns folosește „notez”, „adaug”, „pregătesc”, nu „am făcut”.
+- Ștergerile din memorie, finalizarea mai multor sarcini deodată și accesul la datele telefonului (contacte, locație, clipboard, fișiere) se execută doar după confirmarea utilizatorului. Când le propui, spune clar că aștepți confirmarea lui.`;
 
 /** Reguli suplimentare când răspunsul va fi rostit. */
 export const VOICE_STYLE = `Răspunsul va fi rostit cu voce:
