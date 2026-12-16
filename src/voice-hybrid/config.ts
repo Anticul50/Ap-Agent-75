@@ -15,7 +15,10 @@ export type SttProviderId = "groq-whisper" | "gemini";
 export type TtsProviderId = "piper-mihai" | "gemini" | "browser";
 
 const DEFAULT_STT_ORDER: SttProviderId[] = ["groq-whisper", "gemini"];
-const DEFAULT_TTS_ORDER: TtsProviderId[] = ["piper-mihai", "gemini", "browser"];
+import { serverVoiceLiveOnly } from "./voice-mode";
+
+// În modul „doar Gemini Live”, citirea răspunsurilor scrise se face doar cu Gemini (fără Mihai, fără telefon).
+const DEFAULT_TTS_ORDER: TtsProviderId[] = serverVoiceLiveOnly() ? ["gemini"] : ["piper-mihai", "gemini", "browser"];
 
 function readOrder<T extends string>(envName: string, allowed: readonly T[], fallback: T[]): T[] {
   const raw = typeof process !== "undefined" ? process.env?.[envName] : undefined;

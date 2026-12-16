@@ -13,6 +13,7 @@ import { groqAvailable, transcribeGroq } from "./groq-stt";
 import { hybridSpeak, hybridTranscribe } from "./hybrid";
 import { piperStatus, preparePiper, synthesizePiper } from "./piper-tts";
 import { matchWakePhrase } from "../wake-phrase";
+import { serverVoiceLiveOnly } from "../voice-mode";
 
 export type GeminiVoiceDeps = {
   /** TTS Gemini existent; întoarce audio base64 sau null. */
@@ -37,7 +38,7 @@ export function makeSttProviders(deps: GeminiVoiceDeps) {
 
 export function registerVoiceHybridRoutes(app: Express, deps: GeminiVoiceDeps): void {
   // Pregătește vocea locală în fundal, ca primul răspuns să nu aștepte descărcarea.
-  void preparePiper();
+  if (!serverVoiceLiveOnly()) void preparePiper();
 
   app.get("/api/voice/status", (_req, res) => {
     res.json({

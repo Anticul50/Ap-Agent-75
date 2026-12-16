@@ -4,6 +4,7 @@
  */
 
 import React, { useState, useEffect, useRef, useMemo } from "react";
+import { VOICE_LIVE_ONLY } from "./voice-hybrid/voice-mode";
 import { currentPlatform, inQuietHours, nativeOpenBatterySettings, nativeSetSpeaking, nativeStartListening, nativeStopListening, onNativeEvent } from "./platform/native-bridge";
 import { WebWakeListener } from "./voice-hybrid/background-wake-web";
 import { applyFeedback, EMPTY_FEEDBACK, evaluateAnticipations, pruneActivity, type ActivityEntry, type AnticipationFeedback, type Suggestion } from "./sdk/anticipation";
@@ -749,6 +750,10 @@ export default function App() {
       setVoiceNotice(info);
     },
     onFallbackNeeded: () => {
+      if (VOICE_LIVE_ONLY) {
+        setVoiceError("Gemini Live nu s-a putut conecta. Apasă din nou cercul ca să reîncerci.");
+        return;
+      }
       setVoiceError("");
       void toggleListeningRef.current();
     },
@@ -1178,6 +1183,15 @@ export default function App() {
     } catch {}
     return { enabled: false, quietFrom: "23:00", quietTo: "07:00" };
   });
+  useEffect(() => {
+    if (VOICE_LIVE_ONLY && bgListen.enabled) setBgListen((p) => ({ ...p, enabled: false }));
+  }, [bgListen.enabled]);
+  useEffect(() => {
+    // Modul „doar Gemini Live”: trezirea fără mâini și conversația continuă (vocea locală) rămân oprite.
+    if (!VOICE_LIVE_ONLY) return;
+    if (wakeWordEnabled) toggleWakeWord(false);
+    if (continuousConversation) toggleContinuousConversation();
+  }, [wakeWordEnabled, continuousConversation]);
   const [bgState, setBgState] = useState<string>("off");
   const bgListenRef = useRef(bgListen);
   bgListenRef.current = bgListen;
@@ -1261,7 +1275,8 @@ export default function App() {
 
     if (ev.type === "HOLD_ACTIVATE") {
       unlockAudio();
-      toggleListening();
+      if (VOICE_LIVE_ONLY) void startLive("live");
+      else toggleListening();
     } else if (ev.type === "SHAKE_NO") {
       if (speaking) stopSpeaking();
       if (listening) toggleListening();
@@ -1685,7 +1700,7 @@ export default function App() {
                       <Languages className="w-3.5 h-3.5 text-purple-300" />
                       <span>Traducere Live</span>
                     </button>
-                    <button
+                    {!VOICE_LIVE_ONLY && (<button
                       type="button"
                       onClick={() => {
                         setVoiceError("");
@@ -1698,7 +1713,7 @@ export default function App() {
                     >
                       <Mic className="w-3.5 h-3.5 text-slate-300" />
                       <span>Mesaj vocal</span>
-                    </button>
+                    </button>)}
                   </>
                 )}
 
@@ -1851,6 +1866,11 @@ export default function App() {
                 isLoading={isLoading}
                 onToggleDictation={() => {
                   unlockAudio(true);
+                  if (VOICE_LIVE_ONLY) {
+                    if (liveActive || liveConnecting) stopLiveSession();
+                    else void startLive("live");
+                    return;
+                  }
                   if (liveActive) stopLiveSession();
                   void toggleListening();
                 }}
@@ -2394,7 +2414,7 @@ export default function App() {
                 </div>
               )}
 
-              {settingsSection === "voice" && (
+              {!VOICE_LIVE_ONLY && settingsSection === "voice" && (
                 <div className="flex items-center justify-between pt-2 border-t border-purple-900/40">
                   <div>
                     <span className="text-sm font-medium">Conversație continuă automată</span>
@@ -2404,7 +2424,7 @@ export default function App() {
                 </div>
               )}
 
-              {settingsSection === "voice" && (
+              {!VOICE_LIVE_ONLY && settingsSection === "voice" && (
                 <div className="flex items-center justify-between pt-2 border-t border-purple-900/40">
                   <div>
                     <span className="text-sm font-medium">Activare vocală hands-free</span>
@@ -2454,7 +2474,13 @@ export default function App() {
                 </div>
               )}
 
-              {settingsSection === "voice" && (
+              {VOICE_LIVE_ONLY && settingsSection === "voice" && (
+                <p className="text-xs text-amber-200 bg-amber-950/40 border border-amber-500/30 rounded-xl px-3 py-2">
+                  Acum vorbești doar prin Gemini Live. Vocea locală (Mihai), ascultarea în fundal, trezirea fără mâini și conversația continuă sunt suspendate.
+                </p>
+              )}
+
+              {!VOICE_LIVE_ONLY && settingsSection === "voice" && (
                 <div className="flex flex-col gap-2 pt-2 border-t border-purple-900/40">
                   <label className="flex items-center justify-between gap-3 min-h-[44px]">
                     <span>
@@ -2655,8 +2681,10 @@ export default function App() {
               if (liveActive) stopLiveSession();
             } else if (listening) {
               void toggleListening();
-            } else if (liveActive) {
+            } else if (liveActive || liveConnecting) {
               stopLiveSession();
+            } else if (VOICE_LIVE_ONLY) {
+              void startLive("live");
             } else {
               void toggleListening();
             }
