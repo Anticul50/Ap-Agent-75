@@ -52,7 +52,6 @@ export interface ComposerBoxProps {
   isLoading: boolean;
   onToggleDictation: () => void;
   onToggleLive: () => void;
-  maxLength?: number;
 }
 
 type AttachmentKind = "camera" | "photos" | "files" | "audio" | "video";
@@ -85,7 +84,6 @@ export function ComposerBox({
   isLoading,
   onToggleDictation,
   onToggleLive,
-  maxLength = 10000,
 }: ComposerBoxProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [activeMenuIdx, setActiveMenuIdx] = useState(0);
@@ -233,20 +231,13 @@ export function ComposerBox({
     }
   };
 
-  /** Lipire: imagini și fișiere din clipboard devin atașamente; textul foarte lung devine fișier .txt. */
+  /** Lipire: imaginile și fișierele din clipboard devin atașamente. Textul se lipește întreg, fără limită. */
   const handlePaste = (event: React.ClipboardEvent<HTMLTextAreaElement>) => {
     const pastedFiles = Array.from(event.clipboardData?.files ?? []);
     if (pastedFiles.length > 0) {
       event.preventDefault();
       void ingestFilesOnBackend(pastedFiles, "Pregătesc ce ai lipit");
       return;
-    }
-    const text = event.clipboardData?.getData("text/plain") ?? "";
-    if (text.length > maxLength - value.length) {
-      event.preventDefault();
-      const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-");
-      const file = new File([text], `text-lipit-${stamp}.txt`, { type: "text/plain" });
-      void ingestFilesOnBackend([file], "Textul e lung, îl atașez ca fișier");
     }
   };
 
@@ -431,7 +422,7 @@ export function ComposerBox({
             ) : null}
           </div>
           <span className="text-xs font-medium text-slate-300/80 tabular-nums shrink-0">
-            {value.length.toLocaleString("ro-RO")} / {maxLength.toLocaleString("ro-RO")}
+            {value.length > 0 ? `${value.length.toLocaleString("ro-RO")} caractere` : ""}
           </span>
         </div>
 
@@ -541,7 +532,6 @@ export function ComposerBox({
           onChange={(e) => onChange(e.target.value)}
           onKeyDown={handleTextareaKeyDown}
           onPaste={handlePaste}
-          maxLength={maxLength}
           rows={3}
           placeholder={
             attachments.length > 0
