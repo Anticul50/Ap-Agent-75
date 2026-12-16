@@ -4,6 +4,7 @@
  */
 
 import React, { useState, useEffect, useRef, useMemo } from "react";
+import { applyFeedback, EMPTY_FEEDBACK, evaluateAnticipations, pruneActivity, type ActivityEntry, type AnticipationFeedback, type Suggestion } from "./sdk/anticipation";
 import { classifyAction, describeAction, isCancelUtterance, isConfirmUtterance } from "./sdk/action-policy";
 import {
   Mic, Volume2, VolumeX, Send, Plus, CheckCircle2,
@@ -110,6 +111,39 @@ export default function App() {
   const [pendingActions, setPendingActions] = useState<Array<{ id: string; action: AgentAction; label: string }>>([]);
   const pendingActionsRef = useRef(pendingActions);
   pendingActionsRef.current = pendingActions;
+
+  // Anticipare: jurnal de activitate (~90 de zile, doar pe dispozitiv) și răspunsurile tale la propuneri.
+  const [activityLog, setActivityLog] = useState<ActivityEntry[]>(() => {
+    try {
+      const raw = localStorage.getItem("ap_activity_log_v1");
+      return raw ? (JSON.parse(raw) as ActivityEntry[]) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [anticipationFeedback, setAnticipationFeedback] = useState<AnticipationFeedback>(() => {
+    try {
+      const raw = localStorage.getItem("ap_anticipation_feedback_v1");
+      return raw ? { ...EMPTY_FEEDBACK, ...(JSON.parse(raw) as AnticipationFeedback) } : EMPTY_FEEDBACK;
+    } catch {
+      return EMPTY_FEEDBACK;
+    }
+  });
+  const [anticipationTick, setAnticipationTick] = useState(() => Date.now());
+  useEffect(() => {
+    const t = window.setInterval(() => setAnticipationTick(Date.now()), 10 * 60 * 1000);
+    return () => clearInterval(t);
+  }, []);
+  useEffect(() => {
+    try {
+      localStorage.setItem("ap_activity_log_v1", JSON.stringify(activityLog));
+    } catch {}
+  }, [activityLog]);
+  useEffect(() => {
+    try {
+      localStorage.setItem("ap_anticipation_feedback_v1", JSON.stringify(anticipationFeedback));
+    } catch {}
+  }, [anticipationFeedback]);
   const [voiceError, setVoiceError] = useState("");
   const [dueAlert, setDueAlert] = useState<string | null>(null);
   const [gesturesEnabled, setGesturesEnabled] = useState(false);
@@ -222,6 +256,9 @@ export default function App() {
   });
 
   const appendJournal = (actionType: string, outcome: string) => {
+    setActivityLog((prev) =>
+      pruneActivity([...prev, { ts: new Date().toISOString(), actionType, outcome }], new Date())
+    );
     setJournalLogs((prev) => [
       {
         id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -560,6 +597,27 @@ export default function App() {
     addModelNote(text);
     setVoiceNotice("");
     return text;
+  };
+
+  // Propunerile pregătite din tiparele tale. Nu se execută nimic fără „Acceptă”.
+  const anticipations = useMemo(
+    () =>
+      evaluateAnticipations({
+        activity: activityLog,
+        feedback: anticipationFeedback,
+        openTaskTitles: tasks.filter((t) => !t.completed).map((t) => t.title),
+        now: new Date(anticipationTick),
+      }),
+    [activityLog, anticipationFeedback, tasks, anticipationTick]
+  );
+
+  const respondToAnticipation = (s: Suggestion, kind: "accept" | "reject" | "disable") => {
+    setAnticipationFeedback((prev) => applyFeedback(prev, s, kind));
+    if (kind === "accept" && s.action) {
+      // Trece prin aceeași poartă de acțiuni: ce cere confirmare, cere confirmare.
+      const results = executeAgentActions([s.action]);
+      addModelNote(`Am preluat propunerea: ${s.title}.`, results);
+    }
   };
 
   const sanitizedMemory = useMemo(
@@ -1575,6 +1633,49 @@ export default function App() {
                 <p className="text-xs text-rose-300 bg-rose-950/60 border border-rose-500/40 px-3 py-2 rounded-xl max-w-md">
                   {voiceError}
                 </p>
+              )}
+
+              {anticipations.length > 0 && (
+                <section
+                  aria-label="Pregătite pentru tine"
+                  className="text-xs text-sky-100 bg-sky-950/60 border border-sky-500/40 px-3 py-2 rounded-xl max-w-md w-full"
+                >
+                  <p className="font-semibold mb-1">Pregătite pentru tine</p>
+                  <ul className="flex flex-col gap-2">
+                    {anticipations.map((s) => (
+                      <li key={s.key} className="flex flex-col gap-1">
+                        <span>{s.title}</span>
+                        <details>
+                          <summary className="cursor-pointer min-h-[44px] flex items-center">De ce?</summary>
+                          <p className="opacity-80">{s.why}</p>
+                        </details>
+                        <div className="flex gap-2 flex-wrap">
+                          <button
+                            type="button"
+                            onClick={() => respondToAnticipation(s, "accept")}
+                            className="min-h-[44px] min-w-[44px] px-3 rounded-lg bg-sky-500 text-black font-semibold"
+                          >
+                            {s.action ? "Acceptă" : "Am înțeles"}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => respondToAnticipation(s, "reject")}
+                            className="min-h-[44px] min-w-[44px] px-3 rounded-lg border border-sky-500/60"
+                          >
+                            Respinge
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => respondToAnticipation(s, "disable")}
+                            className="min-h-[44px] min-w-[44px] px-3 rounded-lg border border-sky-500/30 opacity-80"
+                          >
+                            Nu mai propune asta
+                          </button>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
               )}
 
               {pendingActions.length > 0 && (
