@@ -104,6 +104,11 @@ async function downloadModel(): Promise<void> {
 async function loadEngine(): Promise<void> {
   state.status = "loading";
   const require = createRequire(import.meta.url);
+  // Versiunile 2.x nu mai produc sunet cu Piper (ignoră espeak-ng-data): oprim clar, nu în tăcere.
+  const version = String(require("sherpa-onnx-node/package.json")?.version || "");
+  if (/^2\./.test(version)) {
+    throw new Error(`sherpa-onnx-node ${version} instalat; Piper are nevoie de 1.13.x (verifică bun.lock).`);
+  }
   const sherpa = require("sherpa-onnx-node");
   const p = modelPaths();
   const config = {
