@@ -1716,7 +1716,7 @@ export default function App() {
                 onChange={setInputMessage}
                 attachments={pendingAttachments}
                 onAddAttachments={(items) =>
-                  setPendingAttachments((prev) => [...prev, ...items].slice(-6))
+                  setPendingAttachments((prev) => [...prev, ...items].slice(-10))
                 }
                 onRemoveAttachment={(id) =>
                   setPendingAttachments((prev) => prev.filter((a) => a.id !== id))

@@ -66,7 +66,7 @@ interface MenuItemConfig {
 const MENU_ITEMS: MenuItemConfig[] = [
   { id: "camera", label: "Cameră", Icon: Camera },
   { id: "photos", label: "Fotografii", Icon: ImageIcon },
-  { id: "files", label: "Fișiere", Icon: Folder },
+  { id: "files", label: "Fișiere (orice tip)", Icon: Folder },
   { id: "audio", label: "Audio", Icon: AudioLines },
   { id: "video", label: "Video", Icon: Video },
 ];
@@ -159,69 +159,94 @@ export function ComposerBox({
     else if (kind === "video") videoInputRef.current?.click();
   };
 
-  const ingestFilesOnBackend = async (files: FileList | null, progressLabel: string) => {
-    if (!files || files.length === 0) return;
+  const MAX_FILE_BYTES = 100 * 1024 * 1024;
+  const MAX_ATTACHMENTS = 10;
 
-    setProcessingAttachment(progressLabel);
+  /** Trimite fișierele unul câte unul: un fișier stricat nu le blochează pe celelalte. */
+  const ingestFilesOnBackend = async (files: FileList | File[] | null, progressLabel: string) => {
+    const list = files ? Array.from(files) : [];
+    if (list.length === 0) return;
+
+    const room = Math.max(0, MAX_ATTACHMENTS - attachments.length);
+    const selected = list.slice(0, room);
+    const skippedForCount = list.length - selected.length;
+    const ok: UploadedAttachmentMeta[] = [];
+    const failed: string[] = [];
+
     setStatusNotice(null);
     try {
-      const formData = new FormData();
-      const selected = Array.from(files).slice(0, 6);
-      for (const file of selected) {
-        formData.append("files", file, file.name);
+      for (let i = 0; i < selected.length; i++) {
+        const file = selected[i]!;
+        setProcessingAttachment(
+          selected.length > 1 ? `${progressLabel} (${i + 1} din ${selected.length}): ${file.name}` : `${progressLabel}: ${file.name}`
+        );
+        if (file.size > MAX_FILE_BYTES) {
+          failed.push(`${file.name}: are peste 100 MB`);
+          continue;
+        }
+        if (file.size === 0) {
+          failed.push(`${file.name}: fișierul e gol`);
+          continue;
+        }
+        try {
+          const formData = new FormData();
+          formData.append("files", file, file.name || "fisier");
+          const res = await fetch("/api/media/ingest", { method: "POST", body: formData });
+          let data: any = null;
+          try {
+            data = await res.json();
+          } catch {
+            data = null;
+          }
+          if (!res.ok) {
+            const reason =
+              res.status === 413
+                ? "prea mare pentru server"
+                : data?.error || `serverul a răspuns ${res.status}`;
+            failed.push(`${file.name}: ${reason}`);
+            continue;
+          }
+          const items: UploadedAttachmentMeta[] = Array.isArray(data?.attachments) ? data.attachments : [];
+          if (items.length === 0) failed.push(`${file.name}: nu a putut fi citit`);
+          ok.push(...items);
+          if (Array.isArray(data?.failed)) {
+            for (const f of data.failed) failed.push(`${f.name}: ${f.error}`);
+          }
+        } catch (err: any) {
+          failed.push(`${file.name}: ${err?.message || "conexiune întreruptă"}`);
+        }
       }
 
-      const res = await fetch("/api/media/ingest", {
-        method: "POST",
-        body: formData,
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data?.error || "Eroare la procesarea fișierelor pe server.");
-      }
+      if (ok.length > 0 && onAddAttachments) onAddAttachments(ok);
 
-      const ingested: UploadedAttachmentMeta[] = Array.isArray(data.attachments)
-        ? data.attachments
-        : [];
-      if (ingested.length > 0 && onAddAttachments) {
-        onAddAttachments(ingested);
-      }
-
-      const firstWarn = ingested.find((a) => a.warnings.length > 0)?.warnings[0];
-      setStatusNotice({
-        text:
-          ingested.length === 1
-            ? `${ingested[0]!.name} pregătit (${ingested[0]!.detectedFormat})${firstWarn ? ` · ${firstWarn}` : ""}`
-            : `${ingested.length} atașamente pregătite`,
-        tone: "ok",
-      });
+      const parts: string[] = [];
+      if (ok.length === 1) {
+        const w = ok[0]!.warnings[0];
+        parts.push(`${ok[0]!.name} pregătit (${ok[0]!.detectedFormat})${w ? ` · ${w}` : ""}`);
+      } else if (ok.length > 1) parts.push(`${ok.length} fișiere pregătite`);
+      if (failed.length > 0) parts.push(`Nu am putut încărca: ${failed.join("; ")}`);
+      if (skippedForCount > 0) parts.push(`${skippedForCount} fișiere nu au intrat: maximum ${MAX_ATTACHMENTS} pe mesaj`);
+      setStatusNotice({ text: parts.join(". "), tone: failed.length > 0 || skippedForCount > 0 ? "error" : "ok" });
       window.setTimeout(() => textareaRef.current?.focus(), 40);
-    } catch (err: any) {
-      setStatusNotice({
-        text: err?.message || "Nu am putut procesa atașamentul.",
-        tone: "error",
-      });
     } finally {
       setProcessingAttachment(null);
     }
   };
 
-  const handleAudioSelected = async (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    event.target.value = "";
-    if (!file) return;
-
-    setProcessingAttachment("Transcriu fișierul audio...");
-    setStatusNotice(null);
-    try {
-      await onAudioFileUpload(file);
-    } catch (err: any) {
-      setStatusNotice({
-        text: err?.message || "Nu am putut procesa fișierul audio.",
-        tone: "error",
-      });
-    } finally {
-      setProcessingAttachment(null);
+  /** Lipire: imagini și fișiere din clipboard devin atașamente; textul foarte lung devine fișier .txt. */
+  const handlePaste = (event: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    const pastedFiles = Array.from(event.clipboardData?.files ?? []);
+    if (pastedFiles.length > 0) {
+      event.preventDefault();
+      void ingestFilesOnBackend(pastedFiles, "Pregătesc ce ai lipit");
+      return;
+    }
+    const text = event.clipboardData?.getData("text/plain") ?? "";
+    if (text.length > maxLength - value.length) {
+      event.preventDefault();
+      const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-");
+      const file = new File([text], `text-lipit-${stamp}.txt`, { type: "text/plain" });
+      void ingestFilesOnBackend([file], "Textul e lung, îl atașez ca fișier");
     }
   };
 
@@ -260,7 +285,7 @@ export function ComposerBox({
         e.preventDefault();
         setIsDragging(false);
         if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-          void ingestFilesOnBackend(e.dataTransfer.files, "Procesez documentele trase...");
+          void ingestFilesOnBackend(Array.from(e.dataTransfer.files), "Citesc fișierele trase");
         }
       }}
     >
@@ -269,7 +294,7 @@ export function ComposerBox({
         <div className="absolute inset-0 z-40 rounded-[26px] bg-purple-950/85 backdrop-blur-md border-2 border-dashed border-purple-400 flex flex-col items-center justify-center pointer-events-none p-4 shadow-[0_0_30px_rgba(168,85,247,0.4)]">
           <FileText className="w-9 h-9 text-purple-300 animate-bounce mb-2" />
           <span className="text-sm font-semibold text-white">Plasează fișierele aici</span>
-          <span className="text-xs text-purple-200/80">PDF, Word (.docx), Excel (.xlsx), PowerPoint (.pptx)</span>
+          <span className="text-xs text-purple-200/80">Orice tip: documente, tabele, prezentări, arhive, imagini, audio, video, cod. Maximum 100 MB pe fișier.</span>
         </div>
       )}
       {/* Hidden native inputs: ANY image format, ANY file type, real video & audio */}
@@ -280,8 +305,8 @@ export function ComposerBox({
         capture="environment"
         className="hidden"
         onChange={(e) => {
-          const files = e.target.files;
-          void ingestFilesOnBackend(files, "Procesez fotografia...");
+          const files = e.target.files ? Array.from(e.target.files) : [];
+          void ingestFilesOnBackend(files, "Procesez fotografia");
           e.target.value = "";
         }}
       />
@@ -292,8 +317,8 @@ export function ComposerBox({
         accept="image/*,.heic,.heif,.avif,.svg,.tiff,.tif,.bmp,.ico,.jfif"
         className="hidden"
         onChange={(e) => {
-          const files = e.target.files;
-          void ingestFilesOnBackend(files, "Normalizez imaginea...");
+          const files = e.target.files ? Array.from(e.target.files) : [];
+          void ingestFilesOnBackend(files, "Pregătesc imaginea");
           e.target.value = "";
         }}
       />
@@ -301,20 +326,24 @@ export function ComposerBox({
         ref={filesInputRef}
         type="file"
         multiple
-        accept=".pdf,.docx,.xlsx,.pptx,.doc,.xls,.ppt,.txt,.csv,.json,.xml,.rtf,.odt,.ods,.odp,application/pdf,application/vnd.openxmlformats-officedocument.*,application/msword,application/vnd.ms-excel,application/vnd.ms-powerpoint,text/plain,text/csv"
         className="hidden"
         onChange={(e) => {
-          const files = e.target.files;
-          void ingestFilesOnBackend(files, "Citesc fișierele și documentele pe server...");
+          const files = e.target.files ? Array.from(e.target.files) : [];
           e.target.value = "";
+          void ingestFilesOnBackend(files, "Citesc fișierul");
         }}
       />
       <input
         ref={audioInputRef}
         type="file"
+        multiple
         accept="audio/*,.m4a,.aac,.opus,.amr,.flac,.ogg,.wav,.mp3,.webm"
         className="hidden"
-        onChange={(e) => void handleAudioSelected(e)}
+        onChange={(e) => {
+          const files = e.target.files ? Array.from(e.target.files) : [];
+          e.target.value = "";
+          void ingestFilesOnBackend(files, "Încarc fișierul audio");
+        }}
       />
       <input
         ref={videoInputRef}
@@ -322,8 +351,8 @@ export function ComposerBox({
         accept="video/*,.mp4,.mov,.webm,.mkv,.avi,.3gp,.m4v,.ogv,.mpeg"
         className="hidden"
         onChange={(e) => {
-          const files = e.target.files;
-          void ingestFilesOnBackend(files, "Încarc și procesez video...");
+          const files = e.target.files ? Array.from(e.target.files) : [];
+          void ingestFilesOnBackend(files, "Încarc video");
           e.target.value = "";
         }}
       />
@@ -392,7 +421,8 @@ export function ComposerBox({
               </span>
             ) : statusNotice ? (
               <span
-                className={`inline-block text-xs truncate max-w-full ${
+                role="status"
+                className={`inline-block text-xs break-words max-w-full ${
                   statusNotice.tone === "error" ? "text-rose-300" : "text-emerald-300"
                 }`}
               >
@@ -459,9 +489,9 @@ export function ComposerBox({
                         type="button"
                         onClick={() => onRemoveAttachment(att.id)}
                         aria-label={`Elimină ${att.name}`}
-                        className="p-0.5 rounded-full hover:bg-white/20 text-slate-300 hover:text-white"
+                        className="-my-2 -mr-2 w-11 h-11 flex items-center justify-center rounded-full hover:bg-white/20 text-slate-300 hover:text-white"
                       >
-                        <X className="w-3 h-3" />
+                        <X className="w-4 h-4" />
                       </button>
                     )}
                   </div>
@@ -510,6 +540,7 @@ export function ComposerBox({
           value={value}
           onChange={(e) => onChange(e.target.value)}
           onKeyDown={handleTextareaKeyDown}
+          onPaste={handlePaste}
           maxLength={maxLength}
           rows={3}
           placeholder={

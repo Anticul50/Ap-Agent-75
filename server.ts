@@ -1590,14 +1590,14 @@ async function synthesizeSpeechWav(
 
 // Universal multimodal upload endpoint: accepts ANY file, ANY image format, or video/audio up to 100 MB
 app.post("/api/media/ingest", (req, res) => {
-  mediaUpload.array("files", 6)(req, res, async (uploadErr: any) => {
+  mediaUpload.array("files", 10)(req, res, async (uploadErr: any) => {
     if (uploadErr) {
       if (uploadErr instanceof multer.MulterError) {
         const msg =
           uploadErr.code === "LIMIT_FILE_SIZE"
             ? "Fișierul depășește limita maximă de 100 MB."
             : uploadErr.code === "LIMIT_FILE_COUNT"
-            ? "Poți încărca maximum 6 fișiere simultan."
+            ? "Poți încărca maximum 10 fișiere simultan."
             : `Eroare la încărcarea fișierului: ${uploadErr.message}`;
         return res.status(uploadErr.code === "LIMIT_FILE_SIZE" ? 413 : 400).json({ error: msg });
       }
@@ -1611,6 +1611,7 @@ app.post("/api/media/ingest", (req, res) => {
 
     try {
       const processed = [];
+      const failed: { name: string; error: string }[] = [];
       for (const f of uploadedFiles) {
         try {
           const result = await ingestUploadedFile({
@@ -1620,11 +1621,17 @@ app.post("/api/media/ingest", (req, res) => {
             ai,
           });
           processed.push(result.publicMeta);
+        } catch (fileErr: any) {
+          console.error(`Ingest eșuat pentru ${f.originalname}:`, fileErr?.message || fileErr);
+          failed.push({ name: f.originalname || "fisier", error: cleanErrorMessage(fileErr) });
         } finally {
           await fs.unlink(f.path).catch(() => {});
         }
       }
-      return res.json({ ok: true, attachments: processed });
+      if (processed.length === 0 && failed.length > 0) {
+        return res.status(422).json({ error: failed.map((x) => `${x.name}: ${x.error}`).join("; "), failed });
+      }
+      return res.json({ ok: true, attachments: processed, failed });
     } catch (error: any) {
       for (const f of uploadedFiles) {
         await fs.unlink(f.path).catch(() => {});
