@@ -819,6 +819,8 @@ export default function App() {
           assistantName,
           includeAudio: autoSpeak,
           voiceName,
+          clientTime: new Date().toISOString(),
+          timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
         }),
       });
       const data = await res.json();

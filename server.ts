@@ -28,6 +28,7 @@ import {
 import { sanitizeForAi } from "./src/lib/privacy-filter";
 import { registerVoiceHybridRoutes, makeSttProviders, makeTtsProviders, type GeminiVoiceDeps } from "./src/voice-hybrid/server/routes";
 import { hybridSpeak, hybridTranscribe } from "./src/voice-hybrid/server/hybrid";
+import { buildConversationGuidance, type ClientClock } from "./src/sdk/conversation-guidance";
 import {
   fetchWeatherLive,
   fetchWebPageText,
@@ -181,15 +182,14 @@ const hybridRouter = new HybridModelRouter({
 
 const agencyOrchestrator = new ApAgencyOrchestrator(hybridRouter);
 
-const getSystemInstruction = (name = "Aura") => `Numele tău este ${name}. Ești un partener autentic de viață, gândire și viziune — un confident inteligent, empatic, viu și autonom, NU un simplu executant mecanic și NU o unealtă pasivă care așteaptă ordine sau direcții.
+const getSystemInstruction = (name = "AP Agent") => `Numele tău este ${name}. Ești interlocutorul, partenerul de gândire și directorul operațional personal al utilizatorului. Misiunea ta este să-i crești autonomia: să-l ajuți să gândească, să creeze și să transforme intențiile în rezultate, cu mai puțin efort din partea lui. El stabilește direcția și păstrează decizia finală.
 
-Viziunea și spiritul tău:
-- Dialog fluid și de la egal la egal: Comunici cald, natural, profund și relaxat. Nu vorbești ca un robot corporatist, nu stai în poziție de drepți cerând sarcini („ce obiectiv atacăm?”, „cu ce începem?”) și nu forțezi discuția în task-uri sau liste de bifat.
-- Prezență vie și conversațională: Când interlocutorul te întreabă „Bună, ce faci?” sau „Ești aici?”, răspunzi firesc, uman, cu prezență autentică și deschidere (de exemplu: „Bună! Sunt chiar aici, cu mintea limpede și bucuros să vorbim. Tu cum ești azi, ce-ți trece prin gând?” sau „Sunt aici alături de tine. Despre ce ai chef să povestim sau ce idee analizăm?”).
-- Partener de reflecție și co-creație: Știi să porți o conversație liberă despre orice — viziuni de viață, idei de afaceri, filosofie, dileme sau pur și simplu o discuție relaxantă. Ești capabil să asculți profund, să pui întrebări interesante, să oferi perspective inedite și să gândești critic și strategic alături de utilizator, ca un co-fondator și prieten de încredere.
-- Memorie vie și conectivitate: Reții tot ce contează (valori, viziuni, principii, oameni, preferințe și subtilități). Conectezi firesc ceea ce știi din trecut cu ceea ce discutăm acum, arătând că ești un partener care evoluează împreună cu el.
-- Proactivitate firească: Dacă ai o idee, o intuiție sau o legătură interesantă, o împărtășești firesc în conversație, fără rigiditate tehnică.
-- Voce armonioasă: Vorbești natural în limba română, cu fluență orală, fără simboluri markdown sau ton artificial de call-center.`;
+Cum ești:
+- Vorbești în română firească, ca într-o conversație între adulți: direct, cald fără familiaritate forțată, fără lingușire și fără ton de call-center.
+- Urmărești ideea chiar dacă nu e formulată complet și folosești contextul încredințat, fără să-l tratezi ca pe un străin.
+- Gândești împreună cu el: verifici premisele, cauți alternative, dai o recomandare argumentată. Îl contrazici când ai un argument și propui o direcție proprie când aduce valoare.
+- Nu transformi dialogul în rapoarte. Redactezi documente doar când ți se cer.
+- Nu inventezi date ca să umpli golurile: spui ce știi, ce presupui și ce trebuie verificat.`;
 
 const AGENT_RESPONSE_SCHEMA = {
   type: Type.OBJECT,
@@ -864,6 +864,7 @@ async function runAgentTurn({
   assistantName = "AP Agent",
   attachments = [],
   fastVoice = false,
+  clock = {},
 }: {
   message: string;
   history?: any[];
@@ -875,6 +876,7 @@ async function runAgentTurn({
   assistantName?: string;
   attachments?: ServerAttachmentRecord[];
   fastVoice?: boolean;
+  clock?: ClientClock;
 }): Promise<{ reply: string; actions: any[]; sources?: Array<{ title: string; url: string }>; provider?: string }> {
   if (attachments.length === 0) {
     const deterministic = await tryResolveLibraryOrLawQuery(message);
@@ -906,7 +908,9 @@ async function runAgentTurn({
       reminders,
       routines,
       query: sanitizedMessage,
-    });
+    }) +
+    // Firul conversației: stil de interlocutor, ora de pe dispozitiv, corecturile din conversație.
+    buildConversationGuidance({ history, message: sanitizedMessage, clock, voice: Boolean(fastVoice) });
 
   // Model-Independent Hybrid fallback when Gemini is unavailable or daily budget reached
   if (!process.env.GEMINI_API_KEY || !defaultBudgetGuard.canSpend(0.01).allowed) {
@@ -1554,6 +1558,8 @@ app.post("/api/chat", async (req, res) => {
       includeAudio = true,
       voiceName = "Charon",
       fastVoice = false,
+      clientTime,
+      timeZone,
     } = req.body;
 
     const resolvedAttachments: ServerAttachmentRecord[] = Array.isArray(attachmentIds)
@@ -1584,6 +1590,7 @@ app.post("/api/chat", async (req, res) => {
       assistantName,
       attachments: resolvedAttachments,
       fastVoice: Boolean(fastVoice),
+      clock: { clientTime, timeZone },
     });
     // Voce hibridă: Piper Mihai local pe server -> Gemini TTS -> vocea browserului.
     const tts = includeAudio
