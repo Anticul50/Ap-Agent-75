@@ -65,7 +65,6 @@ export class EnergyVadEngine {
     "ok ap",
     "buna",
     "salut",
-    "aura",
     "ce faci",
     "ce mai faci",
     "ma auzi",

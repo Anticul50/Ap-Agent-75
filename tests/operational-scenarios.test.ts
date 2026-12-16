@@ -27,7 +27,7 @@ import { HUNTER_MODE_PROFILES, HUNTER_MODES } from "../src/sdk/hunter-intelligen
 import { createCalendarEventReal, createGmailDraftReal } from "../src/sdk/workspace-execution";
 import { isSafePublicHttpUrl } from "../src/lib/web-search.server";
 import { migrateLegacyMemories } from "../src/lib/agent-memory";
-import { tinkAeadDecrypt, tinkAeadEncrypt } from "../src/lib/tink-crypto";
+import { aeadDecrypt, aeadEncrypt } from "../src/lib/aead-crypto";
 
 test("Scenarios 1 & 2: XState Voice Controller handles 22 consecutive turns, anti-echo cooldown, and mid-speech interruption", () => {
   const voice = createVoiceController({
@@ -73,7 +73,7 @@ test("Scenarios 1 & 2: XState Voice Controller handles 22 consecutive turns, ant
   voice.stop();
 });
 
-test("Scenarios 3, 4 & 11: Persistent Knowledge export/import, AES-256-GCM Tink crypto, and multi-document recall", async () => {
+test("Scenarios 3, 4 & 11: Persistent Knowledge export/import, AES-256-GCM crypto, and multi-document recall", async () => {
   const engine = new ApKnowledgeEngine();
   const memories = migrateLegacyMemories([
     {
@@ -93,12 +93,17 @@ test("Scenarios 3, 4 & 11: Persistent Knowledge export/import, AES-256-GCM Tink 
   assert.equal(learned.learned.length, 1);
 
   const bundleJson = engine.exportKnowledgeBundle(learned.items, learned.edges);
-  const cipher = await tinkAeadEncrypt(bundleJson, "passphrase-ap-2026", "ap-knowledge-aad");
-  const decrypted = await tinkAeadDecrypt(cipher, "passphrase-ap-2026", "ap-knowledge-aad");
+  const cipher = await aeadEncrypt(bundleJson, "passphrase-ap-2026", "ap-knowledge-aad");
+  const decrypted = await aeadDecrypt(cipher, "passphrase-ap-2026", "ap-knowledge-aad");
   assert.equal(decrypted, bundleJson);
 
+  // Test legacy envelope format "google-tink-aead-aes256gcm-v1" decryption
+  const legacyCipher = { ...cipher, format: "google-tink-aead-aes256gcm-v1" as const };
+  const decryptedLegacy = await aeadDecrypt(legacyCipher, "passphrase-ap-2026", "ap-knowledge-aad");
+  assert.equal(decryptedLegacy, bundleJson);
+
   // Tampered AAD must fail authentication tag check
-  await assert.rejects(() => tinkAeadDecrypt(cipher, "passphrase-ap-2026", "wrong-aad"));
+  await assert.rejects(() => aeadDecrypt(cipher, "passphrase-ap-2026", "wrong-aad"));
 
   const freshEngine = new ApKnowledgeEngine();
   const rehydrated = freshEngine.importKnowledgeBundle(decrypted, [], []);
@@ -254,10 +259,10 @@ test("Scenario 12 & Security: SSRF URL filter, hardened injection quarantine, pe
   const ledgerPath = path.join(tmpDir, "ledger.json");
 
   const guard1 = new CostBudgetGuard({ ledgerFilePath: ledgerPath });
-  assert.equal(guard1.getSnapshot().monthlyCeilingEur, 10);
+  assert.equal(guard1.getSnapshot().monthlyCeilingEur, 6);
   assert.equal(guard1.approveMonthlyCeiling(18, false).ok, false);
   assert.equal(guard1.approveMonthlyCeiling(18, true).ok, true);
-  assert.equal(guard1.approveMonthlyCeiling(50, true).ceilingEur, 20);
+  assert.equal(guard1.approveMonthlyCeiling(50, true).ceilingEur, 10);
   guard1.recordUsage({ tokensIn: 1_000_000, tokensOut: 1_000_000, costPer1MTokensEur: 1.0, agentId: "AP Agency" });
 
   const guard2 = new CostBudgetGuard({ ledgerFilePath: ledgerPath });

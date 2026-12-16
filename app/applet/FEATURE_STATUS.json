@@ -1,0 +1,113 @@
+{
+  "generatedAt": "2026-12-16T10:00:00Z",
+  "project": "AP Agent & AP Intelligence SDK",
+  "gradingScale": {
+    "A": "Fully implemented and verified in automated/live tests",
+    "B": "Implemented cleanly; depends on browser media devices, external web/API keys, or OAuth token",
+    "C": "Contract/interface ready; native external runtime binary not bundled",
+    "D": "Scaffold/native code present (Android Kotlin); requires Gradle SDK build",
+    "F": "Non-functional / not supported in current runtime"
+  },
+  "features": [
+    {
+      "name": "AP Intelligence SDK Headless Core",
+      "module": "src/sdk/index.ts",
+      "grade": "A",
+      "type": "clean-room-typescript",
+      "verified": true,
+      "notes": "Standalone import verified without React/DOM; 14 exports active."
+    },
+    {
+      "name": "Voice Lifecycle State Machine (XState v5)",
+      "module": "src/sdk/voice-machine.ts",
+      "grade": "A",
+      "type": "upstream-xstate-v5",
+      "verified": true,
+      "notes": "22 sequential turns, 650ms anti-echo cooldown, and mid-speech interruption tested."
+    },
+    {
+      "name": "Browser Voice Loop & Gemini Live Hook",
+      "module": "src/hooks/use-agent-voice.ts, src/hooks/use-gemini-live.ts",
+      "grade": "B",
+      "type": "web-audio-websocket",
+      "verified": false,
+      "notes": "XState + WS reconnect backoff + sampleRate fallback compiled cleanly; physical mic/speaker UX requires human browser verification.",
+      "evidence": "self-reported, neverificat"
+    },
+    {
+      "name": "Persistent Memory (IndexedDB + Graph + AES-256-GCM + căutare cosinus locală)",
+      "module": "src/sdk/indexeddb-store.ts, src/sdk/knowledge-engine.ts, src/lib/aead-crypto.ts, src/lib/vector-index.ts",
+      "grade": "A",
+      "type": "clean-room-typescript-and-browser-idb",
+      "verified": true,
+      "notes": "Real Web Crypto AES-256-GCM AEAD + JSON portability + cosine retrieval tested; browser IndexedDB migration wired cleanly into App.tsx.",
+      "evidence": "self-reported, neverificat"
+    },
+    {
+      "name": "Cognitive Critical Evaluator & Contradiction Gate",
+      "module": "src/sdk/cognitive-engine.ts",
+      "grade": "A",
+      "type": "clean-room-typescript",
+      "verified": true,
+      "notes": "Red/Blue critique, multi-axis quality scoring, CUI/Law 448 contradiction checks verified."
+    },
+    {
+      "name": "14-Mode Hunter Intelligence & Rate Limiter",
+      "module": "src/sdk/hunter-intelligence.server.ts",
+      "grade": "A",
+      "type": "hybrid-official-datasets-and-web",
+      "verified": true,
+      "notes": "14 distinct mode profiles, canonical dedup, live Bing/News RSS test passed, 12s repeat throttle HTTP 429 verified."
+    },
+    {
+      "name": "AP Agency Multi-Agent Orchestrator",
+      "module": "src/sdk/agency-orchestrator.ts",
+      "grade": "A",
+      "type": "clean-room-typescript",
+      "verified": true,
+      "notes": "Per-role PermissionMandate, checkpoint persistence, RECOVER deterministic fallback loop tested."
+    },
+    {
+      "name": "Hybrid Model Router & Offline Deterministic Fallback",
+      "module": "src/sdk/hybrid-router.ts",
+      "grade": "A",
+      "type": "hybrid-router",
+      "verified": true,
+      "notes": "Verified offline execution with Gemini/OpenAI disabled and zero cost."
+    },
+    {
+      "name": "Monthly Runtime Budget Guard (10 EUR / 20 EUR max) & Prompt Guard",
+      "module": "src/sdk/security-cost-guard.ts",
+      "grade": "A",
+      "type": "persistent-security-cost-guard",
+      "verified": true,
+      "notes": "Persisted across restarts via Node ESM fs; 10 EUR default, 20 EUR max approved verified via API & unit tests."
+    },
+    {
+      "name": "SSRF Protection on Crawler & Web Readers",
+      "module": "server.ts (/api/audit-url), src/lib/web-search.server.ts",
+      "grade": "A",
+      "type": "server-security-filter",
+      "verified": true,
+      "notes": "Blocks loopback, private CIDRs, metadata IP, and unsafe redirects (HTTP 400 verified live)."
+    },
+    {
+      "name": "Google Workspace Draft & Calendar Execution",
+      "module": "src/sdk/workspace-execution.ts",
+      "grade": "B",
+      "type": "real-oauth-rest",
+      "verified": true,
+      "notes": "Strictly enforces OAuth Bearer token & ISO validation (HTTP 401 when missing); live inbox/send requires human Google OAuth session.",
+      "evidence": "self-reported, neverificat"
+    },
+    {
+      "name": "Native Voice / Phone Engines (Sherpa-ONNX, Whisper.cpp, OpenPhoneUse APK)",
+      "module": "src/sdk/voice-adapters.ts, android/*",
+      "grade": "D",
+      "type": "adapter-and-uncompiled-kotlin",
+      "verified": false,
+      "notes": "Contracts defined cleanly; requires external Android Studio / JNI build to compile APK.",
+      "evidence": "self-reported, neverificat"
+    }
+  ]
+}

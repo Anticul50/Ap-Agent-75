@@ -390,7 +390,7 @@ export class CostBudgetGuard {
       this.saveLedgerToDisk();
       return {
         allowed: false,
-        reason: `Plafonul lunar runtime (${activeMonthlyCap} EUR/lună) a fost atins. Comutare automată pe mod local gratuit.`,
+        reason: `Plafonul lunar runtime (${activeMonthlyCap} EUR/lună) a fost atins. Comutare pe mod degradat (fără model AI).`,
       };
     }
 
@@ -399,7 +399,7 @@ export class CostBudgetGuard {
       this.saveLedgerToDisk();
       return {
         allowed: false,
-        reason: `Plafonul zilnic de cost (${this.config.dailyCeilingEur} EUR) a fost atins. Comutare pe mod local gratuit.`,
+        reason: `Plafonul zilnic de cost (${this.config.dailyCeilingEur} EUR) a fost atins. Comutare pe mod degradat (fără model AI).`,
       };
     }
 

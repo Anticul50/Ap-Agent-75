@@ -24,7 +24,7 @@ import { AssistiveGestureController } from "./components/AssistiveGestureControl
 import { FirebaseSyncPanel } from "./components/FirebaseSyncPanel";
 import { OfflineIndicator, PWAInstallButton } from "./components/PwaControls";
 import { ComposerBox, type UploadedAttachmentMeta } from "./components/ComposerBox";
-import type { GestureEvent } from "./lib/mediapipe-vision";
+import type { GestureEvent } from "./lib/vision-local";
 import { OPEN_LIBRARY_EVENT } from "./lib/library-search";
 import type { CompanyProfile } from "./lib/company-search";
 import {
@@ -91,7 +91,7 @@ export default function App() {
       {
         id: "1",
         role: "model",
-        text: `Bună! Sunt ${localStorage.getItem("ap_assistant_name") || "Aura"}, partenerul tău. Sunt aici alături de tine — povestește-mi ce ai pe suflet sau ce idee analizăm azi.`,
+        text: `Bună! Sunt ${localStorage.getItem("ap_assistant_name") || "AP Agent"}, partenerul tău. Sunt aici alături de tine — povestește-mi ce ai pe suflet sau ce idee analizăm azi.`,
         timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
       },
     ];
@@ -547,6 +547,7 @@ export default function App() {
     liveTranscript,
     liveReply,
     micLevel: liveMicLevel,
+    diagnosticLogs,
     startLiveSession,
     stopLiveSession,
   } = useGeminiLive({
@@ -2202,6 +2203,20 @@ export default function App() {
         </div>
       </nav>
       <OfflineIndicator />
+      {typeof window !== "undefined" && window.location.search.includes("debug=voice") && (
+        <div style={{ position: "fixed", bottom: 16, right: 16, zIndex: 99999, background: "#1e1b4b", color: "#e2e8f0", padding: "12px 16px", borderRadius: "8px", maxWidth: "450px", maxHeight: "300px", overflowY: "auto", border: "1px solid #6366f1", fontSize: "12px", fontFamily: "monospace" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
+            <strong>Diagnoză Vocală Live (?debug=voice)</strong>
+            <button onClick={() => navigator.clipboard.writeText(diagnosticLogs.join("\n"))} style={{ background: "#4f46e5", color: "#fff", border: "none", padding: "2px 8px", borderRadius: "4px", cursor: "pointer", fontSize: "11px" }}>Copiază jurnalul</button>
+          </div>
+          <div role="log" aria-live="polite" style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
+            {diagnosticLogs.map((l, idx) => (
+              <div key={idx}>{l}</div>
+            ))}
+            {diagnosticLogs.length === 0 && <div style={{ color: "#94a3b8" }}>Niciun eveniment vocal înregistrat încă. Apasă microfonul.</div>}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

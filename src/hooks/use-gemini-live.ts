@@ -46,6 +46,13 @@ export function useGeminiLive({
   const [liveTranscript, setLiveTranscript] = useState("");
   const [liveReply, setLiveReply] = useState("");
   const [micLevel, setMicLevel] = useState(0);
+  const [diagnosticLogs, setDiagnosticLogs] = useState<string[]>([]);
+
+  const logDiagnostic = useCallback((step: string, status: string) => {
+    const time = new Date().toLocaleTimeString("ro-RO", { hour: "2-digit", minute: "2-digit", second: "2-digit", fractionalSecondDigits: 3 } as any);
+    const line = `[${time}] [${step}] ${status}`;
+    setDiagnosticLogs((prev) => [...prev, line]);
+  }, []);
 
   const wsRef = useRef<WebSocket | null>(null);
   const inputAudioCtxRef = useRef<AudioContext | null>(null);
@@ -67,6 +74,7 @@ export function useGeminiLive({
   const turnCompleteRef = useRef(false);
   const liveActiveRef = useRef(false);
   liveActiveRef.current = liveActive;
+  const audioSentLoggedRef = useRef(false);
 
   const callbacksRef = useRef({
     onText,
@@ -209,6 +217,7 @@ export function useGeminiLive({
       intentionalCloseRef.current = false;
       connectedOnceRef.current = false;
       backendReadyRef.current = false;
+      audioSentLoggedRef.current = false;
       setLiveConnecting(true);
 
       const chosenMode = overrideMode || activeMode;
@@ -224,6 +233,7 @@ export function useGeminiLive({
         connectingRef.current = false;
         setLiveConnecting(false);
         callbacksRef.current.onError?.("Browserul tău nu suportă redare audio Web Audio.");
+        logDiagnostic("AudioContext", "Eroare: Browserul nu suportă Web Audio API");
         return;
       }
 
@@ -241,6 +251,8 @@ export function useGeminiLive({
       }
       inputAudioCtxRef.current = inCtx;
       outputAudioCtxRef.current = outCtx;
+
+      logDiagnostic("AudioContext", `Stare: inCtx=${inCtx.state}, outCtx=${outCtx.state} - OK`);
 
       // Unlock output AudioContext synchronously in user gesture with a 1-sample silent buffer
       try {
@@ -264,6 +276,7 @@ export function useGeminiLive({
         callbacksRef.current.onError?.(
           "Microfonul nu este disponibil în acest browser sau context. Deschide aplicația într-o filă nouă HTTPS."
         );
+        logDiagnostic("Permisiune microfon", "Eroare: getUserMedia indisponibil în acest mediu");
         return;
       }
 
@@ -275,6 +288,8 @@ export function useGeminiLive({
             autoGainControl: true,
           },
         });
+
+        logDiagnostic("Permisiune microfon", "OK (stream obținut)");
 
         // If user cancelled while permission dialog was open
         if (intentionalCloseRef.current) {
@@ -288,10 +303,13 @@ export function useGeminiLive({
 
         const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
         const wsUrl = `${proto}//${window.location.host}/ws/live?voice=${encodeURIComponent(voiceName)}&assistant=${encodeURIComponent(assistantName)}&mode=${encodeURIComponent(chosenMode)}&target=${encodeURIComponent(chosenLang)}`;
+        logDiagnostic("WebSocket /ws/live", "Conexiune inițiată la " + wsUrl);
+
         const ws = new WebSocket(wsUrl);
         wsRef.current = ws;
 
         ws.onopen = () => {
+          logDiagnostic("WebSocket /ws/live", "Conectat (onopen) - OK");
           connectedOnceRef.current = true;
           reconnectAttemptsRef.current = 0;
           connectingRef.current = false;
@@ -322,6 +340,7 @@ export function useGeminiLive({
 
             if (data.ready) {
               backendReadyRef.current = true;
+              logDiagnostic("Model Gemini Live", "Pregătit (ready) - OK");
               if (chosenMode === "translate") {
                 callbacksRef.current.onInfo?.(
                   `Traducere Vocală Live activă (${chosenLang.toUpperCase()}). Vorbește natural!`
@@ -336,6 +355,7 @@ export function useGeminiLive({
 
             if (data.error) {
               const errStr = String(data.error || "");
+              logDiagnostic("Model Gemini Live", `Eroare server: ${errStr}`);
               const shouldFallback = !backendReadyRef.current && chosenMode !== "translate";
               callbacksRef.current.onError?.(errStr);
               stopLiveSession(true);
@@ -395,6 +415,7 @@ export function useGeminiLive({
             }
 
             if (data.audio && outputAudioCtxRef.current) {
+              logDiagnostic("Primire audio", "Pachet audio primit (chunk) - OK");
               const playCtx = outputAudioCtxRef.current;
               if (playCtx.state === "suspended") {
                 await playCtx.resume().catch(() => {});
@@ -428,6 +449,7 @@ export function useGeminiLive({
               const currentTime = playCtx.currentTime;
               const startTime = Math.max(currentTime + 0.01, nextPlayTimeRef.current);
               source.start(startTime);
+              logDiagnostic("Redare", "Redare audio startBuffer (24kHz) - OK");
               nextPlayTimeRef.current = startTime + audioBuffer.duration;
 
               source.onended = () => {
@@ -471,11 +493,13 @@ export function useGeminiLive({
           }
         };
 
-        ws.onerror = () => {
+        ws.onerror = (e) => {
+          logDiagnostic("WebSocket /ws/live", "Eroare WebSocket");
           handleUnexpectedDrop();
         };
 
-        ws.onclose = () => {
+        ws.onclose = (e) => {
+          logDiagnostic("WebSocket /ws/live", `Închis: cod=${e.code}, motiv=${e.reason || "fără motiv"}`);
           handleUnexpectedDrop();
         };
 
@@ -510,6 +534,10 @@ export function useGeminiLive({
 
         processor.onaudioprocess = (e) => {
           if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) return;
+          if (!audioSentLoggedRef.current) {
+            audioSentLoggedRef.current = true;
+            logDiagnostic("Trimitere audio", "Pornit / Trimitere pachete PCM - OK");
+          }
           const inputData = e.inputBuffer.getChannelData(0);
 
           let pcmSamples: Float32Array;
@@ -555,6 +583,7 @@ export function useGeminiLive({
         stopLiveSession(true);
         const errName = String(err?.name || "");
         const errStr = String(err?.message || errName).toLowerCase();
+        logDiagnostic("Permisiune microfon", `Eroare: ${errName || errStr}`);
 
         if (
           errName === "NotAllowedError" ||
@@ -581,7 +610,7 @@ export function useGeminiLive({
         }
       }
     },
-    [activeMode, assistantName, stopAllPlayback, stopLiveSession, targetLang, voiceName]
+    [activeMode, assistantName, logDiagnostic, stopAllPlayback, stopLiveSession, targetLang, voiceName]
   );
 
   useEffect(() => {
@@ -600,6 +629,7 @@ export function useGeminiLive({
     liveTranscript,
     liveReply,
     micLevel,
+    diagnosticLogs,
     startLiveSession,
     stopLiveSession,
   };

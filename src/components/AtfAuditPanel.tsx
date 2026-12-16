@@ -174,7 +174,7 @@ export function AtfAuditPanel({ onSpeak }: AtfAuditPanelProps) {
       <tr><th>Avertismente</th><td>${report.warningCount}</td></tr>
     </table>
     <div style="margin-top: 32px; text-align: center; font-size: 11px; color: #6b7280;">
-      Emis de Access Power Solutions · Motor de conformitate Google ATF & ScaNN
+      Emis de Access Power Solutions · Motor de conformitate Google ATF
     </div>
   </div>
   <script>window.print();</script>
