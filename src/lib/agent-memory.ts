@@ -495,7 +495,7 @@ export function retrieveContextForTurn(
   return combined;
 }
 
-// ---------- AES-256-GCM Backup & Restore (Web Crypto API, 100% local offline) ----------
+// ---------- AES-256-GCM Backup & Restore (Web Crypto API, procesare locală) ----------
 
 function bytesToBase64(bytes: Uint8Array): string {
   let bin = "";
@@ -538,13 +538,16 @@ async function deriveAesKey(passphrase: string, salt: Uint8Array, usage: KeyUsag
 }
 
 import {
-  tinkAeadDecrypt,
-  tinkAeadEncrypt,
-  type TinkEncryptedEnvelope,
-} from "./tink-crypto";
+  AEAD_ENVELOPE_FORMAT,
+  LEGACY_AEAD_ENVELOPE_FORMAT,
+  aeadDecrypt,
+  aeadEncrypt,
+  type AeadEncryptedEnvelope,
+} from "./aead-crypto";
 
 export type MemoryBackupFormat =
-  | "google-tink-aead-aes256gcm-v1"
+  | typeof AEAD_ENVELOPE_FORMAT
+  | typeof LEGACY_AEAD_ENVELOPE_FORMAT
   | "ap-memory-aes-gcm-v1";
 
 export async function encryptMemoryBackup(
@@ -553,8 +556,8 @@ export async function encryptMemoryBackup(
   associatedContext = "ap-agent:persistent-memory:v2"
 ): Promise<string> {
   const serialized = JSON.stringify(payload);
-  const tinkEnvelope = await tinkAeadEncrypt(serialized, passphrase, associatedContext);
-  return JSON.stringify(tinkEnvelope, null, 2);
+  const envelope = await aeadEncrypt(serialized, passphrase, associatedContext);
+  return JSON.stringify(envelope, null, 2);
 }
 
 export async function decryptMemoryBackup(
@@ -568,9 +571,12 @@ export async function decryptMemoryBackup(
     throw new Error("Fișierul selectat nu este un JSON valid.");
   }
 
-  // Google Tink AEAD format
-  if (parsed?.format === "google-tink-aead-aes256gcm-v1") {
-    const plaintext = await tinkAeadDecrypt(parsed as TinkEncryptedEnvelope, passphrase);
+  // AEAD AES-256-GCM format (accepts both ap-aead-aes256gcm-v1 and legacy google-tink-aead-aes256gcm-v1)
+  if (
+    parsed?.format === AEAD_ENVELOPE_FORMAT ||
+    parsed?.format === LEGACY_AEAD_ENVELOPE_FORMAT
+  ) {
+    const plaintext = await aeadDecrypt(parsed as AeadEncryptedEnvelope, passphrase);
     const decoded = JSON.parse(plaintext);
     return {
       items: migrateLegacyMemories(decoded?.items || []),
@@ -601,5 +607,5 @@ export async function decryptMemoryBackup(
     };
   }
 
-  throw new Error("Format de backup nerecunoscut (este necesar formatul Google Tink AEAD).");
+  throw new Error("Format de backup nerecunoscut (este necesar formatul AEAD AES-256-GCM).");
 }

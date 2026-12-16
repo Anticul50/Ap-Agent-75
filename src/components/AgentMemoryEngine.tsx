@@ -36,7 +36,7 @@ import {
   upsertMemory,
   type UpsertMemoryInput,
 } from "../lib/agent-memory";
-import { ScannVectorIndex, type ScannSearchResult } from "../lib/scann-index";
+import { LocalVectorIndex } from "../lib/vector-index";
 import { memoryLevelCache } from "../lib/level-cache";
 
 interface AgentMemoryEngineProps {
@@ -60,11 +60,11 @@ export function AgentMemoryEngine({
   onLogJournal,
   onBackHome,
 }: AgentMemoryEngineProps) {
-  const [subTab, setSubTab] = useState<"browse" | "add" | "security" | "scann">("browse");
+  const [subTab, setSubTab] = useState<"browse" | "add" | "security" | "vector">("browse");
 
-  // Google ScaNN & LevelDB & gemini-embedding-2 state
-  const [scannQuery, setScannQuery] = useState("fondator");
-  const [engineType, setEngineType] = useState<"gemini-embedding-2" | "scann">("gemini-embedding-2");
+  // Index Vectorial Local & LevelDB Cache & gemini-embedding-2 state
+  const [vectorQuery, setVectorQuery] = useState("fondator");
+  const [engineType, setEngineType] = useState<"gemini-embedding-2" | "local-vector">("gemini-embedding-2");
   const [geminiMatches, setGeminiMatches] = useState<
     Array<{ id: string; text: string; score: number; metadata: any }>
   >([]);
@@ -74,8 +74,8 @@ export function AgentMemoryEngine({
   const [benchStats, setBenchStats] = useState<{ totalRuns: number; avgLatencyMs: number; qps: number } | null>(null);
   const [levelSyncNotice, setLevelSyncNotice] = useState("");
 
-  const scannIndex = useMemo(() => {
-    const idx = new ScannVectorIndex<MemoryItem>(64);
+  const vectorIndex = useMemo(() => {
+    const idx = new LocalVectorIndex<MemoryItem>(64);
     for (const m of items) {
       if (!m.validTo) {
         idx.add(m.id, `${m.key} ${m.value}`, m);
@@ -84,13 +84,13 @@ export function AgentMemoryEngine({
     return idx;
   }, [items]);
 
-  const scannSearchResults = useMemo(() => {
-    if (!scannQuery.trim()) return { results: [], latencyMs: 0 };
-    return scannIndex.search(scannQuery.trim(), 8, 0.1);
-  }, [scannIndex, scannQuery]);
+  const vectorSearchResults = useMemo(() => {
+    if (!vectorQuery.trim()) return { results: [], latencyMs: 0 };
+    return vectorIndex.search(vectorQuery.trim(), 8, 0.1);
+  }, [vectorIndex, vectorQuery]);
 
   useEffect(() => {
-    if (subTab !== "scann" || engineType !== "gemini-embedding-2" || !scannQuery.trim()) return;
+    if (subTab !== "vector" || engineType !== "gemini-embedding-2" || !vectorQuery.trim()) return;
 
     let active = true;
     const timer = setTimeout(async () => {
@@ -107,7 +107,7 @@ export function AgentMemoryEngine({
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            query: scannQuery.trim(),
+            query: vectorQuery.trim(),
             items: payloadItems,
             topK: 8,
             threshold: 0.05,
@@ -130,9 +130,9 @@ export function AgentMemoryEngine({
       active = false;
       clearTimeout(timer);
     };
-  }, [subTab, engineType, scannQuery, items]);
+  }, [subTab, engineType, vectorQuery, items]);
 
-  const handleRunScannBenchmark = () => {
+  const handleRunVectorBenchmark = () => {
     const testQueries = [
       "fondator", "accesibilitate", "Legea 448", "buget", "echipa",
       "prioritate", "partajare", "eveniment", "strategie", "audit"
@@ -141,7 +141,7 @@ export function AgentMemoryEngine({
     const t0 = performance.now();
     for (let i = 0; i < runs; i++) {
       const q = testQueries[i % testQueries.length]!;
-      scannIndex.search(q, 5);
+      vectorIndex.search(q, 5);
     }
     const elapsed = performance.now() - t0;
     const avgLatencyMs = Number((elapsed / runs).toFixed(3));
@@ -153,7 +153,7 @@ export function AgentMemoryEngine({
     for (const it of items) {
       memoryLevelCache.put(`memory:${it.id}`, it, false);
     }
-    setLevelSyncNotice(`MemTable sincronizată: ${items.length} amintiri stocate în Google LevelDB Cache.`);
+    setLevelSyncNotice(`MemTable sincronizată: ${items.length} amintiri stocate în cache-ul local cheie-valoare.`);
     setTimeout(() => setLevelSyncNotice(""), 3500);
   };
 
@@ -459,15 +459,15 @@ export function AgentMemoryEngine({
         </button>
         <button
           type="button"
-          onClick={() => setSubTab("scann")}
+          onClick={() => setSubTab("vector")}
           className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-            subTab === "scann"
+            subTab === "vector"
               ? "bg-purple-600 text-white"
               : "text-purple-300/80 hover:text-white"
           }`}
         >
           <Cpu className="w-3.5 h-3.5" />
-          <span>Google ScaNN & LevelDB</span>
+          <span>Index Vectorial & Cache</span>
         </button>
       </div>
 
@@ -969,7 +969,7 @@ export function AgentMemoryEngine({
         </div>
       )}
 
-      {subTab === "scann" && (
+      {subTab === "vector" && (
         <div className="flex flex-col gap-6">
           {/* Header Info Banner */}
           <div className="bg-gradient-to-r from-purple-950/70 via-[#181236] to-indigo-950/70 border border-purple-800/50 rounded-2xl p-5 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
@@ -979,13 +979,13 @@ export function AgentMemoryEngine({
               </div>
               <div>
                 <div className="flex items-center gap-2">
-                  <h3 className="text-base font-bold text-white">Google ScaNN & LevelDB Storage Engine</h3>
+                  <h3 className="text-base font-bold text-white">Index Vectorial Local & Cache Cheie-Valoare</h3>
                   <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-indigo-950/80 text-indigo-300 border border-indigo-800/60 font-semibold">
-                    64-dim AVQ · &lt; 0.5ms
+                    64-dim Cosinus · Exhaustiv
                   </span>
                 </div>
                 <p className="text-xs text-purple-300/80 mt-1 max-w-2xl leading-relaxed">
-                  Motor hibrid compus din <strong>Google ScaNN</strong> (Scalable Nearest Neighbors cu cuantificare anizotropă pentru căutare vectorială sub-milisecundă) și <strong>Google LevelDB</strong> (MemTable log-structured cu acces atomic la chei).
+                  Motor local compus din <strong>Index Vectorial 64-dim</strong> (proiecție deterministă FNV-1a/djb2 și similaritate cosinus exhaustivă, fără Google ScaNN) și <strong>Cache local cheie-valoare</strong> (stocare rapidă în memorie + browser).
                 </p>
               </div>
             </div>
@@ -997,11 +997,11 @@ export function AgentMemoryEngine({
                 className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-purple-900/60 hover:bg-purple-800/80 border border-purple-700/60 text-purple-200 text-xs font-semibold transition-colors"
               >
                 <Database className="w-3.5 h-3.5" />
-                <span>Sincronizează LevelDB</span>
+                <span>Sincronizează Cache</span>
               </button>
               <button
                 type="button"
-                onClick={handleRunScannBenchmark}
+                onClick={handleRunVectorBenchmark}
                 className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold transition-colors shadow-sm"
               >
                 <Zap className="w-3.5 h-3.5" />
@@ -1020,26 +1020,26 @@ export function AgentMemoryEngine({
           {/* Engine Metrics Grid */}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
             <div className="bg-[#120f24] border border-purple-900/40 rounded-2xl p-4 flex flex-col gap-1">
-              <span className="text-[11px] text-purple-300/70 font-mono">Vectori Indexați ScaNN</span>
-              <span className="text-xl font-bold font-mono text-white">{scannIndex.size()} vectori</span>
+              <span className="text-[11px] text-purple-300/70 font-mono">Vectori Indexați Local</span>
+              <span className="text-xl font-bold font-mono text-white">{vectorIndex.size()} vectori</span>
               <span className="text-[10px] text-purple-400/60">64 dimensiuni / float32</span>
             </div>
             <div className="bg-[#120f24] border border-purple-900/40 rounded-2xl p-4 flex flex-col gap-1">
               <span className="text-[11px] text-purple-300/70 font-mono">Latență Ultima Interogare</span>
               <span className="text-xl font-bold font-mono text-emerald-400">
-                {scannSearchResults.latencyMs > 0 ? `${scannSearchResults.latencyMs} ms` : "< 0.20 ms"}
+                {vectorSearchResults.latencyMs > 0 ? `${vectorSearchResults.latencyMs} ms` : "< 0.20 ms"}
               </span>
-              <span className="text-[10px] text-purple-400/60">Sub-milisecundă</span>
+              <span className="text-[10px] text-purple-400/60">Scanare cosinus exhaustivă</span>
             </div>
             <div className="bg-[#120f24] border border-purple-900/40 rounded-2xl p-4 flex flex-col gap-1">
-              <span className="text-[11px] text-purple-300/70 font-mono">MemTable LevelDB</span>
+              <span className="text-[11px] text-purple-300/70 font-mono">Cache Cheie-Valoare</span>
               <span className="text-xl font-bold font-mono text-indigo-300">
                 {memoryLevelCache.size()} chei
               </span>
               <span className="text-[10px] text-purple-400/60">In-memory O(1) Cache</span>
             </div>
             <div className="bg-[#120f24] border border-purple-900/40 rounded-2xl p-4 flex flex-col gap-1">
-              <span className="text-[11px] text-purple-300/70 font-mono">Benchmark ScaNN</span>
+              <span className="text-[11px] text-purple-300/70 font-mono">Benchmark Index Local</span>
               <span className="text-xl font-bold font-mono text-purple-200">
                 {benchStats ? `${benchStats.qps.toLocaleString()} QPS` : "Gata de test"}
               </span>
@@ -1049,7 +1049,7 @@ export function AgentMemoryEngine({
             </div>
           </div>
 
-          {/* Interactive Semantic Vector Retrieval (gemini-embedding-2 + ScaNN) */}
+          {/* Interactive Semantic Vector Retrieval (gemini-embedding-2 + Index Vectorial Local) */}
           <div className="bg-[#120f24] border border-purple-900/40 rounded-2xl p-5 flex flex-col gap-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-purple-900/40 pb-3">
               <div>
@@ -1058,7 +1058,7 @@ export function AgentMemoryEngine({
                   Căutare Semantică Vectorială & Potrivire Similaritate
                 </h4>
                 <p className="text-[11px] text-purple-300/70">
-                  Embeddings dense generate cu <span className="text-purple-300 font-mono">gemini-embedding-2</span> și potrivire cosinus cu fallback ScaNN.
+                  Embeddings dense generate cu <span className="text-purple-300 font-mono">gemini-embedding-2</span> și potrivire cosinus pe indexul vectorial local.
                 </p>
               </div>
 
@@ -1077,14 +1077,14 @@ export function AgentMemoryEngine({
                 </button>
                 <button
                   type="button"
-                  onClick={() => setEngineType("scann")}
+                  onClick={() => setEngineType("local-vector")}
                   className={`text-[11px] font-mono px-2.5 py-1 rounded-lg transition-all ${
-                    engineType === "scann"
+                    engineType === "local-vector"
                       ? "bg-purple-600 text-white font-bold shadow-[0_0_12px_rgba(168,85,247,0.4)]"
                       : "text-purple-300/70 hover:text-white"
                   }`}
                 >
-                  ScaNN Local
+                  Cosinus Local
                 </button>
               </div>
             </div>
@@ -1095,7 +1095,7 @@ export function AgentMemoryEngine({
                   ? geminiDims > 0
                     ? `Vectori ${geminiDims}D · Latență ${geminiLatencyMs} ms`
                     : "Motor neuronal multimodal"
-                  : `Latență ScaNN anizotrop: ${scannSearchResults.latencyMs} ms`}
+                  : `Latență similaritate cosinus: ${vectorSearchResults.latencyMs} ms`}
               </span>
               {geminiLoading && (
                 <span className="text-[11px] text-purple-300 animate-pulse">Se calculează vectorul embedding...</span>
@@ -1105,8 +1105,8 @@ export function AgentMemoryEngine({
             <div className="relative">
               <input
                 type="text"
-                value={scannQuery}
-                onChange={(e) => setScannQuery(e.target.value)}
+                value={vectorQuery}
+                onChange={(e) => setVectorQuery(e.target.value)}
                 placeholder="Introdu un concept semantic (ex: fondator, accesibilitate, buget, partajare)..."
                 className="w-full bg-[#181433] border border-purple-900/60 rounded-xl px-4 py-2.5 text-xs text-white placeholder:text-purple-400/40 focus:outline-hidden focus:border-purple-500"
               />
@@ -1118,7 +1118,7 @@ export function AgentMemoryEngine({
                   <div className="p-4 rounded-xl bg-purple-950/20 border border-purple-900/40 text-purple-300/80 text-xs text-center">
                     {geminiLoading
                       ? "Calculez vectorii cu gemini-embedding-2..."
-                      : `Niciun rezultat peste pragul de similaritate pentru „${scannQuery}”.`}
+                      : `Niciun rezultat peste pragul de similaritate pentru „${vectorQuery}”.`}
                   </div>
                 ) : (
                   geminiMatches.map((res, idx) => (
@@ -1160,12 +1160,12 @@ export function AgentMemoryEngine({
                     </div>
                   ))
                 )
-              ) : scannSearchResults.results.length === 0 ? (
+              ) : vectorSearchResults.results.length === 0 ? (
                 <div className="p-4 rounded-xl bg-purple-950/20 border border-purple-900/40 text-purple-300/80 text-xs text-center">
-                  Niciun rezultat peste pragul minim de similaritate ScaNN pentru „{scannQuery}”.
+                  Niciun rezultat peste pragul minim de similaritate cosinus pentru „{vectorQuery}”.
                 </div>
               ) : (
-                scannSearchResults.results.map((res, idx) => (
+                vectorSearchResults.results.map((res, idx) => (
                   <div
                     key={res.id}
                     className="p-3.5 rounded-xl bg-[#181433] border border-purple-900/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:border-purple-700/60 transition-colors"
@@ -1186,7 +1186,7 @@ export function AgentMemoryEngine({
                     </div>
 
                     <div className="flex sm:flex-col items-center sm:items-end justify-between gap-1 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-purple-900/30">
-                      <span className="text-[10px] text-purple-400 font-mono">Similaritate ScaNN</span>
+                      <span className="text-[10px] text-purple-400 font-mono">Similaritate cosinus</span>
                       <div className="flex items-center gap-2">
                         <div className="w-16 h-2 rounded-full bg-purple-950 overflow-hidden border border-purple-900/60">
                           <div

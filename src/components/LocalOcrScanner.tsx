@@ -47,7 +47,7 @@ export function LocalOcrScanner({ onExtractedText, onClose }: LocalOcrScannerPro
             </div>
             <div>
               <h3 className="font-bold text-white text-base">Scanner OCR Local (Tesseract.js)</h3>
-              <p className="text-xs text-purple-300/70">Procesare 100% offline în browser · Română &amp; Engleză</p>
+              <p className="text-xs text-purple-300/70">Procesare locală în browser · Română &amp; Engleză</p>
             </div>
           </div>
           <button onClick={onClose} className="text-purple-400 hover:text-white p-1">

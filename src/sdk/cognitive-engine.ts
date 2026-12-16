@@ -189,7 +189,7 @@ export function evaluateResponseQuality(
 
 /**
  * Deterministic critical analyzer for proposals, audits, and startup/business decisions
- * (works 100% offline or alongside any LLM).
+ * (works locally without network calls or alongside any LLM).
  */
 export function runDeterministicCritique(
   proposal: string,
@@ -264,7 +264,7 @@ export function runDeterministicCritique(
 
   if (/\b(gratis|gratuit|fără cost|zero buget)\b/i.test(lower) && /\b(google|openai|cloud|server)\b/i.test(lower)) {
     redTeamCounterarguments.push(
-      "Furnizorii cloud comerciali au cote finite; operează pe mod hibrid cu fallback local și plafon lunar de 10 EUR."
+      "Furnizorii cloud comerciali au cote finite; operează pe mod hibrid cu fallback determinist local și plafon lunar de 6 EUR."
     );
   }
 

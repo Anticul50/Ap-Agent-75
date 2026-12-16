@@ -80,7 +80,7 @@ export const AP_INTELLIGENCE_SDK_MANIFEST = {
     "recovery (CircuitBreaker, Retry/Backoff, LoopDetector, TaskCheckpointStore)",
     "security-cost-guard (Prompt-Injection Sanitizer, CostBudgetGuard, PermissionMandate)",
     "hybrid-router (LocalDeterministic, LocalLLM Ollama/llama.cpp, OpenAI-Compatible, Gemini)",
-    "knowledge-engine (ScaNN Top-K RAG, Epistemic Fact/Hypothesis Tagging, Summarizer, JSON Export/Import)",
+    "knowledge-engine (LocalVectorIndex Cosine Top-K RAG, Epistemic Fact/Hypothesis Tagging, Summarizer, JSON Export/Import)",
     "cognitive-engine (Permanent Red Team / Blue Team Critical Reasoning)",
     "proactive-engine (Deduplicated Operational, Deadline, Reminder, Routine, UPA Signal Evaluator)",
     "hunter-intelligence (14 Structured Research Modes + Knowledge Graph Links)",

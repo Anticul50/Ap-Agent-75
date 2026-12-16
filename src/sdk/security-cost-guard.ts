@@ -194,7 +194,8 @@ interface PersistedBudgetLedger {
 
 /**
  * Runtime API spend controller:
- * - Default runtime monthly ceiling: 10 EUR/month (expandable up to 20 EUR ONLY with explicit user approval)
+ * - Default runtime monthly ceiling: 6 EUR/month (≈ 30 lei), expandable up to 10 EUR ONLY with explicit user approval
+ * - Proportional daily ceiling: monthlyCeilingEur / 30 (6 EUR / 30 = 0.20 EUR/day)
  * - Separated clearly from the 300 EUR Google Cloud development budget
  * - Persists ledger safely on Node.js filesystem when ledgerPath is configured
  */
@@ -213,17 +214,16 @@ export class CostBudgetGuard {
   private readonly ledgerFilePath: string | null;
 
   constructor(config?: Partial<BudgetConfig> & { ledgerFilePath?: string | null }) {
-    const monthlyDefault =
-      config?.monthlyCeilingEur ??
-      config?.dailyCeilingEur ??
-      10;
-    const maxApproved = config?.maxApprovedMonthlyCeilingEur ?? 20;
+    const monthlyDefault = config?.monthlyCeilingEur ?? 6;
+    const maxApproved = config?.maxApprovedMonthlyCeilingEur ?? 10;
     const approved = Boolean(config?.userApprovedExtendedCeiling);
+    const cappedMonthly = Math.min(monthlyDefault, approved ? maxApproved : 6);
+    const proportionalDaily = Number((cappedMonthly / 30).toFixed(2));
 
     this.config = {
-      monthlyCeilingEur: Math.min(monthlyDefault, approved ? maxApproved : 10),
+      monthlyCeilingEur: cappedMonthly,
       maxApprovedMonthlyCeilingEur: maxApproved,
-      dailyCeilingEur: config?.dailyCeilingEur ?? Math.min(monthlyDefault, approved ? maxApproved : 10),
+      dailyCeilingEur: config?.dailyCeilingEur ?? proportionalDaily,
       perTaskCeilingEur: config?.perTaskCeilingEur ?? 0.25,
       perAgentDailyCeilingEur: config?.perAgentDailyCeilingEur ?? 1.5,
       totalProjectCeilingEur: config?.totalProjectCeilingEur ?? 300,
@@ -350,21 +350,21 @@ export class CostBudgetGuard {
     if (!Number.isFinite(targetEur) || targetEur < 0) {
       return { ok: false, ceilingEur: this.config.monthlyCeilingEur, message: "Valoare invalidă de buget." };
     }
-    if (targetEur > 10 && !userApproved) {
+    if (targetEur > 6 && !userApproved) {
       return {
         ok: false,
         ceilingEur: this.config.monthlyCeilingEur,
-        message: "Depășirea plafonului implicit de 10 EUR/lună necesită aprobare explicită a utilizatorului.",
+        message: "Depășirea plafonului implicit de 6 EUR/lună (≈ 30 lei) necesită aprobare explicită a utilizatorului.",
       };
     }
     const clamped = Math.min(targetEur, this.config.maxApprovedMonthlyCeilingEur);
-    this.config.userApprovedExtendedCeiling = userApproved && clamped > 10;
+    this.config.userApprovedExtendedCeiling = userApproved && clamped > 6;
     this.config.monthlyCeilingEur = clamped;
-    this.config.dailyCeilingEur = clamped;
+    this.config.dailyCeilingEur = Number((clamped / 30).toFixed(2));
     return {
       ok: true,
       ceilingEur: clamped,
-      message: `Plafon lunar runtime stabilit la ${clamped} EUR/lună (maxim aprobat: ${this.config.maxApprovedMonthlyCeilingEur} EUR/lună).`,
+      message: `Plafon lunar runtime stabilit la ${clamped} EUR/lună (plafon zilnic: ${this.config.dailyCeilingEur} EUR/zi; maxim aprobat: ${this.config.maxApprovedMonthlyCeilingEur} EUR/lună).`,
     };
   }
 
@@ -383,7 +383,7 @@ export class CostBudgetGuard {
 
     const activeMonthlyCap = this.config.userApprovedExtendedCeiling
       ? Math.min(this.config.monthlyCeilingEur, this.config.maxApprovedMonthlyCeilingEur)
-      : Math.min(this.config.monthlyCeilingEur, 10);
+      : Math.min(this.config.monthlyCeilingEur, 6);
 
     if (this.monthlySpentEur + estimatedEur > activeMonthlyCap) {
       this.blockedCalls += 1;
@@ -468,7 +468,7 @@ export class CostBudgetGuard {
     this.rollPeriodIfNeeded();
     const activeMonthlyCap = this.config.userApprovedExtendedCeiling
       ? Math.min(this.config.monthlyCeilingEur, this.config.maxApprovedMonthlyCeilingEur)
-      : Math.min(this.config.monthlyCeilingEur, 10);
+      : Math.min(this.config.monthlyCeilingEur, 6);
     return {
       monthKey: this.monthKey,
       dateKey: this.dateKey,
@@ -501,12 +501,12 @@ export const defaultBudgetGuard = new CostBudgetGuard({
   monthlyCeilingEur:
     typeof process !== "undefined" && Number(process.env?.AP_MONTHLY_BUDGET_EUR) > 0
       ? Number(process.env.AP_MONTHLY_BUDGET_EUR)
-      : 10,
-  maxApprovedMonthlyCeilingEur: 20,
+      : 6,
+  maxApprovedMonthlyCeilingEur: 10,
   dailyCeilingEur:
     typeof process !== "undefined" && Number(process.env?.AP_DAILY_BUDGET_EUR) > 0
       ? Number(process.env.AP_DAILY_BUDGET_EUR)
-      : 10,
+      : 0.2,
   perTaskCeilingEur: 0.25,
   perAgentDailyCeilingEur: 1.5,
   totalProjectCeilingEur: 300,

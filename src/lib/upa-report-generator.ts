@@ -4,7 +4,7 @@
  * Emite documente oficiale pentru conducerea companiilor (CEO, CFO, HR Director)
  * cu fundamentare legislativă pe art. 78 din Legea nr. 448/2006 republicată,
  * calcule de optimizare a fondului de handicap prin parteneriat cu Unități Protejate Autorizate (UPA),
- * și sigiliu criptografic de autenticitate Google Tink.
+ * și sigiliu determinist de verificare locală (FNV-1a).
  */
 
 import { formatRon, type CompanyProfile, type Law448Calculation } from "./company-search";
@@ -28,7 +28,7 @@ export function generateReportVerificationHash(cui: string, dateIso: string, tot
     hash = Math.imul(hash, 16777619);
   }
   const hex = Math.abs(hash).toString(16).padStart(8, "0");
-  return `TINK-APS-SEC-${hex.toUpperCase()}`;
+  return `AP-APS-SEC-${hex.toUpperCase()}`;
 }
 
 /**

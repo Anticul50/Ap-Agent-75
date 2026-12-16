@@ -15,9 +15,9 @@ export default defineConfig(() => {
         includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
         manifest: {
           id: '/',
-          name: 'Aura - Asistent Personal Vocal',
+          name: 'AP Agent',
           short_name: 'AP Agent',
-          description: 'Asistent personal operațional inteligent cu memorie persistentă, gesturi asistive, OCR și analiză fiscală.',
+          description: 'AP Agent — agentul personal vocal al lui CJ, în limba română, hibrid: modele AI comerciale și locale, cu control al costurilor.',
           theme_color: '#0b0914',
           background_color: '#0b0914',
           display: 'standalone',

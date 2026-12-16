@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { AgentAction, MemoryItem, Reminder, Routine, Task } from "../lib/agent-types";
-import { MediaPipeVoiceEngine, type VadMetrics } from "../lib/mediapipe-voice";
+import { EnergyVadEngine, type VadMetrics } from "../lib/energy-vad";
 import {
   createVoiceController,
   type VoiceController,
@@ -156,7 +156,8 @@ export function useAgentVoice({
     audioBase64?: string | null,
     actions?: AgentAction[],
     ttsUnavailable?: boolean,
-    sources?: Array<{ title: string; url: string }>
+    sources?: Array<{ title: string; url: string }>,
+    degraded?: boolean
   ) => void;
   onError: (text: string) => void;
   onInfo?: (text: string) => void;
@@ -209,7 +210,7 @@ export function useAgentVoice({
     });
   }
 
-  const engineRef = useRef<MediaPipeVoiceEngine | null>(null);
+  const engineRef = useRef<EnergyVadEngine | null>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
@@ -436,7 +437,8 @@ export function useAgentVoice({
           data.audioBase64,
           Array.isArray(data.actions) ? data.actions : [],
           Boolean(data.ttsUnavailable),
-          Array.isArray(data.sources) ? data.sources : []
+          Array.isArray(data.sources) ? data.sources : [],
+          Boolean(data.degraded)
         );
       }
     } catch (err: any) {
@@ -984,7 +986,8 @@ export function useAgentVoice({
               data.audioBase64,
               Array.isArray(data.actions) ? data.actions : [],
               Boolean(data.ttsUnavailable),
-              Array.isArray(data.sources) ? data.sources : []
+              Array.isArray(data.sources) ? data.sources : [],
+              Boolean(data.degraded)
             );
           }
         } catch (err: any) {
@@ -1150,7 +1153,7 @@ export function useAgentVoice({
   const resumeWakeWord = () => {
     if (!wakeWordEnabledRef.current || externalMicBusyRef.current || listeningRef.current) return;
     if (!engineRef.current) {
-      engineRef.current = new MediaPipeVoiceEngine({
+      engineRef.current = new EnergyVadEngine({
         onMetrics: (m) => setVadMetrics(m),
         onUtterance: (utterance) => {
           void handleHandsFreeUtterance(utterance);
@@ -1172,7 +1175,7 @@ export function useAgentVoice({
     const next = force !== undefined ? force : !wakeWordEnabled;
     setWakeWordEnabled(next);
     if (!engineRef.current) {
-      engineRef.current = new MediaPipeVoiceEngine({
+      engineRef.current = new EnergyVadEngine({
         onMetrics: (m) => setVadMetrics(m),
         onUtterance: (utterance) => {
           void handleHandsFreeUtterance(utterance);
@@ -1204,7 +1207,7 @@ export function useAgentVoice({
     const arm = () => {
       if (externalMicBusyRef.current) return;
       if (!engineRef.current) {
-        engineRef.current = new MediaPipeVoiceEngine({
+        engineRef.current = new EnergyVadEngine({
           onMetrics: (m) => setVadMetrics(m),
           onUtterance: (utterance) => {
             void handleHandsFreeUtterance(utterance);

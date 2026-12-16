@@ -42,8 +42,8 @@ export function FirebaseSyncPanel({
 }: FirebaseSyncPanelProps) {
   const [authReady, setAuthReady] = useState(false);
   const [user, setUser] = useState<User | null>(null);
-  const [useTinkEncryption, setUseTinkEncryption] = useState(true);
-  const [tinkPassphrase, setTinkPassphrase] = useState("");
+  const [useAeadEncryption, setUseAeadEncryption] = useState(true);
+  const [aeadPassphrase, setAeadPassphrase] = useState("");
   const [syncing, setSyncing] = useState(false);
   const [statusMsg, setStatusMsg] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
@@ -106,12 +106,12 @@ export function FirebaseSyncPanel({
     try {
       const memCount = await syncMemoriesToCloud(
         memories,
-        useTinkEncryption,
-        tinkPassphrase
+        useAeadEncryption,
+        aeadPassphrase
       );
       const taskCount = await syncTasksToCloud(tasks);
       const msg = `Sincronizat în cloud: ${memCount} amintiri${
-        useTinkEncryption ? " (criptate Google Tink)" : ""
+        useAeadEncryption ? " (criptate AEAD AES-256-GCM)" : ""
       } și ${taskCount} task-uri.`;
       setStatusMsg(msg);
       onLogJournal?.("firebase_sync_push", msg);
@@ -128,7 +128,7 @@ export function FirebaseSyncPanel({
     setStatusMsg("");
     try {
       const { items: cloudMemories, encryptedSkipped } = await pullMemoriesFromCloud(
-        useTinkEncryption ? tinkPassphrase : undefined
+        useAeadEncryption ? aeadPassphrase : undefined
       );
       const cloudTasks = await pullTasksFromCloud();
       const hunters = await pullHunterCompaniesFromCloud();
@@ -139,7 +139,7 @@ export function FirebaseSyncPanel({
 
       let msg = `Descărcat din cloud: ${cloudMemories.length} amintiri, ${cloudTasks.length} task-uri, ${hunters.length} firme Hunter.`;
       if (encryptedSkipped > 0) {
-        msg += ` (${encryptedSkipped} amintiri criptate Tink necesită parola corectă.)`;
+        msg += ` (${encryptedSkipped} amintiri criptate AEAD necesită parola corectă.)`;
       }
       setStatusMsg(msg);
       onLogJournal?.("firebase_sync_pull", msg);
@@ -159,7 +159,7 @@ export function FirebaseSyncPanel({
           </div>
           <div>
             <h3 className="font-bold text-white text-sm">
-              Sincronizare Cross-Device (Firebase + Tink)
+              Sincronizare Cross-Device (Firebase + AEAD AES-256-GCM)
             </h3>
             <p className="text-xs text-purple-300/70">
               Sincronizează amintirile, task-urile și firmele Hunter între Samsung Galaxy A34 și Web.
@@ -210,26 +210,26 @@ export function FirebaseSyncPanel({
             </button>
           </div>
 
-          {/* Tink Zero-Knowledge Encryption option */}
+          {/* AEAD AES-256-GCM Zero-Knowledge Encryption option */}
           <div className="bg-[#181433] border border-purple-900/50 p-3.5 rounded-xl flex flex-col gap-2.5">
             <label className="flex items-center justify-between text-xs font-semibold text-purple-100 cursor-pointer">
               <span className="flex items-center gap-2">
                 <Lock className="w-4 h-4 text-emerald-400" />
-                <span>Criptare End-to-End Google Tink înainte de urcare</span>
+                <span>Criptare End-to-End AEAD (Web Crypto) înainte de urcare</span>
               </span>
               <input
                 type="checkbox"
-                checked={useTinkEncryption}
-                onChange={(e) => setUseTinkEncryption(e.target.checked)}
+                checked={useAeadEncryption}
+                onChange={(e) => setUseAeadEncryption(e.target.checked)}
                 className="accent-emerald-500 w-4 h-4"
               />
             </label>
-            {useTinkEncryption && (
+            {useAeadEncryption && (
               <input
                 type="password"
-                value={tinkPassphrase}
-                onChange={(e) => setTinkPassphrase(e.target.value)}
-                placeholder="Parolă cheie Tink (min. 4 caractere, reținută doar de tine)..."
+                value={aeadPassphrase}
+                onChange={(e) => setAeadPassphrase(e.target.value)}
+                placeholder="Parolă cheie AEAD (min. 4 caractere, reținută doar de tine)..."
                 className="bg-[#120f24] border border-purple-800/60 rounded-xl px-3.5 py-2 text-xs text-white focus:outline-hidden"
               />
             )}

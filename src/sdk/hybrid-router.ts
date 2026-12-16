@@ -16,6 +16,46 @@ import {
 } from "./security-cost-guard";
 
 /**
+ * Verifică pe Node.js dacă un director de model local conține efectiv fișiere de greutăți (.onnx / .gguf / .bin / .safetensors).
+ * Dacă există doar fișiere de tokenizer/config fără greutăți, întoarce false.
+ */
+export function hasLocalModelWeights(dirPath: string): boolean {
+  const cleanDir = String(dirPath || "").trim();
+  if (!cleanDir) return false;
+  try {
+    if (typeof process === "undefined" || !process.versions?.node) return false;
+    const getBuiltin = (process as any).getBuiltinModule;
+    if (typeof getBuiltin !== "function") return false;
+    const fs = getBuiltin("node:fs");
+    const path = getBuiltin("node:path");
+    if (!fs || !path || !fs.existsSync(cleanDir)) return false;
+
+    const weightExt = /\.(onnx|gguf|bin|safetensors)$/i;
+    const stack: string[] = [cleanDir];
+    let visited = 0;
+    while (stack.length > 0 && visited < 200) {
+      const current = stack.pop()!;
+      visited++;
+      const entries = fs.readdirSync(current, { withFileTypes: true });
+      for (const entry of entries) {
+        const full = path.join(current, entry.name);
+        if (entry.isDirectory()) {
+          stack.push(full);
+        } else if (entry.isFile() && weightExt.test(entry.name)) {
+          const stat = fs.statSync(full);
+          if (stat && stat.size > 0) {
+            return true;
+          }
+        }
+      }
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Adapter pentru servere locale compatibile OpenAI (Ollama, llama.cpp server, LiteRT-LM local bridge, vLLM).
  * Nu depinde de niciun SDK extern — folosește exclusiv fetch standard.
  */
@@ -28,6 +68,7 @@ export class OpenAiCompatibleAdapter implements LlmProviderAdapter {
   private readonly getBaseUrl: () => string;
   private readonly getApiKey: () => string;
   private readonly getModel: () => string;
+  private readonly getWeightsDir: () => string;
 
   constructor(opts: {
     id: ProviderId;
@@ -37,6 +78,7 @@ export class OpenAiCompatibleAdapter implements LlmProviderAdapter {
     baseUrl: string | (() => string);
     apiKey?: string | (() => string);
     model: string | (() => string);
+    modelWeightsDir?: string | (() => string);
   }) {
     this.id = opts.id;
     this.label = opts.label;
@@ -48,12 +90,22 @@ export class OpenAiCompatibleAdapter implements LlmProviderAdapter {
         ? opts.apiKey
         : () => (opts.apiKey as string | undefined) || "";
     this.getModel = typeof opts.model === "function" ? opts.model : () => opts.model as string;
+    this.getWeightsDir =
+      typeof opts.modelWeightsDir === "function"
+        ? opts.modelWeightsDir
+        : () => (opts.modelWeightsDir as string | undefined) || "";
   }
 
   public isConfigured(): boolean {
     const base = this.getBaseUrl().trim();
     if (!base) return false;
     if (!this.isLocal && !this.getApiKey().trim()) return false;
+    if (this.isLocal) {
+      const weightsDir = this.getWeightsDir().trim();
+      if (weightsDir && !hasLocalModelWeights(weightsDir)) {
+        return false;
+      }
+    }
     return true;
   }
 
@@ -129,13 +181,16 @@ export class OpenAiCompatibleAdapter implements LlmProviderAdapter {
   }
 }
 
+export const DEGRADED_FALLBACK_TEXT =
+  "Niciun model AI nu este disponibil acum (fără internet, buget atins sau model local lipsă). Pot doar: căuta în memorie, în APS și în Legea 448, și lista task-urile. Cererea ta nu a fost procesată de un model AI.";
+
 /**
- * Fallback 100% offline / zero-cost determinist pentru continuitate operațională
- * atunci când modelele externe sau locale LLM sunt indisponibile ori bugetul este epuizat.
+ * Nu este un model AI. Rulează doar când niciun model nu e disponibil.
+ * Execută doar acțiuni locale deterministe (memorie, biblioteci, task-uri).
  */
 export class LocalDeterministicAdapter implements LlmProviderAdapter {
   public readonly id: ProviderId = "local-deterministic";
-  public readonly label = "AP Local Deterministic Engine";
+  public readonly label = "Mod degradat (fără model AI)";
   public readonly isLocal = true;
   public readonly costPer1MTokensEur = 0;
 
@@ -157,13 +212,10 @@ export class LocalDeterministicAdapter implements LlmProviderAdapter {
       };
     }
 
-    const lastUser = [...req.messages].reverse().find((m) => m.role === "user")?.content || "";
-    const normalized = lastUser.slice(0, 420);
-
     if (req.responseFormat === "json") {
       return {
         text: JSON.stringify({
-          reply: `Mod autonom local activ (fără LLM extern): am înregistrat solicitarea „${normalized}”. Pot executa local căutare în biblioteci (Legea 448, APS), memorie persistentă, evaluare task-uri și pregătire drafturi.`,
+          reply: DEGRADED_FALLBACK_TEXT,
           actions: [],
         }),
         model: "ap-local-rules-v1",
@@ -171,7 +223,7 @@ export class LocalDeterministicAdapter implements LlmProviderAdapter {
     }
 
     return {
-      text: `Mod autonom local activ: nu există un furnizor AI extern disponibil în acest moment, însă nucleul local poate verifica task-uri, legislație, standardul APS, memorii și documente. Solicitare preluată: ${normalized}`,
+      text: DEGRADED_FALLBACK_TEXT,
       model: "ap-local-rules-v1",
     };
   }
@@ -287,6 +339,7 @@ export class HybridModelRouter {
           tokensIn,
           tokensOut,
           fallbackUsed: idx > 0 || warnings.length > 0,
+          degraded: adapter.id === "local-deterministic",
           warnings,
         };
       }
@@ -296,7 +349,7 @@ export class HybridModelRouter {
       }
     }
 
-    // Guaranteed local deterministic net
+    // Fallback determinist fără model AI (mod degradat)
     const fallback = new LocalDeterministicAdapter();
     const t0 = Date.now();
     const out = await fallback.generate(req);
@@ -309,6 +362,7 @@ export class HybridModelRouter {
       tokensIn: estIn,
       tokensOut: estimateTokens(out.text),
       fallbackUsed: true,
+      degraded: true,
       warnings,
     };
   }
@@ -326,6 +380,8 @@ export function createDefaultEnvProviders(): LlmProviderAdapter[] {
         costPer1MTokensEur: 0,
         baseUrl: () => process.env.LOCAL_LLM_URL || "",
         model: () => process.env.LOCAL_LLM_MODEL || "gemma2:9b",
+        modelWeightsDir: () =>
+          process.env.LOCAL_LLM_WEIGHTS_DIR || process.env.LOCAL_LLM_MODELS_DIR || "",
       })
     );
   }

@@ -13,10 +13,10 @@ import {
 import type { User } from "firebase/auth";
 import { auth, db, handleFirestoreError, OperationType } from "./firebase-client";
 import {
-  tinkAeadDecrypt,
-  tinkAeadEncrypt,
-  type TinkEncryptedEnvelope,
-} from "./tink-crypto";
+  aeadDecrypt,
+  aeadEncrypt,
+  type AeadEncryptedEnvelope,
+} from "./aead-crypto";
 import type { MemoryItem, MemoryType, Task } from "./agent-types";
 import type { CompanyProfile } from "./company-search";
 
@@ -85,17 +85,17 @@ export async function ensureUserSyncProfile(
 
 export async function syncMemoriesToCloud(
   items: MemoryItem[],
-  useTinkEncryption: boolean,
-  tinkPassphrase: string
+  useAeadEncryption: boolean,
+  aeadPassphrase: string
 ): Promise<number> {
   const user = auth.currentUser;
   if (!user) throw new Error("Autentifică-te cu Google înainte de sincronizare.");
 
   const uid = sanitizeId(user.uid, "user");
-  await ensureUserSyncProfile(user, useTinkEncryption);
+  await ensureUserSyncProfile(user, useAeadEncryption);
 
-  if (useTinkEncryption && (!tinkPassphrase || tinkPassphrase.length < 4)) {
-    throw new Error("Introdu o parolă Google Tink de cel puțin 4 caractere.");
+  if (useAeadEncryption && (!aeadPassphrase || aeadPassphrase.length < 4)) {
+    throw new Error("Introdu o parolă AEAD de cel puțin 4 caractere.");
   }
 
   const activeItems = items.filter((m) => !m.validTo).slice(0, 40);
@@ -112,11 +112,11 @@ export async function syncMemoriesToCloud(
     const safePriority = item.priority === 1 || item.priority === 2 || item.priority === 3 ? item.priority : 2;
 
     let safeValue = clampStr(item.value, 4000, "-");
-    let tinkEnvelope: TinkEncryptedEnvelope | undefined;
+    let aeadEnvelope: AeadEncryptedEnvelope | undefined;
 
-    if (useTinkEncryption) {
-      tinkEnvelope = await tinkAeadEncrypt(safeValue, tinkPassphrase, `ap-sync:${uid}:${memoryId}`);
-      safeValue = "[TINK_ENCRYPTED]";
+    if (useAeadEncryption) {
+      aeadEnvelope = await aeadEncrypt(safeValue, aeadPassphrase, `ap-sync:${uid}:${memoryId}`);
+      safeValue = "[AEAD_ENCRYPTED]";
     }
 
     try {
@@ -127,11 +127,12 @@ export async function syncMemoriesToCloud(
         memoryType: safeType,
         priority: safePriority,
         source: safeSource,
-        encrypted: Boolean(useTinkEncryption),
+        encrypted: Boolean(useAeadEncryption),
         updatedAt: serverTimestamp(),
       };
-      if (tinkEnvelope) {
-        basePayload.tinkEnvelope = tinkEnvelope;
+      if (aeadEnvelope) {
+        // Firestore schema currently stores the encrypted envelope under this existing field key
+        basePayload.tinkEnvelope = aeadEnvelope;
       }
 
       if (!existingSnap.exists()) {
@@ -154,7 +155,7 @@ export async function syncMemoriesToCloud(
 }
 
 export async function pullMemoriesFromCloud(
-  tinkPassphrase?: string
+  aeadPassphrase?: string
 ): Promise<{ items: MemoryItem[]; encryptedSkipped: number }> {
   const user = auth.currentUser;
   if (!user) throw new Error("Autentifică-te cu Google pentru a descărca amintirile.");
@@ -176,15 +177,16 @@ export async function pullMemoriesFromCloud(
       const data = d.data();
       let resolvedValue = String(data.value || "");
 
-      if (data.encrypted && data.tinkEnvelope) {
-        if (!tinkPassphrase || tinkPassphrase.length < 4) {
+      const storedEnvelope = data.tinkEnvelope;
+      if (data.encrypted && storedEnvelope) {
+        if (!aeadPassphrase || aeadPassphrase.length < 4) {
           encryptedSkipped++;
           continue;
         }
         try {
-          resolvedValue = await tinkAeadDecrypt(
-            data.tinkEnvelope as TinkEncryptedEnvelope,
-            tinkPassphrase,
+          resolvedValue = await aeadDecrypt(
+            storedEnvelope as AeadEncryptedEnvelope,
+            aeadPassphrase,
             `ap-sync:${uid}:${data.memoryId}`
           );
         } catch {

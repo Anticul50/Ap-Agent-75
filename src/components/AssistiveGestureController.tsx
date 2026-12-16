@@ -12,11 +12,11 @@ import {
   Sparkles,
 } from "lucide-react";
 import {
-  MediaPipeVisionEngine,
+  LocalVisionEngine,
   type AssistiveGestureType,
   type GestureEvent,
   type VisionMotionMetrics,
-} from "../lib/mediapipe-vision";
+} from "../lib/vision-local";
 
 interface AssistiveGestureControllerProps {
   enabled: boolean;
@@ -58,7 +58,7 @@ export function AssistiveGestureController({
   compact = false,
 }: AssistiveGestureControllerProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
-  const engineRef = useRef<MediaPipeVisionEngine | null>(null);
+  const engineRef = useRef<LocalVisionEngine | null>(null);
   const onGestureRef = useRef(onGesture);
   onGestureRef.current = onGesture;
 
@@ -82,7 +82,7 @@ export function AssistiveGestureController({
       return;
     }
 
-    const engine = new MediaPipeVisionEngine({
+    const engine = new LocalVisionEngine({
       sensitivity,
       cooldownMs: 1700,
       onGesture: (ev) => {
@@ -128,9 +128,9 @@ export function AssistiveGestureController({
           </div>
           <div>
             <h3 className="text-xs font-bold text-white flex items-center gap-1.5">
-              <span>MediaPipe Vision — Gesturi Asistive</span>
+              <span>Viziune Locală — Gesturi Asistive</span>
               <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-emerald-950/70 border border-emerald-500/30 text-emerald-300">
-                100% Local
+                Canvas 64×48
               </span>
             </h3>
             <p className="text-[11px] text-purple-300/70">

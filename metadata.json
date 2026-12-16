@@ -1,6 +1,6 @@
 {
-  "name": "Aura - Asistent Personal Vocal",
-  "description": "Un asistent personal vocal inteligent bazat pe Gemini, cu recunoaștere vocală, sinteză vocală, management de task-uri și agendă.",
+  "name": "AP Agent",
+  "description": "AP Agent — agentul personal vocal al lui CJ, în limba română, hibrid: modele AI comerciale și locale, cu control al costurilor.",
   "requestFramePermissions": [
     "microphone",
     "camera"

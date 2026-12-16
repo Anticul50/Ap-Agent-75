@@ -38,6 +38,7 @@ export interface LlmGenerateResult {
   tokensIn: number;
   tokensOut: number;
   fallbackUsed: boolean;
+  degraded?: boolean;
   warnings: string[];
 }
 

@@ -143,7 +143,7 @@ export function AdkKotlinView({ onBackHome, onSpeak }: AdkKotlinViewProps) {
             <Shield className="w-3.5 h-3.5 text-purple-400" />
             <span>Securitate Date</span>
           </div>
-          <span className="text-base font-bold text-purple-200">Google Tink AEAD</span>
+          <span className="text-base font-bold text-purple-200">AEAD AES-256-GCM</span>
           <span className="text-[10px] text-purple-400/60 font-mono">AES-256-GCM + PBKDF2</span>
         </div>
       </div>

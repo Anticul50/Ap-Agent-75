@@ -261,7 +261,7 @@ class APAgentWidgetReceiver : GlanceAppWidgetReceiver() {
               <div className="p-3 rounded-xl bg-[#181433] border border-purple-900/40 text-xs">
                 <span className="font-bold text-white">2. Interacțiune One-Tap:</span>
                 <p className="text-purple-300/70 mt-0.5">
-                  Atingerea butonului de microfon activează direct transcrierea on-device prin MediaPipe.
+                  Atingerea butonului de microfon activează direct captarea vocală prin motorul local.
                 </p>
               </div>
               <div className="p-3 rounded-xl bg-[#181433] border border-purple-900/40 text-xs">

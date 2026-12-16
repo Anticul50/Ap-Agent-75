@@ -50,7 +50,7 @@ export interface A2AMessage {
 export const AP_TOOLS: AdkToolDefinition[] = [
   {
     name: "queryPersistentMemory",
-    description: "Interoghează memoria persistentă SQLite / ScaNN a utilizatorului pe cele 15 tipuri de memorie.",
+    description: "Interoghează memoria persistentă SQLite / LocalVectorIndex a utilizatorului pe cele 15 tipuri de memorie.",
     parameters: {
       type: "object",
       properties: {

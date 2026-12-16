@@ -6,7 +6,7 @@ import {
   retrieveContextForTurn,
   upsertMemory,
 } from "../lib/agent-memory";
-import { ScannVectorIndex } from "../lib/scann-index";
+import { LocalVectorIndex } from "../lib/vector-index";
 import type {
   ConversationSummary,
   EpistemicStatus,
@@ -44,10 +44,10 @@ export function classifyEpistemicStatus(item: Pick<MemoryItem, "memoryType" | "s
 }
 
 export class ApKnowledgeEngine {
-  private readonly scann = new ScannVectorIndex<KnowledgeEntry>();
+  private readonly vectorIndex = new LocalVectorIndex<KnowledgeEntry>();
 
   public syncMemories(items: MemoryItem[]): KnowledgeEntry[] {
-    this.scann.clear();
+    this.vectorIndex.clear();
     const active = items.filter((m) => !m.validTo);
     const enriched: KnowledgeEntry[] = active.map((m) => {
       const epistemicStatus = classifyEpistemicStatus(m);
@@ -58,7 +58,7 @@ export class ApKnowledgeEngine {
       };
     });
 
-    this.scann.addBatch(
+    this.vectorIndex.addBatch(
       enriched.map((entry) => ({
         id: entry.id,
         text: `${entry.key} ${entry.value} ${(entry.tags || []).join(" ")} ${entry.memoryType}`,
@@ -84,11 +84,11 @@ export class ApKnowledgeEngine {
     const scope = options?.agentScope ?? "AP Agent";
 
     this.syncMemories(items);
-    const scannHits = query.trim() ? this.scann.search(query, limit, 0.14).results : [];
+    const vectorHits = query.trim() ? this.vectorIndex.search(query, limit, 0.14).results : [];
     const hybridHits = retrieveContextForTurn(items, query, scope, limit);
 
     const byId = new Map<string, MemoryItem>();
-    for (const hit of scannHits) {
+    for (const hit of vectorHits) {
       if (
         !Array.isArray(hit.metadata?.sharedWith) ||
         hit.metadata.sharedWith.includes(scope)
