@@ -30,6 +30,20 @@ AP Voice rămâne sursa motorului: îmbunătățirile se fac acolo și se recopi
 - `.cache/sherpa` (23 MB) și `backend/pipecat_bridge.py` (Python).
 - Interfața AP Voice (`components/VoiceHome.tsx`).
 
+## Motorul hibrid pe server (`server/`, `config.ts`) — FUNCȚIONEAZĂ
+
+| Pas | Ordinea furnizorilor | Stare |
+|---|---|---|
+| Vorbire (text → voce) | Piper Mihai pe server → Gemini TTS → vocea browserului | Piper testat: ~0,3 s pentru o frază, voce română |
+| Ascultare (voce → text) | Groq Whisper → Gemini | Groq activ doar cu `GROQ_API_KEY` |
+
+- Rute: `GET /api/voice/status`, `POST /api/voice/tts`, `POST /api/voice/stt`.
+- `/api/tts`, `/api/chat` (răspuns vocal) și `/api/voice-audio` folosesc acum lanțul hibrid.
+- Modelul Piper (~64 MB) se descarcă singur la pornirea serverului, se verifică după SHA-256
+  și stă în `.ap-agent-models/tts/` (ignorat de Git).
+- Ordinea se poate schimba fără cod: `VOICE_TTS_ORDER`, `VOICE_STT_ORDER`.
+- Necesită `sherpa-onnx-node` 1.13.x (2.x nu mai suportă Piper cu espeak-ng-data).
+
 ## Pasul următor
 
 Un adaptor `index.ts` care expune motorul prin contractul comun (ascultă, gândește, vorbește, STOP)

@@ -1,0 +1,65 @@
+/**
+ * Rutele motorului vocal hibrid. server.ts le înregistrează cu o singură linie.
+ *
+ *   GET  /api/voice/status  — ce componente sunt disponibile acum (pentru diagnoză)
+ *   POST /api/voice/tts     — { text } -> { audioBase64, mimeType, provider, ttsUnavailable }
+ *   POST /api/voice/stt     — { audio (base64), mimeType } -> { text, provider }
+ */
+import type { Express } from "express";
+import { sttOrder, ttsOrder } from "../config";
+import { groqAvailable, transcribeGroq } from "./groq-stt";
+import { hybridSpeak, hybridTranscribe } from "./hybrid";
+import { piperStatus, preparePiper, synthesizePiper } from "./piper-tts";
+
+export type GeminiVoiceDeps = {
+  /** TTS Gemini existent; întoarce audio base64 sau null. */
+  geminiTts: (text: string) => Promise<string | null>;
+  /** Transcriere Gemini existentă; întoarce text sau null. */
+  geminiStt: (audioBase64: string, mime: string) => Promise<string | null>;
+};
+
+export function makeTtsProviders(deps: GeminiVoiceDeps) {
+  return {
+    "piper-mihai": synthesizePiper,
+    gemini: deps.geminiTts,
+  };
+}
+
+export function makeSttProviders(deps: GeminiVoiceDeps) {
+  return {
+    "groq-whisper": (audio: Buffer, mime: string) => transcribeGroq(audio, mime),
+    gemini: (audio: Buffer, mime: string) => deps.geminiStt(audio.toString("base64"), mime),
+  };
+}
+
+export function registerVoiceHybridRoutes(app: Express, deps: GeminiVoiceDeps): void {
+  // Pregătește vocea locală în fundal, ca primul răspuns să nu aștepte descărcarea.
+  void preparePiper();
+
+  app.get("/api/voice/status", (_req, res) => {
+    res.json({
+      sttOrder: sttOrder(),
+      ttsOrder: ttsOrder(),
+      piper: piperStatus(),
+      groq: { configured: groqAvailable() },
+      gemini: { configured: Boolean(process.env.GEMINI_API_KEY) },
+    });
+  });
+
+  app.post("/api/voice/tts", async (req, res) => {
+    const text = typeof req.body?.text === "string" ? req.body.text : "";
+    if (!text.trim()) return res.status(400).json({ error: "Textul lipsește." });
+    const result = await hybridSpeak(text, makeTtsProviders(deps));
+    res.json(result);
+  });
+
+  app.post("/api/voice/stt", async (req, res) => {
+    const audio = typeof req.body?.audio === "string" ? req.body.audio : "";
+    const mime = typeof req.body?.mimeType === "string" ? req.body.mimeType : "audio/webm";
+    const clean = audio.includes(",") ? audio.split(",").pop() || "" : audio;
+    const bytes = Buffer.from(clean.trim(), "base64");
+    if (bytes.length < 512) return res.status(400).json({ error: "Înregistrarea audio e prea scurtă." });
+    const result = await hybridTranscribe(bytes, mime, makeSttProviders(deps));
+    res.json(result);
+  });
+}

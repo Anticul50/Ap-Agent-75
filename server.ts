@@ -26,6 +26,8 @@ import {
   type ServerAttachmentRecord,
 } from "./src/lib/media-ingest.server";
 import { sanitizeForAi } from "./src/lib/privacy-filter";
+import { registerVoiceHybridRoutes, makeSttProviders, makeTtsProviders, type GeminiVoiceDeps } from "./src/voice-hybrid/server/routes";
+import { hybridSpeak, hybridTranscribe } from "./src/voice-hybrid/server/hybrid";
 import {
   fetchWeatherLive,
   fetchWebPageText,
@@ -1369,6 +1371,37 @@ async function runAgentTurn({
 
 const ttsModelCooldownUntil = new Map<string, number>();
 
+/** Furnizorii Gemini existenți, expuși motorului vocal hibrid ca rezervă. */
+async function geminiTranscribe(audioBase64: string, mimeType: string): Promise<string | null> {
+  if (!process.env.GEMINI_API_KEY) return null;
+  const resp = await withTimeout(
+    v1betaAi.interactions.create({
+      model: "gemini-3.5-transcribe",
+      input: [
+        { type: "audio", data: audioBase64, mime_type: mimeType },
+        {
+          type: "text",
+          text: "Utilizatorul vorbește în principal în limba română (sau engleză dacă vorbește clar engleză). Transcrie fidel în română exact ce a spus. Returnează doar textul transcris sau șir gol dacă este liniște.",
+        },
+      ],
+      store: false,
+    }),
+    7000,
+    "gemini-3.5-transcribe"
+  );
+  return (resp.output_text || "").trim() || null;
+}
+
+function geminiVoiceDeps(voiceName = "Charon"): GeminiVoiceDeps {
+  return {
+    geminiTts: async (text: string) => {
+      if (!process.env.GEMINI_API_KEY) return null;
+      return (await synthesizeSpeechWav(text, voiceName)).audioBase64;
+    },
+    geminiStt: geminiTranscribe,
+  };
+}
+
 async function synthesizeSpeechWav(
   text: string,
   voiceName = "Charon",
@@ -1552,10 +1585,10 @@ app.post("/api/chat", async (req, res) => {
       attachments: resolvedAttachments,
       fastVoice: Boolean(fastVoice),
     });
-    const tts =
-      includeAudio && process.env.GEMINI_API_KEY
-        ? await synthesizeSpeechWav(reply, voiceName)
-        : { audioBase64: null, ttsUnavailable: !process.env.GEMINI_API_KEY };
+    // Voce hibridă: Piper Mihai local pe server -> Gemini TTS -> vocea browserului.
+    const tts = includeAudio
+      ? await hybridSpeak(reply, makeTtsProviders(geminiVoiceDeps(voiceName)))
+      : { audioBase64: null, ttsUnavailable: false, provider: "none" as const };
 
     res.json({
       reply,
@@ -1564,6 +1597,7 @@ app.post("/api/chat", async (req, res) => {
       provider: provider || "gemini",
       audioBase64: tts.audioBase64,
       ttsUnavailable: tts.ttsUnavailable,
+      ttsProvider: tts.provider,
     });
   } catch (error: any) {
     console.error("Eroare API chat:", error);
@@ -1580,20 +1614,21 @@ app.post("/api/tts", async (req, res) => {
     if (!text) {
       return res.status(400).json({ error: "Textul lipsește." });
     }
-    if (!process.env.GEMINI_API_KEY) {
-      return res.status(500).json({ error: "Cheia API Gemini nu este configurată." });
-    }
-    const tts = await synthesizeSpeechWav(text, voiceName);
+    // Voce hibridă: Piper Mihai local pe server -> Gemini TTS -> vocea browserului.
+    const tts = await hybridSpeak(text, makeTtsProviders(geminiVoiceDeps(voiceName)));
     res.json({
       audioBase64: tts.audioBase64,
       ttsUnavailable: tts.ttsUnavailable,
-      mimeType: "audio/wav",
+      mimeType: tts.mimeType,
+      provider: tts.provider,
     });
   } catch (error: any) {
     console.error("Eroare API TTS:", error);
     res.status(500).json({ error: error.message || "Eroare TTS" });
   }
 });
+
+registerVoiceHybridRoutes(app, geminiVoiceDeps());
 
 // Quick action / command parser endpoint
 app.post("/api/command", async (req, res) => {
@@ -1695,34 +1730,12 @@ app.post("/api/voice-audio", async (req, res) => {
       },
     };
 
-    // Step 1: Transcribe audio accurately using gemini-3.5-transcribe via Interactions API (v1beta)
     let transcript = "";
-    try {
-      const transcribeResp = await withTimeout(
-        v1betaAi.interactions.create({
-          model: "gemini-3.5-transcribe",
-          input: [
-            {
-              type: "audio",
-              data: cleanBase64.trim(),
-              mime_type: normalizedMime,
-            },
-            {
-              type: "text",
-              text: "Utilizatorul vorbește în principal în limba română (sau engleză dacă vorbește clar engleză). Transcrie fidel în română exact ce a spus. Returnează doar textul transcris sau șir gol dacă este liniște.",
-            },
-          ],
-          store: false,
-        }),
-        7000,
-        "gemini-3.5-transcribe"
-      );
-      const candidateText = (transcribeResp.output_text || "").trim();
-      if (candidateText && !/^[\[\(]?(silence|liniște|mute|noise|inaudible)[\]\)]?\.?$/i.test(candidateText)) {
-        transcript = candidateText;
-      }
-    } catch (transcribeErr: any) {
-      console.warn("Fallback audio transcription:", transcribeErr?.message || transcribeErr);
+    // Ascultare hibridă: Groq Whisper -> Gemini (transcriere) -> Gemini multimodal (mai jos).
+    const sttResult = await hybridTranscribe(rawBytes, normalizedMime, makeSttProviders(geminiVoiceDeps(voiceName)));
+    const sttText = sttResult.text.trim();
+    if (sttText && !/^[\[\(]?(silence|liniște|mute|noise|inaudible)[\]\)]?\.?$/i.test(sttText)) {
+      transcript = sttText;
     }
 
     let reply = "";
@@ -1787,8 +1800,8 @@ app.post("/api/voice-audio", async (req, res) => {
 
     if (!reply) reply = "Am recepționat mesajul dumneavoastră.";
     const tts = includeAudio
-      ? await synthesizeSpeechWav(reply, voiceName)
-      : { audioBase64: null, ttsUnavailable: false };
+      ? await hybridSpeak(reply, makeTtsProviders(geminiVoiceDeps(voiceName)))
+      : { audioBase64: null, ttsUnavailable: false, provider: "none" as const };
 
     res.json({
       transcript: transcript || "Comandă vocală",
@@ -1797,6 +1810,8 @@ app.post("/api/voice-audio", async (req, res) => {
       sources,
       audioBase64: tts.audioBase64,
       ttsUnavailable: tts.ttsUnavailable,
+      ttsProvider: tts.provider,
+      sttProvider: sttResult.provider,
     });
   } catch (error: any) {
     console.error("Eroare procesare audio:", error);
