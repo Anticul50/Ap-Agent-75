@@ -1,0 +1,223 @@
+{
+  "entities": {
+    "UserSyncProfile": {
+      "title": "UserSyncProfile",
+      "description": "Private user synchronization profile linking web and Samsung Galaxy A34 devices.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 180
+        },
+        "encryptedSyncEnabled": {
+          "type": "boolean"
+        },
+        "deviceLabel": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "email", "encryptedSyncEnabled", "deviceLabel", "createdAt", "updatedAt"]
+    },
+    "SyncedMemoryRecord": {
+      "title": "SyncedMemoryRecord",
+      "description": "Persistent cognitive memory item synced across devices, optionally wrapped in a Google Tink AEAD envelope.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "memoryId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "value": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000
+        },
+        "memoryType": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "priority": {
+          "type": "number"
+        },
+        "source": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "encrypted": {
+          "type": "boolean"
+        },
+        "tinkEnvelope": {
+          "type": "object",
+          "description": "Optional Google Tink AES-256-GCM envelope fields."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "memoryId", "key", "value", "memoryType", "priority", "source", "encrypted", "createdAt", "updatedAt"]
+    },
+    "SyncedTaskRecord": {
+      "title": "SyncedTaskRecord",
+      "description": "Operational task item synchronized across user devices.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "taskId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "category": {
+          "type": "string",
+          "enum": ["Muncă", "Personal", "Sănătate", "Sistem"]
+        },
+        "priority": {
+          "type": "string",
+          "enum": ["ridicată", "medie", "scăzută"]
+        },
+        "status": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "completed": {
+          "type": "boolean"
+        },
+        "dueDate": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "taskId", "title", "category", "priority", "status", "completed", "dueDate", "createdAt", "updatedAt"]
+    },
+    "SyncedHunterCompany": {
+      "title": "SyncedHunterCompany",
+      "description": "Saved AP Hunter corporate & Law 448/2006 compliance analysis synchronized across devices.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "searchId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "cui": {
+          "type": "string",
+          "maxLength": 20,
+          "pattern": "^[0-9]{2,15}$"
+        },
+        "companyName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 250
+        },
+        "county": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "employees": {
+          "type": "number"
+        },
+        "turnover": {
+          "type": "number"
+        },
+        "maxUpaAnnualSpend": {
+          "type": "number"
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "searchId", "cui", "companyName", "county", "employees", "turnover", "maxUpaAnnualSpend", "notes", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserSyncProfile" },
+      "description": "Private user synchronization profile document."
+    },
+    "/users/{userId}/memories/{memoryId}": {
+      "schema": { "$ref": "#/entities/SyncedMemoryRecord" },
+      "description": "User-owned cognitive memory items synced across web and mobile."
+    },
+    "/users/{userId}/tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/SyncedTaskRecord" },
+      "description": "User-owned operational tasks synced across web and mobile."
+    },
+    "/users/{userId}/hunterSearches/{searchId}": {
+      "schema": { "$ref": "#/entities/SyncedHunterCompany" },
+      "description": "User-owned AP Hunter saved company & Law 448 analyses."
+    }
+  }
+}

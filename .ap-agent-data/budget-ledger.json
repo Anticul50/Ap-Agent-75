@@ -1,0 +1,17 @@
+{
+  "monthKey": "2026-12",
+  "dateKey": "2026-12-15",
+  "monthlySpentEur": 0.010731,
+  "dailySpentEur": 0.000716,
+  "totalCalls": 274,
+  "totalTokensIn": 48279,
+  "totalTokensOut": 10231,
+  "blockedCalls": 0,
+  "perAgentDailySpend": {
+    "GeminiLive": 0.000058,
+    "AP Compliance & Audit": 0.000154,
+    "AP Execution Planner": 0.000151,
+    "AP Document Analyst": 0.000149,
+    "AP Director": 0.000204
+  }
+}

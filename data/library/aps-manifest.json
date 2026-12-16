@@ -1,0 +1,21 @@
+{
+  "standard": "AccessPower Standard",
+  "version": "1.0.0",
+  "status": "FROZEN",
+  "language": "ro",
+  "normativeReference": ["WCAG 2.2 AA", "EN 301 549", "Legea 232/2022", "OUG 112/2018"],
+  "chapters": [
+    { "n": 1, "title": "Principii Generale & Alternative Perceptuale", "summary": "Alternative textuale, structură semantică și perceptibilitate fără pierdere de sens." },
+    { "n": 2, "title": "Navigare Tastatură & Vizibilitate Focus", "summary": "Operabilitate integrală de la tastatură, ordine logică de tabulare și inel de focus vizibil." },
+    { "n": 3, "title": "Contrast, Culoare & Tipografie Adaptivă", "summary": "Raport minim de contrast 4.5:1 / 3:1, independență față de culoare și scalare 200%." },
+    { "n": 4, "title": "Cititoare de Ecran & Semantică ARIA", "summary": "Nume, rol, stare accesibile și anunțarea modificărilor dinamice prin regiuni live." },
+    { "n": 5, "title": "Formulare, Validare & Prevenirea Erorilor", "summary": "Etichete asociate explicit, instrucțiuni clare și remediere asistată a erorilor." },
+    { "n": 6, "title": "Media, Voce & Alternative Audio-Video", "summary": "Subtitrări sincronizate, transcrieri complete și control independent al redării vocale." },
+    { "n": 7, "title": "Interfețe Mobile, Tactile & Gesturi", "summary": "Zone tactile de cel puțin 44x44px, orientare flexibilă și alternative la gesturi complexe." },
+    { "n": 8, "title": "Limbaj Clar & Accesibilitate Cognitivă", "summary": "Text predictibil, navigare consecventă, fără capcane temporale și autentificare accesibilă." },
+    { "n": 9, "title": "Documente PDF & Exporturi Accesibile", "summary": "PDF/UA etichetat, ordine de citire verificată, text selectabil și tabele structurate." },
+    { "n": 10, "title": "Comerț Electronic & Servicii Private (EAA)", "summary": "Cerințe aplicabile operatorilor privați sub Legea 232/2022 în fluxuri de cumpărare și plată." },
+    { "n": 11, "title": "Sector Public & Declarație de Accesibilitate", "summary": "Obligații OUG 112/2018: declarație publică standardizată și mecanism de feedback." },
+    { "n": 12, "title": "Guvernanță, Audit Tehnic & Testare Reală", "summary": "Verificare continuă automată, audit manual cu tehnologii asistive și trasabilitate." }
+  ]
+}

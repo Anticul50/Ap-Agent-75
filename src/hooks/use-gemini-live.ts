@@ -1,0 +1,606 @@
+import { useRef, useState, useEffect, useCallback } from "react";
+import type { AgentAction } from "../lib/agent-types";
+
+export interface LiveContextPayload {
+  memory?: any[];
+  memoryEdges?: any[];
+  tasks?: any[];
+  reminders?: any[];
+  routines?: any[];
+}
+
+export function useGeminiLive({
+  onText,
+  onInputTranscript,
+  onOutputTranscript,
+  onActions,
+  onSources,
+  onError,
+  onInfo,
+  onFallbackNeeded,
+  voiceName = "Charon",
+  assistantName = "AP Agent",
+  contextPayload,
+  liveMode: initialLiveMode = "live",
+  targetLanguage: initialTargetLanguage = "en",
+}: {
+  onText?: (text: string) => void;
+  onInputTranscript?: (text: string) => void;
+  onOutputTranscript?: (text: string) => void;
+  onActions?: (actions: AgentAction[]) => void;
+  onSources?: (sources: Array<{ title: string; url: string }>) => void;
+  onError?: (msg: string) => void;
+  onInfo?: (msg: string) => void;
+  onFallbackNeeded?: () => void;
+  voiceName?: string;
+  assistantName?: string;
+  contextPayload?: LiveContextPayload;
+  liveMode?: "live" | "translate";
+  targetLanguage?: string;
+}) {
+  const [liveActive, setLiveActive] = useState(false);
+  const [liveConnecting, setLiveConnecting] = useState(false);
+  const [activeMode, setActiveMode] = useState<"live" | "translate">(initialLiveMode);
+  const [targetLang, setTargetLang] = useState(initialTargetLanguage);
+  const [liveSpeaking, setLiveSpeaking] = useState(false);
+  const [liveTranscript, setLiveTranscript] = useState("");
+  const [liveReply, setLiveReply] = useState("");
+  const [micLevel, setMicLevel] = useState(0);
+
+  const wsRef = useRef<WebSocket | null>(null);
+  const inputAudioCtxRef = useRef<AudioContext | null>(null);
+  const outputAudioCtxRef = useRef<AudioContext | null>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+  const processorRef = useRef<ScriptProcessorNode | null>(null);
+  const sourceNodeRef = useRef<MediaStreamAudioSourceNode | null>(null);
+  const analyserRef = useRef<AnalyserNode | null>(null);
+  const silentGainRef = useRef<GainNode | null>(null);
+  const activeSourcesRef = useRef<Set<AudioBufferSourceNode>>(new Set());
+  const nextPlayTimeRef = useRef(0);
+  const rafIdRef = useRef<number | null>(null);
+  const intentionalCloseRef = useRef(false);
+  const connectedOnceRef = useRef(false);
+  const connectingRef = useRef(false);
+  const backendReadyRef = useRef(false);
+  const reconnectAttemptsRef = useRef(0);
+  const reconnectTimerRef = useRef<number | null>(null);
+  const turnCompleteRef = useRef(false);
+  const liveActiveRef = useRef(false);
+  liveActiveRef.current = liveActive;
+
+  const callbacksRef = useRef({
+    onText,
+    onInputTranscript,
+    onOutputTranscript,
+    onActions,
+    onSources,
+    onError,
+    onInfo,
+    onFallbackNeeded,
+  });
+  callbacksRef.current = {
+    onText,
+    onInputTranscript,
+    onOutputTranscript,
+    onActions,
+    onSources,
+    onError,
+    onInfo,
+    onFallbackNeeded,
+  };
+
+  const contextRef = useRef(contextPayload);
+  contextRef.current = contextPayload;
+
+  const stopAllPlayback = useCallback(() => {
+    for (const src of activeSourcesRef.current) {
+      try {
+        src.onended = null;
+        src.stop();
+        src.disconnect();
+      } catch {}
+    }
+    activeSourcesRef.current.clear();
+    nextPlayTimeRef.current = 0;
+    setLiveSpeaking(false);
+  }, []);
+
+  const stopLiveSession = useCallback(
+    (quiet = false) => {
+      intentionalCloseRef.current = true;
+      connectingRef.current = false;
+      backendReadyRef.current = false;
+      setLiveConnecting(false);
+
+      if (reconnectTimerRef.current !== null) {
+        clearTimeout(reconnectTimerRef.current);
+        reconnectTimerRef.current = null;
+      }
+
+      if (rafIdRef.current !== null) {
+        cancelAnimationFrame(rafIdRef.current);
+        rafIdRef.current = null;
+      }
+
+      stopAllPlayback();
+
+      if (wsRef.current) {
+        try {
+          wsRef.current.onopen = null;
+          wsRef.current.onmessage = null;
+          wsRef.current.onclose = null;
+          wsRef.current.onerror = null;
+          wsRef.current.close();
+        } catch {}
+        wsRef.current = null;
+      }
+      if (mediaStreamRef.current) {
+        mediaStreamRef.current.getTracks().forEach((t) => t.stop());
+        mediaStreamRef.current = null;
+      }
+      try {
+        if (processorRef.current) processorRef.current.onaudioprocess = null;
+        processorRef.current?.disconnect();
+      } catch {}
+      try {
+        sourceNodeRef.current?.disconnect();
+      } catch {}
+      try {
+        analyserRef.current?.disconnect();
+      } catch {}
+      try {
+        silentGainRef.current?.disconnect();
+      } catch {}
+      processorRef.current = null;
+      sourceNodeRef.current = null;
+      analyserRef.current = null;
+      silentGainRef.current = null;
+
+      if (inputAudioCtxRef.current && inputAudioCtxRef.current.state !== "closed") {
+        void inputAudioCtxRef.current.close().catch(() => {});
+        inputAudioCtxRef.current = null;
+      }
+      if (outputAudioCtxRef.current && outputAudioCtxRef.current.state !== "closed") {
+        void outputAudioCtxRef.current.close().catch(() => {});
+        outputAudioCtxRef.current = null;
+      }
+
+      const wasActive = liveActiveRef.current;
+      setLiveActive(false);
+      setLiveSpeaking(false);
+      setMicLevel(0);
+      if (!quiet && wasActive) {
+        callbacksRef.current.onInfo?.("Sesiunea Live a fost închisă.");
+      }
+    },
+    [stopAllPlayback]
+  );
+
+  // Sync updated memory / memoryEdges / tasks / reminders / routines to running Live backend
+  useEffect(() => {
+    if (
+      !liveActive ||
+      activeMode === "translate" ||
+      !wsRef.current ||
+      wsRef.current.readyState !== WebSocket.OPEN
+    ) {
+      return;
+    }
+    if (!contextPayload) return;
+    try {
+      wsRef.current.send(
+        JSON.stringify({
+          type: "context",
+          memory: contextPayload.memory || [],
+          memoryEdges: contextPayload.memoryEdges || [],
+          tasks: contextPayload.tasks || [],
+          reminders: contextPayload.reminders || [],
+          routines: contextPayload.routines || [],
+        })
+      );
+    } catch {}
+  }, [liveActive, activeMode, contextPayload]);
+
+  const startLiveSession = useCallback(
+    async (overrideMode?: "live" | "translate", overrideLang?: string) => {
+      if (liveActiveRef.current || connectingRef.current) return;
+
+      connectingRef.current = true;
+      intentionalCloseRef.current = false;
+      connectedOnceRef.current = false;
+      backendReadyRef.current = false;
+      setLiveConnecting(true);
+
+      const chosenMode = overrideMode || activeMode;
+      const chosenLang = overrideLang || targetLang;
+      if (overrideMode) setActiveMode(overrideMode);
+      if (overrideLang) setTargetLang(overrideLang);
+
+      // CRITICAL: Create & unlock BOTH AudioContexts SYNCHRONOUSLY inside the user click gesture
+      // BEFORE any `await` (like getUserMedia), otherwise Chrome/Safari/iframe autoplay policies
+      // suspend playback AudioContext and mute all incoming AI voice audio!
+      const Ctx = window.AudioContext || (window as any).webkitAudioContext;
+      if (!Ctx) {
+        connectingRef.current = false;
+        setLiveConnecting(false);
+        callbacksRef.current.onError?.("Browserul tău nu suportă redare audio Web Audio.");
+        return;
+      }
+
+      let inCtx: AudioContext;
+      let outCtx: AudioContext;
+      try {
+        inCtx = new Ctx({ sampleRate: 16000 });
+      } catch {
+        inCtx = new Ctx();
+      }
+      try {
+        outCtx = new Ctx({ sampleRate: 24000 });
+      } catch {
+        outCtx = new Ctx();
+      }
+      inputAudioCtxRef.current = inCtx;
+      outputAudioCtxRef.current = outCtx;
+
+      // Unlock output AudioContext synchronously in user gesture with a 1-sample silent buffer
+      try {
+        if (inCtx.state === "suspended") void inCtx.resume().catch(() => {});
+        if (outCtx.state === "suspended") void outCtx.resume().catch(() => {});
+        const silentBuf = outCtx.createBuffer(1, 1, 24000);
+        const silentSrc = outCtx.createBufferSource();
+        silentSrc.buffer = silentBuf;
+        silentSrc.connect(outCtx.destination);
+        silentSrc.start(0);
+      } catch {}
+
+      callbacksRef.current.onInfo?.(
+        chosenMode === "translate"
+          ? `Se conectează Traducere Live (${chosenLang.toUpperCase()})...`
+          : `Se conectează la ${assistantName} Live...`
+      );
+
+      if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
+        stopLiveSession(true);
+        callbacksRef.current.onError?.(
+          "Microfonul nu este disponibil în acest browser sau context. Deschide aplicația într-o filă nouă HTTPS."
+        );
+        return;
+      }
+
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true,
+          },
+        });
+
+        // If user cancelled while permission dialog was open
+        if (intentionalCloseRef.current) {
+          stream.getTracks().forEach((t) => t.stop());
+          return;
+        }
+        mediaStreamRef.current = stream;
+
+        if (inCtx.state === "suspended") await inCtx.resume().catch(() => {});
+        if (outCtx.state === "suspended") await outCtx.resume().catch(() => {});
+
+        const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
+        const wsUrl = `${proto}//${window.location.host}/ws/live?voice=${encodeURIComponent(voiceName)}&assistant=${encodeURIComponent(assistantName)}&mode=${encodeURIComponent(chosenMode)}&target=${encodeURIComponent(chosenLang)}`;
+        const ws = new WebSocket(wsUrl);
+        wsRef.current = ws;
+
+        ws.onopen = () => {
+          connectedOnceRef.current = true;
+          reconnectAttemptsRef.current = 0;
+          connectingRef.current = false;
+          setLiveConnecting(false);
+          setLiveActive(true);
+          setLiveTranscript("");
+          setLiveReply("");
+
+          if (chosenMode !== "translate" && contextRef.current) {
+            try {
+              ws.send(
+                JSON.stringify({
+                  type: "context",
+                  memory: contextRef.current.memory || [],
+                  memoryEdges: contextRef.current.memoryEdges || [],
+                  tasks: contextRef.current.tasks || [],
+                  reminders: contextRef.current.reminders || [],
+                  routines: contextRef.current.routines || [],
+                })
+              );
+            } catch {}
+          }
+        };
+
+        ws.onmessage = async (event) => {
+          try {
+            const data = JSON.parse(event.data);
+
+            if (data.ready) {
+              backendReadyRef.current = true;
+              if (chosenMode === "translate") {
+                callbacksRef.current.onInfo?.(
+                  `Traducere Vocală Live activă (${chosenLang.toUpperCase()}). Vorbește natural!`
+                );
+              } else {
+                callbacksRef.current.onInfo?.(
+                  `${assistantName} te ascultă Live. Vorbește natural!`
+                );
+              }
+              return;
+            }
+
+            if (data.error) {
+              const errStr = String(data.error || "");
+              const shouldFallback = !backendReadyRef.current && chosenMode !== "translate";
+              callbacksRef.current.onError?.(errStr);
+              stopLiveSession(true);
+              if (shouldFallback) {
+                callbacksRef.current.onFallbackNeeded?.();
+              }
+              return;
+            }
+
+            if (typeof data.inputTranscript === "string" && data.inputTranscript.trim()) {
+              const chunk = data.inputTranscript.trim();
+              if (turnCompleteRef.current) {
+                turnCompleteRef.current = false;
+                setLiveTranscript(chunk);
+                setLiveReply("");
+              } else {
+                setLiveTranscript((prev) => (prev ? `${prev} ${chunk}`.trim() : chunk));
+              }
+              callbacksRef.current.onInputTranscript?.(data.inputTranscript);
+            }
+
+            if (typeof data.outputTranscript === "string" && data.outputTranscript.trim()) {
+              const chunk = data.outputTranscript.trim();
+              if (turnCompleteRef.current) {
+                turnCompleteRef.current = false;
+                setLiveReply(chunk);
+              } else {
+                setLiveReply((prev) => (prev ? `${prev} ${chunk}`.trim() : chunk));
+              }
+              callbacksRef.current.onOutputTranscript?.(data.outputTranscript);
+            } else if (typeof data.text === "string" && data.text.trim()) {
+              const chunk = data.text.trim();
+              if (turnCompleteRef.current) {
+                turnCompleteRef.current = false;
+                setLiveReply(chunk);
+              } else {
+                setLiveReply((prev) => (prev ? `${prev} ${chunk}`.trim() : chunk));
+              }
+              callbacksRef.current.onText?.(data.text);
+            }
+
+            if (Array.isArray(data.actions) && data.actions.length > 0) {
+              callbacksRef.current.onActions?.(data.actions);
+            }
+
+            if (Array.isArray(data.sources) && data.sources.length > 0) {
+              callbacksRef.current.onSources?.(data.sources);
+            }
+
+            // ONLY stop playback when the model explicitly signals user barge-in interruption!
+            if (data.interrupted) {
+              stopAllPlayback();
+            }
+
+            if (data.turnComplete) {
+              turnCompleteRef.current = true;
+            }
+
+            if (data.audio && outputAudioCtxRef.current) {
+              const playCtx = outputAudioCtxRef.current;
+              if (playCtx.state === "suspended") {
+                await playCtx.resume().catch(() => {});
+              }
+
+              const rawBin = atob(data.audio);
+              if (rawBin.length < 2) return;
+
+              const bytes = new Uint8Array(rawBin.length);
+              for (let i = 0; i < rawBin.length; i++) {
+                bytes[i] = rawBin.charCodeAt(i);
+              }
+              const sampleCount = Math.floor(bytes.byteLength / 2);
+              if (sampleCount === 0) return;
+
+              const int16View = new Int16Array(bytes.buffer, bytes.byteOffset, sampleCount);
+              const float32Data = new Float32Array(sampleCount);
+              for (let i = 0; i < sampleCount; i++) {
+                float32Data[i] = int16View[i]! / 32768.0;
+              }
+
+              const audioBuffer = playCtx.createBuffer(1, sampleCount, 24000);
+              audioBuffer.copyToChannel(float32Data, 0);
+
+              const source = playCtx.createBufferSource();
+              source.buffer = audioBuffer;
+              source.connect(playCtx.destination);
+              activeSourcesRef.current.add(source);
+              setLiveSpeaking(true);
+
+              const currentTime = playCtx.currentTime;
+              const startTime = Math.max(currentTime + 0.01, nextPlayTimeRef.current);
+              source.start(startTime);
+              nextPlayTimeRef.current = startTime + audioBuffer.duration;
+
+              source.onended = () => {
+                activeSourcesRef.current.delete(source);
+                if (
+                  activeSourcesRef.current.size === 0 &&
+                  playCtx.currentTime >= nextPlayTimeRef.current - 0.08
+                ) {
+                  setLiveSpeaking(false);
+                }
+              };
+            }
+          } catch (e) {
+            console.error("Error parsing live WS message:", e);
+          }
+        };
+
+        const handleUnexpectedDrop = () => {
+          if (intentionalCloseRef.current) return;
+          const wasReady = backendReadyRef.current;
+          const canRetry = wasReady && reconnectAttemptsRef.current < 2;
+          stopLiveSession(true);
+          if (canRetry) {
+            intentionalCloseRef.current = false;
+            reconnectAttemptsRef.current += 1;
+            const backoffMs = reconnectAttemptsRef.current === 1 ? 800 : 1800;
+            callbacksRef.current.onInfo?.(
+              `Reconectare automată Live (${reconnectAttemptsRef.current}/2)...`
+            );
+            reconnectTimerRef.current = window.setTimeout(() => {
+              void startLiveSession(chosenMode, chosenLang);
+            }, backoffMs);
+            return;
+          }
+          if (chosenMode !== "translate") {
+            callbacksRef.current.onFallbackNeeded?.();
+          } else {
+            callbacksRef.current.onError?.(
+              "Conexiunea de traducere Live s-a întrerupt. Apasă din nou pentru a reconecta."
+            );
+          }
+        };
+
+        ws.onerror = () => {
+          handleUnexpectedDrop();
+        };
+
+        ws.onclose = () => {
+          handleUnexpectedDrop();
+        };
+
+        const source = inCtx.createMediaStreamSource(stream);
+        sourceNodeRef.current = source;
+
+        const analyser = inCtx.createAnalyser();
+        analyser.fftSize = 256;
+        analyserRef.current = analyser;
+        source.connect(analyser);
+
+        const dataArray = new Uint8Array(analyser.frequencyBinCount);
+        const updateMic = () => {
+          if (
+            !wsRef.current ||
+            wsRef.current.readyState === WebSocket.CLOSING ||
+            wsRef.current.readyState === WebSocket.CLOSED
+          ) {
+            return;
+          }
+          analyser.getByteFrequencyData(dataArray);
+          let sum = 0;
+          for (let i = 0; i < dataArray.length; i++) sum += dataArray[i]!;
+          setMicLevel(Math.min(1, (sum / dataArray.length / 255) * 2.2));
+          rafIdRef.current = requestAnimationFrame(updateMic);
+        };
+        rafIdRef.current = requestAnimationFrame(updateMic);
+
+        const processor = inCtx.createScriptProcessor(2048, 1, 1);
+        processorRef.current = processor;
+        const actualSampleRate = inCtx.sampleRate || 16000;
+
+        processor.onaudioprocess = (e) => {
+          if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) return;
+          const inputData = e.inputBuffer.getChannelData(0);
+
+          let pcmSamples: Float32Array;
+          if (Math.abs(actualSampleRate - 16000) > 100) {
+            const ratio = actualSampleRate / 16000;
+            const outLen = Math.max(1, Math.floor(inputData.length / ratio));
+            pcmSamples = new Float32Array(outLen);
+            for (let i = 0; i < outLen; i++) {
+              const pos = i * ratio;
+              const idx0 = Math.min(inputData.length - 1, Math.floor(pos));
+              const idx1 = Math.min(inputData.length - 1, idx0 + 1);
+              const frac = pos - idx0;
+              pcmSamples[i] = inputData[idx0]! * (1 - frac) + inputData[idx1]! * frac;
+            }
+          } else {
+            pcmSamples = inputData;
+          }
+
+          const int16 = new Int16Array(pcmSamples.length);
+          for (let i = 0; i < pcmSamples.length; i++) {
+            const s = Math.max(-1, Math.min(1, pcmSamples[i]!));
+            int16[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
+          }
+
+          const uint8 = new Uint8Array(int16.buffer);
+          let binary = "";
+          const chunkSize = 8192;
+          for (let i = 0; i < uint8.length; i += chunkSize) {
+            const chunk = uint8.subarray(i, i + chunkSize);
+            binary += String.fromCharCode.apply(null, chunk as unknown as number[]);
+          }
+          ws.send(JSON.stringify({ audio: btoa(binary) }));
+        };
+
+        source.connect(processor);
+        const silentGain = inCtx.createGain();
+        silentGain.gain.value = 0;
+        silentGainRef.current = silentGain;
+        processor.connect(silentGain);
+        silentGain.connect(inCtx.destination);
+      } catch (err: any) {
+        console.error("Failed to start Live Gemini session:", err);
+        stopLiveSession(true);
+        const errName = String(err?.name || "");
+        const errStr = String(err?.message || errName).toLowerCase();
+
+        if (
+          errName === "NotAllowedError" ||
+          errName === "PermissionDeniedError" ||
+          errStr.includes("permission") ||
+          errStr.includes("denied") ||
+          errStr.includes("notallowed")
+        ) {
+          callbacksRef.current.onError?.(
+            "Accesul la microfon a fost refuzat de browser. Permite microfonul din bara de adresă (sau deschide aplicația într-o filă nouă) și apasă din nou."
+          );
+        } else if (errName === "NotFoundError" || errStr.includes("device not found")) {
+          callbacksRef.current.onError?.(
+            "Nu a fost detectat niciun microfon conectat la acest dispozitiv."
+          );
+        } else if (errName === "NotReadableError" || errStr.includes("could not start audio")) {
+          callbacksRef.current.onError?.(
+            "Microfonul este ocupat de o altă aplicație sau filă. Închide aplicația care îl folosește și încearcă din nou."
+          );
+        } else {
+          callbacksRef.current.onError?.(
+            `Nu s-a putut porni microfonul (${errName || "eroare audio"}).`
+          );
+        }
+      }
+    },
+    [activeMode, assistantName, stopAllPlayback, stopLiveSession, targetLang, voiceName]
+  );
+
+  useEffect(() => {
+    return () => {
+      stopLiveSession(true);
+    };
+  }, [stopLiveSession]);
+
+  return {
+    liveActive,
+    liveConnecting,
+    activeMode,
+    targetLang,
+    setTargetLang,
+    liveSpeaking,
+    liveTranscript,
+    liveReply,
+    micLevel,
+    startLiveSession,
+    stopLiveSession,
+  };
+}

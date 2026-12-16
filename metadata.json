@@ -1,0 +1,11 @@
+{
+  "name": "Aura - Asistent Personal Vocal",
+  "description": "Un asistent personal vocal inteligent bazat pe Gemini, cu recunoaștere vocală, sinteză vocală, management de task-uri și agendă.",
+  "requestFramePermissions": [
+    "microphone",
+    "camera"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

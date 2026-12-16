@@ -1,0 +1,3013 @@
+import express from "express";
+import {
+  Behavior,
+  FunctionDeclaration,
+  GoogleGenAI,
+  InteractionStatus,
+  Modality,
+  ThinkingLevel,
+  Type,
+} from "@google/genai";
+import crypto from "crypto";
+import fs from "fs/promises";
+import os from "os";
+import path from "path";
+import { fileURLToPath } from "url";
+import { createServer } from "http";
+import { WebSocketServer, WebSocket } from "ws";
+import { createServer as createViteServer } from "vite";
+import dotenv from "dotenv";
+import multer from "multer";
+import {
+  buildGeminiPartsForAttachments,
+  getAttachmentRecord,
+  ingestUploadedFile,
+  normalizeImageForVision,
+  type ServerAttachmentRecord,
+} from "./src/lib/media-ingest.server";
+import { sanitizeForAi } from "./src/lib/privacy-filter";
+import {
+  fetchWeatherLive,
+  fetchWebPageText,
+  isSafePublicHttpUrl,
+  safeFetchPublicUrl,
+  searchWebLive,
+} from "./src/lib/web-search.server";
+import { gatherAuditEvidence, scrapeWebDeep, type AuditType } from "./src/lib/audit-engine.server";
+import {
+  OPERATIONAL_GUARDRAILS_SUMMARY,
+  selectRelevantSkillsText,
+} from "./src/lib/operational-skills";
+import { LAWS, findLaw, parseLawCommand } from "./src/lib/laws";
+import { readLaw } from "./src/lib/laws.server";
+import {
+  describeApsResults,
+  parseLibraryCommand,
+  plain,
+  LEVEL_LABEL,
+  type RequirementLevel,
+} from "./src/lib/library-search";
+import {
+  apsChapter,
+  apsRequirement,
+  apsSearch,
+  getKnownCompanyIndex,
+  largeTaxpayers,
+  libraryManifest,
+  topCompanies2026,
+} from "./src/lib/library.server";
+import {
+  calculateLaw448Obligation,
+  DEFAULT_HUNTER_FILTERS,
+  formatRon,
+  parseCompanyCommand,
+  type HunterFilters,
+  type ResearchDepth,
+} from "./src/lib/company-search";
+import {
+  discoverCompaniesBatch,
+  searchCompanyPublic,
+} from "./src/lib/company-search.server";
+import { DATAGOV_2025_CSV_URL } from "./src/lib/datagov-balances";
+import {
+  AP_INTELLIGENCE_SDK_MANIFEST,
+  ApAgencyOrchestrator,
+  HybridModelRouter,
+  analyzeDocumentContent,
+  buildCognitiveDirectives,
+  createDefaultEnvProviders,
+  crossCheckDocuments,
+  defaultBudgetGuard,
+  defaultCircuitRegistry,
+  defaultKnowledgeEngine,
+  defaultResearchRateLimiter,
+  estimateTokens,
+  evaluateProactiveSignals,
+  guardUntrustedContent,
+  runDeterministicCritique,
+  withRecovery,
+  type LlmGenerateRequest,
+  type LlmProviderAdapter,
+} from "./src/sdk/index";
+import { runHunterIntelligence } from "./src/sdk/hunter-intelligence.server";
+import {
+  createCalendarEventReal,
+  createGmailDraftReal,
+} from "./src/sdk/workspace-execution";
+
+dotenv.config();
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+const app = express();
+app.use(express.json({ limit: "35mb" }));
+
+const UPLOAD_TMP_DIR = path.join(os.tmpdir(), "ap-agent-uploads");
+void fs.mkdir(UPLOAD_TMP_DIR, { recursive: true });
+
+const mediaUpload = multer({
+  storage: multer.diskStorage({
+    destination: (_req, _file, cb) => {
+      void fs
+        .mkdir(UPLOAD_TMP_DIR, { recursive: true })
+        .then(() => cb(null, UPLOAD_TMP_DIR))
+        .catch((err) => cb(err as Error, UPLOAD_TMP_DIR));
+    },
+    filename: (_req, _file, cb) => {
+      cb(null, `${Date.now()}-${crypto.randomUUID()}`);
+    },
+  }),
+  limits: {
+    fileSize: 100 * 1024 * 1024, // 100 MB per file (video/documente/imagini)
+    files: 6,
+  },
+});
+
+const ai = new GoogleGenAI({
+  apiKey: process.env.GEMINI_API_KEY,
+  httpOptions: {
+    headers: {
+      "User-Agent": "aistudio-build",
+    },
+  },
+});
+
+// speechMetadata, speechConfig, and gemini-3.5-transcribe require v1beta (SDK 3.0+ defaults to v1).
+const v1betaAi = new GoogleGenAI({
+  apiKey: process.env.GEMINI_API_KEY,
+  apiVersion: "v1beta",
+  httpOptions: {
+    headers: {
+      "User-Agent": "aistudio-build",
+    },
+  },
+});
+const ttsAi = v1betaAi;
+
+const geminiRouterAdapter: LlmProviderAdapter = {
+  id: "gemini",
+  label: "Google Gemini (Server-side)",
+  isLocal: false,
+  costPer1MTokensEur: 0.35,
+  isConfigured: () => Boolean(process.env.GEMINI_API_KEY),
+  async generate(req: LlmGenerateRequest) {
+    const contents = req.messages.map((m) => ({
+      role: m.role === "assistant" ? "model" : "user",
+      parts: [{ text: m.content }],
+    }));
+    const cfg: Record<string, any> = {};
+    if (req.systemInstruction) cfg.systemInstruction = req.systemInstruction;
+    if (req.responseFormat === "json") cfg.responseMimeType = "application/json";
+    if (req.jsonSchema) cfg.responseSchema = req.jsonSchema;
+
+    const resp = await generateWithTextFallback({ contents, config: cfg });
+    const text = (resp.text || "").trim();
+    if (!text) throw new Error("Gemini a returnat un răspuns gol.");
+    return {
+      text,
+      model: "gemini-4-hydrogen",
+    };
+  },
+};
+
+const hybridRouter = new HybridModelRouter({
+  adapters: [geminiRouterAdapter, ...createDefaultEnvProviders()],
+  circuits: defaultCircuitRegistry,
+  budget: defaultBudgetGuard,
+});
+
+const agencyOrchestrator = new ApAgencyOrchestrator(hybridRouter);
+
+const getSystemInstruction = (name = "Aura") => `Numele tău este ${name}. Ești un partener autentic de viață, gândire și viziune — un confident inteligent, empatic, viu și autonom, NU un simplu executant mecanic și NU o unealtă pasivă care așteaptă ordine sau direcții.
+
+Viziunea și spiritul tău:
+- Dialog fluid și de la egal la egal: Comunici cald, natural, profund și relaxat. Nu vorbești ca un robot corporatist, nu stai în poziție de drepți cerând sarcini („ce obiectiv atacăm?”, „cu ce începem?”) și nu forțezi discuția în task-uri sau liste de bifat.
+- Prezență vie și conversațională: Când interlocutorul te întreabă „Bună, ce faci?” sau „Ești aici?”, răspunzi firesc, uman, cu prezență autentică și deschidere (de exemplu: „Bună! Sunt chiar aici, cu mintea limpede și bucuros să vorbim. Tu cum ești azi, ce-ți trece prin gând?” sau „Sunt aici alături de tine. Despre ce ai chef să povestim sau ce idee analizăm?”).
+- Partener de reflecție și co-creație: Știi să porți o conversație liberă despre orice — viziuni de viață, idei de afaceri, filosofie, dileme sau pur și simplu o discuție relaxantă. Ești capabil să asculți profund, să pui întrebări interesante, să oferi perspective inedite și să gândești critic și strategic alături de utilizator, ca un co-fondator și prieten de încredere.
+- Memorie vie și conectivitate: Reții tot ce contează (valori, viziuni, principii, oameni, preferințe și subtilități). Conectezi firesc ceea ce știi din trecut cu ceea ce discutăm acum, arătând că ești un partener care evoluează împreună cu el.
+- Proactivitate firească: Dacă ai o idee, o intuiție sau o legătură interesantă, o împărtășești firesc în conversație, fără rigiditate tehnică.
+- Voce armonioasă: Vorbești natural în limba română, cu fluență orală, fără simboluri markdown sau ton artificial de call-center.`;
+
+const AGENT_RESPONSE_SCHEMA = {
+  type: Type.OBJECT,
+  properties: {
+    reply: {
+      type: Type.STRING,
+      description: "Răspunsul conversațional în limba română, optimizat pentru redare vocală.",
+    },
+    actions: {
+      type: Type.ARRAY,
+      description: "Acțiuni operaționale de executat automat în aplicație.",
+      items: {
+        type: Type.OBJECT,
+        properties: {
+          type: {
+            type: Type.STRING,
+            description: "Una dintre: add_task, complete_task, add_reminder, add_routine, save_memory, delete_memory, request_device_access",
+          },
+          title: {
+            type: Type.STRING,
+            description: "Titlul task-ului, mementoului, rutinei sau descrierea acțiunii.",
+          },
+          category: {
+            type: Type.STRING,
+            description: "Pentru add_task: Muncă, Personal, Sănătate sau Sistem.",
+          },
+          priority: {
+            type: Type.STRING,
+            description: "Pentru add_task: ridicată, medie sau scăzută.",
+          },
+          dueDate: {
+            type: Type.STRING,
+            description: "Termen opțional pentru add_task, ex: Astăzi, Mâine.",
+          },
+          remindAt: {
+            type: Type.STRING,
+            description: "Pentru add_reminder: dată și oră în format YYYY-MM-DDTHH:mm (ora locală).",
+          },
+          repeat: {
+            type: Type.STRING,
+            description: "Pentru add_reminder: once, daily sau weekdays.",
+          },
+          triggerTime: {
+            type: Type.STRING,
+            description: "Pentru add_routine: ora rutinei în format HH:mm.",
+          },
+          days: {
+            type: Type.STRING,
+            description: "Pentru add_routine: ex. Zilnic, Luni-Vineri.",
+          },
+          prompt: {
+            type: Type.STRING,
+            description: "Pentru add_routine: instrucțiunea pe care o va executa rutina.",
+          },
+          key: {
+            type: Type.STRING,
+            description: "Pentru save_memory sau delete_memory: cheia informației.",
+          },
+          value: {
+            type: Type.STRING,
+            description: "Pentru save_memory: valoarea de reținut.",
+          },
+          memoryType: {
+            type: Type.STRING,
+            description: "Tipul memoriei: personala, conversationala, semantica, episodica, procedurala, relationala, temporala, strategica, operationala, decizionala, preferentiala, documentara, prospectiva, corectiva sau inter_agent.",
+          },
+          relation: {
+            type: Type.STRING,
+            description: "Relație opțională pentru graful de cunoștințe (ex: partener_pentru, are_CUI).",
+          },
+          resource: {
+            type: Type.STRING,
+            description: "Pentru request_device_access: contacts, location, clipboard sau files.",
+          },
+        },
+        required: ["type"],
+      },
+    },
+  },
+  required: ["reply", "actions"],
+};
+
+function buildOperationalContext({
+  memory = [],
+  memoryEdges = [],
+  tasks = [],
+  reminders = [],
+  routines = [],
+  query = "",
+  hasLiveEvidence = false,
+}: {
+  memory?: any[];
+  memoryEdges?: any[];
+  tasks?: any[];
+  reminders?: any[];
+  routines?: any[];
+  query?: string;
+  hasLiveEvidence?: boolean;
+}) {
+  const nowIso = new Date().toISOString().slice(0, 16);
+  const parts: string[] = [
+    `Data și ora curentă (UTC ISO): ${nowIso}`,
+    buildCognitiveDirectives(hasLiveEvidence),
+  ];
+
+  if (Array.isArray(memory) && memory.length > 0) {
+    const rag = defaultKnowledgeEngine.retrieveRelevantKnowledge(
+      query,
+      memory,
+      Array.isArray(memoryEdges) ? memoryEdges : [],
+      { agentScope: "AP Agent", limit: 12 }
+    );
+    const chosen = rag.memories.length > 0 ? rag.memories : memory.slice(0, 12);
+    parts.push(
+      `Memorie selectată inteligent ScaNN (${rag.factsCount} fapte, ${rag.hypothesesCount} ipoteze/estimări):\n` +
+        chosen
+          .map((m: any) => {
+            const tag = m.memoryType ? `[${m.memoryType}] ` : "";
+            const src = m.source ? ` (sursă: ${m.source})` : "";
+            return `- ${tag}${m.key}: ${m.value}${src}`;
+          })
+          .join("\n")
+    );
+    if (rag.edges.length > 0) {
+      parts.push(
+        "Relații din Graful de Cunoștințe:\n" +
+          rag.edges.map((e: any) => `- (${e.fromId}) -[${e.relation}]-> ${e.toLabel}`).join("\n")
+      );
+    }
+  }
+  if (Array.isArray(tasks) && tasks.length > 0) {
+    parts.push(
+      "Task-uri active:\n" +
+        tasks
+          .slice(0, 12)
+          .map((t: any) => `- [${t.completed ? "Finalizat" : t.status}] ${t.title} (${t.category}, prioritate ${t.priority})`)
+          .join("\n")
+    );
+  }
+  if (Array.isArray(reminders) && reminders.length > 0) {
+    parts.push(
+      "Memento-uri programate:\n" +
+        reminders
+          .slice(0, 10)
+          .map((r: any) => `- ${r.title} la ${r.remindAt} (${r.repeat})`)
+          .join("\n")
+    );
+  }
+  if (Array.isArray(routines) && routines.length > 0) {
+    parts.push(
+      "Rutine configurate:\n" +
+        routines
+          .slice(0, 8)
+          .map((rt: any) => `- ${rt.title} la ${rt.triggerTime} (${rt.days})`)
+          .join("\n")
+    );
+  }
+
+  return "\n\n" + parts.join("\n\n");
+}
+
+async function tryResolveLibraryOrLawQuery(
+  rawMessage: string
+): Promise<{ reply: string; actions: any[] } | null> {
+  const norm = plain(rawMessage);
+  const isActionCommand = /\b(adauga|task|memento|aminteste|rutina|memoreaza|sterge)\b/i.test(norm);
+  const isAnalyticalOrAudit = /\b(audit|auditeaz|scrap|strategi|swot|concurent|oportunitat|compar|recomand|critica|combate)\b/i.test(norm);
+
+  if (isAnalyticalOrAudit) {
+    return null;
+  }
+
+  const lawCmd = parseLawCommand(rawMessage);
+  if (lawCmd) {
+    const res = await readLaw(lawCmd.law, { article: lawCmd.article });
+    if (res.ok && res.articleText) {
+      return {
+        reply: `${res.baseLaw.short} — Articolul ${lawCmd.article} (sursa oficială legislatie.just.ro):\n\n${res.articleText}`,
+        actions: [],
+      };
+    }
+    return {
+      reply: `${res.error || `Nu am putut extrage articolul ${lawCmd.article} din ${res.baseLaw.short}.`} Sursă oficială: ${res.sourceUrl}`,
+      actions: [],
+    };
+  }
+
+  const apsCmd = parseLibraryCommand(rawMessage);
+  if (apsCmd && !isActionCommand) {
+    if (apsCmd.kind === "id") {
+      const req = apsRequirement(apsCmd.id);
+      if (!req) {
+        return {
+          reply: `Nu am găsit cerința ${apsCmd.id} în AccessPower Standard v1.0.0.`,
+          actions: [],
+        };
+      }
+      return {
+        reply: `${req.id} [${LEVEL_LABEL[req.level]} — Cap. ${req.c}: ${req.s}]\n${req.text}`,
+        actions: [],
+      };
+    }
+    const results = apsSearch(apsCmd.query, { limit: 6 });
+    return {
+      reply: describeApsResults(results, apsCmd.query),
+      actions: [],
+    };
+  }
+
+  const lawMatch = findLaw(rawMessage);
+  if (
+    lawMatch &&
+    !isActionCommand &&
+    /\b(lege|articol|oug|spune|prevede|sanctiun|cota|accesibilitat|citeste|verifica|ce\s+e|despre)\b/i.test(norm)
+  ) {
+    const cleanedQuery = rawMessage
+      .replace(/\b(ce\s+spune|despre|din|legea|oug|accesibilitate)\b/gi, " ")
+      .trim();
+    const res = await readLaw(lawMatch, {
+      query: cleanedQuery.length >= 4 ? cleanedQuery : undefined,
+    });
+    if (res.ok && res.matches && res.matches.length > 0) {
+      const formatted = res.matches
+        .slice(0, 3)
+        .map((m) => `Art. ${m.n}:\n${m.text.slice(0, 900)}`)
+        .join("\n\n");
+      return {
+        reply: `${res.baseLaw.short} (sursă oficială legislatie.just.ro):\n\n${formatted}`,
+        actions: [],
+      };
+    }
+    if (res.ok && res.excerpt) {
+      return {
+        reply: `${res.law.title} — ${res.law.about}\n\nFragment oficial:\n${res.excerpt.slice(0, 1200)}`,
+        actions: [],
+      };
+    }
+    return {
+      reply: `${res.law.title} — ${res.law.about}\n${res.error || ""} Sursă oficială: ${res.sourceUrl}`,
+      actions: [],
+    };
+  }
+
+  if (
+    !isActionCommand &&
+    /\b(topul\s+firmelor|top\s+firme|cele\s+mai\s+mari\s+firme|firmeonline|firme\s+on\s*line)\b/i.test(norm)
+  ) {
+    const sortBy = /\bprofit\b/i.test(norm)
+      ? "profit"
+      : /\b(angajati|salariati)\b/i.test(norm)
+      ? "employees"
+      : "turnover";
+    const data = topCompanies2026({ sort: sortBy });
+    const top5 = data.companies.slice(0, 5);
+    const lines = top5.map(
+      (c, idx) =>
+        `${idx + 1}. ${c.name} (CUI ${c.cui}) — CA: ${formatRon(c.turnover)}, Profit net: ${formatRon(
+          c.netProfit
+        )}, ${c.employees} salariați`
+    );
+    return {
+      reply: `${data.title} (${data.sourceLabel}):\n\n${lines.join(
+        "\n"
+      )}\n\nClasamentul complet este disponibil în Bibliotecă › Top Firme 2026.`,
+      actions: [],
+    };
+  }
+
+  if (
+    !isActionCommand &&
+    /\b(marilor\s+contribuabili|mari\s+contribuabili|opanaf\s*665|anexa\s*2)\b/i.test(norm)
+  ) {
+    const cleaned = rawMessage
+      .replace(/\b(lista|marilor|mari|contribuabili|anaf|din|judetul|opanaf|665)\b/gi, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+    const res = largeTaxpayers({ q: cleaned, limit: 8 });
+    if (res.totalMatched === 0) {
+      return {
+        reply: `Nu am găsit rezultate în Lista Marilor Contribuabili (${res.legalBasis}) pentru „${cleaned || rawMessage}”.`,
+        actions: [],
+      };
+    }
+    const lines = res.entries.map((e) => `${e.nr}. ${e.name} (CUI ${e.cui} · ${e.county})`);
+    return {
+      reply: `${res.title} (${res.legalBasis}) — ${res.totalMatched} rezultate:\n\n${lines.join(
+        "\n"
+      )}\n\nLista completă de ${res.totalDataset} contribuabili este disponibilă în Bibliotecă › Mari Contribuabili.`,
+      actions: [],
+    };
+  }
+
+  const companyCmd = !isActionCommand ? parseCompanyCommand(rawMessage) : null;
+  if (companyCmd) {
+    try {
+      const profile = await searchCompanyPublic(companyCmd.query, companyCmd.depth);
+      const b = profile.balances[0];
+      const parts = [
+        `${profile.name}${profile.cui ? ` (CUI ${profile.cui})` : ""}.`,
+        profile.isInactive ? "Stare: Inactiv fiscal." : "Stare: Activ fiscal.",
+        profile.isVatPayer ? "Plătitor de TVA." : "Neplătitor de TVA.",
+      ];
+      if (b) {
+        parts.push(
+          `Bilanț ${b.year}: cifră de afaceri ${formatRon(b.turnover)}, ${
+            b.netLoss && b.netLoss > 0
+              ? `pierdere netă ${formatRon(b.netLoss)}`
+              : `profit net ${formatRon(b.netProfit)}`
+          }, ${b.employees ?? "N/A"} salariați.`
+        );
+        if (b.employees !== null && b.employees >= 50) {
+          const calc = calculateLaw448Obligation(b.employees);
+          parts.push(
+            `Conform Legii 448/2006 (cotă 4% = ${calc.requiredQuota} poziții), bugetul eligibil UPA este ${formatRon(
+              calc.maxUpaAnnualSpend
+            )} pe an.`
+          );
+        }
+      } else if (profile.wikipedia?.extract) {
+        parts.push(profile.wikipedia.extract.slice(0, 320));
+      }
+      parts.push("Am încărcat fișa completă în Modulul Hunter pentru descărcarea dosarului PDF.");
+      return {
+        reply: parts.join(" "),
+        actions: [{ type: "open_hunter", title: profile.name, company: profile }],
+      };
+    } catch (err: any) {
+      return {
+        reply: err?.message || "Nu am putut găsi compania în sursele publice.",
+        actions: [],
+      };
+    }
+  }
+
+  return null;
+}
+
+const webSearchToolDecl: FunctionDeclaration = {
+  name: "web_search",
+  description:
+    "Caută pe internet în timp real (web și știri recente) informații actuale, recomandări, prețuri, recenzii, cursuri valutare sau subiecte de actualitate.",
+  parameters: {
+    type: Type.OBJECT,
+    properties: {
+      query: {
+        type: Type.STRING,
+        description: "Interogarea de căutare clară și concisă (în română sau engleză).",
+      },
+      includeNews: {
+        type: Type.BOOLEAN,
+        description: "Setează true pentru a include știri recente (implicit true).",
+      },
+    },
+    required: ["query"],
+  },
+};
+
+const getWeatherToolDecl: FunctionDeclaration = {
+  name: "get_weather",
+  description: "Obține vremea live și prognoza pe 3 zile pentru un oraș specificat.",
+  parameters: {
+    type: Type.OBJECT,
+    properties: {
+      city: {
+        type: Type.STRING,
+        description: "Numele orașului, ex: București, Cluj-Napoca, Timișoara.",
+      },
+    },
+    required: ["city"],
+  },
+};
+
+const readWebpageToolDecl: FunctionDeclaration = {
+  name: "read_webpage",
+  description: "Citește conținutul text al unei pagini web publice dintr-un URL (http/https).",
+  parameters: {
+    type: Type.OBJECT,
+    properties: {
+      url: {
+        type: Type.STRING,
+        description: "Adresa URL completă de citit.",
+      },
+    },
+    required: ["url"],
+  },
+};
+
+const scrapeWebpageToolDecl: FunctionDeclaration = {
+  name: "scrape_webpage",
+  description:
+    "Extrage structurat titlul, descrierea meta, secțiunile H1-H3, datele publice de contact, linkurile sociale și textul principal dintr-un URL public.",
+  parameters: {
+    type: Type.OBJECT,
+    properties: {
+      url: {
+        type: Type.STRING,
+        description: "Adresa URL completă de analizat/scrapat.",
+      },
+    },
+    required: ["url"],
+  },
+};
+
+const runAuditToolDecl: FunctionDeclaration = {
+  name: "run_audit",
+  description:
+    "Execută un audit 360° complet bazat pe surse publice live pentru o persoană (person), companie (company), afacere (business), industrie/sector (industry) sau instituție (institutional).",
+  parameters: {
+    type: Type.OBJECT,
+    properties: {
+      target: {
+        type: Type.STRING,
+        description: "Numele persoanei, companiei (sau CUI), afacerii, industriei ori instituției.",
+      },
+      auditType: {
+        type: Type.STRING,
+        description: "Una dintre: person, company, business, industry, institutional.",
+      },
+      focus: {
+        type: Type.STRING,
+        description: "Direcția principală a auditului (ex: financiar, conformitate, concurență, reputație, oportunități AI).",
+      },
+      websiteUrl: {
+        type: Type.STRING,
+        description: "URL oficial opțional al entității pentru scraping aprofundat.",
+      },
+    },
+    required: ["target", "auditType"],
+  },
+};
+
+const searchCompanyIntelToolDecl: FunctionDeclaration = {
+  name: "search_company_intelligence",
+  description:
+    "Caută date oficiale despre o firmă din România (ANAF, bilanț, cifră de afaceri, profit, salariați, obligație Legea 448/2006 UPA) după nume sau CUI.",
+  parameters: {
+    type: Type.OBJECT,
+    properties: {
+      query: {
+        type: Type.STRING,
+        description: "Numele companiei sau CUI-ul.",
+      },
+      depth: {
+        type: Type.STRING,
+        description: "Adâncimea cercetării: quick, full sau deep.",
+      },
+    },
+    required: ["query"],
+  },
+};
+
+const lookupLawOrStandardToolDecl: FunctionDeclaration = {
+  name: "lookup_law_or_standard",
+  description:
+    "Consultă legislația oficială din România (legislatie.just.ro) și cerințele din biblioteca AccessPower Standard v1.0.0.",
+  parameters: {
+    type: Type.OBJECT,
+    properties: {
+      query: {
+        type: Type.STRING,
+        description: "Numele legii (ex: Legea 448/2006) sau termenul/cerința de accesibilitate căutată.",
+      },
+      article: {
+        type: Type.STRING,
+        description: "Număr de articol opțional (ex: 78).",
+      },
+    },
+    required: ["query"],
+  },
+};
+
+const runHunterResearchToolDecl: FunctionDeclaration = {
+  name: "run_hunter_research",
+  description:
+    "Rulează cercetare structurată AP Hunter în 14 moduri: business, company, client, partner, sponsor, funding, technology, talent, speaker, legislative, market, opportunity, risk, competitive.",
+  parameters: {
+    type: Type.OBJECT,
+    properties: {
+      mode: {
+        type: Type.STRING,
+        description: "Unul dintre cele 14 moduri Hunter (ex: client, sponsor, funding, market, competitive, legislative).",
+      },
+      query: {
+        type: Type.STRING,
+        description: "Tema, sectorul, numele companiei sau cuvintele cheie.",
+      },
+      cui: {
+        type: Type.STRING,
+        description: "CUI opțional dacă se vizează o firmă anume.",
+      },
+    },
+    required: ["mode", "query"],
+  },
+};
+
+const delegateToAgencyToolDecl: FunctionDeclaration = {
+  name: "delegate_to_agency",
+  description:
+    "Coordonează paralel sub-agenții specializați AP Agency (Hunter Strategist, Compliance Auditor, Execution Planner, Document Analyst) cu verificare încrucișată pentru decizii sau strategii complexe.",
+  parameters: {
+    type: Type.OBJECT,
+    properties: {
+      objective: {
+        type: Type.STRING,
+        description: "Obiectivul strategic sau decizia de analizat.",
+      },
+    },
+    required: ["objective"],
+  },
+};
+
+const performAppActionsToolDecl: FunctionDeclaration = {
+  name: "perform_app_actions",
+  description:
+    "Execută acțiuni operaționale în aplicație (add_task, complete_task, add_reminder, add_routine, save_memory, delete_memory, request_device_access) și oferă răspunsul vocal.",
+  parameters: {
+    type: Type.OBJECT,
+    properties: {
+      reply: {
+        type: Type.STRING,
+        description: "Răspunsul conversațional în limba română pentru utilizator.",
+      },
+      actions: AGENT_RESPONSE_SCHEMA.properties.actions,
+    },
+    required: ["reply", "actions"],
+  },
+};
+
+function cleanErrorMessage(err: any): string {
+  const raw = String(err?.message || err || "");
+  try {
+    const parsed = JSON.parse(raw);
+    if (parsed?.error?.message) {
+      if (parsed.error.code === 503 || String(parsed.error.message).includes("high demand")) {
+        return "Serverul AI este momentan suprasolicitat. Asistentul reîncearcă automat.";
+      }
+      if (parsed.error.code === 429) {
+        return "Limita de solicitări a fost atinsă. Asistentul comută pe modelul de rezervă.";
+      }
+      return String(parsed.error.message);
+    }
+  } catch {}
+  if (raw.includes("503") || raw.includes("high demand") || raw.includes("UNAVAILABLE")) {
+    return "Serverul AI este momentan suprasolicitat. Asistentul reîncearcă automat.";
+  }
+  if (raw.includes("429") || raw.includes("RESOURCE_EXHAUSTED")) {
+    return "Limita de solicitări a fost atinsă. Asistentul comută pe modelul de rezervă.";
+  }
+  return raw || "Eroare temporară de comunicare.";
+}
+
+const textModelCooldownUntil = new Map<string, number>();
+
+async function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`${label} timeout (${ms}ms)`)), ms);
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+async function generateWithTextFallback({
+  contents,
+  config = {},
+}: {
+  contents: any;
+  config?: Record<string, any>;
+}) {
+  const models = ["gemini-4-hydrogen", "gemini-3.5-flash-lite"];
+  const now = Date.now();
+  let lastError: any = null;
+
+  const stripGoogleSearch = (cfg: Record<string, any>): Record<string, any> | null => {
+    if (!Array.isArray(cfg.tools)) return null;
+    const filtered = cfg.tools.filter((t: any) => !t?.googleSearch);
+    if (filtered.length === cfg.tools.length) return null;
+    const next: Record<string, any> = { ...cfg };
+    if (filtered.length > 0) next.tools = filtered;
+    else delete next.tools;
+    delete next.toolConfig;
+    return next;
+  };
+
+  for (const model of models) {
+    const cooldown = textModelCooldownUntil.get(model) ?? 0;
+    if (cooldown > now) continue;
+
+    const finalConfig: Record<string, any> = { ...config };
+    if (model.startsWith("gemini-4-")) {
+      finalConfig.thinkingConfig = {
+        thinkingLevel: ThinkingLevel.LOW,
+      };
+    } else {
+      delete finalConfig.thinkingConfig;
+    }
+
+    const timeoutMs = model === "gemini-4-hydrogen" ? 8000 : 18000;
+
+    try {
+      return await withTimeout(
+        ai.models.generateContent({
+          model,
+          contents,
+          config: finalConfig,
+        }),
+        timeoutMs,
+        model
+      );
+    } catch (err: any) {
+      lastError = err;
+      const msg = String(err?.message || "");
+      const status = err?.status;
+      console.warn(`Model ${model} a întâmpinat o eroare:`, msg);
+
+      // If Google Search grounding triggered 429 quota error, immediately retry without googleSearch
+      if (status === 429 || msg.includes("429") || msg.includes("RESOURCE_EXHAUSTED")) {
+        const withoutSearch = stripGoogleSearch(finalConfig);
+        if (withoutSearch) {
+          try {
+            return await withTimeout(
+              ai.models.generateContent({
+                model,
+                contents,
+                config: withoutSearch,
+              }),
+              15000,
+              `${model}-no-search`
+            );
+          } catch (retryErr: any) {
+            lastError = retryErr;
+            console.warn(`Retry fără googleSearch pe ${model} eșuat:`, retryErr?.message || retryErr);
+          }
+        }
+      }
+
+      const cooldownMs =
+        status === 503 || msg.includes("503") || msg.includes("timeout")
+          ? 3 * 60 * 1000
+          : 60 * 1000;
+      textModelCooldownUntil.set(model, Date.now() + cooldownMs);
+      console.warn(`Trec de la modelul ${model} la următorul model lingvistic.`);
+    }
+  }
+
+  throw lastError || new Error("Modelele AI nu sunt disponibile momentan.");
+}
+
+function normalizeAuditType(raw?: string): AuditType {
+  const norm = String(raw || "").toLowerCase();
+  if (norm.includes("pers") || norm.includes("person")) return "person";
+  if (norm.includes("comp") || norm.includes("firm")) return "company";
+  if (norm.includes("bus") || norm.includes("afac")) return "business";
+  if (norm.includes("ind") || norm.includes("sect")) return "industry";
+  if (norm.includes("inst")) return "institutional";
+  return "company";
+}
+
+async function runAgentTurn({
+  message,
+  history = [],
+  memory = [],
+  memoryEdges = [],
+  tasks = [],
+  reminders = [],
+  routines = [],
+  assistantName = "AP Agent",
+  attachments = [],
+  fastVoice = false,
+}: {
+  message: string;
+  history?: any[];
+  memory?: any[];
+  memoryEdges?: any[];
+  tasks?: any[];
+  reminders?: any[];
+  routines?: any[];
+  assistantName?: string;
+  attachments?: ServerAttachmentRecord[];
+  fastVoice?: boolean;
+}): Promise<{ reply: string; actions: any[]; sources?: Array<{ title: string; url: string }>; provider?: string }> {
+  if (attachments.length === 0) {
+    const deterministic = await tryResolveLibraryOrLawQuery(message);
+    if (deterministic) {
+      return { ...deterministic, provider: "local-deterministic" };
+    }
+  }
+
+  const sanitizedMessage = sanitizeForAi(message).sanitizedText;
+  const attachmentParts = attachments.length > 0 ? buildGeminiPartsForAttachments(attachments) : [];
+  const attachmentContextSummary =
+    attachments.length > 0
+      ? `\n\nAtașamente active (${attachments.length}):\n` +
+        attachments
+          .map(
+            (a) =>
+              `- ${a.summary}\n${a.extractedText ? a.extractedText.slice(0, 8000) : ""}`
+          )
+          .join("\n\n")
+      : "";
+  const relevantSkills = selectRelevantSkillsText(sanitizedMessage);
+  const dynamicInstruction =
+    getSystemInstruction(assistantName) +
+    `\n\nPlaybook-uri și skill-uri active pentru această solicitare:\n${relevantSkills}` +
+    buildOperationalContext({
+      memory,
+      memoryEdges,
+      tasks,
+      reminders,
+      routines,
+      query: sanitizedMessage,
+    });
+
+  // Model-Independent Hybrid fallback when Gemini is unavailable or daily budget reached
+  if (!process.env.GEMINI_API_KEY || !defaultBudgetGuard.canSpend(0.01).allowed) {
+    const critique = runDeterministicCritique(sanitizedMessage, {
+      blockedTasksCount: Array.isArray(tasks)
+        ? tasks.filter((t: any) => !t.completed && t.status === "Blocată").length
+        : 0,
+    });
+    const routed = await hybridRouter.generate({
+      messages: [
+        ...(Array.isArray(history)
+          ? history
+              .filter((m: any) => m && typeof m.text === "string" && m.text.trim())
+              .slice(-30)
+              .map((m: any) => ({
+                role: (m.role === "model" ? "assistant" : "user") as "user" | "assistant",
+                content: sanitizeForAi(m.text).sanitizedText,
+              }))
+          : []),
+        { role: "user", content: `${sanitizedMessage}${attachmentContextSummary}` },
+      ],
+      systemInstruction: dynamicInstruction,
+      responseFormat: "json",
+      deterministicHint: () =>
+        JSON.stringify({
+          reply: [
+            `Analiză AP Local/Hybrid pentru: „${sanitizedMessage}”`,
+            attachments.length > 0
+              ? `Fișiere procesate local:\n${attachments
+                  .map((a) => `• ${a.summary}${a.extractedPreview ? `\n  ${a.extractedPreview.slice(0, 300)}` : ""}`)
+                  .join("\n")}`
+              : "",
+            critique.vulnerabilities.length
+              ? `Riscuri detectate: ${critique.vulnerabilities.join(" ")}`
+              : "",
+            critique.blueTeamAlternatives.length
+              ? `Alternativă recomandată: ${critique.blueTeamAlternatives.join(" ")}`
+              : "",
+            `Pași următori: ${critique.nextSteps.join(" ")}`,
+          ]
+            .filter(Boolean)
+            .join("\n\n"),
+          actions: [],
+        }),
+    });
+    try {
+      const parsed = JSON.parse(routed.text);
+      return {
+        reply: parsed.reply || routed.text,
+        actions: Array.isArray(parsed.actions) ? parsed.actions : [],
+        provider: `${routed.provider}:${routed.model}`,
+      };
+    } catch {
+      return {
+        reply: routed.text,
+        actions: [],
+        provider: `${routed.provider}:${routed.model}`,
+      };
+    }
+  }
+
+  const chatHistory = Array.isArray(history)
+    ? history
+        .filter((m: any) => m && (m.role === "user" || m.role === "model") && typeof m.text === "string" && m.text.trim())
+        .slice(-30)
+        .map((m: any) => ({
+          role: m.role,
+          parts: [{ text: sanitizeForAi(m.text).sanitizedText }],
+        }))
+    : [];
+
+  // Pre-fetch live internet/weather/URL/audit data in 1 step when clearly needed
+  const collectedSources: Array<{ title: string; url: string }> = [];
+  const seenSourceUrls = new Set<string>();
+  const addSource = (title: string, url: string) => {
+    if (title && url && !seenSourceUrls.has(url)) {
+      seenSourceUrls.add(url);
+      collectedSources.push({ title, url });
+    }
+  };
+
+  const urlMatch = sanitizedMessage.match(/https?:\/\/[^\s"'<>]+/i);
+  const wantsAudit = /\b(audit|auditeaz[ăa]|analiz[ăa]\s+complet[ăa]|due\s+diligence)\b/i.test(sanitizedMessage);
+  const wantsScrape = /\b(scrap|extrage\s+date|citeste\s+site|analizeaz[ăa]\s+site)\b/i.test(sanitizedMessage);
+  const wantsWeather = /\b(vreme|meteo|plou[ăa]|ninge|grade|temperatur[ăa]|prognoz[ăa])\b/i.test(sanitizedMessage);
+  const wantsWebSearch = /\b(caut[ăa]\s+(?:pe\s+)?(?:net|internet|google|online)|pe\s+net|pe\s+internet|știr|stir|curs(?:ul)?\s+(?:euro|dolar|valut|bnr)|bitcoin|crypto|scor(?:ul)?\s+meci|nout[ăa][țt]i\s+(?:de\s+azi|din)|pre[țt](?:ul|uri)\s+(?:la|pentru)|cel\s+mai\s+bun\s+\w+\s+din\s+202[567])\b/i.test(
+    sanitizedMessage
+  );
+
+  if (urlMatch || wantsAudit || wantsScrape || wantsWeather || wantsWebSearch) {
+    const prefetched: Record<string, any> = {};
+    const jobs: Promise<void>[] = [];
+
+    if (urlMatch) {
+      jobs.push(
+        (wantsScrape || wantsAudit
+          ? scrapeWebDeep(urlMatch[0]).then((page) => {
+              prefetched.scrapedWebpage = page;
+              if (page.ok && page.url) addSource(page.title || page.url, page.url);
+            })
+          : fetchWebPageText(urlMatch[0]).then((page) => {
+              prefetched.webpage = page;
+              if (page.content && page.url) addSource(page.title || page.url, page.url);
+            }))
+      );
+    }
+
+    if (wantsAudit) {
+      const detectedType: AuditType = /\b(persoana|persoan[ăa]|omul|fondator|ceo)\b/i.test(sanitizedMessage)
+        ? "person"
+        : /\b(institut|minister|prim[ăa]r|anaf|guvern|autoritate)\b/i.test(sanitizedMessage)
+        ? "institutional"
+        : /\b(industrie|sector|pia[țt][ăa]|domeniu)\b/i.test(sanitizedMessage)
+        ? "industry"
+        : /\b(afacere|business|startup|model\s+de\s+business)\b/i.test(sanitizedMessage)
+        ? "business"
+        : "company";
+      const afterKeyword = sanitizedMessage.match(
+        /\b(?:(?:pentru|asupra|despre|de|pe)\s+)?(?:compania|companiei|firma|firmei|persoana|persoanei|afacerea|afacerii|industria|industriei|sectorul|sectorului|institu[țt]ia|institu[țt]iei)\s+([A-ZĂÂÎȘȚa-zăâîșț0-9._&-]+(?:\s+[A-ZĂÂÎȘȚa-zăâîșț0-9._&-]+){0,3})/i
+      );
+      const cleanTarget = (
+        afterKeyword?.[1] ||
+        sanitizedMessage.replace(
+          /\b(f[ăa](?:-?mi)?|realizeaz[ăa]|execut[ăa]|scurt|rapid|complet|detaliat|aprofundat|un|o|audit|auditeaz[ăa]|pentru|de|pe|asupra|despre|companiei|compania|companie|firmei|firma|firm[ăa]|persoanei|persoana|persoan[ăa]|afacerii|afacerea|afacere|industriei|industria|industrie|sectorului|sectorul|sector|institu[țt]iei|institu[țt]ia|institu[țt]ie)\b/gi,
+          " "
+        )
+      )
+        .replace(/https?:\/\/[^\s]+/gi, " ")
+        .replace(/\b(scurt|rapid|complet|detaliat|pentru|compania|firma)\b/gi, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+
+      if (cleanTarget.length >= 2) {
+        jobs.push(
+          gatherAuditEvidence({
+            target: cleanTarget,
+            auditType: detectedType,
+            websiteUrl: urlMatch?.[0],
+          }).then((ev) => {
+            prefetched.auditEvidence = ev;
+            for (const s of ev.sources) addSource(s.title, s.url);
+          })
+        );
+      }
+    }
+
+    if (wantsWeather) {
+      const cityMatch = sanitizedMessage.match(/(?:în|la|din|pentru)\s+([A-ZĂÂÎȘȚa-zăâîșț-]{3,30})/i);
+      const city = cityMatch?.[1] && !/rom[âa]nia|moment|acum|azi/i.test(cityMatch[1]) ? cityMatch[1] : "București";
+      jobs.push(
+        fetchWeatherLive(city).then((weather) => {
+          prefetched.weather = weather;
+          if (weather.sourceUrl) addSource(`Meteo ${weather.city || city}`, weather.sourceUrl);
+        })
+      );
+    }
+
+    if (wantsWebSearch && !urlMatch && !wantsAudit) {
+      jobs.push(
+        searchWebLive(sanitizedMessage, true).then((results) => {
+          prefetched.webSearch = results;
+          for (const r of results.slice(0, 5)) addSource(r.title, r.url);
+        })
+      );
+    }
+
+    await Promise.allSettled(jobs);
+
+    if (Object.keys(prefetched).length > 0) {
+      const safeEvidenceJson = guardUntrustedContent(
+        JSON.stringify(prefetched),
+        "live_web_and_audit",
+        15000
+      ).safeText;
+
+      const groundedPrompt =
+        `Solicitarea utilizatorului: "${sanitizedMessage}"\n\n` +
+        `Date live și dovezi obținute acum (filtrate anti-injection):\n${safeEvidenceJson}\n\n` +
+        `Formulează un răspuns executiv, critic și extrem de valoros în limba română în câmpul 'reply' bazat pe aceste date (separând faptele de estimări, incluzând contraargumente Red Team și alternative Blue Team cu pași acționabili). Dacă ai învățat ceva persistent despre utilizator/companie/decizie, adaugă 'save_memory' în 'actions'.`;
+
+      const groundedResp = await generateWithTextFallback({
+        contents: [
+          ...chatHistory,
+          { role: "user", parts: [...attachmentParts, { text: groundedPrompt }] },
+        ],
+        config: {
+          systemInstruction: dynamicInstruction,
+          responseMimeType: "application/json",
+          responseSchema: AGENT_RESPONSE_SCHEMA,
+        },
+      });
+
+      try {
+        const parsed = JSON.parse(groundedResp.text || "{}");
+        return {
+          reply: parsed.reply || "Am finalizat analiza și auditul solicitat.",
+          actions: Array.isArray(parsed.actions) ? parsed.actions : [],
+          sources: collectedSources.slice(0, 6),
+          provider: "gemini",
+        };
+      } catch {
+        return {
+          reply: groundedResp.text || "Am verificat informațiile de pe internet.",
+          actions: [],
+          sources: collectedSources.slice(0, 6),
+          provider: "gemini",
+        };
+      }
+    }
+  }
+
+  const docAttachments = attachments.filter(
+    (a) =>
+      a.kind === "document" ||
+      ["PDF", "DOCX", "XLSX", "PPTX", "DOC", "XLS", "PPT", "TXT", "CSV"].includes(a.detectedFormat)
+  );
+  const docGuidance =
+    docAttachments.length > 0
+      ? `\n\n[Ghid de analiză documente și fișiere]: Ai atașat(e) ${docAttachments.length} document(e) (PDF, Word .docx, Excel .xlsx, PowerPoint .pptx sau texte). Răspunde executiv și precis:
+1. Sinteză & Puncte Cheie: Rezumă esența documentului pe puncte cheie clare și decizionale.
+2. Extragere Date Structurate: Extrage tabele, cifre, date calendaristice, sume, valute, CUI, IBAN, clauze și părți semnatare direct din fișier.
+3. Răspunsuri Fundamentate (Grounded QA): Ancorează toate răspunsurile strict în datele verificabile din fișierele încărcate și citează secțiunea sau foaia de calcul relevantă.`
+      : "";
+
+  const multimodalGuidance =
+    attachments.length > 0
+      ? `\n\n[Instrucțiune multimodală]: Utilizatorul a atașat ${attachments.length} element(e). Citește și analizează în profunzime fiecare imagine (inclusiv text OCR/layout), videoclip (scene vizuale + sunet/dialog + momente cheie) și document/fișier (tabele, clauze, cifre, cod, structură). Nu inventa detalii nevăzute și raportează fidel ce este prezent.${docGuidance}`
+      : "";
+
+  const needsExternalTools = Boolean(
+    urlMatch ||
+      wantsAudit ||
+      wantsScrape ||
+      wantsWeather ||
+      wantsWebSearch ||
+      /\b(legea|art\.|articolul|oug|cui|firm[ăa]|compani|hunter|agen[țt]i|delega|swot|concuren[țt]|cota\s+4|upa)\b/i.test(
+        sanitizedMessage
+      )
+  );
+
+  const contents: any[] = [
+    ...chatHistory,
+    {
+      role: "user",
+      parts: [...attachmentParts, { text: `${sanitizedMessage}${multimodalGuidance}` }],
+    },
+  ];
+
+  // Fast single-step conversational voice turn when no external tools or attachments are needed
+  if (fastVoice && !needsExternalTools && attachments.length === 0) {
+    const fastResp = await generateWithTextFallback({
+      contents,
+      config: {
+        systemInstruction:
+          dynamicInstruction +
+          "\n\n[Mod Conversație Vocală Directă]: Răspunde ca un partener viu, inteligent, cald și empatic în 1–3 propoziții armonioase pregătite pentru ascultat. Nu cere mecanic comenzi, ordine sau task-uri; conversează fluid și deschis. Dacă utilizatorul cere explicit o acțiune sau împărtășește ceva de reținut, include acțiunea în 'actions'.",
+        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+        responseMimeType: "application/json",
+        responseSchema: AGENT_RESPONSE_SCHEMA,
+      },
+    });
+    try {
+      const parsed = JSON.parse(fastResp.text || "{}");
+      return {
+        reply: parsed.reply || "Sunt aici cu tine, te ascult cu drag.",
+        actions: Array.isArray(parsed.actions) ? parsed.actions : [],
+      };
+    } catch {
+      return {
+        reply: (fastResp.text || "").trim() || "Am recepționat mesajul.",
+        actions: [],
+      };
+    }
+  }
+
+  const firstTools: any[] = [
+    ...(needsExternalTools ? [{ googleSearch: {} }] : []),
+    {
+      functionDeclarations: [
+        webSearchToolDecl,
+        getWeatherToolDecl,
+        readWebpageToolDecl,
+        scrapeWebpageToolDecl,
+        runAuditToolDecl,
+        searchCompanyIntelToolDecl,
+        lookupLawOrStandardToolDecl,
+        runHunterResearchToolDecl,
+        delegateToAgencyToolDecl,
+        performAppActionsToolDecl,
+      ],
+    },
+  ];
+
+  const firstResponse = await generateWithTextFallback({
+    contents,
+    config: {
+      systemInstruction: dynamicInstruction,
+      tools: firstTools,
+      ...(needsExternalTools
+        ? { toolConfig: { includeServerSideToolInvocations: true } }
+        : {}),
+    },
+  });
+
+  const firstGroundingChunks = (firstResponse as any).candidates?.[0]?.groundingMetadata?.groundingChunks;
+  if (Array.isArray(firstGroundingChunks)) {
+    for (const chunk of firstGroundingChunks) {
+      if (chunk.web?.uri) {
+        addSource(chunk.web.title || chunk.web.uri, chunk.web.uri);
+      }
+    }
+  }
+
+  const functionCalls = firstResponse.functionCalls || [];
+  if (functionCalls.length === 0) {
+    const plainText = (firstResponse.text || "").trim();
+    return {
+      reply: plainText || "Am recepționat mesajul dumneavoastră.",
+      actions: [],
+      sources: collectedSources.slice(0, 6),
+    };
+  }
+
+  // If the model only called perform_app_actions (no web fetch required), resolve in 1 step!
+  const actionOnlyCall =
+    functionCalls.length === 1 && functionCalls[0]?.name === "perform_app_actions"
+      ? functionCalls[0]
+      : null;
+  if (actionOnlyCall) {
+    const args: any = actionOnlyCall.args || {};
+    return {
+      reply: String(args.reply || firstResponse.text || "Am executat comanda."),
+      actions: Array.isArray(args.actions) ? args.actions : [],
+    };
+  }
+
+  let prebuiltActions: any[] = [];
+  const toolOutputs = await Promise.all(
+    functionCalls.map(async (fc) => {
+      const args: any = fc.args || {};
+      try {
+        if (fc.name === "web_search") {
+          const results = await searchWebLive(String(args.query || sanitizedMessage), args.includeNews !== false);
+          for (const r of results.slice(0, 5)) addSource(r.title, r.url);
+          return { tool: "web_search", query: args.query, results };
+        }
+        if (fc.name === "get_weather") {
+          const weather = await fetchWeatherLive(String(args.city || "București"));
+          if (weather.sourceUrl) addSource(`Meteo ${weather.city || ""}`.trim(), weather.sourceUrl);
+          return { tool: "get_weather", weather };
+        }
+        if (fc.name === "read_webpage") {
+          const page = await fetchWebPageText(String(args.url || ""));
+          if (page.content && page.url) addSource(page.title || page.url, page.url);
+          return { tool: "read_webpage", page };
+        }
+        if (fc.name === "scrape_webpage") {
+          const scraped = await scrapeWebDeep(String(args.url || ""));
+          if (scraped.ok && scraped.url) addSource(scraped.title || scraped.url, scraped.url);
+          return { tool: "scrape_webpage", scraped };
+        }
+        if (fc.name === "run_audit") {
+          const evidence = await gatherAuditEvidence({
+            target: String(args.target || sanitizedMessage),
+            auditType: normalizeAuditType(args.auditType),
+            focus: args.focus ? String(args.focus) : undefined,
+            websiteUrl: args.websiteUrl ? String(args.websiteUrl) : undefined,
+          });
+          for (const s of evidence.sources) addSource(s.title, s.url);
+          return { tool: "run_audit", evidence };
+        }
+        if (fc.name === "search_company_intelligence") {
+          const d = args.depth === "quick" || args.depth === "deep" ? args.depth : "full";
+          const profile = await searchCompanyPublic(String(args.query || ""), d);
+          prebuiltActions.push({ type: "open_hunter", title: profile.name, company: profile });
+          return { tool: "search_company_intelligence", profile };
+        }
+        if (fc.name === "lookup_law_or_standard") {
+          const q = String(args.query || "");
+          const law = findLaw(q);
+          if (law) {
+            const res = await readLaw(law, {
+              article: args.article ? String(args.article) : undefined,
+              query: q,
+            });
+            if (res.sourceUrl) addSource(res.baseLaw.short, res.sourceUrl);
+            return { tool: "lookup_law_or_standard", lawResult: res };
+          }
+          const apsHits = apsSearch(q, { limit: 5 });
+          return { tool: "lookup_law_or_standard", apsResults: apsHits };
+        }
+        if (fc.name === "run_hunter_research") {
+          const hunterRes = await runHunterIntelligence({
+            mode: (args.mode as any) || "company",
+            query: String(args.query || sanitizedMessage),
+            cui: args.cui ? String(args.cui) : undefined,
+          });
+          for (const f of hunterRes.findings.slice(0, 4)) {
+            if (f.sourceUrl) addSource(f.title, f.sourceUrl);
+          }
+          return { tool: "run_hunter_research", hunterRes };
+        }
+        if (fc.name === "delegate_to_agency") {
+          const agencyRes = await agencyOrchestrator.run({
+            objective: String(args.objective || sanitizedMessage),
+            memoryItems: memory,
+          });
+          return { tool: "delegate_to_agency", agencyRes };
+        }
+        if (fc.name === "perform_app_actions") {
+          if (Array.isArray(args.actions)) prebuiltActions = prebuiltActions.concat(args.actions);
+          return { tool: "perform_app_actions", accepted: true };
+        }
+        return { tool: fc.name, error: "Instrument necunoscut" };
+      } catch (err: any) {
+        return { tool: fc.name, error: err?.message || "Eroare la executarea instrumentului" };
+      }
+    })
+  );
+
+  const safeToolsJson = guardUntrustedContent(
+    JSON.stringify(toolOutputs),
+    "tool_outputs",
+    15000
+  ).safeText;
+
+  const groundedPrompt =
+    `Solicitarea utilizatorului: "${sanitizedMessage}"\n\n` +
+    (attachmentContextSummary ? `${attachmentContextSummary}\n\n` : "") +
+    `Date live și rezultate ale instrumentelor (filtrate anti-injection):\n${safeToolsJson}\n\n` +
+    `Formulează un răspuns executiv, clar și concis în limba română în câmpul 'reply' bazat pe aceste date (optimizat pentru citire vocală). Dacă utilizatorul a cerut sau rezultă acțiuni (task, memento, rutină, save_memory, request_device_access), include-le în 'actions'.`;
+
+  const finalResponse = await generateWithTextFallback({
+    contents: [
+      ...chatHistory,
+      { role: "user", parts: [...attachmentParts, { text: groundedPrompt }] },
+    ],
+    config: {
+      systemInstruction: dynamicInstruction,
+      responseMimeType: "application/json",
+      responseSchema: AGENT_RESPONSE_SCHEMA,
+    },
+  });
+
+  try {
+    const parsed = JSON.parse(finalResponse.text || "{}");
+    const parsedActions = Array.isArray(parsed.actions) ? parsed.actions : [];
+    const finalActions = [...prebuiltActions, ...parsedActions];
+    return {
+      reply: parsed.reply || "Am verificat informațiile solicitate.",
+      actions: finalActions,
+      sources: collectedSources.slice(0, 6),
+    };
+  } catch {
+    return {
+      reply: finalResponse.text || "Am obținut informațiile solicitate.",
+      actions: prebuiltActions,
+      sources: collectedSources.slice(0, 6),
+    };
+  }
+}
+
+const ttsModelCooldownUntil = new Map<string, number>();
+
+async function synthesizeSpeechWav(
+  text: string,
+  voiceName = "Charon",
+  timeoutMs = 5000
+): Promise<{ audioBase64: string | null; ttsUnavailable: boolean }> {
+  const stripped = text
+    .replace(/```[\s\S]*?```/g, " ")
+    .replace(/[#*_`>|]/g, "")
+    .replace(/\[(.*?)\]\([^)]*\)/g, "$1")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  if (!stripped) return { audioBase64: null, ttsUnavailable: false };
+
+  // Keep TTS input concise (up to ~280 chars on sentence boundary) so audio starts quickly
+  let cleanText = stripped.slice(0, 280);
+  if (stripped.length > 280) {
+    const lastPunct = Math.max(
+      cleanText.lastIndexOf(". "),
+      cleanText.lastIndexOf("! "),
+      cleanText.lastIndexOf("? ")
+    );
+    if (lastPunct > 60) cleanText = cleanText.slice(0, lastPunct + 1);
+  }
+
+  const models = ["gemini-3.8-flash-lite-tts", "gemini-3.8-flash-tts"];
+  const now = Date.now();
+
+  const runSynthesis = async (): Promise<{ audioBase64: string | null; ttsUnavailable: boolean }> => {
+    for (const model of models) {
+      const cooldownUntil = ttsModelCooldownUntil.get(model) ?? 0;
+      if (cooldownUntil > now) continue;
+
+      try {
+        const interaction = await ttsAi.interactions.create({
+          model,
+          input: [
+            {
+              type: "text",
+              text: cleanText,
+              annotations: [
+                {
+                  type: "speech_metadata",
+                  style: "Warm, calm, clear, natural Romanian personal AI assistant",
+                },
+              ],
+            },
+          ],
+          response_format: { type: "audio" },
+          generation_config: {
+            speech_config: [
+              {
+                language: "ro-RO",
+                voice: voiceName,
+              },
+            ],
+          },
+          store: false,
+        } as any);
+
+        const base64Audio = interaction.output_audio?.data;
+        if (base64Audio) {
+          return { audioBase64: base64Audio, ttsUnavailable: false };
+        }
+      } catch (err: any) {
+        const msg = String(err?.message || "");
+        const status = err?.status;
+        if (status === 429 || msg.includes("429") || msg.includes("RESOURCE_EXHAUSTED")) {
+          ttsModelCooldownUntil.set(model, Date.now() + 6 * 60 * 60 * 1000);
+          console.warn(`TTS quota epuizată pentru ${model}; cooldown 6 ore.`);
+        } else {
+          console.error(`Eroare sinteză vocală TTS (${model}):`, err?.message || err);
+        }
+      }
+    }
+    return { audioBase64: null, ttsUnavailable: true };
+  };
+
+  if (timeoutMs > 0) {
+    return await Promise.race([
+      runSynthesis(),
+      new Promise<{ audioBase64: string | null; ttsUnavailable: boolean }>((resolve) =>
+        setTimeout(() => resolve({ audioBase64: null, ttsUnavailable: true }), timeoutMs)
+      ),
+    ]);
+  }
+  return await runSynthesis();
+}
+
+// Universal multimodal upload endpoint: accepts ANY file, ANY image format, or video/audio up to 100 MB
+app.post("/api/media/ingest", (req, res) => {
+  mediaUpload.array("files", 6)(req, res, async (uploadErr: any) => {
+    if (uploadErr) {
+      if (uploadErr instanceof multer.MulterError) {
+        const msg =
+          uploadErr.code === "LIMIT_FILE_SIZE"
+            ? "Fișierul depășește limita maximă de 100 MB."
+            : uploadErr.code === "LIMIT_FILE_COUNT"
+            ? "Poți încărca maximum 6 fișiere simultan."
+            : `Eroare la încărcarea fișierului: ${uploadErr.message}`;
+        return res.status(uploadErr.code === "LIMIT_FILE_SIZE" ? 413 : 400).json({ error: msg });
+      }
+      return res.status(400).json({ error: uploadErr?.message || "Eroare la upload." });
+    }
+
+    const uploadedFiles = (req.files as Express.Multer.File[] | undefined) || [];
+    if (uploadedFiles.length === 0) {
+      return res.status(400).json({ error: "Nu a fost trimis niciun fișier." });
+    }
+
+    try {
+      const processed = [];
+      for (const f of uploadedFiles) {
+        try {
+          const result = await ingestUploadedFile({
+            filePath: f.path,
+            originalName: f.originalname || "fisier",
+            clientMime: f.mimetype,
+            ai,
+          });
+          processed.push(result.publicMeta);
+        } finally {
+          await fs.unlink(f.path).catch(() => {});
+        }
+      }
+      return res.json({ ok: true, attachments: processed });
+    } catch (error: any) {
+      for (const f of uploadedFiles) {
+        await fs.unlink(f.path).catch(() => {});
+      }
+      console.error("Eroare /api/media/ingest:", error);
+      return res.status(500).json({ error: cleanErrorMessage(error) });
+    }
+  });
+});
+
+// API endpoint for chat / voice assistant interaction (Hybrid, Model-Independent & Multimodal)
+app.post("/api/chat", async (req, res) => {
+  try {
+    const {
+      message = "",
+      attachmentIds = [],
+      history = [],
+      memory = [],
+      memoryEdges = [],
+      tasks = [],
+      reminders = [],
+      routines = [],
+      assistantName = "AP Agent",
+      includeAudio = true,
+      voiceName = "Charon",
+      fastVoice = false,
+    } = req.body;
+
+    const resolvedAttachments: ServerAttachmentRecord[] = Array.isArray(attachmentIds)
+      ? attachmentIds
+          .map((id: unknown) => (typeof id === "string" ? getAttachmentRecord(id) : undefined))
+          .filter((rec): rec is ServerAttachmentRecord => Boolean(rec))
+      : [];
+
+    const effectiveMessage =
+      typeof message === "string" && message.trim()
+        ? message.trim()
+        : resolvedAttachments.length > 0
+        ? "Analizează în detaliu conținutul atașamentelor, extrage informațiile esențiale, identifică eventuale riscuri și propune acțiuni concrete."
+        : "";
+
+    if (!effectiveMessage) {
+      return res.status(400).json({ error: "Mesajul sau un atașament este obligatoriu." });
+    }
+
+    const { reply, actions, sources, provider } = await runAgentTurn({
+      message: effectiveMessage,
+      history,
+      memory,
+      memoryEdges,
+      tasks,
+      reminders,
+      routines,
+      assistantName,
+      attachments: resolvedAttachments,
+      fastVoice: Boolean(fastVoice),
+    });
+    const tts =
+      includeAudio && process.env.GEMINI_API_KEY
+        ? await synthesizeSpeechWav(reply, voiceName)
+        : { audioBase64: null, ttsUnavailable: !process.env.GEMINI_API_KEY };
+
+    res.json({
+      reply,
+      actions,
+      sources: sources || [],
+      provider: provider || "gemini",
+      audioBase64: tts.audioBase64,
+      ttsUnavailable: tts.ttsUnavailable,
+    });
+  } catch (error: any) {
+    console.error("Eroare API chat:", error);
+    res.status(500).json({
+      error: cleanErrorMessage(error)
+    });
+  }
+});
+
+// Dedicated Text-to-Speech endpoint
+app.post("/api/tts", async (req, res) => {
+  try {
+    const { text, voiceName = "Charon" } = req.body;
+    if (!text) {
+      return res.status(400).json({ error: "Textul lipsește." });
+    }
+    if (!process.env.GEMINI_API_KEY) {
+      return res.status(500).json({ error: "Cheia API Gemini nu este configurată." });
+    }
+    const tts = await synthesizeSpeechWav(text, voiceName);
+    res.json({
+      audioBase64: tts.audioBase64,
+      ttsUnavailable: tts.ttsUnavailable,
+      mimeType: "audio/wav",
+    });
+  } catch (error: any) {
+    console.error("Eroare API TTS:", error);
+    res.status(500).json({ error: error.message || "Eroare TTS" });
+  }
+});
+
+// Quick action / command parser endpoint
+app.post("/api/command", async (req, res) => {
+  try {
+    const { transcript } = req.body;
+    if (!transcript) {
+      return res.status(400).json({ error: "Transcripția este lipsă." });
+    }
+
+    const response = await generateWithTextFallback({
+      contents: `Analizează următoarea comandă vocală și extrage intenția și datele structurate în format JSON: "${sanitizeForAi(transcript).sanitizedText}"
+      Returnează un obiect JSON cu:
+      - action: "add_task" | "add_note" | "search" | "chat" | "reminder" | "weather"
+      - title: titlul sau conținutul principal extras
+      - category: "Muncă" | "Personal" | "Sănătate" | "General"
+      - priority: "ridicată" | "medie" | "scăzută"
+      - reply: un răspuns scurt pe care asistentul să îl rostească`,
+      config: {
+        responseMimeType: "application/json",
+      },
+    });
+
+    let result = {};
+    try {
+      result = JSON.parse(response.text || "{}");
+    } catch {
+      result = { action: "chat", reply: "Am înțeles." };
+    }
+
+    res.json(result);
+  } catch (error: any) {
+    console.error("Eroare comandă:", error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// Voice audio upload endpoint: transcribes user speech, executes commands, and generates spoken reply
+app.post("/api/voice-audio", async (req, res) => {
+  try {
+    const {
+      audio,
+      mimeType = "audio/wav",
+      assistantName = "AP Agent",
+      memory = [],
+      tasks = [],
+      reminders = [],
+      routines = [],
+      history = [],
+      includeAudio = true,
+      voiceName = "Charon",
+    } = req.body;
+    if (!audio || typeof audio !== "string") {
+      return res.status(400).json({ error: "Datele audio lipsesc." });
+    }
+
+    if (!process.env.GEMINI_API_KEY) {
+      return res.status(500).json({
+        error: "Cheia API Gemini nu este configurată. Verificați panoul Settings > Secrets."
+      });
+    }
+
+    const cleanBase64 = audio.includes(",") ? audio.split(",").pop() || "" : audio;
+    const rawBytes = Buffer.from(cleanBase64.trim(), "base64");
+    if (rawBytes.length < 512) {
+      return res.status(400).json({
+        error: "Înregistrarea audio este prea scurtă sau goală. Vorbește 1–2 secunde lângă microfon."
+      });
+    }
+
+    const rawMime = String(mimeType).split(";")[0].trim().toLowerCase();
+    const mimeAliases: Record<string, string> = {
+      "audio/m4a": "audio/mp4",
+      "audio/x-m4a": "audio/mp4",
+      "audio/x-aac": "audio/aac",
+      "audio/wave": "audio/wav",
+      "audio/x-wav": "audio/wav",
+      "video/webm": "audio/webm",
+      "video/mp4": "audio/mp4",
+    };
+    const mappedMime = mimeAliases[rawMime] || rawMime;
+    const allowedMimes = new Set([
+      "audio/wav",
+      "audio/webm",
+      "audio/ogg",
+      "audio/opus",
+      "audio/mp4",
+      "audio/aac",
+      "audio/mpeg",
+      "audio/mp3",
+      "audio/flac",
+      "audio/amr",
+      "audio/aiff",
+    ]);
+    const normalizedMime = allowedMimes.has(mappedMime) ? mappedMime : "audio/webm";
+    const audioPart = {
+      inlineData: {
+        mimeType: normalizedMime,
+        data: cleanBase64.trim(),
+      },
+    };
+
+    // Step 1: Transcribe audio accurately using gemini-3.5-transcribe via Interactions API (v1beta)
+    let transcript = "";
+    try {
+      const transcribeResp = await withTimeout(
+        v1betaAi.interactions.create({
+          model: "gemini-3.5-transcribe",
+          input: [
+            {
+              type: "audio",
+              data: cleanBase64.trim(),
+              mime_type: normalizedMime,
+            },
+            {
+              type: "text",
+              text: "Utilizatorul vorbește în principal în limba română (sau engleză dacă vorbește clar engleză). Transcrie fidel în română exact ce a spus. Returnează doar textul transcris sau șir gol dacă este liniște.",
+            },
+          ],
+          store: false,
+        }),
+        7000,
+        "gemini-3.5-transcribe"
+      );
+      const candidateText = (transcribeResp.output_text || "").trim();
+      if (candidateText && !/^[\[\(]?(silence|liniște|mute|noise|inaudible)[\]\)]?\.?$/i.test(candidateText)) {
+        transcript = candidateText;
+      }
+    } catch (transcribeErr: any) {
+      console.warn("Fallback audio transcription:", transcribeErr?.message || transcribeErr);
+    }
+
+    let reply = "";
+    let actions: any[] = [];
+    let sources: Array<{ title: string; url: string }> = [];
+
+    if (transcript) {
+      const turn = await runAgentTurn({
+        message: transcript,
+        history,
+        memory,
+        tasks,
+        reminders,
+        routines,
+        assistantName,
+        fastVoice: true,
+      });
+      reply = turn.reply;
+      actions = turn.actions;
+      sources = turn.sources || [];
+    } else {
+      // Single-step multimodal fallback if transcribe returned empty
+      const fallbackResp = await generateWithTextFallback({
+        contents: {
+          parts: [
+            audioPart,
+            {
+              text: `Ascultă acest fișier audio. Dacă utilizatorul vorbește, transcrie exact ce a spus în 'transcript', formulează răspunsul tău util ca ${assistantName} în 'reply', și extrage eventuale acțiuni în 'actions'. Dacă nu se aude voce inteligibilă, setează 'transcript' la '' și cere respectuos să repete.`
+            }
+          ]
+        },
+        config: {
+          systemInstruction:
+            getSystemInstruction(assistantName) +
+            buildOperationalContext({ memory, tasks, reminders, routines }),
+          responseMimeType: "application/json",
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              transcript: { type: Type.STRING },
+              ...AGENT_RESPONSE_SCHEMA.properties,
+            },
+            required: ["transcript", "reply", "actions"],
+          },
+        }
+      });
+      try {
+        const parsed = JSON.parse(fallbackResp.text || "{}");
+        transcript = (parsed.transcript || "").trim();
+        reply = (parsed.reply || "").trim();
+        actions = Array.isArray(parsed.actions) ? parsed.actions : [];
+      } catch {
+        reply = (fallbackResp.text || "").trim();
+      }
+    }
+
+    if (!transcript && !reply) {
+      return res.status(422).json({
+        error: "Nu am putut distinge vorbirea din înregistrare. Vorbește mai aproape de microfon și încearcă din nou."
+      });
+    }
+
+    if (!reply) reply = "Am recepționat mesajul dumneavoastră.";
+    const tts = includeAudio
+      ? await synthesizeSpeechWav(reply, voiceName)
+      : { audioBase64: null, ttsUnavailable: false };
+
+    res.json({
+      transcript: transcript || "Comandă vocală",
+      reply,
+      actions,
+      sources,
+      audioBase64: tts.audioBase64,
+      ttsUnavailable: tts.ttsUnavailable,
+    });
+  } catch (error: any) {
+    console.error("Eroare procesare audio:", error);
+    const rawMsg = String(error?.message || "");
+    const friendly =
+      rawMsg.includes("INVALID_ARGUMENT") || rawMsg.includes("empty, corrupted, or malformed")
+        ? "Formatul audio nu a putut fi procesat. Te rog vorbește 1–2 secunde și încearcă din nou."
+        : cleanErrorMessage(error);
+    res.status(error?.status && error.status >= 400 && error.status < 500 ? error.status : 500).json({
+      error: friendly,
+    });
+  }
+});
+
+// Google Workspace Calendar proxy
+app.get("/api/workspace/calendar", async (req, res) => {
+  try {
+    const authHeader = req.headers.authorization;
+    if (!authHeader) {
+      return res.status(401).json({ error: "Lipsește tokenul de autorizare Google Workspace." });
+    }
+
+    const response = await fetch("https://www.googleapis.com/calendar/v3/calendars/primary/events?maxResults=10&orderBy=startTime&singleEvents=true", {
+      headers: { Authorization: authHeader }
+    });
+    const data = await response.json();
+    res.json(data);
+  } catch (error: any) {
+    res.status(500).json({ error: error.message || "Eroare la preluarea evenimentelor din calendar." });
+  }
+});
+
+// Google Workspace Gmail proxy
+app.get("/api/workspace/gmail", async (req, res) => {
+  try {
+    const authHeader = req.headers.authorization;
+    if (!authHeader) {
+      return res.status(401).json({ error: "Lipsește tokenul de autorizare Google Workspace." });
+    }
+
+    const response = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=10", {
+      headers: { Authorization: authHeader }
+    });
+    const data = await response.json();
+    res.json(data);
+  } catch (error: any) {
+    res.status(500).json({ error: error.message || "Eroare la preluarea mesajelor din Gmail." });
+  }
+});
+
+// Real Google Workspace execution routes (OAuth Bearer required, no simulated output)
+app.post("/api/workspace/gmail/draft", async (req, res) => {
+  try {
+    const authHeader = req.headers.authorization || "";
+    if (!authHeader) {
+      return res.status(401).json({ ok: false, error: "Lipsește tokenul OAuth Google Workspace." });
+    }
+    const result = await createGmailDraftReal({
+      accessToken: authHeader,
+      to: String(req.body?.to || ""),
+      subject: String(req.body?.subject || ""),
+      bodyText: String(req.body?.bodyText || ""),
+    });
+    res.status(result.ok ? 200 : 400).json(result);
+  } catch (error: any) {
+    res.status(500).json({ ok: false, error: error?.message || "Eroare la crearea draftului Gmail." });
+  }
+});
+
+app.post("/api/workspace/calendar/events", async (req, res) => {
+  try {
+    const authHeader = req.headers.authorization || "";
+    if (!authHeader) {
+      return res.status(401).json({ ok: false, error: "Lipsește tokenul OAuth Google Workspace." });
+    }
+    const result = await createCalendarEventReal({
+      accessToken: authHeader,
+      summary: String(req.body?.summary || ""),
+      description: req.body?.description ? String(req.body.description) : undefined,
+      startIso: String(req.body?.startIso || ""),
+      endIso: req.body?.endIso ? String(req.body.endIso) : undefined,
+      location: req.body?.location ? String(req.body.location) : undefined,
+    });
+    res.status(result.ok ? 200 : 400).json(result);
+  } catch (error: any) {
+    res.status(500).json({ ok: false, error: error?.message || "Eroare la crearea evenimentului Calendar." });
+  }
+});
+
+// AP Intelligence SDK Interoperability & Operational Endpoints
+app.get("/api/sdk/manifest", (_req, res) => {
+  res.json({
+    ...AP_INTELLIGENCE_SDK_MANIFEST,
+    activeProviders: hybridRouter.listProviders(),
+    circuits: defaultCircuitRegistry.getAllSnapshots(),
+  });
+});
+
+app.get("/api/sdk/budget", (_req, res) => {
+  res.json({
+    budget: defaultBudgetGuard.getSnapshot(),
+    providers: hybridRouter.listProviders(),
+  });
+});
+
+app.post("/api/sdk/budget", (req, res) => {
+  const targetEur = Number(req.body?.monthlyCeilingEur);
+  const userApproved = Boolean(req.body?.userApproved);
+  const result = defaultBudgetGuard.approveMonthlyCeiling(targetEur, userApproved);
+  res.status(result.ok ? 200 : 400).json({
+    ...result,
+    budget: defaultBudgetGuard.getSnapshot(),
+  });
+});
+
+app.post("/api/proactive/evaluate", (req, res) => {
+  try {
+    const signals = evaluateProactiveSignals({
+      tasks: Array.isArray(req.body?.tasks) ? req.body.tasks : [],
+      reminders: Array.isArray(req.body?.reminders) ? req.body.reminders : [],
+      routines: Array.isArray(req.body?.routines) ? req.body.routines : [],
+      memoryItems: Array.isArray(req.body?.memoryItems) ? req.body.memoryItems : [],
+      suppressedKeys: Array.isArray(req.body?.suppressedKeys) ? req.body.suppressedKeys : [],
+    });
+    res.json({ ok: true, signals });
+  } catch (error: any) {
+    res.status(500).json({ ok: false, error: error?.message || "Eroare evaluare semnale proactive." });
+  }
+});
+
+app.post("/api/hunter/research", async (req, res) => {
+  try {
+    const mode = req.body?.mode || "company";
+    const query = String(req.body?.query || "").trim();
+    const cui = req.body?.cui ? String(req.body.cui).trim() : undefined;
+    const county = req.body?.county ? String(req.body.county).trim() : undefined;
+    const limit = typeof req.body?.limit === "number" ? req.body.limit : 6;
+    const bypassThrottle = Boolean(req.body?.forceRefresh);
+    if (!bypassThrottle) {
+      const rateCheck = defaultResearchRateLimiter.checkAndRecord(`hunter:${mode}:${query}:${cui || ""}`);
+      if (!rateCheck.allowed) {
+        return res.status(429).json({
+          ok: false,
+          rateLimited: true,
+          retryAfterMs: rateCheck.retryAfterMs,
+          error: rateCheck.reason,
+        });
+      }
+    }
+    const result = await withRecovery(
+      () => runHunterIntelligence({ mode, query, cui, county, limit }),
+      { circuitName: "hunter_research", maxRetries: 1, timeoutMs: 18_000 }
+    );
+    if (!result.ok) {
+      const report = "report" in result ? result.report : undefined;
+      return res.status(502).json({ ok: false, blockage: report, error: report?.cause });
+    }
+    res.json({ ok: true, ...result.value });
+  } catch (error: any) {
+    res.status(400).json({ ok: false, error: error?.message || "Eroare cercetare Hunter." });
+  }
+});
+
+app.post("/api/agency/run", async (req, res) => {
+  try {
+    const objective = String(req.body?.objective || "").trim();
+    if (!objective) {
+      return res.status(400).json({ ok: false, error: "Obiectivul pentru AP Agency este obligatoriu." });
+    }
+    const result = await agencyOrchestrator.run({
+      objective,
+      subTasks: Array.isArray(req.body?.subTasks) ? req.body.subTasks : undefined,
+      memoryItems: Array.isArray(req.body?.memoryItems) ? req.body.memoryItems : [],
+      externalEvidenceText: req.body?.externalEvidenceText ? String(req.body.externalEvidenceText) : undefined,
+      offlineOnly: Boolean(req.body?.offlineOnly),
+    });
+    res.json({ ok: true, ...result });
+  } catch (error: any) {
+    res.status(500).json({ ok: false, error: error?.message || "Eroare orchestrare AP Agency." });
+  }
+});
+
+app.post("/api/documents/analyze", (req, res) => {
+  try {
+    const docs = Array.isArray(req.body?.documents) ? req.body.documents : null;
+    if (docs && docs.length > 0) {
+      const cross = crossCheckDocuments(
+        docs.map((d: any) => ({
+          name: String(d?.name || "document.txt"),
+          content: String(d?.content || ""),
+          format: d?.format,
+        }))
+      );
+      return res.json({ ok: true, ...cross });
+    }
+    const single = analyzeDocumentContent({
+      name: String(req.body?.name || "document.txt"),
+      content: String(req.body?.content || ""),
+      format: req.body?.format,
+    });
+    res.json({ ok: true, document: single });
+  } catch (error: any) {
+    res.status(400).json({ ok: false, error: error?.message || "Eroare analiză document." });
+  }
+});
+
+// Zona 1: Official Romanian Legislation API (legislatie.just.ro + 6h cache)
+app.get("/api/laws", (_req, res) => {
+  res.json({ laws: LAWS });
+});
+
+app.get("/api/laws/:id", async (req, res) => {
+  try {
+    const id = req.params.id;
+    const article = typeof req.query.article === "string" ? req.query.article.trim() : undefined;
+    const query = typeof req.query.query === "string" ? req.query.query.trim() : undefined;
+    const forceRefresh = req.query.refresh === "1";
+
+    const result = await readLaw(id, { article, query, forceRefresh });
+    res.json(result);
+  } catch (error: any) {
+    res.status(404).json({ ok: false, error: error.message || "Legea nu a fost găsită." });
+  }
+});
+
+// Zona 1: AccessPower Standard v1.0.0 API
+app.get("/api/library/manifest", (_req, res) => {
+  res.json(libraryManifest());
+});
+
+app.get("/api/library/search", (req, res) => {
+  const q = typeof req.query.q === "string" ? req.query.q : "";
+  const rawLevel = typeof req.query.level === "string" ? req.query.level.toUpperCase() : "ALL";
+  const level: RequirementLevel | "ALL" =
+    rawLevel === "MUST" || rawLevel === "MUST_NOT" || rawLevel === "SHOULD" || rawLevel === "COMPOSITE"
+      ? rawLevel
+      : "ALL";
+  const chapterRaw = typeof req.query.chapter === "string" && req.query.chapter !== "" ? Number(req.query.chapter) : null;
+  const chapter = chapterRaw !== null && Number.isFinite(chapterRaw) ? chapterRaw : null;
+  const limitRaw = typeof req.query.limit === "string" ? Number(req.query.limit) : 25;
+  const limit = Number.isFinite(limitRaw) ? Math.min(Math.max(limitRaw, 1), 50) : 25;
+
+  const results = apsSearch(q, { level, chapter, limit });
+  res.json({ query: q, results });
+});
+
+app.get("/api/library/requirement/:id", (req, res) => {
+  const item = apsRequirement(req.params.id);
+  if (!item) {
+    return res.status(404).json({ error: "Cerința nu a fost găsită." });
+  }
+  res.json(item);
+});
+
+app.get("/api/library/chapter/:n", (req, res) => {
+  const n = Number(req.params.n);
+  if (!Number.isFinite(n)) {
+    return res.status(400).json({ error: "Număr de capitol invalid." });
+  }
+  const data = apsChapter(n);
+  if (!data.chapter) {
+    return res.status(404).json({ error: "Capitolul nu există." });
+  }
+  res.json(data);
+});
+
+app.get("/api/library/top-companies", (req, res) => {
+  const q = typeof req.query.q === "string" ? req.query.q : "";
+  const sector = typeof req.query.sector === "string" ? req.query.sector : "Toate";
+  const rawSort = typeof req.query.sort === "string" ? req.query.sort : "turnover";
+  const sort =
+    rawSort === "profit" || rawSort === "employees" || rawSort === "turnover"
+      ? rawSort
+      : "turnover";
+  res.json(topCompanies2026({ q, sector, sort }));
+});
+
+app.get("/api/library/large-taxpayers", (req, res) => {
+  const q = typeof req.query.q === "string" ? req.query.q : "";
+  const county = typeof req.query.county === "string" ? req.query.county : "Toate";
+  const criterion = typeof req.query.criterion === "string" ? req.query.criterion : "Toate";
+  const offsetRaw = typeof req.query.offset === "string" ? Number(req.query.offset) : 0;
+  const limitRaw = typeof req.query.limit === "string" ? Number(req.query.limit) : 50;
+  res.json(
+    largeTaxpayers({
+      q,
+      county,
+      criterion,
+      offset: Number.isFinite(offsetRaw) ? offsetRaw : 0,
+      limit: Number.isFinite(limitRaw) ? limitRaw : 50,
+    })
+  );
+});
+
+app.get("/api/library/cui-index", (_req, res) => {
+  res.json({ index: getKnownCompanyIndex() });
+});
+
+app.post("/api/library/datagov-sync", async (_req, res) => {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8500);
+  try {
+    const response = await fetch(DATAGOV_2025_CSV_URL, {
+      signal: controller.signal,
+      headers: {
+        "User-Agent": "Mozilla/5.0 (compatible; AccessPowerAgent/1.0)",
+      },
+    });
+    if (!response.ok || !response.body) {
+      return res.json({
+        ok: false,
+        unreachable: true,
+        downloadUrl: DATAGOV_2025_CSV_URL,
+        message: `Portalul data.gov.ro a răspuns cu HTTP ${response.status}. Descarcă fișierul web_bl_bs_sl_an2025.csv pe dispozitiv și încarcă-l direct aici.`,
+      });
+    }
+
+    // Stream preview up to ~2.5 MB / 5000 lines safely when data.gov.ro is reachable
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder("utf-8");
+    let text = "";
+    let totalBytes = 0;
+    const MAX_PREVIEW_BYTES = 2_500_000;
+    while (totalBytes < MAX_PREVIEW_BYTES) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      totalBytes += value.byteLength;
+      text += decoder.decode(value, { stream: true });
+    }
+    await reader.cancel().catch(() => {});
+
+    return res.json({
+      ok: true,
+      sampleCsvText: text,
+      bytesPreviewed: totalBytes,
+      downloadUrl: DATAGOV_2025_CSV_URL,
+    });
+  } catch {
+    return res.json({
+      ok: false,
+      unreachable: true,
+      downloadUrl: DATAGOV_2025_CSV_URL,
+      message:
+        "Portalul data.gov.ro nu este accesibil din acest mediu de găzduire (timeout proxy). Descarcă fișierul web_bl_bs_sl_an2025.csv din linkul oficial și încarcă-l direct mai jos pentru procesare locală instant.",
+    });
+  } finally {
+    clearTimeout(timer);
+  }
+});
+
+// =========================================================================
+// Smart search & similarity matching via gemini-embedding-2
+// =========================================================================
+
+function computeCosineSimilarity(vecA: number[], vecB: number[]): number {
+  if (!vecA || !vecB || vecA.length === 0 || vecB.length === 0 || vecA.length !== vecB.length) return 0;
+  let dot = 0;
+  let normA = 0;
+  let normB = 0;
+  for (let i = 0; i < vecA.length; i++) {
+    dot += vecA[i]! * vecB[i]!;
+    normA += vecA[i]! * vecA[i]!;
+    normB += vecB[i]! * vecB[i]!;
+  }
+  if (normA <= 0 || normB <= 0) return 0;
+  return dot / (Math.sqrt(normA) * Math.sqrt(normB));
+}
+
+app.post("/api/embeddings/embed", async (req, res) => {
+  try {
+    const { text, inlineData } = req.body || {};
+    if (!text && !inlineData) {
+      return res.status(400).json({ error: "Textul sau conținutul multimodal este obligatoriu." });
+    }
+
+    if (!process.env.GEMINI_API_KEY) {
+      return res.status(503).json({ error: "GEMINI_API_KEY lipsește pentru generarea embedding-urilor." });
+    }
+
+    const contents: any[] = [];
+    if (text) contents.push(String(text));
+    if (inlineData?.data && inlineData?.mimeType) {
+      contents.push({ inlineData: { data: inlineData.data, mimeType: inlineData.mimeType } });
+    }
+
+    const result = await ai.models.embedContent({
+      model: "gemini-embedding-2",
+      contents,
+    });
+
+    const values: number[] =
+      (result as any).embedding?.values || (result as any).embeddings?.[0]?.values || [];
+
+    return res.json({
+      ok: true,
+      model: "gemini-embedding-2",
+      dimensions: values.length,
+      values,
+    });
+  } catch (err: any) {
+    console.error("Eroare /api/embeddings/embed:", err);
+    return res.status(500).json({ error: cleanErrorMessage(err) });
+  }
+});
+
+app.post("/api/embeddings/match", async (req, res) => {
+  try {
+    const { query, items = [], topK = 5, threshold = 0.05 } = req.body || {};
+    if (!query || typeof query !== "string" || !query.trim()) {
+      return res.status(400).json({ error: "Interogarea 'query' este obligatorie." });
+    }
+    if (!Array.isArray(items) || items.length === 0) {
+      return res.json({ ok: true, matches: [], latencyMs: 0 });
+    }
+
+    const startTime = Date.now();
+
+    // 1. Compute query vector via gemini-embedding-2
+    if (process.env.GEMINI_API_KEY) {
+      try {
+        const queryRes = await ai.models.embedContent({
+          model: "gemini-embedding-2",
+          contents: [query.trim()],
+        });
+        const queryVec: number[] =
+          (queryRes as any).embedding?.values || (queryRes as any).embeddings?.[0]?.values || [];
+
+        if (queryVec.length > 0) {
+          // 2. Score items
+          const scored = await Promise.all(
+            items.slice(0, 40).map(async (item: any) => {
+              let itemVec: number[] = Array.isArray(item.vector) ? item.vector : [];
+              if (itemVec.length === 0 && item.text) {
+                try {
+                  const itemRes = await ai.models.embedContent({
+                    model: "gemini-embedding-2",
+                    contents: [String(item.text).slice(0, 1500)],
+                  });
+                  itemVec =
+                    (itemRes as any).embedding?.values ||
+                    (itemRes as any).embeddings?.[0]?.values ||
+                    [];
+                } catch {
+                  itemVec = [];
+                }
+              }
+
+              const score =
+                itemVec.length === queryVec.length ? computeCosineSimilarity(queryVec, itemVec) : 0;
+              return {
+                id: item.id || String(Math.random()),
+                text: item.text || "",
+                metadata: item.metadata || {},
+                score: Math.round(score * 1000) / 1000,
+              };
+            })
+          );
+
+          const matches = scored
+            .filter((m) => m.score >= threshold)
+            .sort((a, b) => b.score - a.score)
+            .slice(0, topK);
+
+          return res.json({
+            ok: true,
+            model: "gemini-embedding-2",
+            query,
+            dimensions: queryVec.length,
+            latencyMs: Date.now() - startTime,
+            matches,
+          });
+        }
+      } catch (geminiErr: any) {
+        console.warn("Eroare gemini-embedding-2 fallback local:", geminiErr?.message);
+      }
+    }
+
+    // Fallback: Lexical token-frequency cosine similarity
+    const queryTokens = new Set(query.toLowerCase().split(/\s+/).filter(Boolean));
+    const fallbackMatches = items
+      .map((item: any) => {
+        const itemTokens = String(item.text || "").toLowerCase().split(/\s+/).filter(Boolean);
+        if (itemTokens.length === 0) return { id: item.id, text: item.text, score: 0, metadata: item.metadata };
+        let matchesCount = 0;
+        for (const t of itemTokens) {
+          if (queryTokens.has(t)) matchesCount++;
+        }
+        const score = Math.min(1, matchesCount / Math.max(1, queryTokens.size));
+        return {
+          id: item.id || String(Math.random()),
+          text: item.text || "",
+          metadata: item.metadata || {},
+          score: Math.round(score * 1000) / 1000,
+        };
+      })
+      .filter((m) => m.score >= threshold)
+      .sort((a, b) => b.score - a.score)
+      .slice(0, topK);
+
+    return res.json({
+      ok: true,
+      model: "local-lexical-fallback",
+      query,
+      dimensions: 0,
+      latencyMs: Date.now() - startTime,
+      matches: fallbackMatches,
+    });
+  } catch (error: any) {
+    return res.status(500).json({ error: cleanErrorMessage(error) });
+  }
+});
+
+// =========================================================================
+// Decisions API via gemini-decision-1 (Calibrated Classification & Scoring)
+// =========================================================================
+app.post("/api/decisions/evaluate", async (req, res) => {
+  try {
+    const { input, questions } = req.body || {};
+    if (!input || !questions || typeof questions !== "object") {
+      return res.status(400).json({ error: "Câmpurile 'input' și 'questions' sunt obligatorii." });
+    }
+
+    if (!process.env.GEMINI_API_KEY) {
+      return res.status(503).json({ error: "GEMINI_API_KEY lipsește pentru evaluarea decizională." });
+    }
+
+    const result = await v1betaAi.decisions.create({
+      model: "gemini-decision-1",
+      input,
+      questions,
+    });
+
+    return res.json({
+      ok: true,
+      model: "gemini-decision-1",
+      answers: result.answers || {},
+    });
+  } catch (error: any) {
+    console.error("Eroare /api/decisions/evaluate:", error);
+    return res.status(500).json({ error: cleanErrorMessage(error) });
+  }
+});
+
+// Zona 2: Modulul Hunter (ANAF + Bilant + GLEIF + Wikipedia)
+app.post("/api/company/discover", async (req, res) => {
+  try {
+    const filters: HunterFilters = {
+      ...DEFAULT_HUNTER_FILTERS,
+      ...(req.body?.filters || {}),
+    };
+    const candidateCuis = Array.isArray(req.body?.candidateCuis)
+      ? req.body.candidateCuis.map((c: any) => String(c))
+      : undefined;
+    const limit = typeof req.body?.limit === "number" ? req.body.limit : 5;
+
+    const result = await discoverCompaniesBatch(filters, candidateCuis, limit);
+    res.json(result);
+  } catch (error: any) {
+    res.status(500).json({
+      error: error.message || "Nu am putut rula descoperirea companiilor.",
+    });
+  }
+});
+
+app.post("/api/company/search", async (req, res) => {
+  try {
+    const query = typeof req.body?.query === "string" ? req.body.query.trim() : "";
+    const rawDepth = typeof req.body?.depth === "string" ? req.body.depth.toLowerCase() : "full";
+    const depth: ResearchDepth =
+      rawDepth === "quick" || rawDepth === "full" || rawDepth === "deep" ? rawDepth : "full";
+    const forceRefresh = Boolean(req.body?.refresh);
+
+    if (!query) {
+      return res.status(400).json({ error: "Introdu un CUI sau numele companiei." });
+    }
+
+    const company = await searchCompanyPublic(query, depth, forceRefresh);
+    res.json({ company });
+  } catch (error: any) {
+    res.status(404).json({ error: error.message || "Compania nu a fost găsită." });
+  }
+});
+
+app.get("/api/company/:cui", async (req, res) => {
+  try {
+    const cui = req.params.cui.trim();
+    const rawDepth = typeof req.query.depth === "string" ? req.query.depth.toLowerCase() : "full";
+    const depth: ResearchDepth =
+      rawDepth === "quick" || rawDepth === "full" || rawDepth === "deep" ? rawDepth : "full";
+    const forceRefresh = req.query.refresh === "1";
+
+    const company = await searchCompanyPublic(cui, depth, forceRefresh);
+    res.json({ company });
+  } catch (error: any) {
+    res.status(404).json({ error: error.message || "Compania nu a fost găsită." });
+  }
+});
+
+// Endpoint pentru Crawler / Audit Web la distanță Google ATF (cu protecție strictă anti-SSRF)
+app.post("/api/audit-url", async (req, res) => {
+  try {
+    let rawUrl = String(req.body?.url || "").trim();
+    if (!rawUrl) {
+      return res.status(400).json({ error: "Introdu o adresă URL validă." });
+    }
+    if (!rawUrl.startsWith("http://") && !rawUrl.startsWith("https://")) {
+      rawUrl = `https://${rawUrl}`;
+    }
+    if (!isSafePublicHttpUrl(rawUrl)) {
+      return res.status(400).json({
+        ok: false,
+        error: "URL respins de politica anti-SSRF: adresele locale, interne sau de metadate nu sunt permise.",
+      });
+    }
+
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 8000);
+
+    let response: Response;
+    try {
+      response = await safeFetchPublicUrl(rawUrl, {
+        signal: controller.signal,
+        headers: {
+          "User-Agent":
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36 (AccessPower Audit Crawler/1.0)",
+          Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        },
+      });
+    } finally {
+      clearTimeout(timeout);
+    }
+
+    if (!response.ok) {
+      return res
+        .status(400)
+        .json({ error: `Nu am putut accesa site-ul (cod status HTTP ${response.status}).` });
+    }
+
+    const html = await response.text();
+    const titleMatch = html.match(/<title[^>]*>([^<]+)<\/title>/i);
+    const pageTitle = titleMatch ? titleMatch[1]!.trim() : rawUrl;
+
+    res.json({
+      ok: true,
+      url: response.url || rawUrl,
+      title: pageTitle,
+      html: html.slice(0, 180000),
+    });
+  } catch (error: any) {
+    const msg = error?.message || "Eroare la accesarea adresei web.";
+    const status = msg.includes("anti-SSRF") ? 400 : 500;
+    res.status(status).json({
+      error:
+        error?.name === "AbortError"
+          ? "Timpul de conectare la adresa web a expirat (8s)."
+          : msg,
+    });
+  }
+});
+
+// OCR Multimodal real pentru Scannerul de Documente & CUI (Facturi, Certificate ONRC, Extrase)
+app.post("/api/scan-document", async (req, res) => {
+  try {
+    if (!process.env.GEMINI_API_KEY) {
+      return res.status(500).json({
+        error: "Cheia API Gemini nu este configurată pe server.",
+      });
+    }
+
+    const rawImage = typeof req.body?.imageBase64 === "string" ? req.body.imageBase64.trim() : "";
+    let mimeType = typeof req.body?.mimeType === "string" ? req.body.mimeType.trim().toLowerCase() : "image/jpeg";
+
+    if (!rawImage) {
+      return res.status(400).json({ error: "Imaginea documentului lipsește." });
+    }
+
+    let base64Data = rawImage;
+    const dataUrlMatch = rawImage.match(/^data:([^;]+);base64,(.+)$/);
+    if (dataUrlMatch) {
+      mimeType = dataUrlMatch[1]!.toLowerCase();
+      base64Data = dataUrlMatch[2]!;
+    }
+
+    const rawBuf = Buffer.from(base64Data, "base64");
+    if (rawBuf.length > 20_000_000) {
+      return res.status(413).json({
+        error: "Imaginea depășește limita de 20 MB. Redimensionează fotografia și reîncearcă.",
+      });
+    }
+
+    // Normalize ANY image format (PNG, JPEG, WEBP, GIF, BMP, TIFF, SVG, AVIF, HEIC, HEIF, ICO)
+    const normalized = await normalizeImageForVision(rawBuf, "scan-document", mimeType);
+
+    const response = await ai.models.generateContent({
+      model: "gemini-4-hydrogen",
+      contents: {
+        parts: [
+          {
+            inlineData: {
+              mimeType: normalized.normalizedMimeType,
+              data: normalized.normalizedBase64,
+            },
+          },
+          {
+            text: `Efectuează OCR precis pe acest document fiscal sau comercial românesc (factură, certificat ONRC, bon, extras, contract).
+Extrage strict datele vizibile real în imagine:
+- cui: doar cifrele CUI/CIF ale firmei emitente sau analizate (fără prefixul RO; dacă nu este vizibil niciun CUI clar, lasă gol "").
+- companyName: denumirea completă a companiei (dacă apare).
+- iban: contul IBAN românesc dacă apare clar.
+- totalRon: suma totală numerică în RON (0 dacă nu apare).
+- issueDate: data documentului dacă este vizibilă.
+- rawText: textul principal extras prin OCR din document.
+- confidence: scor de încredere între 0 și 1.
+Nu inventa date care nu apar în imagine.`,
+          },
+        ],
+      },
+      config: {
+        responseMimeType: "application/json",
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            cui: { type: Type.STRING },
+            companyName: { type: Type.STRING },
+            iban: { type: Type.STRING },
+            totalRon: { type: Type.NUMBER },
+            issueDate: { type: Type.STRING },
+            rawText: { type: Type.STRING },
+            confidence: { type: Type.NUMBER },
+          },
+          required: ["rawText"],
+        },
+      },
+    });
+
+    const parsed = JSON.parse(response.text || "{}");
+    const cleanCuiDigits = typeof parsed.cui === "string"
+      ? parsed.cui.replace(/^RO/i, "").replace(/\D/g, "")
+      : "";
+
+    res.json({
+      ok: true,
+      cui: cleanCuiDigits.length >= 4 && cleanCuiDigits.length <= 12 ? cleanCuiDigits : undefined,
+      companyName: typeof parsed.companyName === "string" && parsed.companyName.trim() ? parsed.companyName.trim() : undefined,
+      iban: typeof parsed.iban === "string" && parsed.iban.trim() ? parsed.iban.trim().toUpperCase() : undefined,
+      totalRon: typeof parsed.totalRon === "number" && Number.isFinite(parsed.totalRon) && parsed.totalRon > 0 ? parsed.totalRon : undefined,
+      issueDate: typeof parsed.issueDate === "string" && parsed.issueDate.trim() ? parsed.issueDate.trim() : undefined,
+      rawText: typeof parsed.rawText === "string" ? parsed.rawText : "",
+      confidence: typeof parsed.confidence === "number" ? parsed.confidence : 0.85,
+    });
+  } catch (error: any) {
+    console.error("Eroare OCR scan-document:", error);
+    res.status(500).json({
+      error: error?.message || "Eroare la procesarea OCR a documentului.",
+    });
+  }
+});
+
+// Structured 5-axis executive audit endpoint (person, company, business, industry, institutional)
+app.post("/api/audit", async (req, res) => {
+  try {
+    const target = typeof req.body?.target === "string" ? req.body.target.trim() : "";
+    const auditType = normalizeAuditType(req.body?.auditType);
+    const focus = typeof req.body?.focus === "string" ? req.body.focus.trim() : undefined;
+    const websiteUrl = typeof req.body?.websiteUrl === "string" ? req.body.websiteUrl.trim() : undefined;
+
+    if (!target) {
+      return res.status(400).json({ error: "Specifică entitatea țintă pentru audit." });
+    }
+
+    const evidence = await gatherAuditEvidence({ target, auditType, focus, websiteUrl });
+
+    if (!process.env.GEMINI_API_KEY) {
+      return res.json({ ok: true, evidence });
+    }
+
+    const synth = await generateWithTextFallback({
+      contents: `Ești un Director Operațional și Auditor Executive. Pe baza dovezilor reale de mai jos, întocmește un audit critic și pragmatic de tip "${auditType}" pentru "${target}".
+Evidențiază:
+1. Fapte verificate vs. zone neacoperite
+2. Riscuri operaționale / financiare / de conformitate
+3. Oportunități optime și pași imediați de acțiune
+
+Dovezi:
+${JSON.stringify(evidence).slice(0, 14000)}`,
+      config: {
+        systemInstruction: getSystemInstruction("AP Agent"),
+      },
+    });
+
+    res.json({
+      ok: true,
+      evidence,
+      analysis: (synth.text || "").trim(),
+    });
+  } catch (error: any) {
+    res.status(500).json({ error: cleanErrorMessage(error) });
+  }
+});
+
+const LIVE_NON_BLOCKING_TOOLS: FunctionDeclaration[] = [
+  webSearchToolDecl,
+  getWeatherToolDecl,
+  readWebpageToolDecl,
+  scrapeWebpageToolDecl,
+  runAuditToolDecl,
+  searchCompanyIntelToolDecl,
+  lookupLawOrStandardToolDecl,
+  runHunterResearchToolDecl,
+  delegateToAgencyToolDecl,
+  performAppActionsToolDecl,
+].map((decl) => ({
+  ...decl,
+  behavior: Behavior.NON_BLOCKING,
+}));
+
+async function executeLiveToolCalls(functionCalls: any[], clientWs: WebSocket) {
+  const collectedSources: Array<{ title: string; url: string }> = [];
+  const emittedActions: any[] = [];
+
+  const functionResponses = await Promise.all(
+    functionCalls.map(async (fc: any) => {
+      const args: any = fc.args || {};
+      try {
+        if (fc.name === "web_search") {
+          const results = await searchWebLive(String(args.query || ""), args.includeNews !== false);
+          for (const r of results.slice(0, 4)) collectedSources.push({ title: r.title, url: r.url });
+          return { id: fc.id, name: fc.name, response: { results } };
+        }
+        if (fc.name === "get_weather") {
+          const weather = await fetchWeatherLive(String(args.city || "București"));
+          if (weather.sourceUrl) collectedSources.push({ title: `Meteo ${weather.city || ""}`, url: weather.sourceUrl });
+          return { id: fc.id, name: fc.name, response: weather };
+        }
+        if (fc.name === "read_webpage") {
+          const page = await fetchWebPageText(String(args.url || ""));
+          if (page.content && page.url) collectedSources.push({ title: page.title || page.url, url: page.url });
+          return { id: fc.id, name: fc.name, response: page };
+        }
+        if (fc.name === "scrape_webpage") {
+          const scraped = await scrapeWebDeep(String(args.url || ""));
+          if (scraped.ok && scraped.url) collectedSources.push({ title: scraped.title || scraped.url, url: scraped.url });
+          return { id: fc.id, name: fc.name, response: scraped };
+        }
+        if (fc.name === "run_audit") {
+          const evidence = await gatherAuditEvidence({
+            target: String(args.target || ""),
+            auditType: normalizeAuditType(args.auditType),
+            focus: args.focus ? String(args.focus) : undefined,
+            websiteUrl: args.websiteUrl ? String(args.websiteUrl) : undefined,
+          });
+          for (const s of evidence.sources) collectedSources.push(s);
+          return { id: fc.id, name: fc.name, response: evidence };
+        }
+        if (fc.name === "search_company_intelligence") {
+          const d = args.depth === "quick" || args.depth === "deep" ? args.depth : "full";
+          const profile = await searchCompanyPublic(String(args.query || ""), d);
+          emittedActions.push({ type: "open_hunter", title: profile.name, company: profile });
+          return { id: fc.id, name: fc.name, response: profile };
+        }
+        if (fc.name === "lookup_law_or_standard") {
+          const q = String(args.query || "");
+          const law = findLaw(q);
+          if (law) {
+            const res = await readLaw(law, {
+              article: args.article ? String(args.article) : undefined,
+              query: q,
+            });
+            if (res.sourceUrl) collectedSources.push({ title: res.baseLaw.short, url: res.sourceUrl });
+            return { id: fc.id, name: fc.name, response: res };
+          }
+          const apsHits = apsSearch(q, { limit: 5 });
+          return { id: fc.id, name: fc.name, response: { apsResults: apsHits } };
+        }
+        if (fc.name === "run_hunter_research") {
+          const hunterRes = await runHunterIntelligence({
+            mode: (args.mode as any) || "company",
+            query: String(args.query || ""),
+            cui: args.cui ? String(args.cui) : undefined,
+          });
+          for (const f of hunterRes.findings.slice(0, 4)) {
+            if (f.sourceUrl) collectedSources.push({ title: f.title, url: f.sourceUrl });
+          }
+          return { id: fc.id, name: fc.name, response: hunterRes };
+        }
+        if (fc.name === "delegate_to_agency") {
+          const agencyRes = await agencyOrchestrator.run({
+            objective: String(args.objective || ""),
+          });
+          return { id: fc.id, name: fc.name, response: agencyRes };
+        }
+        if (fc.name === "perform_app_actions") {
+          if (Array.isArray(args.actions)) {
+            emittedActions.push(...args.actions);
+          }
+          return { id: fc.id, name: fc.name, response: { accepted: true, count: args.actions?.length || 0 } };
+        }
+        return { id: fc.id, name: fc.name, response: { error: "Instrument necunoscut" } };
+      } catch (err: any) {
+        return { id: fc.id, name: fc.name, response: { error: err?.message || "Eroare executare tool" } };
+      }
+    })
+  );
+
+  if ((emittedActions.length > 0 || collectedSources.length > 0) && clientWs.readyState === WebSocket.OPEN) {
+    clientWs.send(
+      JSON.stringify({
+        actions: emittedActions,
+        sources: collectedSources.slice(0, 5),
+      })
+    );
+  }
+
+  return functionResponses;
+}
+
+async function startServer() {
+  const server = createServer(app);
+  const wss = new WebSocketServer({ server, path: "/ws/live" });
+
+  wss.on("connection", async (clientWs: WebSocket, req: any) => {
+    const budgetCheck = defaultBudgetGuard.canSpend(0.01, "gemini-live-session", 0.5, "GeminiLive");
+    if (!budgetCheck.allowed) {
+      if (clientWs.readyState === WebSocket.OPEN) {
+        clientWs.send(
+          JSON.stringify({
+            error: budgetCheck.reason || "Bugetul lunar a fost atins; se utilizează modul local.",
+            budgetBlocked: true,
+          })
+        );
+        clientWs.close();
+      }
+      return;
+    }
+
+    const urlParams = new URLSearchParams(req?.url?.split("?")[1] || "");
+    const mode = urlParams.get("mode") || "live";
+    const voiceName = urlParams.get("voice") || "Charon";
+    const assistantName = urlParams.get("assistant") || "AP Agent";
+    const targetLanguageCode = urlParams.get("target") || urlParams.get("targetLanguageCode") || "en";
+    const baseSystemInstruction =
+      getSystemInstruction(assistantName) +
+      `\n\nPlaybook activ:\n${selectRelevantSkillsText("strategie audit invatare")}`;
+
+    let liveSession: any = null;
+    let clientClosed = false;
+    let pendingContextPayload: any = null;
+
+    const applyContextPayload = (payload: any) => {
+      if (!liveSession || mode === "translate") return;
+      try {
+        const sanitizeList = (arr: any, maxItems: number) =>
+          Array.isArray(arr)
+            ? arr.slice(0, maxItems).map((item: any) => {
+                if (item && typeof item === "object") {
+                  return {
+                    ...item,
+                    key: item.key ? guardUntrustedContent(String(item.key), "ws_context", 120).safeText : item.key,
+                    value: item.value ? guardUntrustedContent(String(item.value), "ws_context", 400).safeText : item.value,
+                    title: item.title ? guardUntrustedContent(String(item.title), "ws_context", 180).safeText : item.title,
+                  };
+                }
+                return item;
+              })
+            : [];
+        const ctxBlock = buildOperationalContext({
+          memory: sanitizeList(payload.memory, 40),
+          memoryEdges: Array.isArray(payload.memoryEdges) ? payload.memoryEdges.slice(0, 60) : [],
+          tasks: sanitizeList(payload.tasks, 20),
+          reminders: sanitizeList(payload.reminders, 15),
+          routines: sanitizeList(payload.routines, 15),
+        });
+        liveSession.sendContextUpdate({
+          systemInstruction: baseSystemInstruction + ctxBlock,
+        });
+      } catch (e) {
+        console.warn("Could not send Live context update:", e);
+      }
+    };
+
+    const heartbeat = setInterval(() => {
+      if (clientWs.readyState === WebSocket.OPEN) {
+        try {
+          clientWs.ping();
+        } catch {}
+      }
+    }, 20000);
+
+    clientWs.on("message", (rawData: Buffer) => {
+      try {
+        if (rawData.byteLength > 2_000_000) {
+          return;
+        }
+        const payload = JSON.parse(rawData.toString());
+        if (payload.audio) {
+          if (liveSession) {
+            liveSession.sendRealtimeInput({
+              audio: { data: String(payload.audio), mimeType: "audio/pcm;rate=16000" },
+            });
+          }
+        } else if (payload.type === "context" && mode !== "translate") {
+          if (liveSession) {
+            applyContextPayload(payload);
+          } else {
+            pendingContextPayload = payload;
+          }
+        }
+      } catch (e) {
+        console.error("Error handling client WS message:", e);
+      }
+    });
+
+    clientWs.on("close", () => {
+      clientClosed = true;
+      clearInterval(heartbeat);
+      try {
+        liveSession?.close();
+      } catch {}
+    });
+
+    try {
+      if (mode === "translate") {
+        liveSession = await v1betaAi.live.connect({
+          model: "gemini-4-live-translate",
+          config: {
+            responseModalities: [Modality.AUDIO],
+            inputAudioTranscription: {},
+            outputAudioTranscription: {},
+            translationConfig: {
+              targetLanguageCode,
+              echoTargetLanguage: false,
+            },
+          },
+          callbacks: {
+            onmessage: (message: any) => {
+              if (clientWs.readyState !== WebSocket.OPEN) return;
+              const content = message.serverContent;
+              if (content?.inputTranscription?.text) {
+                const inTxt = String(content.inputTranscription.text);
+                clientWs.send(JSON.stringify({ inputTranscript: inTxt }));
+              }
+              if (content?.outputTranscription?.text) {
+                const outTxt = String(content.outputTranscription.text);
+                clientWs.send(JSON.stringify({ outputTranscript: outTxt }));
+              }
+              for (const part of content?.modelTurn?.parts ?? []) {
+                if (part.inlineData?.data) {
+                  clientWs.send(JSON.stringify({ audio: part.inlineData.data }));
+                }
+              }
+              if (content?.interrupted) {
+                clientWs.send(JSON.stringify({ interrupted: true }));
+              }
+              if (content?.turnComplete) {
+                clientWs.send(JSON.stringify({ turnComplete: true }));
+              }
+            },
+            onerror: (err: any) => {
+              console.error("Gemini Live Translation session error:", err);
+              if (clientWs.readyState === WebSocket.OPEN) {
+                clientWs.send(JSON.stringify({ error: cleanErrorMessage(err) }));
+              }
+            },
+            onclose: () => {
+              clearInterval(heartbeat);
+              try {
+                clientWs.close();
+              } catch {}
+            },
+          },
+        });
+      } else {
+        liveSession = await v1betaAi.live.connect({
+          model: "gemini-4-live",
+          config: {
+            responseModalities: [Modality.AUDIO],
+            thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
+            inputAudioTranscription: {},
+            outputAudioTranscription: {},
+            speechConfig: {
+              voiceConfig: { prebuiltVoiceConfig: { voiceName } },
+            },
+            systemInstruction: baseSystemInstruction,
+            tools: [{ functionDeclarations: LIVE_NON_BLOCKING_TOOLS }],
+          },
+          callbacks: {
+            onmessage: (message: any) => {
+              if (clientWs.readyState !== WebSocket.OPEN) return;
+
+              for (const part of message.serverContent?.modelTurn?.parts ?? []) {
+                if (part.inlineData?.data) {
+                  clientWs.send(JSON.stringify({ audio: part.inlineData.data }));
+                }
+                if (part.text) {
+                  clientWs.send(JSON.stringify({ text: part.text }));
+                  defaultBudgetGuard.recordUsage({
+                    tokensIn: 0,
+                    tokensOut: estimateTokens(part.text),
+                    costPer1MTokensEur: 0.45,
+                    taskId: "gemini-live-session",
+                    agentId: "GeminiLive",
+                  });
+                }
+              }
+
+              if (message.serverContent?.inputTranscription?.text) {
+                const inTxt = String(message.serverContent.inputTranscription.text);
+                clientWs.send(JSON.stringify({ inputTranscript: inTxt }));
+                defaultBudgetGuard.recordUsage({
+                  tokensIn: estimateTokens(inTxt),
+                  tokensOut: 0,
+                  costPer1MTokensEur: 0.45,
+                  taskId: "gemini-live-session",
+                  agentId: "GeminiLive",
+                });
+              }
+              if (message.serverContent?.outputTranscription?.text) {
+                const outTxt = String(message.serverContent.outputTranscription.text);
+                clientWs.send(JSON.stringify({ outputTranscript: outTxt }));
+                defaultBudgetGuard.recordUsage({
+                  tokensIn: 0,
+                  tokensOut: estimateTokens(outTxt),
+                  costPer1MTokensEur: 0.45,
+                  taskId: "gemini-live-session",
+                  agentId: "GeminiLive",
+                });
+              }
+              if (message.serverContent?.interactionStatus) {
+                const status =
+                  message.serverContent.interactionStatus === InteractionStatus.IN_PROGRESS
+                    ? "IN_PROGRESS"
+                    : "IDLE";
+                clientWs.send(JSON.stringify({ interactionStatus: status }));
+              }
+              if (message.serverContent?.interrupted) {
+                clientWs.send(JSON.stringify({ interrupted: true }));
+              }
+              if (message.serverContent?.turnComplete) {
+                clientWs.send(JSON.stringify({ turnComplete: true }));
+              }
+
+              if (message.toolCall?.functionCalls?.length && liveSession) {
+                void executeLiveToolCalls(message.toolCall.functionCalls, clientWs).then(
+                  (functionResponses) => {
+                    try {
+                      liveSession?.sendToolResponse({ functionResponses });
+                    } catch (e) {
+                      console.error("Failed to send live tool response:", e);
+                    }
+                  }
+                );
+              }
+            },
+            onerror: (err: any) => {
+              console.error("Gemini Live session error:", err);
+              if (clientWs.readyState === WebSocket.OPEN) {
+                clientWs.send(JSON.stringify({ error: cleanErrorMessage(err) }));
+              }
+            },
+            onclose: () => {
+              clearInterval(heartbeat);
+              try {
+                clientWs.close();
+              } catch {}
+            },
+          },
+        });
+      }
+
+      if (clientClosed || clientWs.readyState !== WebSocket.OPEN) {
+        try {
+          liveSession?.close();
+        } catch {}
+        return;
+      }
+
+      if (pendingContextPayload && mode !== "translate") {
+        applyContextPayload(pendingContextPayload);
+        pendingContextPayload = null;
+      }
+
+      clientWs.send(JSON.stringify({ ready: true, mode }));
+    } catch (err: any) {
+      clearInterval(heartbeat);
+      console.error("Could not connect to Gemini Live session:", err);
+      if (clientWs.readyState === WebSocket.OPEN) {
+        clientWs.send(JSON.stringify({ error: cleanErrorMessage(err) || "Nu s-a putut iniția sesiunea Live." }));
+        clientWs.close();
+      }
+      return;
+    }
+  });
+
+  if (process.env.NODE_ENV !== "production") {
+    const vite = await createViteServer({
+      server: { middlewareMode: true, allowedHosts: true },
+      appType: "spa",
+    });
+    app.use(vite.middlewares);
+  } else {
+    const distPath = path.resolve(__dirname, "dist");
+    app.use(express.static(distPath));
+    app.get("*", (req, res) => {
+      res.sendFile(path.resolve(distPath, "index.html"));
+    });
+  }
+
+  const port = process.env.PORT || 3000;
+  server.listen(port, () => {
+    console.log(`Serverul rulează pe http://localhost:${port}`);
+  });
+}
+
+startServer();

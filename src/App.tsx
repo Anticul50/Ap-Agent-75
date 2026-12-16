@@ -1,0 +1,2207 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import React, { useState, useEffect, useRef, useMemo } from "react";
+import {
+  Mic, Volume2, VolumeX, Send, Plus, CheckCircle2,
+  Circle, Trash2, Calendar as CalendarIcon, Clock, FileText, Settings,
+  Sparkles, RefreshCw, Search, Shield, BookOpen, Layers,
+  AlertCircle, Menu, X, Cpu, Globe, BookMarked, Share2,
+  MessageSquare, CheckSquare, Mail, Bell, Smartphone, Languages
+} from "lucide-react";
+import { useAgentVoice } from "./hooks/use-agent-voice";
+import { useGeminiLive } from "./hooks/use-gemini-live";
+import { AgentChat, type ChatMessage } from "./components/AgentChat";
+import { requestPhoneResourceAccess, type DeviceResourceType } from "./lib/device-bridge";
+import { RoutinesRemindersView } from "./components/RoutinesRemindersView";
+import { AgentLibrary } from "./components/AgentLibrary";
+import { AgentHunter } from "./components/AgentHunter";
+import { AgentMemoryEngine } from "./components/AgentMemoryEngine";
+import { AdkKotlinView } from "./components/AdkKotlinView";
+import { AssistiveGestureController } from "./components/AssistiveGestureController";
+import { FirebaseSyncPanel } from "./components/FirebaseSyncPanel";
+import { OfflineIndicator, PWAInstallButton } from "./components/PwaControls";
+import { ComposerBox, type UploadedAttachmentMeta } from "./components/ComposerBox";
+import type { GestureEvent } from "./lib/mediapipe-vision";
+import { OPEN_LIBRARY_EVENT } from "./lib/library-search";
+import type { CompanyProfile } from "./lib/company-search";
+import {
+  migrateLegacyMemories,
+  retrieveContextForTurn,
+  upsertMemory,
+} from "./lib/agent-memory";
+import {
+  DEFAULT_PRIVACY_CONFIG,
+  sanitizeForAi,
+  type PrivacyConfig,
+} from "./lib/privacy-filter";
+import type {
+  AgentAction,
+  JournalEntry,
+  MemoryEdge,
+  MemoryItem,
+  Reminder,
+  Routine,
+  Task,
+} from "./lib/agent-types";
+import {
+  defaultKnowledgeEngine,
+  evaluateProactiveSignals,
+} from "./sdk/index";
+
+export default function App() {
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [activeView, setActiveView] = useState<
+    | "home"
+    | "chat"
+    | "tasks"
+    | "routines"
+    | "hunter"
+    | "modules"
+    | "integrations"
+    | "history"
+    | "models"
+    | "memory"
+    | "library"
+    | "settings"
+    | "adk"
+  >("home");
+  const [hunterCompany, setHunterCompany] = useState<CompanyProfile | null>(null);
+  const [pendingHunterCui, setPendingHunterCui] = useState<string | null>(null);
+
+  const [assistantName, setAssistantName] = useState(
+    () => localStorage.getItem("ap_assistant_name") || "AP Agent"
+  );
+  const [voiceName, setVoiceName] = useState(
+    () => localStorage.getItem("ap_voice_name") || "Charon"
+  );
+  const [backgroundMode, setBackgroundMode] = useState(true);
+
+  const [messages, setMessages] = useState<ChatMessage[]>(() => {
+    try {
+      const saved = localStorage.getItem("ap_agent_chat_messages");
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+    } catch {}
+    return [
+      {
+        id: "1",
+        role: "model",
+        text: `Bună! Sunt ${localStorage.getItem("ap_assistant_name") || "Aura"}, partenerul tău. Sunt aici alături de tine — povestește-mi ce ai pe suflet sau ce idee analizăm azi.`,
+        timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+      },
+    ];
+  });
+
+  const [inputMessage, setInputMessage] = useState("");
+  const [pendingAttachments, setPendingAttachments] = useState<UploadedAttachmentMeta[]>([]);
+  const [autoSpeak, setAutoSpeak] = useState(true);
+  const [isLoading, setIsLoading] = useState(false);
+  const [showKeyboard, setShowKeyboard] = useState(false);
+  const [voiceSpeed, setVoiceSpeed] = useState(1);
+  const [voiceNotice, setVoiceNotice] = useState("");
+  const [voiceError, setVoiceError] = useState("");
+  const [dueAlert, setDueAlert] = useState<string | null>(null);
+  const [gesturesEnabled, setGesturesEnabled] = useState(false);
+
+  // Privacy Filter Config
+  const [privacyConfig, setPrivacyConfig] = useState<PrivacyConfig>(() => {
+    try {
+      const saved = localStorage.getItem("ap_privacy_config");
+      if (saved) return { ...DEFAULT_PRIVACY_CONFIG, ...JSON.parse(saved) };
+    } catch {}
+    return DEFAULT_PRIVACY_CONFIG;
+  });
+  const [customBlockedInput, setCustomBlockedInput] = useState("");
+
+  // Google Workspace State
+  const [googleToken, setGoogleToken] = useState(() => localStorage.getItem("ap_google_token") || "");
+  const [calendarEvents, setCalendarEvents] = useState<any[]>([]);
+  const [gmailMessages, setGmailMessages] = useState<any[]>([]);
+  const [workspaceLoading, setWorkspaceLoading] = useState(false);
+  const [workspaceError, setWorkspaceError] = useState("");
+
+  // Tasks State
+  const [tasks, setTasks] = useState<Task[]>(() => {
+    try {
+      const saved = localStorage.getItem("ap_agent_tasks");
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) {
+          return parsed.filter(
+            (t: Task) =>
+              !t.title?.toLowerCase().includes("sincronizare google calendar") &&
+              !t.title?.toLowerCase().includes("calibrare matrice")
+          );
+        }
+      }
+    } catch {}
+    return [];
+  });
+  const [newTaskTitle, setNewTaskTitle] = useState("");
+  const [newTaskCategory, setNewTaskCategory] = useState<"Muncă" | "Personal" | "Sănătate" | "Sistem">("Muncă");
+  const [newTaskPriority, setNewTaskPriority] = useState<"ridicată" | "medie" | "scăzută">("medie");
+
+  // Routines State
+  const [routines, setRoutines] = useState<Routine[]>(() => {
+    try {
+      const saved = localStorage.getItem("ap_agent_routines");
+      if (saved) return JSON.parse(saved);
+    } catch {}
+    return [
+      {
+        id: "rt1",
+        title: "Briefing de dimineață",
+        triggerTime: "08:30",
+        days: "Luni-Vineri",
+        prompt: "Fă-mi rezumatul task-urilor prioritare și al mementourilor pentru azi.",
+        active: true,
+      },
+      {
+        id: "rt2",
+        title: "Închidere operațională seară",
+        triggerTime: "20:00",
+        days: "Zilnic",
+        prompt: "Verifică ce task-uri au rămas deschise azi și propune prioritățile pentru mâine.",
+        active: true,
+      },
+    ];
+  });
+
+  // Reminders State
+  const [reminders, setReminders] = useState<Reminder[]>(() => {
+    try {
+      const saved = localStorage.getItem("ap_agent_reminders");
+      if (saved) return JSON.parse(saved);
+    } catch {}
+    return [];
+  });
+
+  // AP Persistent Memory Engine State
+  const [memoryItems, setMemoryItems] = useState<MemoryItem[]>(() => {
+    try {
+      const saved = localStorage.getItem("ap_agent_memory_items");
+      if (saved) return migrateLegacyMemories(JSON.parse(saved));
+    } catch {}
+    return migrateLegacyMemories([
+      { id: "m1", key: "Utilizator", value: "CJ, fondator și antreprenor", memoryType: "personala", priority: 1, source: "Sistem" },
+      { id: "m2", key: "Obiectiv Principal", value: "Dezvoltare ecosistem Access Power și AP Agent 2027-2030", memoryType: "strategica", priority: 1, source: "Sistem", sharedWith: ["AP Agent", "AP Hunter", "AP Agency", "AP Events", "AP Studio"] },
+      { id: "m3", key: "Preferință comunicare", value: "Ton profesional, calm, clar și eficient, în limba română", memoryType: "preferentiala", priority: 1, source: "Sistem" },
+    ]);
+  });
+  const [memoryEdges, setMemoryEdges] = useState<MemoryEdge[]>(() => {
+    try {
+      const saved = localStorage.getItem("ap_agent_memory_edges");
+      if (saved) return JSON.parse(saved);
+    } catch {}
+    return [];
+  });
+  const [memoryActive, setMemoryActive] = useState(true);
+  const [aiProvider, setAiProvider] = useState("Gemini 4 Hydrogen (Server-side)");
+
+  // Journal State
+  const [journalLogs, setJournalLogs] = useState<JournalEntry[]>(() => {
+    try {
+      const saved = localStorage.getItem("ap_agent_journal");
+      if (saved) return JSON.parse(saved);
+    } catch {}
+    return [
+      { id: "j1", actionType: "privacy_filter_active", time: new Date().toLocaleString(), outcome: "Protecție PII activă" },
+      { id: "j2", actionType: "memory_intelligence_active", time: new Date().toLocaleString(), outcome: "Executat · risc low" },
+    ];
+  });
+
+  const appendJournal = (actionType: string, outcome: string) => {
+    setJournalLogs((prev) => [
+      {
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        actionType,
+        time: new Date().toLocaleString(),
+        outcome,
+      },
+      ...prev.slice(0, 49),
+    ]);
+  };
+
+  useEffect(() => {
+    try { localStorage.setItem("ap_agent_tasks", JSON.stringify(tasks)); } catch {}
+  }, [tasks]);
+
+  useEffect(() => {
+    try { localStorage.setItem("ap_agent_routines", JSON.stringify(routines)); } catch {}
+  }, [routines]);
+
+  useEffect(() => {
+    try { localStorage.setItem("ap_agent_reminders", JSON.stringify(reminders)); } catch {}
+  }, [reminders]);
+
+  useEffect(() => {
+    try { localStorage.setItem("ap_agent_memory_items", JSON.stringify(memoryItems)); } catch {}
+  }, [memoryItems]);
+
+  useEffect(() => {
+    try { localStorage.setItem("ap_agent_memory_edges", JSON.stringify(memoryEdges)); } catch {}
+  }, [memoryEdges]);
+
+  useEffect(() => {
+    try { localStorage.setItem("ap_privacy_config", JSON.stringify(privacyConfig)); } catch {}
+  }, [privacyConfig]);
+
+  useEffect(() => {
+    try { localStorage.setItem("ap_agent_journal", JSON.stringify(journalLogs)); } catch {}
+  }, [journalLogs]);
+
+  useEffect(() => {
+    try {
+      const compact = messages.slice(-40).map((m) => ({
+        ...m,
+        audioBase64: undefined,
+      }));
+      localStorage.setItem("ap_agent_chat_messages", JSON.stringify(compact));
+    } catch {}
+  }, [messages]);
+
+  useEffect(() => {
+    if (googleToken) localStorage.setItem("ap_google_token", googleToken);
+    else localStorage.removeItem("ap_google_token");
+  }, [googleToken]);
+
+  const fetchGoogleWorkspaceData = async (token: string) => {
+    if (!token) return;
+    setWorkspaceLoading(true);
+    setWorkspaceError("");
+    try {
+      const calRes = await fetch("/api/workspace/calendar", {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const calData = await calRes.json();
+      if (calData.error) {
+        setWorkspaceError(calData.error.message || JSON.stringify(calData.error));
+      } else {
+        setCalendarEvents(calData.items || []);
+      }
+
+      const gmailRes = await fetch("/api/workspace/gmail", {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const gmailData = await gmailRes.json();
+      if (gmailData.error) {
+        setWorkspaceError((prev) => prev || gmailData.error.message || JSON.stringify(gmailData.error));
+      } else {
+        setGmailMessages(gmailData.messages || []);
+      }
+    } catch (err: any) {
+      setWorkspaceError("Eroare la conectarea cu Google Workspace: " + err.message);
+    } finally {
+      setWorkspaceLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (googleToken) {
+      fetchGoogleWorkspaceData(googleToken);
+    }
+  }, [googleToken]);
+
+  const executeAgentActions = (actions: AgentAction[]): string[] => {
+    if (!Array.isArray(actions) || actions.length === 0) return [];
+    const summaries: string[] = [];
+    let nextMem = memoryItems;
+    let nextEdges = memoryEdges;
+    let memChanged = false;
+
+    for (const act of actions) {
+      if (act.type === "add_task" && act.title) {
+        const newTask: Task = {
+          id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          title: act.title,
+          category: act.category || "Muncă",
+          priority: act.priority || "medie",
+          status: "Planificată",
+          completed: false,
+          dueDate: act.dueDate || "Astăzi",
+        };
+        setTasks((prev) => [newTask, ...prev]);
+        summaries.push(`Task adăugat: ${act.title}`);
+        appendJournal("voice_add_task", act.title);
+      } else if (act.type === "complete_task" && act.title) {
+        const query = act.title.toLowerCase();
+        setTasks((prev) =>
+          prev.map((t) =>
+            t.title.toLowerCase().includes(query)
+              ? { ...t, completed: true, status: "Verificată" }
+              : t
+          )
+        );
+        summaries.push(`Task finalizat: ${act.title}`);
+        appendJournal("voice_complete_task", act.title);
+      } else if (act.type === "add_reminder" && act.title) {
+        const pad = (n: number) => String(n).padStart(2, "0");
+        const fallbackDate = new Date(Date.now() + 15 * 60 * 1000);
+        const defaultAt = `${fallbackDate.getFullYear()}-${pad(fallbackDate.getMonth() + 1)}-${pad(fallbackDate.getDate())}T${pad(fallbackDate.getHours())}:${pad(fallbackDate.getMinutes())}`;
+        const newRem: Reminder = {
+          id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          title: act.title,
+          remindAt: act.remindAt || defaultAt,
+          repeat: act.repeat || "once",
+          active: true,
+          fired: false,
+        };
+        setReminders((prev) => [newRem, ...prev]);
+        summaries.push(`Memento setat: ${act.title}`);
+        appendJournal("voice_add_reminder", `${act.title} (${newRem.remindAt})`);
+      } else if (act.type === "add_routine" && act.title) {
+        const newRt: Routine = {
+          id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          title: act.title,
+          triggerTime: act.triggerTime || "09:00",
+          days: act.days || "Zilnic",
+          prompt: act.prompt || act.title,
+          active: true,
+        };
+        setRoutines((prev) => [newRt, ...prev]);
+        summaries.push(`Rutină creată: ${act.title}`);
+        appendJournal("voice_add_routine", `${act.title} (${newRt.triggerTime})`);
+      } else if (act.type === "save_memory" && act.key && act.value) {
+        const outcome = upsertMemory(nextMem, nextEdges, {
+          key: act.key,
+          value: act.value,
+          memoryType: act.memoryType,
+          source: "Conversație / Voce",
+          sharedWith: act.sharedWith || ["AP Agent"],
+          relation: act.relation
+            ? { relation: act.relation, toLabel: act.key }
+            : undefined,
+        });
+        nextMem = outcome.items;
+        nextEdges = outcome.edges;
+        memChanged = true;
+        const statusTag =
+          outcome.status === "contradiction_superseded"
+            ? " (actualizat temporal)"
+            : outcome.status === "duplicate_merged"
+            ? " (consolidat)"
+            : "";
+        summaries.push(`Memorat: ${act.key}${statusTag}`);
+        appendJournal("voice_save_memory", `${act.key}: ${act.value}${statusTag}`);
+      } else if (act.type === "delete_memory" && act.key) {
+        const keyLower = act.key.toLowerCase();
+        const removedIds = new Set(
+          nextMem
+            .filter((m) => m.key.toLowerCase().includes(keyLower))
+            .map((m) => m.id)
+        );
+        nextMem = nextMem.filter((m) => !removedIds.has(m.id));
+        nextEdges = nextEdges.filter(
+          (e) => !removedIds.has(e.fromId) && (!e.toId || !removedIds.has(e.toId))
+        );
+        memChanged = true;
+        summaries.push(`Șters din memorie: ${act.key}`);
+        appendJournal("voice_delete_memory", act.key);
+      } else if (act.type === "open_hunter" && act.company) {
+        const comp = act.company as CompanyProfile;
+        setHunterCompany(comp);
+        if (comp.cui) {
+          const b = comp.balances?.[0];
+          const summaryVal = b
+            ? `CUI ${comp.cui}, ${comp.county || "RO"}, ${b.employees ?? "?"} salariați, CA ${b.turnover ?? 0} RON`
+            : `CUI ${comp.cui}, ${comp.county || "RO"}`;
+          const outcome = upsertMemory(nextMem, nextEdges, {
+            key: `Companie ${comp.name}`,
+            value: summaryVal,
+            memoryType: "relationala",
+            source: "AP Hunter (ANAF)",
+            sharedWith: ["AP Agent", "AP Hunter"],
+            relation: { relation: "identificat_CUI", toLabel: comp.cui },
+          });
+          nextMem = outcome.items;
+          nextEdges = outcome.edges;
+          memChanged = true;
+        }
+        summaries.push(`Fișă Hunter încărcată: ${comp.name || act.title || "Companie"}`);
+        appendJournal("hunter_company_lookup", comp.name || comp.cui || "Companie");
+      } else if (act.type === "request_device_access") {
+        const resType: DeviceResourceType = act.resource || "contacts";
+        summaries.push(`Solicitare acces dispozitiv: ${resType}`);
+        void requestPhoneResourceAccess(resType).then((result) => {
+          appendJournal(`device_access_${resType}`, result.summary);
+          if (result.ok && result.data) {
+            const valStr =
+              typeof result.data === "string"
+                ? result.data.slice(0, 350)
+                : JSON.stringify(result.data).slice(0, 350);
+            setMemoryItems((prevMem) => {
+              const outcome = upsertMemory(prevMem, [], {
+                key: `Dispozitiv (${resType})`,
+                value: valStr,
+                memoryType: "operationala",
+                source: `Telefon (${resType})`,
+                sharedWith: ["AP Agent"],
+              });
+              return outcome.items;
+            });
+          }
+          if (result.ok) {
+            setMessages((prev) => [
+              ...prev,
+              {
+                id: `${Date.now()}-dev`,
+                role: "model",
+                text: result.summary,
+                timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+              },
+            ]);
+          }
+        });
+      }
+    }
+
+    if (memChanged) {
+      setMemoryItems(nextMem);
+      setMemoryEdges(nextEdges);
+    }
+
+    return summaries;
+  };
+
+  const sanitizedMemory = useMemo(
+    () =>
+      memoryActive
+        ? retrieveContextForTurn(memoryItems, inputMessage, "AP Agent", 14).map((m) => ({
+            ...m,
+            value: sanitizeForAi(m.value, privacyConfig).sanitizedText,
+          }))
+        : [],
+    [memoryActive, memoryItems, inputMessage, privacyConfig]
+  );
+
+  const sanitizedLiveMemory = useMemo(
+    () =>
+      memoryActive
+        ? retrieveContextForTurn(memoryItems, "", "AP Agent", 14).map((m) => ({
+            ...m,
+            value: sanitizeForAi(m.value, privacyConfig).sanitizedText,
+          }))
+        : [],
+    [memoryActive, memoryItems, privacyConfig]
+  );
+
+  const liveContextPayload = useMemo(
+    () => ({
+      memory: sanitizedLiveMemory,
+      memoryEdges,
+      tasks,
+      reminders,
+      routines,
+    }),
+    [sanitizedLiveMemory, memoryEdges, tasks, reminders, routines]
+  );
+
+  const liveInputMsgIdRef = useRef<string | null>(null);
+  const liveOutputMsgIdRef = useRef<string | null>(null);
+  const toggleListeningRef = useRef<() => Promise<void> | void>(() => {});
+
+  const appendLiveTranscript = (role: "user" | "model", chunk: string) => {
+    const clean = chunk.trim();
+    if (!clean) return;
+    const targetRef = role === "user" ? liveInputMsgIdRef : liveOutputMsgIdRef;
+    const otherRef = role === "user" ? liveOutputMsgIdRef : liveInputMsgIdRef;
+    otherRef.current = null;
+
+    setMessages((prev) => {
+      const existingIdx = targetRef.current
+        ? prev.findIndex((m) => m.id === targetRef.current)
+        : -1;
+      if (existingIdx !== -1) {
+        const updated = [...prev];
+        const cur = updated[existingIdx]!;
+        const sep = cur.text.endsWith(" ") || clean.startsWith(" ") ? "" : " ";
+        updated[existingIdx] = { ...cur, text: `${cur.text}${sep}${clean}`.trim() };
+        return updated;
+      }
+      const newId = `${Date.now()}-live-${role}`;
+      targetRef.current = newId;
+      return [
+        ...prev,
+        {
+          id: newId,
+          role,
+          text: clean,
+          timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+        },
+      ];
+    });
+  };
+
+  const {
+    liveActive,
+    liveConnecting,
+    activeMode: liveActiveMode,
+    targetLang: liveTargetLang,
+    setTargetLang: setLiveTargetLang,
+    liveSpeaking,
+    liveTranscript,
+    liveReply,
+    micLevel: liveMicLevel,
+    startLiveSession,
+    stopLiveSession,
+  } = useGeminiLive({
+    voiceName,
+    assistantName,
+    contextPayload: liveContextPayload,
+    onInputTranscript: (text) => {
+      appendLiveTranscript("user", text);
+    },
+    onOutputTranscript: (text) => {
+      appendLiveTranscript("model", text);
+    },
+    onText: (text) => {
+      appendLiveTranscript("model", text);
+    },
+    onActions: (actions) => {
+      const executed = executeAgentActions(actions);
+      if (executed.length > 0 && liveOutputMsgIdRef.current) {
+        const targetId = liveOutputMsgIdRef.current;
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === targetId
+              ? { ...m, executedActions: [...(m.executedActions || []), ...executed] }
+              : m
+          )
+        );
+      }
+    },
+    onSources: (sources) => {
+      if (sources.length > 0 && liveOutputMsgIdRef.current) {
+        const targetId = liveOutputMsgIdRef.current;
+        setMessages((prev) =>
+          prev.map((m) => (m.id === targetId ? { ...m, sources } : m))
+        );
+      }
+    },
+    onError: (err) => {
+      setVoiceNotice("");
+      setVoiceError(err);
+    },
+    onInfo: (info) => {
+      setVoiceError("");
+      setVoiceNotice(info);
+    },
+    onFallbackNeeded: () => {
+      setVoiceError("");
+      void toggleListeningRef.current();
+    },
+  });
+
+  const {
+    listening,
+    processing: processingVoice,
+    speaking,
+    micLevel,
+    recordingSeconds,
+    wakeWordEnabled,
+    toggleWakeWord,
+    continuousConversation,
+    toggleContinuousConversation,
+    pauseWakeWord,
+    vadMetrics,
+    unlockAudio,
+    toggleListening,
+    speakText,
+    toggleSpeaking,
+    stopSpeaking,
+  } = useAgentVoice({
+    language: "ro-RO",
+    rate: voiceSpeed,
+    assistantName,
+    voiceName,
+    memory: sanitizedMemory,
+    tasks,
+    reminders,
+    routines,
+    externalMicBusy: liveActive,
+    history: messages.map((m) => ({ role: m.role, text: m.text })),
+    onText: (transcript: string) => {
+      setInputMessage(transcript);
+    },
+    onAudioResult: (
+      transcript: string,
+      reply: string,
+      audioBase64?: string | null,
+      actions: AgentAction[] = [],
+      ttsUnavailable?: boolean,
+      sources: Array<{ title: string; url: string }> = []
+    ) => {
+      setVoiceError("");
+      setVoiceNotice("");
+      const executedActions = executeAgentActions(actions);
+      const priv = sanitizeForAi(transcript, privacyConfig);
+
+      const userMsg: ChatMessage = {
+        id: Date.now().toString(),
+        role: "user",
+        text: priv.sanitizedText,
+        privacyNotice:
+          priv.redactedCount > 0
+            ? `Protejat (${priv.redactedTypes.join(", ")})`
+            : undefined,
+        timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+      };
+      const modelMsg: ChatMessage = {
+        id: (Date.now() + 1).toString(),
+        role: "model",
+        text: reply,
+        audioBase64,
+        executedActions,
+        sources,
+        timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+      };
+      setMessages((prev) => [...prev, userMsg, modelMsg]);
+      const learned = defaultKnowledgeEngine.learnFromInteraction(
+        priv.sanitizedText,
+        memoryItems,
+        memoryEdges
+      );
+      if (learned.learned.length > 0) {
+        setMemoryItems(learned.items);
+        setMemoryEdges(learned.edges);
+        appendJournal(
+          "procedural_learning",
+          learned.learned.map((l) => `${l.memoryType}: ${l.key}`).join("; ")
+        );
+      }
+      if (autoSpeak) {
+        void speakText(reply, audioBase64, Boolean(ttsUnavailable));
+      }
+    },
+    onError: (err: string) => {
+      setVoiceNotice("");
+      setVoiceError(err);
+    },
+    onInfo: (info: string) => {
+      setVoiceError("");
+      setVoiceNotice(info);
+    },
+  });
+  toggleListeningRef.current = toggleListening;
+
+  const proactiveSuppressedRef = useRef<Set<string>>(new Set());
+
+  // Live Reminder, Routine & Proactive Signal scheduler (checks every 15 seconds)
+  useEffect(() => {
+    const checkDue = () => {
+      const now = new Date();
+      const pad = (n: number) => String(n).padStart(2, "0");
+      const nowLocal = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
+
+      setReminders((prev) => {
+        let changed = false;
+        const updated = prev.map((r) => {
+          if (!r.active || r.fired) return r;
+          if (r.remindAt <= nowLocal) {
+            changed = true;
+            const alertText = `Memento: ${r.title}`;
+            setDueAlert(alertText);
+            appendJournal("reminder_triggered", r.title);
+            if (autoSpeak) {
+              void speakText(alertText);
+            }
+            return { ...r, fired: true };
+          }
+          return r;
+        });
+        return changed ? updated : prev;
+      });
+
+      const signals = evaluateProactiveSignals({
+        tasks,
+        reminders,
+        routines,
+        memoryItems,
+        now,
+        suppressedKeys: Array.from(proactiveSuppressedRef.current),
+      });
+      const highSignal = signals.find(
+        (s) => s.severity === "critical" || s.severity === "attention"
+      );
+      if (highSignal) {
+        proactiveSuppressedRef.current.add(highSignal.dedupeKey);
+        setDueAlert(`${highSignal.title} — ${highSignal.recommendedAction}`);
+        appendJournal(`proactive_${highSignal.category}`, highSignal.title);
+      }
+    };
+
+    checkDue();
+    const timer = setInterval(checkDue, 15000);
+    return () => clearInterval(timer);
+  }, [autoSpeak, tasks, reminders, routines, memoryItems]);
+
+  const chatEndRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages, isLoading, processingVoice]);
+
+  useEffect(() => {
+    const onOpenLibrary = () => setActiveView("library");
+    window.addEventListener(OPEN_LIBRARY_EVENT, onOpenLibrary);
+    return () => window.removeEventListener(OPEN_LIBRARY_EVENT, onOpenLibrary);
+  }, []);
+
+  const handleSendMessage = async (textToSend?: string) => {
+    const activeAttachments = textToSend ? [] : pendingAttachments;
+    const rawText = (textToSend ?? inputMessage).trim();
+    if (!rawText && activeAttachments.length === 0) return;
+
+    const effectiveRawText =
+      rawText ||
+      `Analizează atașamentul: ${activeAttachments.map((a) => a.name).join(", ")}`;
+
+    unlockAudio(true);
+    setVoiceError("");
+    setVoiceNotice("");
+
+    const privacyCheck = sanitizeForAi(effectiveRawText, privacyConfig);
+    const cleanText = privacyCheck.sanitizedText;
+    if (privacyCheck.redactedCount > 0) {
+      appendJournal(
+        "privacy_filter_redacted",
+        `${privacyCheck.redactedCount} elemente mascate (${privacyCheck.redactedTypes.join(", ")})`
+      );
+    }
+
+    const userMsg: ChatMessage = {
+      id: Date.now().toString(),
+      role: "user",
+      text: cleanText,
+      attachments:
+        activeAttachments.length > 0
+          ? activeAttachments.map((a) => ({
+              id: a.id,
+              name: a.name,
+              kind: a.kind,
+              detectedFormat: a.detectedFormat,
+            }))
+          : undefined,
+      privacyNotice:
+        privacyCheck.redactedCount > 0
+          ? `Filtrat înainte de trimitere: ${privacyCheck.redactedTypes.join(", ")}`
+          : undefined,
+      timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+    };
+
+    const currentHistory = [...messages, userMsg];
+    setMessages(currentHistory);
+    if (!textToSend) {
+      setInputMessage("");
+      setPendingAttachments([]);
+    }
+    setIsLoading(true);
+
+    try {
+      const res = await fetch("/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          message: cleanText,
+          attachmentIds: activeAttachments.map((a) => a.id),
+          history: currentHistory.slice(-30).map((m) => ({ role: m.role, text: m.text })),
+          memory: sanitizedMemory,
+          memoryEdges,
+          tasks,
+          reminders,
+          routines,
+          assistantName,
+          includeAudio: autoSpeak,
+          voiceName,
+        }),
+      });
+      const data = await res.json();
+      const reply = data.reply || data.error || "Sistemul a procesat cererea.";
+      const executedActions = executeAgentActions(data.actions || []);
+
+      const modelMsg: ChatMessage = {
+        id: (Date.now() + 1).toString(),
+        role: "model",
+        text: reply,
+        audioBase64: data.audioBase64 || null,
+        executedActions,
+        sources: Array.isArray(data.sources) ? data.sources : [],
+        timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+      };
+
+      setMessages((prev) => [...prev, modelMsg]);
+
+      // Continuous procedural learning + periodic rolling episode summary
+      const learned = defaultKnowledgeEngine.learnFromInteraction(
+        cleanText,
+        memoryItems,
+        memoryEdges
+      );
+      if (learned.learned.length > 0) {
+        setMemoryItems(learned.items);
+        setMemoryEdges(learned.edges);
+        appendJournal(
+          "procedural_learning",
+          learned.learned.map((l) => `${l.memoryType}: ${l.key}`).join("; ")
+        );
+      } else if (currentHistory.length >= 12 && currentHistory.length % 10 === 0) {
+        const ep = defaultKnowledgeEngine.summarizeConversationEpisode(
+          currentHistory.slice(-10)
+        );
+        const epOutcome = upsertMemory(memoryItems, memoryEdges, {
+          key: `Rezumat conversație (${new Date().toISOString().slice(0, 10)})`,
+          value: ep.summary.slice(0, 320),
+          memoryType: "episodica",
+          source: "AP Knowledge Summarizer",
+          priority: 2,
+          sharedWith: ["AP Agent"],
+        });
+        setMemoryItems(epOutcome.items);
+        setMemoryEdges(epOutcome.edges);
+      }
+
+      if (autoSpeak) {
+        void speakText(reply, data.audioBase64, Boolean(data.ttsUnavailable));
+      }
+    } catch (err: any) {
+      setVoiceError("Eroare la comunicarea cu serverul: " + (err?.message || "necunoscută"));
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleAudioFileUpload = async (file: File) => {
+    unlockAudio();
+    setVoiceError("");
+
+    const dataUrl = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === "string") resolve(reader.result);
+        else reject(new Error("Nu am putut citi fișierul audio."));
+      };
+      reader.onerror = () => reject(reader.error || new Error("Eroare la citirea fișierului audio."));
+      reader.readAsDataURL(file);
+    });
+
+    const mimeType = file.type || "audio/mp3";
+    setIsLoading(true);
+    try {
+      const res = await fetch("/api/voice-audio", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          audio: dataUrl,
+          mimeType,
+          assistantName,
+          voiceName,
+          memory: sanitizedMemory,
+          tasks,
+          reminders,
+          routines,
+          history: messages.slice(-10).map((m) => ({ role: m.role, text: m.text })),
+          includeAudio: autoSpeak,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data?.error || "Eroare la procesarea fișierului audio.");
+      }
+
+      const transcript = (data.transcript || `Fișier audio: ${file.name}`).trim();
+      const reply = (data.reply || "Am procesat înregistrarea audio.").trim();
+      const executedActions = executeAgentActions(data.actions || []);
+      const priv = sanitizeForAi(transcript, privacyConfig);
+
+      const userMsg: ChatMessage = {
+        id: Date.now().toString(),
+        role: "user",
+        text: priv.sanitizedText,
+        privacyNotice:
+          priv.redactedCount > 0
+            ? `Protejat (${priv.redactedTypes.join(", ")})`
+            : undefined,
+        timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+      };
+      const modelMsg: ChatMessage = {
+        id: (Date.now() + 1).toString(),
+        role: "model",
+        text: reply,
+        audioBase64: data.audioBase64 || null,
+        executedActions,
+        sources: Array.isArray(data.sources) ? data.sources : [],
+        timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+      };
+
+      setMessages((prev) => [...prev, userMsg, modelMsg]);
+      const learned = defaultKnowledgeEngine.learnFromInteraction(
+        priv.sanitizedText,
+        memoryItems,
+        memoryEdges
+      );
+      if (learned.learned.length > 0) {
+        setMemoryItems(learned.items);
+        setMemoryEdges(learned.edges);
+        appendJournal(
+          "procedural_learning",
+          learned.learned.map((l) => `${l.memoryType}: ${l.key}`).join("; ")
+        );
+      }
+
+      if (autoSpeak) {
+        void speakText(reply, data.audioBase64, Boolean(data.ttsUnavailable));
+      }
+    } catch (err: any) {
+      const msg = err?.message || "Eroare la transcrierea fișierului audio.";
+      setVoiceError(msg);
+      throw err;
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleAddTask = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newTaskTitle.trim()) return;
+    const task: Task = {
+      id: Date.now().toString(),
+      title: newTaskTitle.trim(),
+      category: newTaskCategory,
+      priority: newTaskPriority,
+      status: "Planificată",
+      completed: false,
+      dueDate: "Astăzi",
+    };
+    setTasks((prev) => [task, ...prev]);
+    setNewTaskTitle("");
+    appendJournal("task_created", task.title);
+  };
+
+  const toggleTask = (id: string) => {
+    setTasks((prev) =>
+      prev.map((t) =>
+        t.id === id ? { ...t, completed: !t.completed, status: !t.completed ? "Verificată" : "În execuție" } : t
+      )
+    );
+  };
+
+  const deleteTask = (id: string) => {
+    setTasks((prev) => prev.filter((t) => t.id !== id));
+  };
+
+  const lastMessage = messages[messages.length - 1];
+
+  const handleAssistiveGesture = (ev: GestureEvent) => {
+    appendJournal("gesture_vision", `${ev.type} (${Math.round(ev.confidence * 100)}%)`);
+    setVoiceNotice(`Gest detectat: ${ev.label}`);
+
+    if (ev.type === "HOLD_ACTIVATE") {
+      unlockAudio();
+      toggleListening();
+    } else if (ev.type === "SHAKE_NO") {
+      if (speaking) stopSpeaking();
+      if (listening) toggleListening();
+    } else if (ev.type === "NOD_YES") {
+      if (lastMessage?.role === "model" && !speaking) {
+        unlockAudio();
+        void speakText(lastMessage.text, lastMessage.audioBase64);
+      }
+    } else if (ev.type === "WAVE_NEXT") {
+      const cycleOrder: Array<typeof activeView> = [
+        "home",
+        "chat",
+        "tasks",
+        "routines",
+        "hunter",
+        "memory",
+      ];
+      const idx = cycleOrder.indexOf(activeView);
+      const next = cycleOrder[(idx + 1) % cycleOrder.length] ?? "home";
+      setActiveView(next);
+    }
+  };
+
+  const mergeCloudMemories = (incoming: MemoryItem[]) => {
+    setMemoryItems((prev) => {
+      const byId = new Map(prev.map((m) => [m.id, m]));
+      for (const item of incoming) {
+        byId.set(item.id, item);
+      }
+      return Array.from(byId.values());
+    });
+  };
+
+  const mergeCloudTasks = (incoming: Task[]) => {
+    setTasks((prev) => {
+      const byId = new Map(prev.map((t) => [t.id, t]));
+      for (const t of incoming) {
+        byId.set(t.id, t);
+      }
+      return Array.from(byId.values());
+    });
+  };
+
+  return (
+    <div className="min-h-screen bg-[#0b0914] text-slate-100 flex flex-col font-sans selection:bg-purple-500 selection:text-white">
+      {/* Top Header Bar */}
+      <header className="h-16 px-4 flex items-center justify-between border-b border-purple-900/30 bg-[#0b0914]/90 backdrop-blur-md sticky top-0 z-40">
+        <div className="flex items-center gap-3">
+          <button
+            onClick={() => setSidebarOpen(true)}
+            className="p-2.5 rounded-xl bg-purple-950/40 border border-purple-500/30 text-purple-300 hover:bg-purple-900/40 transition-colors"
+          >
+            <Menu className="w-5 h-5" />
+          </button>
+          <div className="hidden md:flex items-center gap-2">
+            <span className="w-2.5 h-2.5 rounded-full bg-purple-500 animate-pulse"></span>
+            <span className="text-xs font-bold text-purple-200 tracking-wider uppercase">{assistantName}</span>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2.5">
+          {privacyConfig.enabled && (
+            <button
+              onClick={() => setActiveView("settings")}
+              className="hidden sm:flex items-center gap-1 text-[11px] text-emerald-300 bg-emerald-950/40 border border-emerald-500/30 px-2.5 py-1 rounded-full"
+              title="Filtru confidențialitate activ"
+            >
+              <Shield className="w-3 h-3" />
+              <span>Confidențial</span>
+            </button>
+          )}
+          <button
+            onClick={() => {
+              if (speaking) stopSpeaking();
+              setAutoSpeak((v) => !v);
+            }}
+            className={`p-2 rounded-full border transition-colors ${
+              autoSpeak
+                ? "bg-purple-950/40 border-purple-500/30 text-purple-300 hover:bg-purple-900/40"
+                : "bg-slate-900/60 border-slate-700/50 text-slate-400"
+            }`}
+            title={autoSpeak ? "Voce activă" : "Voce dezactivată"}
+          >
+            {autoSpeak ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
+          </button>
+          <button
+            onClick={() => setActiveView("integrations")}
+            className="flex items-center gap-1.5 text-xs text-purple-300 bg-purple-950/40 border border-purple-500/30 px-3 py-1.5 rounded-full hover:bg-purple-900/40 transition-colors"
+          >
+            <Share2 className="w-3.5 h-3.5 text-purple-400" />
+            <span className="hidden sm:inline">Workspace</span>
+            <span>{googleToken ? "Conectat" : "Deconectat"}</span>
+          </button>
+          <div className="w-10 h-10 rounded-full bg-gradient-to-tr from-purple-600 to-indigo-500 flex items-center justify-center text-white font-bold text-sm shadow-lg shadow-purple-500/20 border border-purple-400/30">
+            CJ
+          </div>
+        </div>
+      </header>
+
+      {/* Due Reminder Banner */}
+      {dueAlert && (
+        <div className="bg-gradient-to-r from-purple-700 to-indigo-700 text-white px-4 py-2.5 text-xs font-semibold flex items-center justify-between shadow-lg">
+          <div className="flex items-center gap-2">
+            <Bell className="w-4 h-4 animate-bounce" />
+            <span>{dueAlert}</span>
+          </div>
+          <button onClick={() => setDueAlert(null)} className="text-white/80 hover:text-white underline">
+            Închide
+          </button>
+        </div>
+      )}
+
+      {/* Sidebar Drawer */}
+      {sidebarOpen && (
+        <div className="fixed inset-0 z-50 flex">
+          <div onClick={() => setSidebarOpen(false)} className="fixed inset-0 bg-black/70 backdrop-blur-xs"></div>
+          <div className="relative w-80 bg-[#120f24] border-r border-purple-900/40 p-5 flex flex-col justify-between shadow-2xl z-10 overflow-y-auto">
+            <div className="flex flex-col gap-6">
+              <div className="flex items-center justify-between border-b border-purple-900/30 pb-4">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-purple-600 to-indigo-600 flex items-center justify-center text-white font-bold text-base shadow-md">
+                    AP
+                  </div>
+                  <div>
+                    <h2 className="font-bold text-white text-base">{assistantName}</h2>
+                    <p className="text-[11px] text-purple-300/70">Personal Operational Intelligence</p>
+                  </div>
+                </div>
+                <button onClick={() => setSidebarOpen(false)} className="text-purple-400 hover:text-white p-1">
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <nav className="flex flex-col gap-1.5 text-sm">
+                <button
+                  onClick={() => { setActiveView("home"); setSidebarOpen(false); }}
+                  className={`flex items-center gap-3 px-4 py-3 rounded-2xl transition-all ${activeView === "home" ? "bg-gradient-to-r from-purple-600 to-indigo-600 text-white font-semibold shadow-lg shadow-purple-600/20" : "text-purple-200/80 hover:bg-purple-950/40"}`}
+                >
+                  <Circle className="w-4 h-4 fill-purple-400 text-purple-400" />
+                  <span>Acasă</span>
+                </button>
+                <button
+                  onClick={() => { setActiveView("chat"); setSidebarOpen(false); }}
+                  className={`flex items-center gap-3 px-4 py-3 rounded-2xl transition-all ${activeView === "chat" ? "bg-gradient-to-r from-purple-600 to-indigo-600 text-white font-semibold shadow-lg shadow-purple-600/20" : "text-purple-200/80 hover:bg-purple-950/40"}`}
+                >
+                  <MessageSquare className="w-4 h-4" />
+                  <span>Conversații</span>
+                </button>
+                <button
+                  onClick={() => { setActiveView("tasks"); setSidebarOpen(false); }}
+                  className={`flex items-center gap-3 px-4 py-3 rounded-2xl transition-all ${activeView === "tasks" ? "bg-gradient-to-r from-purple-600 to-indigo-600 text-white font-semibold shadow-lg shadow-purple-600/20" : "text-purple-200/80 hover:bg-purple-950/40"}`}
+                >
+                  <CheckSquare className="w-4 h-4" />
+                  <span>Task-uri & Execuție</span>
+                </button>
+                <button
+                  onClick={() => { setActiveView("routines"); setSidebarOpen(false); }}
+                  className={`flex items-center gap-3 px-4 py-3 rounded-2xl transition-all ${activeView === "routines" ? "bg-gradient-to-r from-purple-600 to-indigo-600 text-white font-semibold shadow-lg shadow-purple-600/20" : "text-purple-200/80 hover:bg-purple-950/40"}`}
+                >
+                  <Bell className="w-4 h-4" />
+                  <span>Rutine & Memento-uri</span>
+                </button>
+                <button
+                  onClick={() => { setActiveView("hunter"); setSidebarOpen(false); }}
+                  className={`flex items-center gap-3 px-4 py-3 rounded-2xl transition-all ${activeView === "hunter" ? "bg-gradient-to-r from-purple-600 to-indigo-600 text-white font-semibold shadow-lg shadow-purple-600/20" : "text-purple-200/80 hover:bg-purple-950/40"}`}
+                >
+                  <Search className="w-4 h-4" />
+                  <span>Hunter (Firme & PDF)</span>
+                </button>
+                <button
+                  onClick={() => { setActiveView("modules"); setSidebarOpen(false); }}
+                  className={`flex items-center gap-3 px-4 py-3 rounded-2xl transition-all ${activeView === "modules" ? "bg-gradient-to-r from-purple-600 to-indigo-600 text-white font-semibold shadow-lg shadow-purple-600/20" : "text-purple-200/80 hover:bg-purple-950/40"}`}
+                >
+                  <Layers className="w-4 h-4" />
+                  <span>Module AP</span>
+                </button>
+                <button
+                  onClick={() => { setActiveView("integrations"); setSidebarOpen(false); }}
+                  className={`flex items-center gap-3 px-4 py-3 rounded-2xl transition-all ${activeView === "integrations" ? "bg-gradient-to-r from-purple-600 to-indigo-600 text-white font-semibold shadow-lg shadow-purple-600/20" : "text-purple-200/80 hover:bg-purple-950/40"}`}
+                >
+                  <Share2 className="w-4 h-4" />
+                  <span>Integrări & Workspace</span>
+                </button>
+                <button
+                  onClick={() => { setActiveView("history"); setSidebarOpen(false); }}
+                  className={`flex items-center gap-3 px-4 py-3 rounded-2xl transition-all ${activeView === "history" ? "bg-gradient-to-r from-purple-600 to-indigo-600 text-white font-semibold shadow-lg shadow-purple-600/20" : "text-purple-200/80 hover:bg-purple-950/40"}`}
+                >
+                  <Clock className="w-4 h-4" />
+                  <span>Istoric</span>
+                </button>
+                <button
+                  onClick={() => { setActiveView("models"); setSidebarOpen(false); }}
+                  className={`flex items-center gap-3 px-4 py-3 rounded-2xl transition-all ${activeView === "models" ? "bg-gradient-to-r from-purple-600 to-indigo-600 text-white font-semibold shadow-lg shadow-purple-600/20" : "text-purple-200/80 hover:bg-purple-950/40"}`}
+                >
+                  <Cpu className="w-4 h-4" />
+                  <span>Modele AI</span>
+                </button>
+                <button
+                  onClick={() => { setActiveView("adk"); setSidebarOpen(false); }}
+                  className={`flex items-center gap-3 px-4 py-3 rounded-2xl transition-all ${activeView === "adk" ? "bg-gradient-to-r from-purple-600 to-indigo-600 text-white font-semibold shadow-lg shadow-purple-600/20" : "text-purple-200/80 hover:bg-purple-950/40"}`}
+                >
+                  <Smartphone className="w-4 h-4 text-indigo-400" />
+                  <span>Google ADK (Android)</span>
+                </button>
+                <button
+                  onClick={() => { setActiveView("memory"); setSidebarOpen(false); }}
+                  className={`flex items-center gap-3 px-4 py-3 rounded-2xl transition-all ${activeView === "memory" ? "bg-gradient-to-r from-purple-600 to-indigo-600 text-white font-semibold shadow-lg shadow-purple-600/20" : "text-purple-200/80 hover:bg-purple-950/40"}`}
+                >
+                  <Sparkles className="w-4 h-4" />
+                  <span>Memorie</span>
+                </button>
+                <button
+                  onClick={() => { setActiveView("library"); setSidebarOpen(false); }}
+                  className={`flex items-center gap-3 px-4 py-3 rounded-2xl transition-all ${activeView === "library" ? "bg-gradient-to-r from-purple-600 to-indigo-600 text-white font-semibold shadow-lg shadow-purple-600/20" : "text-purple-200/80 hover:bg-purple-950/40"}`}
+                >
+                  <BookOpen className="w-4 h-4" />
+                  <span>Bibliotecă</span>
+                </button>
+                <button
+                  onClick={() => { setActiveView("settings"); setSidebarOpen(false); }}
+                  className={`flex items-center gap-3 px-4 py-3 rounded-2xl transition-all ${activeView === "settings" ? "bg-gradient-to-r from-purple-600 to-indigo-600 text-white font-semibold shadow-lg shadow-purple-600/20" : "text-purple-200/80 hover:bg-purple-950/40"}`}
+                >
+                  <Settings className="w-4 h-4" />
+                  <span>Setări</span>
+                </button>
+              </nav>
+            </div>
+
+            <div className="mt-8 p-4 bg-purple-950/40 border border-purple-800/30 rounded-2xl flex flex-col gap-3">
+              <div className="flex items-center gap-2.5">
+                <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                <div>
+                  <p className="text-xs font-semibold text-white">{assistantName} activ</p>
+                  <p className="text-[10px] text-purple-300/60">Grand Vision 2027-2030</p>
+                </div>
+              </div>
+              <PWAInstallButton compact />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Main View Area */}
+      <main className="flex-1 max-w-4xl w-full mx-auto p-4 md:p-6 flex flex-col justify-center items-center">
+        {activeView === "home" && (
+          <div className="flex-1 w-full flex flex-col items-center justify-center gap-6 py-4">
+            <div className="text-center flex flex-col gap-1.5">
+              <p className="text-slate-300 text-lg font-medium">
+                {(() => {
+                  const hour = new Date().getHours();
+                  if (hour < 12) return "Bună dimineața, CJ";
+                  if (hour < 18) return "Bună ziua, CJ";
+                  return "Bună seara, CJ";
+                })()}
+              </p>
+              <h1 className="text-3xl md:text-4xl font-extrabold tracking-tight text-white">
+                Ce facem{" "}
+                <span className="bg-gradient-to-r from-purple-400 to-fuchsia-400 bg-clip-text text-transparent">
+                  azi?
+                </span>
+              </h1>
+            </div>
+
+            {/* Central Voice Orb with Flowing Layered Wave */}
+            <div className="relative w-full max-w-md flex items-center justify-center py-4 my-1">
+              <svg
+                viewBox="0 0 420 120"
+                preserveAspectRatio="none"
+                aria-hidden="true"
+                className="absolute inset-x-0 w-full h-28 pointer-events-none select-none transition-transform duration-150"
+                style={{
+                  transform:
+                    listening || (liveActive && !liveSpeaking)
+                      ? `scaleY(${1 + Math.min(0.65, (liveActive ? liveMicLevel : micLevel) * 1.5)})`
+                      : speaking || liveSpeaking
+                      ? "scaleY(1.18)"
+                      : "scaleY(1)",
+                }}
+              >
+                <defs>
+                  <linearGradient id="apWaveGrad" x1="0%" y1="50%" x2="100%" y2="50%">
+                    <stop
+                      offset="0%"
+                      stopColor={listening ? "#fb7185" : speaking || liveSpeaking ? "#34d399" : "#9333ea"}
+                      stopOpacity="0"
+                    />
+                    <stop
+                      offset="24%"
+                      stopColor={listening ? "#f43f5e" : speaking || liveSpeaking ? "#10b981" : "#a855f7"}
+                      stopOpacity="0.65"
+                    />
+                    <stop
+                      offset="50%"
+                      stopColor={listening ? "#fda4af" : speaking || liveSpeaking ? "#6ee7b7" : "#c084fc"}
+                      stopOpacity="0.8"
+                    />
+                    <stop
+                      offset="76%"
+                      stopColor={listening ? "#f43f5e" : speaking || liveSpeaking ? "#10b981" : "#9333ea"}
+                      stopOpacity="0.65"
+                    />
+                    <stop
+                      offset="100%"
+                      stopColor={listening ? "#fb7185" : speaking || liveSpeaking ? "#34d399" : "#7e22ce"}
+                      stopOpacity="0"
+                    />
+                  </linearGradient>
+                </defs>
+                {[-18, -12, -6, 0, 6, 12, 18].map((offset, idx) => (
+                  <path
+                    key={idx}
+                    d={`M 0 60 C 55 ${60 - offset * 1.5}, 115 ${60 + offset * 1.9}, 210 60 C 305 ${60 - offset * 1.9}, 365 ${60 + offset * 1.5}, 420 60`}
+                    fill="none"
+                    stroke="url(#apWaveGrad)"
+                    strokeWidth={idx === 3 ? "1.6" : "1.1"}
+                    strokeOpacity={0.28 + (3 - Math.abs(idx - 3)) * 0.14}
+                  />
+                ))}
+              </svg>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setVoiceError("");
+                  unlockAudio(false);
+                  if (speaking || liveSpeaking) {
+                    stopSpeaking();
+                    if (liveActive || liveConnecting) stopLiveSession();
+                  } else if (listening) {
+                    void toggleListening();
+                  } else if (liveActive || liveConnecting) {
+                    stopLiveSession();
+                  } else {
+                    pauseWakeWord();
+                    void startLiveSession("live");
+                  }
+                }}
+                disabled={processingVoice}
+                aria-label={listening || liveActive || liveConnecting ? "Oprește conversația vocală" : "Vorbește cu asistentul"}
+                className={`relative z-10 w-28 h-28 rounded-full flex flex-col items-center justify-center transition-all duration-300 border-2 ${
+                  listening || (liveActive && !liveSpeaking)
+                    ? "bg-[#1a0b16] border-rose-500 shadow-[0_0_32px_rgba(244,63,94,0.55)] scale-105"
+                    : processingVoice || liveConnecting
+                    ? "bg-[#110e24] border-indigo-400 shadow-[0_0_28px_rgba(129,140,248,0.45)] opacity-90 animate-pulse"
+                    : speaking || liveSpeaking
+                    ? "bg-[#091915] border-emerald-400 shadow-[0_0_28px_rgba(16,185,129,0.5)] scale-105"
+                    : "bg-[#0c0916] border-purple-500 shadow-[0_0_30px_rgba(168,85,247,0.45)] hover:border-purple-400 hover:shadow-[0_0_38px_rgba(168,85,247,0.65)] hover:scale-[1.03]"
+                }`}
+              >
+                <Mic className="w-9 h-9 text-white" strokeWidth={1.8} />
+                {listening && (
+                  <span className="text-[11px] font-mono text-rose-200 mt-1 tabular-nums">
+                    0:{String(recordingSeconds).padStart(2, "0")}
+                  </span>
+                )}
+                {liveConnecting && !liveActive && (
+                  <span className="text-[10px] font-bold text-indigo-300 mt-1 tracking-wider uppercase">
+                    Conectare...
+                  </span>
+                )}
+                {liveActive && !listening && (
+                  <span className="text-[10px] font-bold text-emerald-300 mt-1 tracking-wider uppercase">
+                    {liveActiveMode === "translate" ? `Traducere · ${liveTargetLang.toUpperCase()}` : "Live"}
+                  </span>
+                )}
+              </button>
+            </div>
+
+            <div className="text-center flex flex-col items-center gap-2">
+              {(listening || processingVoice || isLoading || speaking || liveActive || liveConnecting) && (
+                <p className="text-sm sm:text-base font-medium text-purple-400 tracking-wide">
+                  {liveConnecting && !liveActive
+                    ? `Se conectează la ${assistantName} Live...`
+                    : liveActive
+                    ? liveSpeaking
+                      ? liveActiveMode === "translate"
+                        ? "Redau traducerea vocală..."
+                        : `${assistantName} răspunde vocal...`
+                      : liveActiveMode === "translate"
+                      ? `Traducere vocală live activă (${liveTargetLang.toUpperCase()})`
+                      : "Conversație live activă — vorbește natural"
+                    : listening
+                    ? "Te ascult... Vorbește acum"
+                    : processingVoice || isLoading
+                    ? `${assistantName} gândește...`
+                    : speaking
+                    ? `${assistantName} răspunde vocal...`
+                    : null}
+                </p>
+              )}
+
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                {(speaking || liveActive || liveConnecting) && (
+                  <button
+                    type="button"
+                    onClick={() => (liveActive || liveConnecting ? stopLiveSession() : stopSpeaking())}
+                    className="px-4 py-1.5 rounded-full bg-[#16122d] border border-emerald-500/40 text-emerald-200 hover:text-white text-xs font-semibold flex items-center gap-1.5"
+                  >
+                    <VolumeX className="w-3.5 h-3.5" />
+                    <span>{liveActive || liveConnecting ? "Oprește Live" : "Oprește vocea"}</span>
+                  </button>
+                )}
+
+                {!liveActive && !liveConnecting && !listening && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setVoiceError("");
+                        unlockAudio(false);
+                        pauseWakeWord();
+                        void startLiveSession("translate", liveTargetLang);
+                      }}
+                      className="px-3.5 py-1.5 rounded-full bg-[#181231] border border-purple-500/40 text-purple-200 hover:text-white hover:border-purple-400 text-xs font-semibold flex items-center gap-1.5 transition-all shadow-[0_0_10px_rgba(168,85,247,0.2)]"
+                      title="Activează traducerea vocală în timp real cu gemini-4-live-translate"
+                    >
+                      <Languages className="w-3.5 h-3.5 text-purple-300" />
+                      <span>Traducere Live</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setVoiceError("");
+                        unlockAudio(false);
+                        pauseWakeWord();
+                        void toggleListening();
+                      }}
+                      className="px-3.5 py-1.5 rounded-full bg-[#141028] border border-slate-700/60 text-slate-300 hover:text-white hover:border-purple-400/50 text-xs font-semibold flex items-center gap-1.5 transition-all"
+                      title="Înregistrează un mesaj vocal și primește răspuns vocal"
+                    >
+                      <Mic className="w-3.5 h-3.5 text-slate-300" />
+                      <span>Mesaj vocal</span>
+                    </button>
+                  </>
+                )}
+
+                {liveActive && liveActiveMode === "translate" && (
+                  <select
+                    value={liveTargetLang}
+                    onChange={(e) => {
+                      const newLang = e.target.value;
+                      setLiveTargetLang(newLang);
+                      stopLiveSession(true);
+                      setTimeout(() => void startLiveSession("translate", newLang), 150);
+                    }}
+                    aria-label="Selectează limba țintă pentru traducere"
+                    className="text-xs font-mono bg-[#16122d] text-emerald-300 border border-emerald-500/40 rounded-full px-3 py-1 focus:outline-hidden"
+                  >
+                    <option value="en">Țintă: Engleză (EN)</option>
+                    <option value="es">Țintă: Spaniolă (ES)</option>
+                    <option value="fr">Țintă: Franceză (FR)</option>
+                    <option value="de">Țintă: Germană (DE)</option>
+                    <option value="it">Țintă: Italiană (IT)</option>
+                  </select>
+                )}
+              </div>
+
+              {voiceNotice && !voiceError && (
+                <p className="text-xs text-purple-200/90 bg-purple-950/50 border border-purple-500/30 px-3 py-1.5 rounded-xl max-w-md">
+                  {voiceNotice}
+                </p>
+              )}
+
+              {voiceError && (
+                <p className="text-xs text-rose-300 bg-rose-950/60 border border-rose-500/40 px-3 py-2 rounded-xl max-w-md">
+                  {voiceError}
+                </p>
+              )}
+            </div>
+
+            {showKeyboard && (
+              <ComposerBox
+                value={inputMessage}
+                onChange={setInputMessage}
+                attachments={pendingAttachments}
+                onAddAttachments={(items) =>
+                  setPendingAttachments((prev) => [...prev, ...items].slice(-6))
+                }
+                onRemoveAttachment={(id) =>
+                  setPendingAttachments((prev) => prev.filter((a) => a.id !== id))
+                }
+                onSubmit={(text) => {
+                  void handleSendMessage(text);
+                }}
+                onAudioFileUpload={handleAudioFileUpload}
+                listening={listening}
+                liveActive={liveActive}
+                processingVoice={processingVoice}
+                isLoading={isLoading}
+                onToggleDictation={() => {
+                  unlockAudio(true);
+                  if (liveActive) stopLiveSession();
+                  void toggleListening();
+                }}
+                onToggleLive={() => {
+                  unlockAudio(true);
+                  if (liveActive) {
+                    stopLiveSession();
+                  } else {
+                    if (listening) void toggleListening();
+                    void startLiveSession();
+                  }
+                }}
+              />
+            )}
+
+            <button
+              type="button"
+              onClick={() => setShowKeyboard(!showKeyboard)}
+              className="text-sm sm:text-base font-medium text-slate-300 hover:text-purple-300 transition-colors mt-1"
+            >
+              {showKeyboard ? "Ascunde tastatura" : "Tastatură opțională"}
+            </button>
+          </div>
+        )}
+
+        {activeView === "routines" && (
+          <RoutinesRemindersView
+            routines={routines}
+            reminders={reminders}
+            onAddRoutine={(rt) => {
+              setRoutines((prev) => [{ ...rt, id: Date.now().toString() }, ...prev]);
+              appendJournal("routine_created", rt.title);
+            }}
+            onToggleRoutine={(id) =>
+              setRoutines((prev) => prev.map((r) => (r.id === id ? { ...r, active: !r.active } : r)))
+            }
+            onDeleteRoutine={(id) => setRoutines((prev) => prev.filter((r) => r.id !== id))}
+            onRunRoutine={(rt) => {
+              appendJournal("routine_executed", rt.title);
+              void handleSendMessage(rt.prompt);
+              setActiveView("chat");
+            }}
+            onAddReminder={(rem) => {
+              setReminders((prev) => [{ ...rem, id: Date.now().toString(), fired: false }, ...prev]);
+              appendJournal("reminder_created", rem.title);
+            }}
+            onToggleReminder={(id) =>
+              setReminders((prev) => prev.map((r) => (r.id === id ? { ...r, active: !r.active } : r)))
+            }
+            onDeleteReminder={(id) => setReminders((prev) => prev.filter((r) => r.id !== id))}
+            onBackHome={() => setActiveView("home")}
+          />
+        )}
+
+        {activeView === "memory" && (
+          <AgentMemoryEngine
+            assistantName={assistantName}
+            memoryActive={memoryActive}
+            onToggleMemoryActive={() => setMemoryActive((v) => !v)}
+            items={memoryItems}
+            edges={memoryEdges}
+            onUpdateStore={(nextItems, nextEdges) => {
+              setMemoryItems(nextItems);
+              setMemoryEdges(nextEdges);
+            }}
+            onLogJournal={appendJournal}
+            onBackHome={() => setActiveView("home")}
+          />
+        )}
+
+        {activeView === "tasks" && (
+          <div className="flex-1 w-full flex flex-col gap-6 py-4">
+            <div className="flex items-center justify-between border-b border-purple-900/30 pb-3">
+              <div>
+                <h2 className="text-xl font-bold text-white">Registrul Universal de Task-uri</h2>
+                <p className="text-xs text-purple-300/70">Gestionare operațională și motor de execuție persistent.</p>
+              </div>
+              <button onClick={() => setActiveView("home")} className="text-xs text-purple-400 hover:text-white">Înapoi la Acasă</button>
+            </div>
+
+            <form onSubmit={handleAddTask} className="bg-[#120f24] border border-purple-900/40 p-4 rounded-2xl flex flex-col md:flex-row gap-3">
+              <input
+                type="text"
+                value={newTaskTitle}
+                onChange={(e) => setNewTaskTitle(e.target.value)}
+                placeholder="Titlu protocol / task nou..."
+                className="flex-1 bg-[#1a1533] border border-purple-900/60 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-hidden"
+              />
+              <select
+                value={newTaskCategory}
+                onChange={(e) => setNewTaskCategory(e.target.value as any)}
+                className="bg-[#1a1533] border border-purple-900/60 rounded-xl px-4 py-2.5 text-sm text-white"
+              >
+                <option value="Muncă">Muncă</option>
+                <option value="Personal">Personal</option>
+                <option value="Sănătate">Sănătate</option>
+                <option value="Sistem">Sistem</option>
+              </select>
+              <select
+                value={newTaskPriority}
+                onChange={(e) => setNewTaskPriority(e.target.value as any)}
+                className="bg-[#1a1533] border border-purple-900/60 rounded-xl px-4 py-2.5 text-sm text-white"
+              >
+                <option value="ridicată">Prioritate Ridicată</option>
+                <option value="medie">Prioritate Medie</option>
+                <option value="scăzută">Prioritate Scăzută</option>
+              </select>
+              <button type="submit" className="bg-purple-600 hover:bg-purple-500 text-white px-5 py-2.5 rounded-xl text-sm font-semibold flex items-center justify-center gap-2">
+                <Plus className="w-4 h-4" />
+                <span>Adaugă</span>
+              </button>
+            </form>
+
+            <div className="bg-[#120f24] border border-purple-900/40 rounded-2xl overflow-hidden divide-y divide-purple-950">
+              {tasks.length === 0 ? (
+                <div className="p-8 text-center text-purple-400/60 text-sm">Nu există task-uri active în registru.</div>
+              ) : (
+                tasks.map((t) => (
+                  <div key={t.id} className="p-4 flex items-center justify-between gap-4 hover:bg-purple-950/20 transition-colors">
+                    <div className="flex items-center gap-3.5">
+                      <button onClick={() => toggleTask(t.id)} className="text-purple-400 hover:text-white">
+                        {t.completed ? <CheckCircle2 className="w-5 h-5 text-emerald-400" /> : <Circle className="w-5 h-5" />}
+                      </button>
+                      <div>
+                        <span className={`text-sm font-medium ${t.completed ? "line-through text-purple-500" : "text-white"}`}>{t.title}</span>
+                        <div className="flex items-center gap-2 text-xs text-purple-300/70 mt-0.5">
+                          <span className="text-purple-400 font-semibold">{t.category}</span>
+                          <span>·</span>
+                          <span className="text-indigo-300">Stare: {t.status}</span>
+                          <span>·</span>
+                          <span>Termen: {t.dueDate || "Astăzi"}</span>
+                        </div>
+                      </div>
+                    </div>
+                    <button onClick={() => deleteTask(t.id)} className="text-purple-500 hover:text-rose-500 p-2">
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        )}
+
+        {activeView === "chat" && (
+          <AgentChat
+            assistantName={assistantName}
+            messages={messages}
+            inputMessage={inputMessage}
+            setInputMessage={setInputMessage}
+            isLoading={isLoading}
+            listening={listening}
+            processingVoice={processingVoice}
+            speaking={speaking}
+            autoSpeak={autoSpeak}
+            onToggleAutoSpeak={() => {
+              if (speaking) stopSpeaking();
+              setAutoSpeak((v) => !v);
+            }}
+            liveActive={liveActive}
+            onToggleLive={() => {
+              unlockAudio();
+              if (liveActive) stopLiveSession();
+              else void startLiveSession();
+            }}
+            voiceNotice={voiceNotice}
+            voiceError={voiceError}
+            privacyEnabled={privacyConfig.enabled}
+            chatEndRef={chatEndRef}
+            onSendMessage={handleSendMessage}
+            onToggleListening={toggleListening}
+            onToggleSpeaking={toggleSpeaking}
+            onBackHome={() => setActiveView("home")}
+          />
+        )}
+
+        {activeView === "hunter" && (
+          <AgentHunter
+            onBackHome={() => setActiveView("home")}
+            initialCompany={hunterCompany}
+            autoSearchCui={pendingHunterCui}
+            onAutoSearchConsumed={() => setPendingHunterCui(null)}
+            onSpeak={(txt) => {
+              unlockAudio();
+              void speakText(txt);
+            }}
+          />
+        )}
+
+        {activeView === "modules" && (
+          <div className="flex-1 w-full flex flex-col gap-4 py-4">
+            <div className="flex items-center justify-between border-b border-purple-900/30 pb-3">
+              <div>
+                <h2 className="text-xl font-bold text-white">Module AP — Ecosistem 2027–2030</h2>
+                <p className="text-xs text-purple-300/70">Arhitectura strategică Access Power</p>
+              </div>
+              <button onClick={() => setActiveView("home")} className="text-xs text-purple-400 hover:text-white">Înapoi</button>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {[
+                { name: "Hunter", desc: "Discovery • ANAF • Bilanț • Dosar PDF", status: "activ", icon: Search, view: "hunter" as const },
+                { name: "Hub", desc: "Ecosistem & comunitate", status: "în lucru", icon: Globe },
+                { name: "Agency", desc: "Servicii, media, publishing", status: "idee", icon: FileText },
+                { name: "Studio", desc: "Creare, editare, PDF, AI", status: "publicat", icon: Sparkles },
+                { name: "Academy", desc: "Training & educație", status: "idee", icon: BookOpen },
+                { name: "Etihal UPA", desc: "Unități protejate • Instituții & companii", status: "în lucru", icon: Shield },
+                { name: "AccessPower.ai", desc: "Marketplace • 9 categorii", status: "în lucru", icon: Layers },
+                { name: "Business Disability Magazine", desc: "Revistă • Business & dizabilitate", status: "publicat", icon: BookMarked },
+              ].map((mod, i) => (
+                <div
+                  key={i}
+                  onClick={mod.view ? () => setActiveView(mod.view) : undefined}
+                  className={`p-5 bg-[#120f24] border border-purple-900/40 rounded-2xl flex items-center justify-between hover:border-purple-600 transition-colors ${mod.view ? "cursor-pointer" : ""}`}
+                >
+                  <div className="flex items-center gap-4">
+                    <div className="w-10 h-10 rounded-xl bg-purple-950/60 border border-purple-800/40 flex items-center justify-center text-purple-300">
+                      <mod.icon className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <h3 className="font-bold text-white">{mod.name}</h3>
+                      <p className="text-xs text-purple-300/70">{mod.desc}</p>
+                    </div>
+                  </div>
+                  <span className="text-[10px] bg-purple-950/80 border border-purple-800/40 px-2.5 py-1 rounded-full text-purple-300">{mod.status}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {activeView === "integrations" && (
+          <div className="flex-1 w-full flex flex-col gap-6 py-4 max-w-2xl mx-auto">
+            <div className="flex items-center justify-between border-b border-purple-900/30 pb-3">
+              <div>
+                <h2 className="text-xl font-bold text-white">Sincronizare Cloud &amp; Google Workspace</h2>
+                <p className="text-xs text-purple-300/70">Sincronizare securizată între dispozitive (Firebase + Tink) și Google Workspace.</p>
+              </div>
+              <button onClick={() => setActiveView("home")} className="text-xs text-purple-400 hover:text-white">Înapoi</button>
+            </div>
+
+            <FirebaseSyncPanel
+              memories={memoryItems}
+              tasks={tasks}
+              onMergeMemories={mergeCloudMemories}
+              onMergeTasks={mergeCloudTasks}
+              onOpenCuiInHunter={(cui) => {
+                setPendingHunterCui(cui);
+                setActiveView("hunter");
+              }}
+              onLogJournal={appendJournal}
+            />
+
+            <div className="bg-[#120f24] border border-purple-900/40 p-6 rounded-2xl flex flex-col gap-4">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-blue-600/20 border border-blue-500/30 flex items-center justify-center text-blue-400">
+                    <CalendarIcon className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h3 className="font-bold text-white text-sm">Google Calendar & Gmail API</h3>
+                    <p className="text-xs text-purple-300/70">Introduceți tokenul OAuth pentru acces live</p>
+                  </div>
+                </div>
+                <span className={`text-xs px-2.5 py-1 rounded-full ${googleToken ? "bg-emerald-950/60 text-emerald-400 border border-emerald-500/30" : "bg-purple-950/60 text-purple-300 border border-purple-800/30"}`}>
+                  {googleToken ? "Conectat" : "Deconectat"}
+                </span>
+              </div>
+
+              <div className="flex flex-col gap-2">
+                <label className="text-xs font-semibold text-purple-200">OAuth Access Token (Google Workspace)</label>
+                <input
+                  type="password"
+                  value={googleToken}
+                  onChange={(e) => setGoogleToken(e.target.value)}
+                  placeholder="Introduceți tokenul OAuth..."
+                  className="bg-[#1a1533] border border-purple-900/60 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-hidden"
+                />
+              </div>
+
+              <div className="flex items-center justify-between pt-2">
+                <button
+                  onClick={() => fetchGoogleWorkspaceData(googleToken)}
+                  disabled={workspaceLoading}
+                  className="px-5 py-2.5 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-semibold rounded-xl text-sm shadow-lg flex items-center gap-2"
+                >
+                  <RefreshCw className={`w-4 h-4 ${workspaceLoading ? "animate-spin" : ""}`} />
+                  <span>Sincronizează Workspace</span>
+                </button>
+                {googleToken && (
+                  <button
+                    onClick={() => { setGoogleToken(""); setCalendarEvents([]); setGmailMessages([]); }}
+                    className="text-xs text-rose-400 hover:underline"
+                  >
+                    Deconectare
+                  </button>
+                )}
+              </div>
+
+              {workspaceError && (
+                <div className="p-3 rounded-xl bg-rose-950/40 border border-rose-500/30 text-rose-300 text-xs flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span>{workspaceError}</span>
+                </div>
+              )}
+            </div>
+
+            <div className="bg-[#120f24] border border-purple-900/40 p-5 rounded-2xl flex flex-col gap-4">
+              <h3 className="font-bold text-white text-sm flex items-center gap-2">
+                <CalendarIcon className="w-4 h-4 text-purple-400" />
+                <span>Google Calendar — Evenimente viitoare</span>
+              </h3>
+              {calendarEvents.length === 0 ? (
+                <div className="p-6 text-center text-purple-400/60 text-xs bg-[#16122d] rounded-xl border border-purple-950">
+                  {googleToken ? "Nu s-au găsit evenimente sau tokenul necesită reautorizare." : "Conectați Google Workspace pentru a vizualiza evenimentele din calendar."}
+                </div>
+              ) : (
+                <div className="flex flex-col gap-2.5">
+                  {calendarEvents.map((ev: any, idx: number) => (
+                    <div key={idx} className="p-3.5 bg-[#16122d] border border-purple-900/40 rounded-xl flex items-center justify-between">
+                      <div>
+                        <p className="font-semibold text-white text-sm">{ev.summary || "Fără titlu"}</p>
+                        <p className="text-xs text-purple-300/70 mt-0.5">
+                          {ev.start?.dateTime ? new Date(ev.start.dateTime).toLocaleString() : "Toată ziua"}
+                        </p>
+                      </div>
+                      <span className="text-[10px] bg-purple-950 text-purple-300 border border-purple-800/40 px-2 py-0.5 rounded-md">Calendar</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="bg-[#120f24] border border-purple-900/40 p-5 rounded-2xl flex flex-col gap-4">
+              <h3 className="font-bold text-white text-sm flex items-center gap-2">
+                <Mail className="w-4 h-4 text-purple-400" />
+                <span>Gmail — Mesaje recente</span>
+              </h3>
+              {gmailMessages.length === 0 ? (
+                <div className="p-6 text-center text-purple-400/60 text-xs bg-[#16122d] rounded-xl border border-purple-950">
+                  {googleToken ? "Nu s-au găsit mesaje sau tokenul necesită reautorizare." : "Conectați Google Workspace pentru a vizualiza mesajele din Gmail."}
+                </div>
+              ) : (
+                <div className="flex flex-col gap-2.5">
+                  {gmailMessages.slice(0, 5).map((msg: any, idx: number) => (
+                    <div key={idx} className="p-3.5 bg-[#16122d] border border-purple-900/40 rounded-xl flex items-center justify-between">
+                      <div>
+                        <p className="font-semibold text-white text-sm">ID Mesaj: {msg.id}</p>
+                        <p className="text-xs text-purple-300/70 mt-0.5">Thread: {msg.threadId}</p>
+                      </div>
+                      <span className="text-[10px] bg-blue-950 text-blue-300 border border-blue-800/40 px-2 py-0.5 rounded-md">Gmail</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {activeView === "history" && (
+          <div className="flex-1 w-full flex flex-col gap-4 py-4 max-w-2xl mx-auto">
+            <div className="flex items-center justify-between border-b border-purple-900/30 pb-3">
+              <div>
+                <h2 className="text-xl font-bold text-white">Jurnal operațional</h2>
+                <p className="text-xs text-purple-300/70">Înregistrări de activitate, comenzi executate și filtru confidențialitate.</p>
+              </div>
+              <button onClick={() => setActiveView("home")} className="text-xs text-purple-400 hover:text-white">Înapoi</button>
+            </div>
+            <div className="flex flex-col gap-3 mt-2">
+              {journalLogs.map((log) => (
+                <div key={log.id} className="p-4 bg-[#120f24] border border-purple-900/40 rounded-2xl flex items-center justify-between gap-4">
+                  <div>
+                    <p className="font-semibold text-white text-sm">{log.actionType}</p>
+                    <p className="text-xs text-purple-400/60">{log.time}</p>
+                  </div>
+                  <span className="text-xs text-purple-300 bg-purple-950/60 border border-purple-800/40 px-3 py-1 rounded-full">{log.outcome}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {activeView === "models" && (
+          <div className="flex-1 w-full flex flex-col gap-6 py-4 max-w-2xl mx-auto">
+            <div className="flex items-center justify-between border-b border-purple-900/30 pb-3">
+              <div>
+                <h2 className="text-xl font-bold text-white">Furnizori AI & Matrice Neurală</h2>
+                <p className="text-xs text-purple-300/70">Configurare motoare generative și sinteză vocală</p>
+              </div>
+              <button onClick={() => setActiveView("home")} className="text-xs text-purple-400 hover:text-white">Înapoi</button>
+            </div>
+            <div className="bg-[#120f24] border border-purple-900/40 p-6 rounded-2xl flex flex-col gap-4">
+              <div className="flex flex-col gap-1.5">
+                <label className="text-xs font-semibold text-purple-200">Motor AI Principal</label>
+                <select value={aiProvider} onChange={(e) => setAiProvider(e.target.value)} className="bg-[#1a1533] border border-purple-900/60 rounded-xl px-4 py-2.5 text-sm text-white">
+                  <option>Gemini 4 Hydrogen (Server-side)</option>
+                  <option>Gemini 3.5 Transcribe + Gemini 3.8 TTS</option>
+                </select>
+              </div>
+              <button
+                onClick={() => setActiveView("home")}
+                className="py-3 bg-gradient-to-r from-purple-600 to-indigo-600 text-white font-semibold rounded-xl shadow-lg"
+              >
+                Salvează setări model
+              </button>
+            </div>
+          </div>
+        )}
+
+        {activeView === "library" && (
+          <AgentLibrary
+            onBackHome={() => setActiveView("home")}
+            onOpenInHunter={(cui) => {
+              setPendingHunterCui(cui);
+              setActiveView("hunter");
+            }}
+            onSpeak={(txt) => {
+              unlockAudio();
+              void speakText(txt);
+            }}
+          />
+        )}
+
+        {activeView === "adk" && (
+          <AdkKotlinView
+            onBackHome={() => setActiveView("home")}
+            onSpeak={(txt) => {
+              unlockAudio();
+              void speakText(txt);
+            }}
+          />
+        )}
+
+        {activeView === "settings" && (
+          <div className="flex-1 w-full flex flex-col gap-6 py-4 max-w-2xl mx-auto">
+            <div className="flex items-center justify-between border-b border-purple-900/30 pb-3">
+              <div>
+                <h2 className="text-xl font-bold text-white">Setări Asistent & Confidențialitate</h2>
+                <p className="text-xs text-purple-300/70">Redare vocală, denumire, fundal și filtru de protecție a datelor</p>
+              </div>
+              <button onClick={() => setActiveView("home")} className="text-xs text-purple-400 hover:text-white">Înapoi</button>
+            </div>
+
+            <div className="bg-[#120f24] border border-purple-900/40 p-6 rounded-2xl flex flex-col gap-5">
+              <div className="flex flex-col gap-1.5">
+                <label className="text-xs font-semibold text-purple-200">Nume asistent în interfață</label>
+                <input
+                  type="text"
+                  value={assistantName}
+                  onChange={(e) => {
+                    const next = e.target.value;
+                    setAssistantName(next);
+                    localStorage.setItem("ap_assistant_name", next);
+                  }}
+                  placeholder="Ex: AP Agent, Atlas, Aura..."
+                  className="bg-[#1a1533] border border-purple-900/60 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-hidden"
+                />
+                <p className="text-[11px] text-purple-300/60">
+                  Arhitectura internă rulează în backend; numele introdus aici personalizează interfața și modul de adresare.
+                </p>
+              </div>
+
+              <div className="flex flex-col gap-1.5 pt-2 border-t border-purple-900/40">
+                <label className="text-xs font-semibold text-purple-200">Profil voce sinteză (TTS)</label>
+                <select
+                  value={voiceName}
+                  onChange={(e) => {
+                    setVoiceName(e.target.value);
+                    localStorage.setItem("ap_voice_name", e.target.value);
+                  }}
+                  className="bg-[#1a1533] border border-purple-900/60 rounded-xl px-4 py-2.5 text-sm text-white"
+                >
+                  <option value="Charon">Charon (calm, profund)</option>
+                  <option value="Fenrir">Fenrir (ferm, analitic)</option>
+                  <option value="Puck">Puck (energic)</option>
+                  <option value="Kore">Kore (clar, feminin)</option>
+                  <option value="Zephyr">Zephyr (cald, echilibrat)</option>
+                </select>
+              </div>
+
+              <div className="flex items-center justify-between pt-2 border-t border-purple-900/40">
+                <div>
+                  <span className="text-sm font-medium">Nucleu activ în fundal (background)</span>
+                  <p className="text-xs text-purple-300/60">Menține memoria, Live Gemini și protocoalele active în fundal</p>
+                </div>
+                <input type="checkbox" checked={backgroundMode} onChange={(e) => setBackgroundMode(e.target.checked)} className="accent-purple-600 w-5 h-5" />
+              </div>
+
+              <div className="flex items-center justify-between pt-2 border-t border-purple-900/40">
+                <span className="text-sm font-medium">Răspuns vocal automat (TTS)</span>
+                <input type="checkbox" checked={autoSpeak} onChange={(e) => setAutoSpeak(e.target.checked)} className="accent-purple-600 w-5 h-5" />
+              </div>
+
+              <div className="flex items-center justify-between pt-2 border-t border-purple-900/40">
+                <div>
+                  <span className="text-sm font-medium">Conversație continuă automată</span>
+                  <p className="text-xs text-purple-300/60">Ascultă automat replica următoare după ce asistentul termină de vorbit</p>
+                </div>
+                <input type="checkbox" checked={continuousConversation} onChange={() => toggleContinuousConversation()} className="accent-purple-600 w-5 h-5" />
+              </div>
+
+              <div className="flex items-center justify-between pt-2 border-t border-purple-900/40">
+                <div>
+                  <span className="text-sm font-medium">Activare vocală hands-free</span>
+                  <p className="text-xs text-purple-300/60">Activează ascultarea automată fără să apeși pe ecran</p>
+                </div>
+                <input type="checkbox" checked={wakeWordEnabled} onChange={() => toggleWakeWord()} className="accent-purple-600 w-5 h-5" />
+              </div>
+
+              <div className="flex items-center justify-between pt-2 border-t border-purple-900/40">
+                <div>
+                  <span className="text-sm font-medium">Control prin gesturi asistive (MediaPipe Vision)</span>
+                  <p className="text-xs text-purple-300/60">Recunoaștere locală a mișcărilor capului și mâinii prin camera frontală</p>
+                </div>
+                <input type="checkbox" checked={gesturesEnabled} onChange={(e) => setGesturesEnabled(e.target.checked)} className="accent-indigo-500 w-5 h-5" />
+              </div>
+
+              <div className="flex flex-col gap-2 pt-2 border-t border-purple-900/40">
+                <span className="text-sm font-medium">Permisiuni acces dispozitiv / telefon</span>
+                <p className="text-xs text-purple-300/60">Oferă acces punctual asistentului la resursele telefonului (doar cu acordul tău)</p>
+                <div className="flex flex-wrap gap-2 mt-1">
+                  {(["contacts", "location", "clipboard"] as const).map((res) => (
+                    <button
+                      key={res}
+                      type="button"
+                      onClick={() => {
+                        executeAgentActions([{ type: "request_device_access", resource: res }]);
+                        setActiveView("chat");
+                      }}
+                      className="px-3 py-1.5 rounded-xl bg-[#1a1533] border border-purple-800/50 text-xs text-purple-200 hover:border-purple-400 hover:text-white"
+                    >
+                      {res === "contacts" ? "Contacte telefon" : res === "location" ? "Locație curentă" : "Clipboard telefon"}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-1.5 pt-2 border-t border-purple-900/40">
+                <span className="text-sm font-medium">Viteză redare vocală</span>
+                <input type="range" min="0.7" max="1.6" step="0.1" value={voiceSpeed} onChange={(e) => setVoiceSpeed(parseFloat(e.target.value))} className="accent-purple-600" />
+                <span className="text-xs text-purple-400">{voiceSpeed}x</span>
+              </div>
+            </div>
+
+            {/* Privacy Filter Panel */}
+            <div className="bg-[#120f24] border border-purple-900/40 p-6 rounded-2xl flex flex-col gap-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h3 className="font-bold text-white text-sm flex items-center gap-2">
+                    <Shield className="w-4 h-4 text-emerald-400" />
+                    <span>Filtru de confidențialitate</span>
+                  </h3>
+                  <p className="text-xs text-purple-300/70">Maschează automat datele sensibile înainte de procesarea AI.</p>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={privacyConfig.enabled}
+                  onChange={(e) => setPrivacyConfig((p) => ({ ...p, enabled: e.target.checked }))}
+                  className="accent-emerald-500 w-5 h-5"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-purple-900/40 text-xs">
+                <label className="flex items-center justify-between bg-[#1a1533] px-3.5 py-2.5 rounded-xl">
+                  <span>Maschează IBAN & Carduri</span>
+                  <input
+                    type="checkbox"
+                    checked={privacyConfig.maskCardsAndIban}
+                    onChange={(e) => setPrivacyConfig((p) => ({ ...p, maskCardsAndIban: e.target.checked }))}
+                    className="accent-purple-600"
+                  />
+                </label>
+                <label className="flex items-center justify-between bg-[#1a1533] px-3.5 py-2.5 rounded-xl">
+                  <span>Maschează CNP</span>
+                  <input
+                    type="checkbox"
+                    checked={privacyConfig.maskCnp}
+                    onChange={(e) => setPrivacyConfig((p) => ({ ...p, maskCnp: e.target.checked }))}
+                    className="accent-purple-600"
+                  />
+                </label>
+                <label className="flex items-center justify-between bg-[#1a1533] px-3.5 py-2.5 rounded-xl">
+                  <span>Maschează Parole & Tokenuri</span>
+                  <input
+                    type="checkbox"
+                    checked={privacyConfig.maskSecretsAndTokens}
+                    onChange={(e) => setPrivacyConfig((p) => ({ ...p, maskSecretsAndTokens: e.target.checked }))}
+                    className="accent-purple-600"
+                  />
+                </label>
+                <label className="flex items-center justify-between bg-[#1a1533] px-3.5 py-2.5 rounded-xl">
+                  <span>Maschează Email & Telefon</span>
+                  <input
+                    type="checkbox"
+                    checked={privacyConfig.maskContacts}
+                    onChange={(e) => setPrivacyConfig((p) => ({ ...p, maskContacts: e.target.checked }))}
+                    className="accent-purple-600"
+                  />
+                </label>
+              </div>
+
+              <div className="flex flex-col gap-2 pt-2 border-t border-purple-900/40">
+                <label className="text-xs font-semibold text-purple-200">Termeni blocați personalizați (ex: nume cod proiect, firme)</label>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={customBlockedInput}
+                    onChange={(e) => setCustomBlockedInput(e.target.value)}
+                    placeholder="Adaugă termen protejat..."
+                    className="flex-1 bg-[#1a1533] border border-purple-900/60 rounded-xl px-3.5 py-2 text-xs text-white focus:outline-hidden"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const val = customBlockedInput.trim();
+                      if (!val) return;
+                      setPrivacyConfig((p) => ({
+                        ...p,
+                        customBlockedTerms: Array.from(new Set([...p.customBlockedTerms, val])),
+                      }));
+                      setCustomBlockedInput("");
+                    }}
+                    className="px-4 py-2 bg-purple-600 hover:bg-purple-500 text-white rounded-xl text-xs font-semibold"
+                  >
+                    Adaugă
+                  </button>
+                </div>
+                {privacyConfig.customBlockedTerms.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5 mt-1">
+                    {privacyConfig.customBlockedTerms.map((term) => (
+                      <button
+                        key={term}
+                        onClick={() =>
+                          setPrivacyConfig((p) => ({
+                            ...p,
+                            customBlockedTerms: p.customBlockedTerms.filter((t) => t !== term),
+                          }))
+                        }
+                        className="text-[11px] bg-purple-950 border border-purple-700/50 text-purple-200 px-2.5 py-1 rounded-full hover:border-rose-500"
+                      >
+                        {term} ×
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+      </main>
+
+      {/* Bottom Navigation Bar */}
+      <nav className="h-16 px-4 bg-[#0b0914] border-t border-purple-900/40 flex items-center justify-around z-30">
+        <button
+          onClick={() => setActiveView("chat")}
+          className="flex items-center gap-2 px-4 py-2 rounded-full bg-[#16122d] border border-purple-900/50 text-purple-200 text-xs font-semibold hover:border-purple-500 transition-all"
+        >
+          <span>‹</span>
+          <span>Chat</span>
+        </button>
+
+        <button
+          onClick={() => {
+            unlockAudio(true);
+            if (speaking || liveSpeaking) {
+              stopSpeaking();
+              if (liveActive) stopLiveSession();
+            } else if (listening) {
+              void toggleListening();
+            } else if (liveActive) {
+              stopLiveSession();
+            } else {
+              void toggleListening();
+            }
+          }}
+          className={`w-10 h-10 rounded-full border flex items-center justify-center transition-all ${
+            listening || liveActive
+              ? "bg-rose-600 border-rose-400 text-white animate-pulse"
+              : "bg-[#16122d] border-purple-900/50 text-purple-300 hover:text-white"
+          }`}
+          title={listening || liveActive ? "Oprește conversația vocală" : "Vorbește vocal"}
+        >
+          <Mic className="w-4 h-4" />
+        </button>
+
+        <button
+          onClick={() => setActiveView("home")}
+          className="w-10 h-10 rounded-full bg-[#16122d] border border-purple-900/50 flex items-center justify-center text-purple-300 hover:text-white transition-all"
+        >
+          <Circle className="w-3.5 h-3.5 fill-purple-400 text-purple-400" />
+        </button>
+
+        <button
+          onClick={() => setSidebarOpen(true)}
+          className="w-10 h-10 rounded-full bg-[#16122d] border border-purple-900/50 flex items-center justify-center text-purple-300 hover:text-white transition-all"
+        >
+          <div className="flex gap-0.5">
+            <span className="w-1 h-1 rounded-full bg-purple-400"></span>
+            <span className="w-1 h-1 rounded-full bg-purple-400"></span>
+            <span className="w-1 h-1 rounded-full bg-purple-400"></span>
+          </div>
+        </button>
+
+        <div className="px-4 py-2 rounded-full bg-blue-600 text-white text-xs font-semibold flex items-center gap-2 shadow-md shadow-blue-600/30">
+          <span className="w-2 h-2 rounded-full bg-white animate-pulse"></span>
+          <span>Public</span>
+        </div>
+      </nav>
+      <OfflineIndicator />
+    </div>
+  );
+}

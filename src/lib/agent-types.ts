@@ -1,0 +1,114 @@
+export interface Task {
+  id: string;
+  title: string;
+  category: "Muncă" | "Personal" | "Sănătate" | "Sistem";
+  priority: "ridicată" | "medie" | "scăzută";
+  status: "Identificată" | "Planificată" | "În execuție" | "Verificată" | "Blocată";
+  completed: boolean;
+  dueDate?: string;
+}
+
+export type MemoryType =
+  | "personala"
+  | "conversationala"
+  | "semantica"
+  | "episodica"
+  | "procedurala"
+  | "relationala"
+  | "temporala"
+  | "strategica"
+  | "operationala"
+  | "decizionala"
+  | "preferentiala"
+  | "documentara"
+  | "prospectiva"
+  | "corectiva"
+  | "inter_agent";
+
+export type AgentScope =
+  | "AP Agent"
+  | "AP Hunter"
+  | "AP Agency"
+  | "AP Events"
+  | "AP Studio";
+
+export interface MemoryItem {
+  id: string;
+  key: string;
+  value: string;
+  memoryType: MemoryType;
+  source: string;
+  confidence: number;
+  priority: 1 | 2 | 3;
+  createdAt: string;
+  updatedAt: string;
+  validFrom: string;
+  validTo?: string | null;
+  supersededBy?: string | null;
+  sharedWith: AgentScope[];
+  tags?: string[];
+}
+
+export interface MemoryEdge {
+  id: string;
+  fromId: string;
+  relation: string;
+  toLabel: string;
+  toId?: string;
+  createdAt: string;
+  validTo?: string | null;
+}
+
+export interface Routine {
+  id: string;
+  title: string;
+  triggerTime: string; // "HH:MM"
+  days: string; // e.g. "Zilnic", "Luni-Vineri"
+  prompt: string;
+  active: boolean;
+  lastRun?: string;
+}
+
+export interface Reminder {
+  id: string;
+  title: string;
+  remindAt: string; // ISO datetime-local or "YYYY-MM-DDTHH:mm"
+  repeat: "once" | "daily" | "weekdays";
+  active: boolean;
+  fired: boolean;
+}
+
+export interface JournalEntry {
+  id: string;
+  actionType: string;
+  time: string;
+  outcome: string;
+}
+
+export interface AgentAction {
+  type:
+    | "add_task"
+    | "complete_task"
+    | "add_reminder"
+    | "add_routine"
+    | "save_memory"
+    | "delete_memory"
+    | "open_hunter"
+    | "request_device_access";
+  title?: string;
+  category?: "Muncă" | "Personal" | "Sănătate" | "Sistem";
+  priority?: "ridicată" | "medie" | "scăzută";
+  dueDate?: string;
+  remindAt?: string;
+  repeat?: "once" | "daily" | "weekdays";
+  triggerTime?: string;
+  days?: string;
+  prompt?: string;
+  key?: string;
+  value?: string;
+  memoryType?: MemoryType;
+  sharedWith?: AgentScope[];
+  relation?: string;
+  company?: any;
+  resource?: "contacts" | "location" | "clipboard" | "files";
+}
