@@ -29,6 +29,7 @@ import { sanitizeForAi } from "./src/lib/privacy-filter";
 import { registerVoiceHybridRoutes, makeSttProviders, makeTtsProviders, type GeminiVoiceDeps } from "./src/voice-hybrid/server/routes";
 import { hybridSpeak, hybridTranscribe } from "./src/voice-hybrid/server/hybrid";
 import { buildConversationGuidance, type ClientClock } from "./src/sdk/conversation-guidance";
+import { createDefaultProviders } from "./src/sdk/providers.config";
 import {
   fetchWeatherLive,
   fetchWebPageText,
@@ -180,6 +181,34 @@ const hybridRouter = new HybridModelRouter({
   budget: defaultBudgetGuard,
 });
 
+// „Creierul” hibrid: Groq (modele open-source) primul pentru conversație, apoi Gemini, apoi modul degradat.
+let groqReady = false;
+void createDefaultProviders()
+  .then((list) => {
+    for (const adapter of [...list].reverse()) hybridRouter.registerAdapter(adapter, true);
+    groqReady = list.some((a: any) => a?.id === "groq");
+    if (groqReady) console.log(`[router] Groq activ pentru conversație (${(list[0] as any)?.label || "groq"}).`);
+  })
+  .catch((err) => console.warn("[router] Groq indisponibil:", err?.message || err));
+
+/** Cereri care au nevoie de uneltele Gemini (web, vreme, audit, adrese, documente). */
+function needsGeminiTools(message: string, attachmentsCount: number): boolean {
+  if (attachmentsCount > 0) return true;
+  if (/https?:\/\/\S+/i.test(message)) return true;
+  // Rădăcini de cuvinte (fără \b la final, ca să prindă „vremea”, „firmei”, „companiile”).
+  return /(?:^|[^\p{L}])(?:audit|scrap|extrage\s+date|cite[sș]te\s+site|vreme|meteo|plou|ninge|temperatur|prognoz|caut|c[ăa]ut[ăa]m|pe\s+net|pe\s+internet|online|[șs]tir|curs(?:ul)?\s+(?:euro|dolar|valut|bnr)|bitcoin|crypto|scor(?:ul)?\s+meci|pre[țt](?:ul|uri)\s+(?:la|pentru|actual)|firm|compan|hunter|anaf|bilan[țt]|cod\s+fiscal|cui\s*:?\s*\d)/iu.test(
+    message
+  );
+}
+
+/** Formatul cerut modelelor din router (Groq și celelalte), echivalent cu schema Gemini. */
+const ROUTER_JSON_FORMAT = `
+
+Răspunde DOAR cu un obiect JSON valid, fără alt text: {"reply": "...", "actions": [...]}.
+- "reply": răspunsul tău în română, după regulile de mai sus.
+- "actions": listă (de obicei goală). Tipuri permise: add_task {title, category, priority, dueDate}, complete_task {title}, add_reminder {title, remindAt "YYYY-MM-DDTHH:mm" ora locală, repeat once|daily|weekdays}, add_routine {title, triggerTime "HH:mm", days, prompt}, save_memory {key, value, memoryType}, delete_memory {key}, request_device_access {resource contacts|location|clipboard|files}.
+- Propune acțiuni doar când utilizatorul le cere sau sunt clar utile. Nu inventa alte tipuri.`;
+
 const agencyOrchestrator = new ApAgencyOrchestrator(hybridRouter);
 
 const getSystemInstruction = (name = "AP Agent") => `Numele tău este ${name}. Ești interlocutorul, partenerul de gândire și directorul operațional personal al utilizatorului. Misiunea ta este să-i crești autonomia: să-l ajuți să gândească, să creeze și să transforme intențiile în rezultate, cu mai puțin efort din partea lui. El stabilește direcția și păstrează decizia finală.
@@ -304,12 +333,15 @@ function buildOperationalContext({
     );
     const chosen = rag.memories.length > 0 ? rag.memories : memory.slice(0, 12);
     parts.push(
-      `Memorie selectată inteligent ScaNN (${rag.factsCount} fapte, ${rag.hypothesesCount} ipoteze/estimări):\n` +
+      `Memorie relevantă pe termen lung (${rag.factsCount} fapte, ${rag.hypothesesCount} ipoteze/estimări). Nu e discuția curentă; dacă o corectură din conversație o contrazice, corectura are prioritate:\n` +
         chosen
           .map((m: any) => {
             const tag = m.memoryType ? `[${m.memoryType}] ` : "";
-            const src = m.source ? ` (sursă: ${m.source})` : "";
-            return `- ${tag}${m.key}: ${m.value}${src}`;
+            const meta: string[] = [];
+            if (m.source) meta.push(`sursă: ${m.source}`);
+            if (typeof m.validFrom === "string" && m.validFrom) meta.push(`din ${m.validFrom.slice(0, 10)}`);
+            if (typeof m.confidence === "number" && m.confidence < 0.6) meta.push("ipoteză, neverificat");
+            return `- ${tag}${m.key}: ${m.value}${meta.length ? ` (${meta.join(", ")})` : ""}`;
           })
           .join("\n")
     );
@@ -912,8 +944,10 @@ async function runAgentTurn({
     // Firul conversației: stil de interlocutor, ora de pe dispozitiv, corecturile din conversație.
     buildConversationGuidance({ history, message: sanitizedMessage, clock, voice: Boolean(fastVoice) });
 
-  // Model-Independent Hybrid fallback when Gemini is unavailable or daily budget reached
-  if (!process.env.GEMINI_API_KEY || !defaultBudgetGuard.canSpend(0.01).allowed) {
+  // Conversația obișnuită merge întâi pe Groq; uneltele (web, documente, vreme) rămân pe Gemini.
+  // Routerul încearcă: Groq -> Gemini -> mod degradat. Același drum când Gemini lipsește sau bugetul e atins.
+  const groqFirst = groqReady && !needsGeminiTools(sanitizedMessage, attachments.length);
+  if (groqFirst || !process.env.GEMINI_API_KEY || !defaultBudgetGuard.canSpend(0.01).allowed) {
     const critique = runDeterministicCritique(sanitizedMessage, {
       blockedTasksCount: Array.isArray(tasks)
         ? tasks.filter((t: any) => !t.completed && t.status === "Blocată").length
@@ -932,7 +966,7 @@ async function runAgentTurn({
           : []),
         { role: "user", content: `${sanitizedMessage}${attachmentContextSummary}` },
       ],
-      systemInstruction: dynamicInstruction,
+      systemInstruction: dynamicInstruction + ROUTER_JSON_FORMAT,
       responseFormat: "json",
       deterministicHint: () =>
         JSON.stringify({
