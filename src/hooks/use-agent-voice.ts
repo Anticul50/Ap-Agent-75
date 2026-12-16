@@ -103,6 +103,20 @@ function encodePcmWavBlob(
   };
 }
 
+function blobToBase64(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      const result = typeof reader.result === "string" ? reader.result : "";
+      const payload = result.split(",")[1] || "";
+      if (!payload) reject(new Error("Nu s-au putut citi datele audio."));
+      else resolve(payload);
+    };
+    reader.onerror = () => reject(new Error("Eroare la citirea fișierului audio."));
+    reader.readAsDataURL(blob);
+  });
+}
+
 function cleanTextForSpeech(text: string): string {
   return text
     .replace(/```[\s\S]*?```/g, " ")
@@ -249,6 +263,12 @@ export function useAgentVoice({
   // Ascultare în timpul redării, pentru întrerupere (doar în conversația continuă).
   const bargeStreamRef = useRef<MediaStream | null>(null);
   const bargeRafRef = useRef<number | null>(null);
+  // Text provizoriu cât vorbești: sesiunea de înregistrare curentă și ultimul text primit.
+  const recSessionRef = useRef(0);
+  const interimTextRef = useRef("");
+  const interimTimerRef = useRef<number | null>(null);
+  const interimBusyRef = useRef(false);
+  const interimDisabledRef = useRef(false);
 
   const cancelTurn = () => {
     turnIdRef.current += 1;
@@ -287,6 +307,11 @@ export function useAgentVoice({
       clearInterval(recTimerRef.current);
       recTimerRef.current = null;
     }
+    if (interimTimerRef.current !== null) {
+      clearInterval(interimTimerRef.current);
+      interimTimerRef.current = null;
+    }
+    recSessionRef.current += 1;
     setMicLevel(0);
     setRecordingSeconds(0);
   };
@@ -470,7 +495,7 @@ export function useAgentVoice({
           reminders: ctx.reminders || [],
           routines: ctx.routines || [],
           assistantName: cfg.assistantName,
-          includeAudio: true,
+          includeAudio: false,
           voiceName: cfg.voiceName,
           fastVoice: true,
           clientTime: new Date().toISOString(),
@@ -866,6 +891,144 @@ export function useAgentVoice({
     }
   };
 
+  /** Redă un fragment audio și așteaptă să se termine. false = oprit (STOP/întrerupere) sau eroare. */
+  const playChunk = async (bytes: Uint8Array, runId: number): Promise<boolean> => {
+    const staleWatch = new Promise<boolean>((resolve) => {
+      const t = window.setInterval(() => {
+        if (speechRunIdRef.current !== runId) {
+          clearInterval(t);
+          resolve(false);
+        }
+      }, 100);
+    });
+    const ctx = getOrCreateAudioContext();
+    if (ctx) {
+      try {
+        if (ctx.state === "suspended") await ctx.resume().catch(() => {});
+        const copy = new Uint8Array(bytes.byteLength);
+        copy.set(bytes);
+        const decoded = await new Promise<AudioBuffer>((resolve, reject) => {
+          const r = ctx.decodeAudioData(copy.buffer, resolve, reject);
+          if (r && typeof (r as any).then === "function") (r as any).then(resolve).catch(reject);
+        });
+        if (speechRunIdRef.current !== runId) return false;
+        const ended = new Promise<boolean>((resolve) => {
+          const source = ctx.createBufferSource();
+          source.buffer = decoded;
+          source.playbackRate.value = rate;
+          source.connect(ctx.destination);
+          activeSourceRef.current = source;
+          source.onended = () => {
+            if (activeSourceRef.current === source) activeSourceRef.current = null;
+            resolve(speechRunIdRef.current === runId);
+          };
+          source.start(0);
+        });
+        return await Promise.race([ended, staleWatch]);
+      } catch {
+        // continuăm cu elementul <audio>
+      }
+    }
+    try {
+      const url = URL.createObjectURL(new Blob([bytes as any], { type: "audio/wav" }));
+      const audio = audioElRef.current ?? new Audio();
+      audioElRef.current = audio;
+      audio.src = url;
+      audio.playbackRate = rate;
+      const ended = new Promise<boolean>((resolve) => {
+        audio.onended = () => {
+          URL.revokeObjectURL(url);
+          resolve(speechRunIdRef.current === runId);
+        };
+        audio.onerror = () => {
+          URL.revokeObjectURL(url);
+          resolve(false);
+        };
+        audio.play().catch(() => {
+          URL.revokeObjectURL(url);
+          resolve(false);
+        });
+      });
+      return await Promise.race([ended, staleWatch]);
+    } catch {
+      return false;
+    }
+  };
+
+  const fetchSentenceAudio = async (
+    sentence: string,
+    signal: AbortSignal
+  ): Promise<Uint8Array | "browser" | null> => {
+    try {
+      const res = await fetch("/api/voice/tts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: sentence }),
+        signal,
+      });
+      if (!res.ok) return null;
+      const data = await res.json();
+      if (data.audioBase64) return base64ToBytes(data.audioBase64);
+      return data.ttsUnavailable ? "browser" : null;
+    } catch {
+      return null;
+    }
+  };
+
+  /**
+   * Răspunsul vocal frază cu frază: prima frază pornește imediat ce e sintetizată, iar următoarea
+   * se pregătește cât o asculți pe prima. Între fraze, o pauză scurtă și firească.
+   * La STOP sau la întrerupere, coada se oprește și nimic nu mai e redat.
+   */
+  const speakSentenceQueue = async (text: string) => {
+    const clean = cleanTextForSpeech(text);
+    if (!clean) return;
+    stopSpeaking(false);
+    userCanceledSpeechRef.current = false;
+    const runId = ++speechRunIdRef.current;
+    const turnAtStart = turnIdRef.current;
+    const stale = () => speechRunIdRef.current !== runId || turnIdRef.current !== turnAtStart;
+    const sentences = splitSpeechChunks(clean, 220);
+    const controller = new AbortController();
+    const staleTimer = window.setInterval(() => {
+      if (stale()) controller.abort();
+    }, 150);
+
+    voiceCtrlRef.current?.send({ type: "START_SPEAKING" });
+    engineRef.current?.disarmWakeWord();
+    setSpeaking(true);
+    speakingRef.current = true;
+    try {
+      let pending = fetchSentenceAudio(sentences[0]!, controller.signal);
+      for (let i = 0; i < sentences.length; i++) {
+        const audio = await pending;
+        if (stale()) return;
+        if (i + 1 < sentences.length) pending = fetchSentenceAudio(sentences[i + 1]!, controller.signal);
+        if (audio === null || audio === "browser") {
+          // Vocea de pe server nu e disponibilă: restul se citește cu vocea dispozitivului.
+          controller.abort();
+          speakWithBrowserFallback(sentences.slice(i).join(" "));
+          return;
+        }
+        if (i === 0) void startBargeMonitor();
+        const played = await playChunk(audio, runId);
+        if (stale()) return;
+        if (!played) {
+          speakWithBrowserFallback(sentences.slice(i).join(" "));
+          return;
+        }
+        if (i + 1 < sentences.length) await new Promise((r) => setTimeout(r, 120));
+      }
+      if (stale()) return;
+      stopBargeMonitor();
+      setSpeaking(false);
+      speakingRef.current = false;
+      maybeContinueConversation();
+    } finally {
+      clearInterval(staleTimer);
+    }
+  };
+
   const speakText = async (
     text: string,
     precomputedBase64?: string | null,
@@ -881,26 +1044,9 @@ export function useAgentVoice({
     }
 
     if (!skipServerTts) {
-      const turnAtStart = turnIdRef.current;
-      try {
-        const res = await fetch("/api/tts", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ text, voiceName }),
-        });
-        // Dacă între timp ai spus STOP, vocea sosită târziu nu se mai redă.
-        if (turnIdRef.current !== turnAtStart) return;
-        if (res.ok) {
-          const data = await res.json();
-          if (turnIdRef.current !== turnAtStart) return;
-          if (data.audioBase64) {
-            await playBase64Wav(data.audioBase64, text);
-            return;
-          }
-        }
-      } catch {
-        // Fallback below
-      }
+      // Frază cu frază prin lanțul hibrid (Piper -> Gemini -> vocea dispozitivului).
+      await speakSentenceQueue(text);
+      return;
     }
 
     speakWithBrowserFallback(text);
@@ -1169,7 +1315,8 @@ export function useAgentVoice({
                 reminders: ctxData.reminders || [],
                 routines: ctxData.routines || [],
                 assistantName,
-                includeAudio: true,
+                // Vocea se face pe telefon, frază cu frază (vezi speakSentenceQueue).
+                includeAudio: false,
                 voiceName,
                 fastVoice: true,
                 clientTime: new Date().toISOString(),
@@ -1355,7 +1502,10 @@ export function useAgentVoice({
               autoStopOnSilence &&
               speechStartedAt &&
               now - startedAt > 600 &&
-              now - lastLoudAt > END_OF_TURN_SILENCE_MS
+              now - lastLoudAt >
+                (endsWithContinuation(interimTextRef.current)
+                  ? END_OF_TURN_SILENCE_MS * 2
+                  : END_OF_TURN_SILENCE_MS)
             ) {
               stopRecordingInternal();
               return;
@@ -1379,6 +1529,44 @@ export function useAgentVoice({
       mediaRecorder.start();
       startingMicRef.current = false;
       setListening(true);
+
+      // Text provizoriu pe ecran cât vorbești (doar dacă serverul are Groq configurat).
+      const session = ++recSessionRef.current;
+      interimTextRef.current = "";
+      if (!interimDisabledRef.current) {
+        interimTimerRef.current = window.setInterval(async () => {
+          if (interimBusyRef.current || recSessionRef.current !== session) return;
+          if (!mediaRecorderRef.current || mediaRecorderRef.current.state !== "recording") return;
+          const snap = encodePcmWavBlob(pcmChunksRef.current.slice(), captureSampleRate, 16000);
+          if (snap.durationSec < 1 || snap.maxPeak <= 0.0025) return;
+          interimBusyRef.current = true;
+          try {
+            const b64 = await blobToBase64(snap.blob);
+            const r = await fetch("/api/voice/stt", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ audio: b64, mimeType: "audio/wav", interim: true }),
+            });
+            if (!r.ok) return;
+            const d = await r.json();
+            if (d?.provider === "none" && d?.attempts?.[0]?.error === "neconfigurat") {
+              interimDisabledRef.current = true;
+              if (interimTimerRef.current !== null) clearInterval(interimTimerRef.current);
+              interimTimerRef.current = null;
+              return;
+            }
+            const t = String(d?.text || "").trim();
+            if (t && recSessionRef.current === session) {
+              interimTextRef.current = t;
+              callbacks.current.onText(mergeContinuation(pendingPrefixRef.current, t));
+            }
+          } catch {
+            // textul provizoriu e opțional
+          } finally {
+            interimBusyRef.current = false;
+          }
+        }, 2500);
+      }
       callbacks.current.onInfo?.(
         autoStopOnSilence
           ? "Te ascult... Se trimite automat când faci pauză (sau apasă Stop)."

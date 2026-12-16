@@ -3,7 +3,8 @@
  *
  *   GET  /api/voice/status  — ce componente sunt disponibile acum (pentru diagnoză)
  *   POST /api/voice/tts     — { text } -> { audioBase64, mimeType, provider, ttsUnavailable }
- *   POST /api/voice/stt     — { audio (base64), mimeType } -> { text, provider }
+ *   POST /api/voice/stt     — { audio (base64), mimeType, interim? } -> { text, provider }
+ *                             interim: true = text provizoriu, doar Groq (fără rezervă Gemini)
  */
 import type { Express } from "express";
 import { sttOrder, ttsOrder } from "../config";
@@ -59,7 +60,12 @@ export function registerVoiceHybridRoutes(app: Express, deps: GeminiVoiceDeps): 
     const clean = audio.includes(",") ? audio.split(",").pop() || "" : audio;
     const bytes = Buffer.from(clean.trim(), "base64");
     if (bytes.length < 512) return res.status(400).json({ error: "Înregistrarea audio e prea scurtă." });
-    const result = await hybridTranscribe(bytes, mime, makeSttProviders(deps));
+    const providers = makeSttProviders(deps);
+    // Transcriere provizorie (text afișat în timp ce vorbești): doar Groq, rapid, fără rezervă plătită.
+    const result =
+      req.body?.interim === true
+        ? await hybridTranscribe(bytes, mime, { "groq-whisper": providers["groq-whisper"] }, ["groq-whisper"], 4000)
+        : await hybridTranscribe(bytes, mime, providers);
     res.json(result);
   });
 }
