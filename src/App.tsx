@@ -105,6 +105,7 @@ export default function App() {
   const [autoSpeak, setAutoSpeak] = useState(true);
   const [isLoading, setIsLoading] = useState(false);
   const [showKeyboard, setShowKeyboard] = useState(false);
+  const [settingsSection, setSettingsSection] = useState<"assistant" | "voice" | "privacy">("voice");
   const [voiceSpeed, setVoiceSpeed] = useState(1);
   const [voiceNotice, setVoiceNotice] = useState("");
   // Acțiuni propuse de agent care așteaptă confirmarea utilizatorului (ștergeri, date de pe telefon…).
@@ -1231,7 +1232,8 @@ export default function App() {
         <div className="flex items-center gap-2.5">
           {privacyConfig.enabled && (
             <button
-              onClick={() => setActiveView("settings")}
+              type="button"
+              onClick={() => { setSettingsSection("privacy"); setActiveView("settings"); }}
               className="hidden sm:flex items-center gap-1 text-[11px] text-emerald-300 bg-emerald-950/40 border border-emerald-500/30 px-2.5 py-1 rounded-full"
               title="Filtru confidențialitate activ"
             >
@@ -1356,7 +1358,27 @@ export default function App() {
                   <div className="flex flex-col gap-1.5 mt-1">
                     {(
                       [
-                        { view: "settings", label: "Asistent, voce și confidențialitate", Icon: Settings },
+                        { section: "voice", label: "Voce", Icon: Volume2 },
+                        { section: "privacy", label: "Confidențialitate", Icon: Shield },
+                        { section: "assistant", label: "Asistent", Icon: Settings },
+                      ] as const
+                    ).map(({ section, label, Icon }) => {
+                      const current = activeView === "settings" && settingsSection === section;
+                      return (
+                        <button
+                          key={section}
+                          type="button"
+                          aria-current={current ? "page" : undefined}
+                          onClick={() => { setSettingsSection(section); setActiveView("settings"); setSidebarOpen(false); }}
+                          className={`min-h-[44px] flex items-center gap-3 px-4 py-3 rounded-2xl text-left transition-all ${current ? "bg-gradient-to-r from-purple-600 to-indigo-600 text-white font-semibold shadow-lg shadow-purple-600/20" : "text-purple-200/80 hover:bg-purple-950/40"}`}
+                        >
+                          <Icon aria-hidden="true" className="w-4 h-4 shrink-0" />
+                          <span>{label}</span>
+                        </button>
+                      );
+                    })}
+                    {(
+                      [
                         { view: "integrations", label: "Integrări și Google Workspace", Icon: Share2 },
                         { view: "models", label: "Modele AI", Icon: Cpu },
                         { view: "adk", label: "Google ADK (Android)", Icon: Smartphone },
@@ -2184,216 +2206,265 @@ export default function App() {
           <div className="flex-1 w-full flex flex-col gap-6 py-4 max-w-2xl mx-auto">
             <div className="flex items-center justify-between border-b border-purple-900/30 pb-3">
               <div>
-                <h2 className="text-xl font-bold text-white">Setări Asistent & Confidențialitate</h2>
-                <p className="text-xs text-purple-300/70">Redare vocală, denumire, fundal și filtru de protecție a datelor</p>
-              </div>
-              <button onClick={() => setActiveView("home")} className="text-xs text-purple-400 hover:text-white">Înapoi</button>
-            </div>
-
-            <div className="bg-[#120f24] border border-purple-900/40 p-6 rounded-2xl flex flex-col gap-5">
-              <div className="flex flex-col gap-1.5">
-                <label className="text-xs font-semibold text-purple-200">Nume asistent în interfață</label>
-                <input
-                  type="text"
-                  value={assistantName}
-                  onChange={(e) => {
-                    const next = e.target.value;
-                    setAssistantName(next);
-                    localStorage.setItem("ap_assistant_name", next);
-                  }}
-                  placeholder="Ex: AP Agent, Atlas..."
-                  className="bg-[#1a1533] border border-purple-900/60 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-hidden"
-                />
-                <p className="text-[11px] text-purple-300/60">
-                  Arhitectura internă rulează în backend; numele introdus aici personalizează interfața și modul de adresare.
+                <h2 className="text-xl font-bold text-white">
+                  {settingsSection === "voice" ? "Setări: voce" : settingsSection === "privacy" ? "Setări: confidențialitate" : "Setări: asistent"}
+                </h2>
+                <p className="text-xs text-purple-300/70">
+                  {settingsSection === "voice"
+                    ? "Vocea, viteza, răspunsul vocal automat și conversația continuă"
+                    : settingsSection === "privacy"
+                    ? "Ce se maschează înainte să plece spre AI"
+                    : "Nume, funcționare în fundal, gesturi și accesul la telefon"}
                 </p>
               </div>
-
-              <div className="flex flex-col gap-1.5 pt-2 border-t border-purple-900/40">
-                <label className="text-xs font-semibold text-purple-200">Profil voce sinteză (TTS)</label>
-                <select
-                  value={voiceName}
-                  onChange={(e) => {
-                    setVoiceName(e.target.value);
-                    localStorage.setItem("ap_voice_name", e.target.value);
-                  }}
-                  className="bg-[#1a1533] border border-purple-900/60 rounded-xl px-4 py-2.5 text-sm text-white"
-                >
-                  <option value="Charon">Charon (calm, profund)</option>
-                  <option value="Fenrir">Fenrir (ferm, analitic)</option>
-                  <option value="Puck">Puck (energic)</option>
-                  <option value="Kore">Kore (clar, feminin)</option>
-                  <option value="Zephyr">Zephyr (cald, echilibrat)</option>
-                </select>
-              </div>
-
-              <div className="flex items-center justify-between pt-2 border-t border-purple-900/40">
-                <div>
-                  <span className="text-sm font-medium">Nucleu activ în fundal (background)</span>
-                  <p className="text-xs text-purple-300/60">Menține memoria, Live Gemini și protocoalele active în fundal</p>
-                </div>
-                <input type="checkbox" checked={backgroundMode} onChange={(e) => setBackgroundMode(e.target.checked)} className="accent-purple-600 w-5 h-5" />
-              </div>
-
-              <div className="flex items-center justify-between pt-2 border-t border-purple-900/40">
-                <span className="text-sm font-medium">Răspuns vocal automat (TTS)</span>
-                <input type="checkbox" checked={autoSpeak} onChange={(e) => setAutoSpeak(e.target.checked)} className="accent-purple-600 w-5 h-5" />
-              </div>
-
-              <div className="flex items-center justify-between pt-2 border-t border-purple-900/40">
-                <div>
-                  <span className="text-sm font-medium">Conversație continuă automată</span>
-                  <p className="text-xs text-purple-300/60">Ascultă automat replica următoare după ce asistentul termină de vorbit</p>
-                </div>
-                <input type="checkbox" checked={continuousConversation} onChange={() => toggleContinuousConversation()} className="accent-purple-600 w-5 h-5" />
-              </div>
-
-              <div className="flex items-center justify-between pt-2 border-t border-purple-900/40">
-                <div>
-                  <span className="text-sm font-medium">Activare vocală hands-free</span>
-                  <p className="text-xs text-purple-300/60">Activează ascultarea automată fără să apeși pe ecran</p>
-                </div>
-                <input type="checkbox" checked={wakeWordEnabled} onChange={() => toggleWakeWord()} className="accent-purple-600 w-5 h-5" />
-              </div>
-
-              <div className="flex items-center justify-between pt-2 border-t border-purple-900/40">
-                <div>
-                  <span className="text-sm font-medium">Control prin gesturi asistive (MediaPipe Vision)</span>
-                  <p className="text-xs text-purple-300/60">Recunoaștere locală a mișcărilor capului și mâinii prin camera frontală</p>
-                </div>
-                <input type="checkbox" checked={gesturesEnabled} onChange={(e) => setGesturesEnabled(e.target.checked)} className="accent-indigo-500 w-5 h-5" />
-              </div>
-
-              <div className="flex flex-col gap-2 pt-2 border-t border-purple-900/40">
-                <span className="text-sm font-medium">Permisiuni acces dispozitiv / telefon</span>
-                <p className="text-xs text-purple-300/60">Oferă acces punctual asistentului la resursele telefonului (doar cu acordul tău)</p>
-                <div className="flex flex-wrap gap-2 mt-1">
-                  {(["contacts", "location", "clipboard"] as const).map((res) => (
-                    <button
-                      key={res}
-                      type="button"
-                      onClick={() => {
-                        executeAgentActions([{ type: "request_device_access", resource: res }]);
-                        setActiveView("chat");
-                      }}
-                      className="px-3 py-1.5 rounded-xl bg-[#1a1533] border border-purple-800/50 text-xs text-purple-200 hover:border-purple-400 hover:text-white"
-                    >
-                      {res === "contacts" ? "Contacte telefon" : res === "location" ? "Locație curentă" : "Clipboard telefon"}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="flex flex-col gap-1.5 pt-2 border-t border-purple-900/40">
-                <span className="text-sm font-medium">Viteză redare vocală</span>
-                <input type="range" min="0.7" max="1.6" step="0.1" value={voiceSpeed} onChange={(e) => setVoiceSpeed(parseFloat(e.target.value))} className="accent-purple-600" />
-                <span className="text-xs text-purple-400">{voiceSpeed}x</span>
-              </div>
+              <button type="button" onClick={() => setActiveView("home")} className="min-h-[44px] px-3 text-xs text-purple-400 hover:text-white">Înapoi</button>
             </div>
 
-            {/* Privacy Filter Panel */}
-            <div className="bg-[#120f24] border border-purple-900/40 p-6 rounded-2xl flex flex-col gap-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h3 className="font-bold text-white text-sm flex items-center gap-2">
-                    <Shield className="w-4 h-4 text-emerald-400" />
-                    <span>Filtru de confidențialitate</span>
-                  </h3>
-                  <p className="text-xs text-purple-300/70">Maschează automat datele sensibile înainte de procesarea AI.</p>
-                </div>
-                <input
-                  type="checkbox"
-                  checked={privacyConfig.enabled}
-                  onChange={(e) => setPrivacyConfig((p) => ({ ...p, enabled: e.target.checked }))}
-                  className="accent-emerald-500 w-5 h-5"
-                />
-              </div>
+            <div role="tablist" aria-label="Secțiuni de setări" className="flex gap-2 flex-wrap">
+              {(
+                [
+                  ["voice", "Voce"],
+                  ["privacy", "Confidențialitate"],
+                  ["assistant", "Asistent"],
+                ] as const
+              ).map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  role="tab"
+                  aria-selected={settingsSection === id}
+                  onClick={() => setSettingsSection(id)}
+                  className={`min-h-[44px] px-4 rounded-xl text-sm font-semibold border ${settingsSection === id ? "bg-purple-600 border-purple-400 text-white" : "bg-[#120f24] border-purple-900/50 text-purple-200"}`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-purple-900/40 text-xs">
-                <label className="flex items-center justify-between bg-[#1a1533] px-3.5 py-2.5 rounded-xl">
-                  <span>Maschează IBAN & Carduri</span>
-                  <input
-                    type="checkbox"
-                    checked={privacyConfig.maskCardsAndIban}
-                    onChange={(e) => setPrivacyConfig((p) => ({ ...p, maskCardsAndIban: e.target.checked }))}
-                    className="accent-purple-600"
-                  />
-                </label>
-                <label className="flex items-center justify-between bg-[#1a1533] px-3.5 py-2.5 rounded-xl">
-                  <span>Maschează CNP</span>
-                  <input
-                    type="checkbox"
-                    checked={privacyConfig.maskCnp}
-                    onChange={(e) => setPrivacyConfig((p) => ({ ...p, maskCnp: e.target.checked }))}
-                    className="accent-purple-600"
-                  />
-                </label>
-                <label className="flex items-center justify-between bg-[#1a1533] px-3.5 py-2.5 rounded-xl">
-                  <span>Maschează Parole & Tokenuri</span>
-                  <input
-                    type="checkbox"
-                    checked={privacyConfig.maskSecretsAndTokens}
-                    onChange={(e) => setPrivacyConfig((p) => ({ ...p, maskSecretsAndTokens: e.target.checked }))}
-                    className="accent-purple-600"
-                  />
-                </label>
-                <label className="flex items-center justify-between bg-[#1a1533] px-3.5 py-2.5 rounded-xl">
-                  <span>Maschează Email & Telefon</span>
-                  <input
-                    type="checkbox"
-                    checked={privacyConfig.maskContacts}
-                    onChange={(e) => setPrivacyConfig((p) => ({ ...p, maskContacts: e.target.checked }))}
-                    className="accent-purple-600"
-                  />
-                </label>
-              </div>
-
-              <div className="flex flex-col gap-2 pt-2 border-t border-purple-900/40">
-                <label className="text-xs font-semibold text-purple-200">Termeni blocați personalizați (ex: nume cod proiect, firme)</label>
-                <div className="flex gap-2">
+            <div className={`bg-[#120f24] border border-purple-900/40 p-6 rounded-2xl flex flex-col gap-5 [&>*:first-child]:border-t-0 [&>*:first-child]:pt-0 ${settingsSection === "privacy" ? "hidden" : ""}`}>
+              {settingsSection === "assistant" && (
+                <div className="flex flex-col gap-1.5">
+                  <label className="text-xs font-semibold text-purple-200">Nume asistent în interfață</label>
                   <input
                     type="text"
-                    value={customBlockedInput}
-                    onChange={(e) => setCustomBlockedInput(e.target.value)}
-                    placeholder="Adaugă termen protejat..."
-                    className="flex-1 bg-[#1a1533] border border-purple-900/60 rounded-xl px-3.5 py-2 text-xs text-white focus:outline-hidden"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const val = customBlockedInput.trim();
-                      if (!val) return;
-                      setPrivacyConfig((p) => ({
-                        ...p,
-                        customBlockedTerms: Array.from(new Set([...p.customBlockedTerms, val])),
-                      }));
-                      setCustomBlockedInput("");
+                    value={assistantName}
+                    onChange={(e) => {
+                      const next = e.target.value;
+                      setAssistantName(next);
+                      localStorage.setItem("ap_assistant_name", next);
                     }}
-                    className="px-4 py-2 bg-purple-600 hover:bg-purple-500 text-white rounded-xl text-xs font-semibold"
-                  >
-                    Adaugă
-                  </button>
+                    placeholder="Ex: AP Agent, Atlas..."
+                    className="bg-[#1a1533] border border-purple-900/60 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-hidden"
+                  />
+                  <p className="text-[11px] text-purple-300/60">
+                    Arhitectura internă rulează în backend; numele introdus aici personalizează interfața și modul de adresare.
+                  </p>
                 </div>
-                {privacyConfig.customBlockedTerms.length > 0 && (
-                  <div className="flex flex-wrap gap-1.5 mt-1">
-                    {privacyConfig.customBlockedTerms.map((term) => (
+              )}
+
+              {settingsSection === "voice" && (
+                <div className="flex flex-col gap-1.5 pt-2 border-t border-purple-900/40">
+                  <label className="text-xs font-semibold text-purple-200">Profil voce sinteză (TTS)</label>
+                  <select
+                    value={voiceName}
+                    onChange={(e) => {
+                      setVoiceName(e.target.value);
+                      localStorage.setItem("ap_voice_name", e.target.value);
+                    }}
+                    className="bg-[#1a1533] border border-purple-900/60 rounded-xl px-4 py-2.5 text-sm text-white"
+                  >
+                    <option value="Charon">Charon (calm, profund)</option>
+                    <option value="Fenrir">Fenrir (ferm, analitic)</option>
+                    <option value="Puck">Puck (energic)</option>
+                    <option value="Kore">Kore (clar, feminin)</option>
+                    <option value="Zephyr">Zephyr (cald, echilibrat)</option>
+                  </select>
+                </div>
+              )}
+
+              {settingsSection === "assistant" && (
+                <div className="flex items-center justify-between pt-2 border-t border-purple-900/40">
+                  <div>
+                    <span className="text-sm font-medium">Nucleu activ în fundal (background)</span>
+                    <p className="text-xs text-purple-300/60">Menține memoria, Live Gemini și protocoalele active în fundal</p>
+                  </div>
+                  <input type="checkbox" aria-label="Nucleu activ în fundal (background)" checked={backgroundMode} onChange={(e) => setBackgroundMode(e.target.checked)} className="accent-purple-600 w-5 h-5" />
+                </div>
+              )}
+
+              {settingsSection === "voice" && (
+                <div className="flex items-center justify-between pt-2 border-t border-purple-900/40">
+                  <span className="text-sm font-medium">Răspuns vocal automat (TTS)</span>
+                  <input type="checkbox" aria-label="Răspuns vocal automat (TTS)" checked={autoSpeak} onChange={(e) => setAutoSpeak(e.target.checked)} className="accent-purple-600 w-5 h-5" />
+                </div>
+              )}
+
+              {settingsSection === "voice" && (
+                <div className="flex items-center justify-between pt-2 border-t border-purple-900/40">
+                  <div>
+                    <span className="text-sm font-medium">Conversație continuă automată</span>
+                    <p className="text-xs text-purple-300/60">Ascultă automat replica următoare după ce asistentul termină de vorbit</p>
+                  </div>
+                  <input type="checkbox" aria-label="Conversație continuă automată" checked={continuousConversation} onChange={() => toggleContinuousConversation()} className="accent-purple-600 w-5 h-5" />
+                </div>
+              )}
+
+              {settingsSection === "voice" && (
+                <div className="flex items-center justify-between pt-2 border-t border-purple-900/40">
+                  <div>
+                    <span className="text-sm font-medium">Activare vocală hands-free</span>
+                    <p className="text-xs text-purple-300/60">Activează ascultarea automată fără să apeși pe ecran</p>
+                  </div>
+                  <input type="checkbox" aria-label="Activare vocală hands-free" checked={wakeWordEnabled} onChange={() => toggleWakeWord()} className="accent-purple-600 w-5 h-5" />
+                </div>
+              )}
+
+              {settingsSection === "assistant" && (
+                <div className="flex items-center justify-between pt-2 border-t border-purple-900/40">
+                  <div>
+                    <span className="text-sm font-medium">Control prin gesturi asistive (MediaPipe Vision)</span>
+                    <p className="text-xs text-purple-300/60">Recunoaștere locală a mișcărilor capului și mâinii prin camera frontală</p>
+                  </div>
+                  <input type="checkbox" aria-label="Control prin gesturi asistive (MediaPipe Vision)" checked={gesturesEnabled} onChange={(e) => setGesturesEnabled(e.target.checked)} className="accent-indigo-500 w-5 h-5" />
+                </div>
+              )}
+
+              {settingsSection === "assistant" && (
+                <div className="flex flex-col gap-2 pt-2 border-t border-purple-900/40">
+                  <span className="text-sm font-medium">Permisiuni acces dispozitiv / telefon</span>
+                  <p className="text-xs text-purple-300/60">Oferă acces punctual asistentului la resursele telefonului (doar cu acordul tău)</p>
+                  <div className="flex flex-wrap gap-2 mt-1">
+                    {(["contacts", "location", "clipboard"] as const).map((res) => (
                       <button
-                        key={term}
-                        onClick={() =>
-                          setPrivacyConfig((p) => ({
-                            ...p,
-                            customBlockedTerms: p.customBlockedTerms.filter((t) => t !== term),
-                          }))
-                        }
-                        className="text-[11px] bg-purple-950 border border-purple-700/50 text-purple-200 px-2.5 py-1 rounded-full hover:border-rose-500"
+                        key={res}
+                        type="button"
+                        onClick={() => {
+                          executeAgentActions([{ type: "request_device_access", resource: res }]);
+                          setActiveView("chat");
+                        }}
+                        className="px-3 py-1.5 rounded-xl bg-[#1a1533] border border-purple-800/50 text-xs text-purple-200 hover:border-purple-400 hover:text-white"
                       >
-                        {term} ×
+                        {res === "contacts" ? "Contacte telefon" : res === "location" ? "Locație curentă" : "Clipboard telefon"}
                       </button>
                     ))}
                   </div>
-                )}
-              </div>
+                </div>
+              )}
+
+              {settingsSection === "voice" && (
+                <div className="flex flex-col gap-1.5 pt-2 border-t border-purple-900/40">
+                  <span className="text-sm font-medium">Viteză redare vocală</span>
+                  <input type="range" aria-label="Viteză redare vocală" min="0.7" max="1.6" step="0.1" value={voiceSpeed} onChange={(e) => setVoiceSpeed(parseFloat(e.target.value))} className="accent-purple-600" />
+                  <span className="text-xs text-purple-400">{voiceSpeed}x</span>
+                </div>
+              )}
             </div>
+
+            {/* Privacy Filter Panel */}
+            {settingsSection === "privacy" && (
+              <div className="bg-[#120f24] border border-purple-900/40 p-6 rounded-2xl flex flex-col gap-4">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h3 className="font-bold text-white text-sm flex items-center gap-2">
+                      <Shield className="w-4 h-4 text-emerald-400" />
+                      <span>Filtru de confidențialitate</span>
+                    </h3>
+                    <p className="text-xs text-purple-300/70">Maschează automat datele sensibile înainte de procesarea AI.</p>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={privacyConfig.enabled}
+                    onChange={(e) => setPrivacyConfig((p) => ({ ...p, enabled: e.target.checked }))}
+                    className="accent-emerald-500 w-5 h-5"
+                  />
+                </div>
+  
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-purple-900/40 text-xs">
+                  <label className="flex items-center justify-between bg-[#1a1533] px-3.5 py-2.5 rounded-xl">
+                    <span>Maschează IBAN & Carduri</span>
+                    <input
+                      type="checkbox"
+                      checked={privacyConfig.maskCardsAndIban}
+                      onChange={(e) => setPrivacyConfig((p) => ({ ...p, maskCardsAndIban: e.target.checked }))}
+                      className="accent-purple-600"
+                    />
+                  </label>
+                  <label className="flex items-center justify-between bg-[#1a1533] px-3.5 py-2.5 rounded-xl">
+                    <span>Maschează CNP</span>
+                    <input
+                      type="checkbox"
+                      checked={privacyConfig.maskCnp}
+                      onChange={(e) => setPrivacyConfig((p) => ({ ...p, maskCnp: e.target.checked }))}
+                      className="accent-purple-600"
+                    />
+                  </label>
+                  <label className="flex items-center justify-between bg-[#1a1533] px-3.5 py-2.5 rounded-xl">
+                    <span>Maschează Parole & Tokenuri</span>
+                    <input
+                      type="checkbox"
+                      checked={privacyConfig.maskSecretsAndTokens}
+                      onChange={(e) => setPrivacyConfig((p) => ({ ...p, maskSecretsAndTokens: e.target.checked }))}
+                      className="accent-purple-600"
+                    />
+                  </label>
+                  <label className="flex items-center justify-between bg-[#1a1533] px-3.5 py-2.5 rounded-xl">
+                    <span>Maschează Email & Telefon</span>
+                    <input
+                      type="checkbox"
+                      checked={privacyConfig.maskContacts}
+                      onChange={(e) => setPrivacyConfig((p) => ({ ...p, maskContacts: e.target.checked }))}
+                      className="accent-purple-600"
+                    />
+                  </label>
+                </div>
+  
+                <div className="flex flex-col gap-2 pt-2 border-t border-purple-900/40">
+                  <label className="text-xs font-semibold text-purple-200">Termeni blocați personalizați (ex: nume cod proiect, firme)</label>
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={customBlockedInput}
+                      onChange={(e) => setCustomBlockedInput(e.target.value)}
+                      placeholder="Adaugă termen protejat..."
+                      className="flex-1 bg-[#1a1533] border border-purple-900/60 rounded-xl px-3.5 py-2 text-xs text-white focus:outline-hidden"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const val = customBlockedInput.trim();
+                        if (!val) return;
+                        setPrivacyConfig((p) => ({
+                          ...p,
+                          customBlockedTerms: Array.from(new Set([...p.customBlockedTerms, val])),
+                        }));
+                        setCustomBlockedInput("");
+                      }}
+                      className="px-4 py-2 bg-purple-600 hover:bg-purple-500 text-white rounded-xl text-xs font-semibold"
+                    >
+                      Adaugă
+                    </button>
+                  </div>
+                  {privacyConfig.customBlockedTerms.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5 mt-1">
+                      {privacyConfig.customBlockedTerms.map((term) => (
+                        <button
+                          key={term}
+                          onClick={() =>
+                            setPrivacyConfig((p) => ({
+                              ...p,
+                              customBlockedTerms: p.customBlockedTerms.filter((t) => t !== term),
+                            }))
+                          }
+                          className="text-[11px] bg-purple-950 border border-purple-700/50 text-purple-200 px-2.5 py-1 rounded-full hover:border-rose-500"
+                        >
+                          {term} ×
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
           </div>
         )}
       </main>
