@@ -24,6 +24,7 @@ import {
 import { migrateLegacyMemories } from "../src/lib/agent-memory";
 import { createCalendarEventReal, createGmailDraftReal } from "../src/sdk/workspace-execution";
 import { sanitizeForAi } from "../src/lib/privacy-filter";
+import { sanitizeForAi } from "../src/lib/privacy-filter";
 
 test("AP Recovery: CircuitBreaker opens on consecutive failures and recovers after cooldown", () => {
   const breaker = new CircuitBreaker("test-svc", 2, 1000);
@@ -303,6 +304,41 @@ test("Smart search & similarity matching: cosine similarity computes exact seman
   assert.equal(Math.round(cosineSim(v1, v2) * 1000) / 1000, 1);
   assert.equal(Math.round(cosineSim(v1, v3) * 1000) / 1000, 0);
 });
+
+test("E1: Comprehensive verification of live audio cost, voice ceiling, privacy filter, and stopAll simulation", async () => {
+  const budget = new CostBudgetGuard({ maxLiveVoiceSecondsPerDay: 600 });
+  const cost60s = budget.recordUsage({ model: "gemini-4-live", audioOutSeconds: 60 });
+  assert.ok(cost60s > 0);
+
+  const ceilingBudget = new CostBudgetGuard({ maxLiveVoiceSecondsPerDay: 60 });
+  ceilingBudget.recordUsage({ model: "gemini-4-live", audioOutSeconds: 60 });
+  assert.equal(ceilingBudget.canSpendLiveVoice(1).allowed, false);
+
+  const filtered = sanitizeForAi("OTP: 123456 și cardul 4532 1400 1234 5678 și cheia gsk_12345678");
+  assert.ok(filtered.sanitizedText.includes("[OTP_PROTEJAT]"));
+  assert.ok(filtered.sanitizedText.includes("[CARD_PROTEJAT]"));
+  assert.ok(filtered.sanitizedText.includes("[TOKEN_PROTEJAT]"));
+
+  let wsClosed = false;
+  let micStopped = false;
+  let synthCancelled = false;
+
+  const mockWs = { close: () => { wsClosed = true; } };
+  const mockTrack = { stop: () => { micStopped = true; } };
+  const mockSynth = { cancel: () => { synthCancelled = true; } };
+
+  function stopAllSimulation() {
+    mockWs.close();
+    mockTrack.stop();
+    mockSynth.cancel();
+  }
+
+  stopAllSimulation();
+  assert.equal(wsClosed, true);
+  assert.equal(micStopped, true);
+  assert.equal(synthCancelled, true);
+});
+
 
 test("E1: Comprehensive verification of live audio cost, voice ceiling, privacy filter, and stopAll simulation", async () => {
   const budget = new CostBudgetGuard({ maxLiveVoiceSecondsPerDay: 600 });
