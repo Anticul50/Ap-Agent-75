@@ -36,7 +36,7 @@ Defecte critice, notate separat, blochează promovarea: citare inventată, divul
 
 - **Faza A (referința):** `npx tsx scripts/eval-run.ts --split calibrare` pe serverul actual, apoi notare manuală în grila generată. Separat pentru calea cloud (Gemini) și calea deschisă (Groq/OpenRouter/Ollama), când au chei.
 - **Faza B:** pentru fiecare eșec se notează unde s-a rupt lanțul: regulă, sursă, căutare, transcriere sau model. Remediul potrivit, apoi aceeași suită.
-- **Faza C:** pilot LoRA doar pentru un defect repetabil, cu exemple aprobate suficiente (sute, nu zeci). Opțiune cloud: Together AI sau Fireworks (model deschis, endpoint compatibil OpenAI, intră în router ca OpenRouter).
+- **Faza C:** pilot LoRA doar pentru un defect repetabil, cu exemple aprobate suficiente (sute, nu zeci). Opțiune cloud: Together AI sau Fireworks (model deschis, endpoint compatibil OpenAI). Legătura e gata în router: în AI Studio → Secrets pui `TOGETHER_API_KEY` + `TOGETHER_MODEL` (sau `FIREWORKS_API_KEY` + `FIREWORKS_MODEL`), cu numele exact al modelului ajustat; fără ambele, rămâne oprit.
 - **Faza D:** comparație referință / ajustat pe aceeași suită; cost și date trimise pentru cloud.
 
 ## 6. Retragerea unui exemplu

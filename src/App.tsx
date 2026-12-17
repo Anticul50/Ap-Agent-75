@@ -7,7 +7,8 @@ import { addModuleNote, addModuleStep, completeModuleStep, findModule, moduleOpe
 import React, { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import { tryQuickCommand } from "./sdk/quick-commands";
 import { getDisabledSkills, getEnabledSkills, setDisabledSkills, setEnabledSkills } from "./sdk/skills-prefs";
-const getActiveStylePayload = () => ({});
+import { getActiveStylePayload } from "./sdk/response-style-prefs";
+import { ResponseStyleSettings } from "./components/ResponseStyleSettings";
 import { preferencesForTurn } from "./sdk/preferences-profile";
 import { hunterSnapshot, upsertProspect } from "./lib/hunter-prospects";
 import { startAutoSync } from "./lib/state-sync";
@@ -3092,7 +3093,7 @@ export default function App() {
             <div className="flex items-center justify-between border-b border-purple-900/30 pb-3">
               <div>
                 <h2 className="text-xl font-bold text-white">
-                  {settingsSection === "voice" ? "Setări: voce" : settingsSection === "privacy" ? "Setări: confidențialitate" : settingsSection === "skills" ? "Setări: competențe" : settingsSection === "constitution" ? "Setări: Constituția" : "Setări: asistent"}
+                  {settingsSection === "voice" ? "Setări: voce" : settingsSection === "privacy" ? "Setări: confidențialitate" : settingsSection === "skills" ? "Setări: competențe" : settingsSection === "constitution" ? "Setări: Constituția" : settingsSection === "style" ? "Setări: stil de răspuns" : "Setări: asistent"}
                 </h2>
                 <p className="text-xs text-purple-300/70">
                   {settingsSection === "voice"
@@ -3103,6 +3104,8 @@ export default function App() {
                     ? "Ce știe să facă AP Agent. La fiecare cerere alege 1–3 potrivite; restul nu costă nimic."
                     : settingsSection === "constitution"
                     ? "Regulile după care lucrează agentul, completările tale și refuzurile ocolite"
+                    : settingsSection === "style"
+                    ? "Cum sună răspunsurile: concis, explicativ, formal sau stilurile tale"
                     : "Nume, funcționare în fundal, gesturi și accesul la telefon"}
                 </p>
               </div>
@@ -3331,7 +3334,7 @@ export default function App() {
               )}
             </div>
 
-            {settingsSection === "style" && <div className="text-purple-300 text-sm">Setări stil indisponibile.</div>}
+            {settingsSection === "style" && <ResponseStyleSettings />}
 
             {settingsSection === "constitution" && <ConstitutionSettings />}
 

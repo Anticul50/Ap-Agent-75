@@ -36,8 +36,7 @@ import { publicCatalog, registerFileSkills, renderSkillsForPrompt, selectSkillsF
 import { loadSkillsFromDir } from "./src/sdk/skills-loader.server";
 import { renderPreferencesForPrompt } from "./src/sdk/preferences-profile";
 import { renderAmendmentsForPrompt } from "./src/sdk/constitution-prefs";
-const resolveStyle = (s: any) => s || {};
-const renderStyleForPrompt = (style: any, opts: any) => "";
+import { renderStyleForPrompt, resolveStyle } from "./src/sdk/response-styles";
 import {
   fetchWeatherLive,
   fetchWebPageText,
@@ -196,7 +195,7 @@ void createDefaultProviders()
   .then((list) => {
     for (const adapter of [...list].reverse()) hybridRouter.registerAdapter(adapter, true);
     // „groqReady” = există cel puțin un model deschis (Groq, OpenRouter sau Ollama) în router.
-    groqReady = list.some((a: any) => ["groq", "openrouter", "ollama"].includes(a?.id));
+    groqReady = list.some((a: any) => ["together", "fireworks", "groq", "openrouter", "ollama"].includes(a?.id));
     if (list.length) console.log(`[router] Modele deschise: ${list.map((a: any) => a?.label || a?.id).join(", ")}`);
     if (groqReady) console.log(`[router] Groq activ pentru conversație (${(list[0] as any)?.label || "groq"}).`);
   })

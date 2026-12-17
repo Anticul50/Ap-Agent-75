@@ -31,6 +31,28 @@ export async function getGroqModelDynamic(): Promise<string | null> {
 export async function createDefaultProviders() {
   const groqApiKey = typeof process !== "undefined" ? process.env?.GROQ_API_KEY || "" : "";
   const providers: any[] = [];
+  const env = (k: string) => (typeof process !== "undefined" ? process.env?.[k] || "" : "").trim();
+
+  // Modelul TĂU ajustat în cloud (Together AI sau Fireworks), primul în ordine când există.
+  // Pornește doar cu ambele: cheia și numele exact al modelului ajustat (nu se ghicește niciun nume).
+  const tuned: Array<{ id: string; label: string; key: string; model: string; url: string }> = [
+    { id: "together", label: "Together AI", key: env("TOGETHER_API_KEY"), model: env("TOGETHER_MODEL"), url: "https://api.together.xyz/v1/chat/completions" },
+    { id: "fireworks", label: "Fireworks", key: env("FIREWORKS_API_KEY"), model: env("FIREWORKS_MODEL"), url: "https://api.fireworks.ai/inference/v1/chat/completions" },
+  ];
+  for (const t of tuned) {
+    if (!t.key || !t.model) continue;
+    providers.push(
+      new OpenAiCompatibleAdapter({
+        id: t.id as any,
+        label: `${t.label} (${t.model})`,
+        isLocal: false,
+        costPer1MTokensEur: 0, // costul real se vede în contul furnizorului
+        baseUrl: t.url,
+        apiKey: t.key,
+        model: t.model,
+      })
+    );
+  }
 
   if (groqApiKey) {
     const model = await getGroqModelDynamic();
