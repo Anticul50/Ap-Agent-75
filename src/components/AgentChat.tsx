@@ -12,8 +12,6 @@ export interface ChatMessage {
   sources?: Array<{ title: string; url: string }>;
   /** Competențele folosite pentru acest răspuns (Setări → Competențe). */
   skillsUsed?: string[];
-  /** Transparența motorului (Constituția, Art. 48): cine a răspuns, refuzuri, reluări. */
-  engineNote?: string;
   attachments?: Array<{ id: string; name: string; kind: string; detectedFormat: string }>;
 }
 
@@ -188,9 +186,6 @@ export function AgentChat({
                 </div>
               )}
 
-              {m.engineNote && (
-                <p className="text-[11px] text-slate-400 mt-1">{m.engineNote}</p>
-              )}
               {m.skillsUsed && m.skillsUsed.length > 0 && (
                 <p className="text-[11px] text-purple-300/70 mt-1">Competențe folosite: {m.skillsUsed.join(", ")}</p>
               )}
