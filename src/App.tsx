@@ -807,6 +807,16 @@ export default function App() {
     [memoryActive, memoryItems, privacyConfig]
   );
 
+  const [deviceDataVersion, setDeviceDataVersion] = useState(0);
+  useEffect(() => {
+    const bump = () => setDeviceDataVersion((v) => v + 1);
+    window.addEventListener("ap-device-data-changed", bump);
+    window.addEventListener("ap-state-synced", bump);
+    return () => {
+      window.removeEventListener("ap-device-data-changed", bump);
+      window.removeEventListener("ap-state-synced", bump);
+    };
+  }, []);
   const liveContextPayload = useMemo(
     () => ({
       memory: sanitizedLiveMemory,
@@ -814,8 +824,10 @@ export default function App() {
       tasks,
       reminders,
       routines,
+      // Se schimbă când se actualizează Hunter / modulele / regulile: Live primește datele noi pe loc.
+      deviceDataVersion,
     }),
-    [sanitizedLiveMemory, memoryEdges, tasks, reminders, routines]
+    [sanitizedLiveMemory, memoryEdges, tasks, reminders, routines, deviceDataVersion]
   );
 
   const liveInputMsgIdRef = useRef<string | null>(null);

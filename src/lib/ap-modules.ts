@@ -79,6 +79,7 @@ export function loadModuleStates(): ModuleState[] {
 function saveModuleStates(list: ModuleState[]): void {
   try {
     storage()?.setItem(KEY, JSON.stringify(list));
+    if (typeof window !== "undefined") window.dispatchEvent(new Event("ap-device-data-changed"));
   } catch {
     /* ignorăm */
   }

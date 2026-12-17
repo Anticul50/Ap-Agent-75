@@ -49,6 +49,7 @@ export function loadPreferences(): ApprovedPreference[] {
 function savePreferences(list: ApprovedPreference[]): void {
   try {
     storage()?.setItem(PREFS_KEY, JSON.stringify(list));
+    if (typeof window !== "undefined") window.dispatchEvent(new Event("ap-device-data-changed"));
   } catch {
     /* stocare indisponibilă: preferința se pierde, aplicația merge mai departe */
   }

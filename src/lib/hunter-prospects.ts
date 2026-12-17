@@ -66,6 +66,7 @@ export function loadProspects(): HunterProspect[] {
 function saveProspects(list: HunterProspect[]): void {
   try {
     storage()?.setItem(KEY, JSON.stringify(list));
+    if (typeof window !== "undefined") window.dispatchEvent(new Event("ap-device-data-changed"));
   } catch {
     /* stocare indisponibilă */
   }
