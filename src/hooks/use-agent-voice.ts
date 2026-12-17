@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { getDisabledSkills, getEnabledSkills } from "../sdk/skills-prefs";
 import { preferencesForTurn } from "../sdk/preferences-profile";
+import { hunterSnapshot } from "../lib/hunter-prospects";
 import { BROWSER_VOICE_FALLBACK, VOICE_LIVE_ONLY } from "../voice-hybrid/voice-mode";
 import type { AgentAction, MemoryItem, Reminder, Routine, Task } from "../lib/agent-types";
 import { EnergyVadEngine, type VadMetrics } from "../lib/energy-vad";
@@ -517,6 +518,7 @@ export function useAgentVoice({
           disabledSkills: getDisabledSkills(),
           enabledSkills: getEnabledSkills(),
           preferences: preferencesForTurn(),
+          hunterContext: hunterSnapshot(),
           clientTime: new Date().toISOString(),
           timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
         }),
@@ -1356,6 +1358,7 @@ export function useAgentVoice({
                 disabledSkills: getDisabledSkills(),
                 enabledSkills: getEnabledSkills(),
                 preferences: preferencesForTurn(),
+                hunterContext: hunterSnapshot(),
                 clientTime: new Date().toISOString(),
                 timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
               }),

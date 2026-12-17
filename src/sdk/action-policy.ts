@@ -14,6 +14,8 @@ const SAFE: ReadonlySet<string> = new Set([
   "add_routine",
   "save_memory", // memoria păstrează istoricul: o informație înlocuită nu se pierde
   "open_hunter",
+  "hunter_save_company", // doar lista locală de prospecți
+  "hunter_update_prospect", // etapă, pas următor, notă; nu trimite nimic nimănui
 ]);
 
 /** Acțiuni care cer confirmarea explicită a utilizatorului. */
@@ -51,6 +53,10 @@ export function describeAction(action: AgentAction): string {
       return `rețin „${action.key}”`;
     case "delete_memory":
       return `șterg din memorie „${action.key}”`;
+    case "hunter_save_company":
+      return `adaug în Hunter firma „${action.title || action.cui}”`;
+    case "hunter_update_prospect":
+      return `actualizez în Hunter firma „${action.title || action.cui}”${action.stage ? ` (etapa: ${action.stage})` : ""}`;
     case "request_device_access":
       return `citesc de pe telefon ${RESOURCE_LABEL[String(action.resource)] || "date"}`;
     case "open_hunter":

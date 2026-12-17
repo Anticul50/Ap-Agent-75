@@ -7,6 +7,7 @@ import React, { useState, useEffect, useRef, useMemo } from "react";
 import { tryQuickCommand } from "./sdk/quick-commands";
 import { getDisabledSkills, getEnabledSkills, setDisabledSkills, setEnabledSkills } from "./sdk/skills-prefs";
 import { preferencesForTurn } from "./sdk/preferences-profile";
+import { hunterSnapshot, upsertProspect } from "./lib/hunter-prospects";
 import { LearningSettings } from "./components/LearningSettings";
 import { VOICE_LIVE_ONLY } from "./voice-hybrid/voice-mode";
 import { currentPlatform, inQuietHours, nativeOpenBatterySettings, nativeSetSpeaking, nativeStartListening, nativeStopListening, onNativeEvent } from "./platform/native-bridge";
@@ -490,6 +491,25 @@ export default function App() {
         memChanged = true;
         summaries.push(`✓ Șters din memorie: ${act.key}${removedIds.size > 1 ? ` (${removedIds.size} intrări)` : ""}`);
         appendJournal("voice_delete_memory", act.key);
+      } else if ((act.type === "hunter_save_company" || act.type === "hunter_update_prospect") && (act.title || act.cui)) {
+        const r = upsertProspect({
+          name: act.title,
+          cui: act.cui,
+          stage: act.stage,
+          nextStep: act.nextStep,
+          nextDate: act.nextDate,
+          note: act.note,
+          createIfMissing: act.type === "hunter_save_company",
+        });
+        if (r.ok) {
+          const p = r.prospect;
+          summaries.push(
+            `✓ Hunter: ${p.name} ${r.created ? "adăugată" : "actualizată"} (${p.stage}${p.nextStep ? `, urmează: ${p.nextStep}${p.nextDate ? ` pe ${p.nextDate}` : ""}` : ""})`
+          );
+          appendJournal("hunter_prospect", `${p.name}: ${p.stage}`);
+        } else {
+          summaries.push(`✗ Hunter: ${r.reason}`);
+        }
       } else if (act.type === "open_hunter" && act.company) {
         const comp = act.company as CompanyProfile;
         setHunterCompany(comp);
@@ -1064,6 +1084,7 @@ export default function App() {
           disabledSkills,
           enabledSkills,
           preferences: preferencesForTurn(),
+          hunterContext: hunterSnapshot(),
           voiceName,
           clientTime: new Date().toISOString(),
           timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,

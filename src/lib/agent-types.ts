@@ -94,6 +94,8 @@ export interface AgentAction {
     | "save_memory"
     | "delete_memory"
     | "open_hunter"
+    | "hunter_save_company"
+    | "hunter_update_prospect"
     | "request_device_access";
   title?: string;
   category?: "Muncă" | "Personal" | "Sănătate" | "Sistem";
@@ -111,4 +113,10 @@ export interface AgentAction {
   relation?: string;
   company?: any;
   resource?: "contacts" | "location" | "clipboard" | "files";
+  /** Hunter: CUI-ul firmei, etapa, pasul următor (text + dată YYYY-MM-DD) și o notă. */
+  cui?: string;
+  stage?: string;
+  nextStep?: string;
+  nextDate?: string;
+  note?: string;
 }

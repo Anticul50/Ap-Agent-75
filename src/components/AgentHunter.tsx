@@ -26,6 +26,8 @@ import {
 import { exportCompaniesCsv } from "../lib/company-dossier";
 import { auth } from "../lib/firebase-client";
 import { saveHunterCompanyToCloud } from "../lib/firebase-sync";
+import { upsertProspect } from "../lib/hunter-prospects";
+import { HunterProspectsPanel } from "./HunterProspectsPanel";
 import { AgentCompanyResults } from "./AgentCompanyResults";
 import { DocumentScannerModal } from "./DocumentScannerModal";
 
@@ -200,6 +202,8 @@ export function AgentHunter({
       entry,
       ...prev.filter((s) => s.label !== entry.label),
     ]);
+    // Intră și în lista de prospecți (etapa „identificat”), pe care o vede agentul.
+    upsertProspect({ name: company.name, cui: company.cui || undefined, createIfMissing: true });
     if (auth.currentUser && company.cui) {
       const emp = company.balances?.[0]?.employees ?? 0;
       const upaBudget = emp ? calculateLaw448Obligation(emp).maxUpaAnnualSpend : 0;
@@ -660,6 +664,7 @@ export function AgentHunter({
 
       {section === "saved" && (
         <div className="bg-[#120f24] border border-purple-900/40 rounded-2xl overflow-hidden divide-y divide-purple-900/40">
+          <HunterProspectsPanel />
           {savedSearches.length === 0 ? (
             <div className="p-8 text-center text-xs text-purple-300/75">
               Nu ai salvat încă nicio căutare în Modulul Hunter. Apasă „Salvează” pe orice companie cercetată.

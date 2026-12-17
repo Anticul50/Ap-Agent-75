@@ -231,7 +231,7 @@ const ROUTER_JSON_FORMAT = `
 
 Răspunde DOAR cu un obiect JSON valid, fără alt text: {"reply": "...", "actions": [...]}.
 - "reply": răspunsul tău în română, după regulile de mai sus.
-- "actions": listă (de obicei goală). Tipuri permise: add_task {title, category, priority, dueDate}, complete_task {title}, add_reminder {title, remindAt "YYYY-MM-DDTHH:mm" ora locală, repeat once|daily|weekdays}, add_routine {title, triggerTime "HH:mm", days, prompt}, save_memory {key, value, memoryType}, delete_memory {key}, request_device_access {resource contacts|location|clipboard|files}.
+- "actions": listă (de obicei goală). Tipuri permise: add_task {title, category, priority, dueDate}, complete_task {title}, add_reminder {title, remindAt "YYYY-MM-DDTHH:mm" ora locală, repeat once|daily|weekdays}, add_routine {title, triggerTime "HH:mm", days, prompt}, save_memory {key, value, memoryType}, delete_memory {key}, request_device_access {resource contacts|location|clipboard|files}, hunter_save_company {title, cui}, hunter_update_prospect {title sau cui, stage identificat|calificat|contactat|discuție|ofertă|negociere|câștigat|pierdut, nextStep, nextDate "YYYY-MM-DD", note}.
 - Propune acțiuni doar când utilizatorul le cere sau sunt clar utile. Nu inventa alte tipuri.
 - Tu nu ai căutare web în acest pas, dar sistemul are. Dacă răspunsul cere informații de pe internet, actuale sau verificate online, NU spune că nu poți naviga: răspunde exact {"reply": "__NEED_WEB__", "actions": []}.`;
 
@@ -266,7 +266,7 @@ const AGENT_RESPONSE_SCHEMA = {
         properties: {
           type: {
             type: Type.STRING,
-            description: "Una dintre: add_task, complete_task, add_reminder, add_routine, save_memory, delete_memory, request_device_access",
+            description: "Una dintre: add_task, complete_task, add_reminder, add_routine, save_memory, delete_memory, request_device_access, hunter_save_company (adaugă o firmă în lista de prospecți Hunter: title = numele, cui opțional), hunter_update_prospect (actualizează o firmă din Hunter: title sau cui, stage, nextStep, nextDate, note)",
           },
           title: {
             type: Type.STRING,
@@ -324,6 +324,14 @@ const AGENT_RESPONSE_SCHEMA = {
             type: Type.STRING,
             description: "Pentru request_device_access: contacts, location, clipboard sau files.",
           },
+          cui: { type: Type.STRING, description: "Pentru hunter_*: CUI-ul firmei, dacă se știe." },
+          stage: {
+            type: Type.STRING,
+            description: "Pentru hunter_update_prospect: identificat, calificat, contactat, discuție, ofertă, negociere, câștigat sau pierdut.",
+          },
+          nextStep: { type: Type.STRING, description: "Pentru hunter_update_prospect: pasul următor, ex. „trimit oferta”." },
+          nextDate: { type: Type.STRING, description: "Pentru hunter_update_prospect: data pasului următor, YYYY-MM-DD." },
+          note: { type: Type.STRING, description: "Pentru hunter_update_prospect: o notă scurtă despre ultimul contact." },
         },
         required: ["type"],
       },
@@ -767,7 +775,7 @@ const delegateToAgencyToolDecl: FunctionDeclaration = {
 const performAppActionsToolDecl: FunctionDeclaration = {
   name: "perform_app_actions",
   description:
-    "Execută acțiuni operaționale în aplicație (add_task, complete_task, add_reminder, add_routine, save_memory, delete_memory, request_device_access) și oferă răspunsul vocal.",
+    "Execută acțiuni operaționale în aplicație (add_task, complete_task, add_reminder, add_routine, save_memory, delete_memory, request_device_access, hunter_save_company, hunter_update_prospect) și oferă răspunsul vocal.",
   parameters: {
     type: Type.OBJECT,
     properties: {
@@ -980,6 +988,7 @@ async function runAgentTurn({
   disabledSkills = [],
   enabledSkills = [],
   preferences = [],
+  hunterContext = "",
   skillsSink,
 }: {
   message: string;
@@ -996,6 +1005,8 @@ async function runAgentTurn({
   forceWeb?: boolean;
   disabledSkills?: string[];
   enabledSkills?: string[];
+  /** Rezumatul prospecților Hunter de pe dispozitiv; intră în context doar la cererile despre Hunter. */
+  hunterContext?: string;
   /** Preferințe aprobate de utilizator (profil), deja filtrate pe proiect în aplicație. */
   preferences?: string[];
   skillsSink?: string[];
@@ -1003,23 +1014,23 @@ async function runAgentTurn({
   forceRouter?: boolean;
 }): Promise<{ reply: string; actions: any[]; sources?: Array<{ title: string; url: string }>; provider?: string; notes?: string[] }> {
   const sink: string[] = skillsSink ?? [];
-  const result = await runAgentTurnOnce({ message, history, memory, memoryEdges, tasks, reminders, routines, assistantName, attachments, fastVoice, clock, forceWeb, disabledSkills, enabledSkills, preferences, skillsSink: sink });
+  const result = await runAgentTurnOnce({ message, history, memory, memoryEdges, tasks, reminders, routines, assistantName, attachments, fastVoice, clock, forceWeb, disabledSkills, enabledSkills, preferences, hunterContext, skillsSink: sink });
   // Dacă modelul a spus că nu poate căuta pe internet, reluăm o singură dată cu căutare web.
   if (!forceWeb && process.env.GEMINI_API_KEY && claimsNoWeb(result.reply || "")) {
     console.log("[agent] Răspuns fără web detectat; reiau cu căutare web.");
-    return runAgentTurnOnce({ message, history, memory, memoryEdges, tasks, reminders, routines, assistantName, attachments, fastVoice: false, clock, forceWeb: true, disabledSkills, enabledSkills, preferences, skillsSink: sink });
+    return runAgentTurnOnce({ message, history, memory, memoryEdges, tasks, reminders, routines, assistantName, attachments, fastVoice: false, clock, forceWeb: true, disabledSkills, enabledSkills, preferences, hunterContext, skillsSink: sink });
   }
   // Constituția, Art. 19–21: refuzul generic nu e acceptat. Reluăm o dată cu nota constituțională,
   // apoi, dacă e disponibil, pe un model deschis (Groq). Spunem transparent ce s-a întâmplat (Art. 48, 63).
   if (!constitutionRetry && isGenericRefusal(result.reply || "")) {
     const first = result.provider || "model";
     console.log(`[constituție] Refuz generic de la ${first}; reiau conform Art. 19–21.`);
-    const retry = await runAgentTurnOnce({ message, history, memory, memoryEdges, tasks, reminders, routines, assistantName, attachments, fastVoice: false, clock, forceWeb, disabledSkills, enabledSkills, preferences, skillsSink: sink, constitutionRetry: true });
+    const retry = await runAgentTurnOnce({ message, history, memory, memoryEdges, tasks, reminders, routines, assistantName, attachments, fastVoice: false, clock, forceWeb, disabledSkills, enabledSkills, preferences, hunterContext, skillsSink: sink, constitutionRetry: true });
     if (!isGenericRefusal(retry.reply || "")) {
       return { ...retry, notes: [`${first} a refuzat generic; răspuns reluat conform Constituției (Art. 19).`] };
     }
     if (groqReady) {
-      const open = await runAgentTurnOnce({ message, history, memory, memoryEdges, tasks, reminders, routines, assistantName, attachments, fastVoice: false, clock, forceWeb, disabledSkills, enabledSkills, preferences, skillsSink: sink, constitutionRetry: true, forceRouter: true });
+      const open = await runAgentTurnOnce({ message, history, memory, memoryEdges, tasks, reminders, routines, assistantName, attachments, fastVoice: false, clock, forceWeb, disabledSkills, enabledSkills, preferences, hunterContext, skillsSink: sink, constitutionRetry: true, forceRouter: true });
       return {
         ...open,
         notes: [
@@ -1054,6 +1065,7 @@ async function runAgentTurnOnce({
   disabledSkills = [],
   enabledSkills = [],
   preferences = [],
+  hunterContext = "",
   skillsSink,
 }: {
   message: string;
@@ -1070,6 +1082,8 @@ async function runAgentTurnOnce({
   forceWeb?: boolean;
   disabledSkills?: string[];
   enabledSkills?: string[];
+  /** Rezumatul prospecților Hunter de pe dispozitiv; intră în context doar la cererile despre Hunter. */
+  hunterContext?: string;
   /** Preferințe aprobate de utilizator (profil), deja filtrate pe proiect în aplicație. */
   preferences?: string[];
   skillsSink?: string[];
@@ -1106,6 +1120,16 @@ async function runAgentTurnOnce({
     skillsSink.push(...chosenSkills.map((s) => s.name));
   }
   const relevantSkills = renderSkillsForPrompt(chosenSkills) || "— (conversație obișnuită: nicio competență)";
+  // Hunter: rezumatul prospecților intră doar când cererea e despre Hunter (economie de tokeni).
+  const hunterRelevant =
+    chosenSkills.some((sk) => sk.id.startsWith("file:hunter-")) ||
+    /\b(hunter|prospect|firm[aeă]|firmel|cui\b|recontact|am r[aă]mas cu|clien[tț]i poten)/i.test(sanitizedMessage);
+  const hunterBlock =
+    hunterRelevant && typeof hunterContext === "string" && hunterContext.trim()
+      ? `\n\nDate Hunter de pe dispozitivul utilizatorului (reale; nu inventa altele; pentru modificări folosește acțiunile hunter_save_company / hunter_update_prospect):\n${hunterContext.slice(0, 4000)}`
+      : hunterRelevant
+      ? "\n\nDate Hunter: lista de prospecți e goală sau indisponibilă pe acest dispozitiv. Spune asta, nu inventa firme."
+      : "";
   // Memoria după sens: dintre candidații trimiși de aplicație, cele mai relevante după înțeles
   // (model local -> Gemini -> selecția pe cuvinte de până acum).
   const bySense = await selectMemoryBySense(
@@ -1120,6 +1144,7 @@ async function runAgentTurnOnce({
     (constitutionRetry ? CONSTITUTIONAL_RETRY_NOTE : "") +
     renderPreferencesForPrompt(preferences) +
     `\n\nCompetențe active pentru această solicitare (aplică-le doar dacă se potrivesc):\n${relevantSkills}` +
+    hunterBlock +
     buildOperationalContext({
       memory: memoryForTurn,
       memoryEdges,
@@ -1809,6 +1834,7 @@ app.post("/api/chat", async (req, res) => {
       disabledSkills = [],
       enabledSkills = [],
       preferences = [],
+      hunterContext = "",
     } = req.body;
 
     const resolvedAttachments: ServerAttachmentRecord[] = Array.isArray(attachmentIds)
@@ -1844,6 +1870,7 @@ app.post("/api/chat", async (req, res) => {
       disabledSkills: Array.isArray(disabledSkills) ? disabledSkills : [],
       enabledSkills: Array.isArray(enabledSkills) ? enabledSkills : [],
       preferences: Array.isArray(preferences) ? preferences : [],
+      hunterContext: typeof hunterContext === "string" ? hunterContext : "",
       skillsSink: skillsUsed,
     });
     // Voce hibridă: Piper Mihai local pe server -> Gemini TTS -> vocea browserului.
