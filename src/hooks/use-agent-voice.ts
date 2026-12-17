@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { getDisabledSkills } from "../sdk/skills-prefs";
+import { getDisabledSkills, getEnabledSkills } from "../sdk/skills-prefs";
 import { preferencesForTurn } from "../sdk/preferences-profile";
 import { BROWSER_VOICE_FALLBACK, VOICE_LIVE_ONLY } from "../voice-hybrid/voice-mode";
 import type { AgentAction, MemoryItem, Reminder, Routine, Task } from "../lib/agent-types";
@@ -515,6 +515,7 @@ export function useAgentVoice({
           voiceName: cfg.voiceName,
           fastVoice: true,
           disabledSkills: getDisabledSkills(),
+          enabledSkills: getEnabledSkills(),
           preferences: preferencesForTurn(),
           clientTime: new Date().toISOString(),
           timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
@@ -1353,6 +1354,7 @@ export function useAgentVoice({
                 voiceName,
                 fastVoice: true,
                 disabledSkills: getDisabledSkills(),
+                enabledSkills: getEnabledSkills(),
                 preferences: preferencesForTurn(),
                 clientTime: new Date().toISOString(),
                 timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,

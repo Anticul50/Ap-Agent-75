@@ -5,7 +5,7 @@
 
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import { tryQuickCommand } from "./sdk/quick-commands";
-import { getDisabledSkills, setDisabledSkills } from "./sdk/skills-prefs";
+import { getDisabledSkills, getEnabledSkills, setDisabledSkills, setEnabledSkills } from "./sdk/skills-prefs";
 import { preferencesForTurn } from "./sdk/preferences-profile";
 import { LearningSettings } from "./components/LearningSettings";
 import { VOICE_LIVE_ONLY } from "./voice-hybrid/voice-mode";
@@ -114,8 +114,10 @@ export default function App() {
   const [showKeyboard, setShowKeyboard] = useState(false);
   const [settingsSection, setSettingsSection] = useState<"assistant" | "voice" | "privacy" | "skills">("voice");
   // Competențe: catalogul vine de pe server; ce oprești rămâne pe dispozitiv.
-  const [skillCatalog, setSkillCatalog] = useState<Array<{ id: string; name: string; l0: string; l1: string; body: string; source: string }>>([]);
+  const [skillCatalog, setSkillCatalog] = useState<Array<{ id: string; name: string; l0: string; l1: string; body: string; source: string; defaultOff?: boolean; origin?: string }>>([]);
   const [disabledSkills, setDisabledSkillsState] = useState<string[]>(() => getDisabledSkills());
+  const [enabledSkills, setEnabledSkillsState] = useState<string[]>(() => getEnabledSkills());
+  const skillIsOn = (sk: { id: string; defaultOff?: boolean }) => (sk.defaultOff ? enabledSkills.includes(sk.id) : !disabledSkills.includes(sk.id));
   useEffect(() => {
     if (activeView !== "settings" || settingsSection !== "skills" || skillCatalog.length > 0) return;
     fetch("/api/skills")
@@ -123,7 +125,15 @@ export default function App() {
       .then((d) => setSkillCatalog(Array.isArray(d?.skills) ? d.skills : []))
       .catch(() => {});
   }, [activeView, settingsSection, skillCatalog.length]);
-  const toggleSkill = (id: string) => {
+  const toggleSkill = (id: string, defaultOff?: boolean) => {
+    if (defaultOff) {
+      setEnabledSkillsState((prev) => {
+        const next = prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id];
+        setEnabledSkills(next);
+        return next;
+      });
+      return;
+    }
     setDisabledSkillsState((prev) => {
       const next = prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id];
       setDisabledSkills(next);
@@ -1052,6 +1062,7 @@ export default function App() {
           assistantName,
           includeAudio: autoSpeak,
           disabledSkills,
+          enabledSkills,
           preferences: preferencesForTurn(),
           voiceName,
           clientTime: new Date().toISOString(),
@@ -2666,11 +2677,11 @@ export default function App() {
                 <p className="text-xs text-purple-300/70">
                   {skillCatalog.length === 0
                     ? "Încarc lista..."
-                    : `${skillCatalog.length - disabledSkills.filter((id) => skillCatalog.some((s) => s.id === id)).length} din ${skillCatalog.length} pornite.`}
+                    : `${skillCatalog.filter(skillIsOn).length} din ${skillCatalog.length} pornite. Cele externe (din dosarul skills/) pornesc oprite: citește-le înainte să le pornești.`}
                 </p>
                 <ul className="flex flex-col gap-2">
                   {skillCatalog.map((sk) => {
-                    const on = !disabledSkills.includes(sk.id);
+                    const on = skillIsOn(sk);
                     return (
                       <li key={sk.id} className="border border-purple-900/40 rounded-xl p-3 flex flex-col gap-1">
                         <label className="flex items-start justify-between gap-3 min-h-[44px]">
@@ -2682,7 +2693,7 @@ export default function App() {
                             type="checkbox"
                             aria-label={`${sk.name}: ${on ? "pornită" : "oprită"}`}
                             checked={on}
-                            onChange={() => toggleSkill(sk.id)}
+                            onChange={() => toggleSkill(sk.id, sk.defaultOff)}
                             className="accent-purple-600 w-5 h-5 shrink-0 mt-1"
                           />
                         </label>
@@ -2690,7 +2701,7 @@ export default function App() {
                           <summary className="cursor-pointer min-h-[44px] flex items-center text-xs text-purple-300">Când și cum o folosește</summary>
                           <p className="text-xs text-purple-200/80 mb-1">{sk.l1}</p>
                           <pre className="text-xs text-slate-200 whitespace-pre-wrap font-sans">{sk.body}</pre>
-                          <p className="text-[11px] text-slate-400 mt-1">{sk.source === "adaptat-ultron" ? "Adaptată după rolurile folosite de Ultron (agency-agents)." : "Competență proprie AP Agent."}</p>
+                          <p className="text-[11px] text-slate-400 mt-1">{sk.source === "adaptat-ultron" ? "Adaptată după rolurile folosite de Ultron (agency-agents)." : sk.source === "extern" ? `Externă, din ${sk.origin}. Verific-o înainte s-o pornești.` : "Competență proprie AP Agent."}</p>
                         </details>
                       </li>
                     );

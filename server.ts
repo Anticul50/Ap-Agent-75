@@ -32,7 +32,8 @@ import { buildConversationGuidance, type ClientClock } from "./src/sdk/conversat
 import { createDefaultProviders } from "./src/sdk/providers.config";
 import { rankTextsBySense, selectMemoryBySense, semanticMemoryStatus, warmUpSemanticMemory } from "./src/sdk/semantic-memory";
 import { CONSTITUTION_KERNEL, CONSTITUTIONAL_RETRY_NOTE, isGenericRefusal } from "./src/sdk/constitution";
-import { publicCatalog, renderSkillsForPrompt, selectSkillsForTurn } from "./src/sdk/skills-catalog";
+import { publicCatalog, registerFileSkills, renderSkillsForPrompt, selectSkillsForTurn } from "./src/sdk/skills-catalog";
+import { loadSkillsFromDir } from "./src/sdk/skills-loader.server";
 import { renderPreferencesForPrompt } from "./src/sdk/preferences-profile";
 import {
   fetchWeatherLive,
@@ -977,6 +978,7 @@ async function runAgentTurn({
   constitutionRetry = false,
   forceRouter = false,
   disabledSkills = [],
+  enabledSkills = [],
   preferences = [],
   skillsSink,
 }: {
@@ -993,6 +995,7 @@ async function runAgentTurn({
   clock?: ClientClock;
   forceWeb?: boolean;
   disabledSkills?: string[];
+  enabledSkills?: string[];
   /** Preferințe aprobate de utilizator (profil), deja filtrate pe proiect în aplicație. */
   preferences?: string[];
   skillsSink?: string[];
@@ -1000,23 +1003,23 @@ async function runAgentTurn({
   forceRouter?: boolean;
 }): Promise<{ reply: string; actions: any[]; sources?: Array<{ title: string; url: string }>; provider?: string; notes?: string[] }> {
   const sink: string[] = skillsSink ?? [];
-  const result = await runAgentTurnOnce({ message, history, memory, memoryEdges, tasks, reminders, routines, assistantName, attachments, fastVoice, clock, forceWeb, disabledSkills, preferences, skillsSink: sink });
+  const result = await runAgentTurnOnce({ message, history, memory, memoryEdges, tasks, reminders, routines, assistantName, attachments, fastVoice, clock, forceWeb, disabledSkills, enabledSkills, preferences, skillsSink: sink });
   // Dacă modelul a spus că nu poate căuta pe internet, reluăm o singură dată cu căutare web.
   if (!forceWeb && process.env.GEMINI_API_KEY && claimsNoWeb(result.reply || "")) {
     console.log("[agent] Răspuns fără web detectat; reiau cu căutare web.");
-    return runAgentTurnOnce({ message, history, memory, memoryEdges, tasks, reminders, routines, assistantName, attachments, fastVoice: false, clock, forceWeb: true, disabledSkills, preferences, skillsSink: sink });
+    return runAgentTurnOnce({ message, history, memory, memoryEdges, tasks, reminders, routines, assistantName, attachments, fastVoice: false, clock, forceWeb: true, disabledSkills, enabledSkills, preferences, skillsSink: sink });
   }
   // Constituția, Art. 19–21: refuzul generic nu e acceptat. Reluăm o dată cu nota constituțională,
   // apoi, dacă e disponibil, pe un model deschis (Groq). Spunem transparent ce s-a întâmplat (Art. 48, 63).
   if (!constitutionRetry && isGenericRefusal(result.reply || "")) {
     const first = result.provider || "model";
     console.log(`[constituție] Refuz generic de la ${first}; reiau conform Art. 19–21.`);
-    const retry = await runAgentTurnOnce({ message, history, memory, memoryEdges, tasks, reminders, routines, assistantName, attachments, fastVoice: false, clock, forceWeb, disabledSkills, preferences, skillsSink: sink, constitutionRetry: true });
+    const retry = await runAgentTurnOnce({ message, history, memory, memoryEdges, tasks, reminders, routines, assistantName, attachments, fastVoice: false, clock, forceWeb, disabledSkills, enabledSkills, preferences, skillsSink: sink, constitutionRetry: true });
     if (!isGenericRefusal(retry.reply || "")) {
       return { ...retry, notes: [`${first} a refuzat generic; răspuns reluat conform Constituției (Art. 19).`] };
     }
     if (groqReady) {
-      const open = await runAgentTurnOnce({ message, history, memory, memoryEdges, tasks, reminders, routines, assistantName, attachments, fastVoice: false, clock, forceWeb, disabledSkills, preferences, skillsSink: sink, constitutionRetry: true, forceRouter: true });
+      const open = await runAgentTurnOnce({ message, history, memory, memoryEdges, tasks, reminders, routines, assistantName, attachments, fastVoice: false, clock, forceWeb, disabledSkills, enabledSkills, preferences, skillsSink: sink, constitutionRetry: true, forceRouter: true });
       return {
         ...open,
         notes: [
@@ -1049,6 +1052,7 @@ async function runAgentTurnOnce({
   constitutionRetry = false,
   forceRouter = false,
   disabledSkills = [],
+  enabledSkills = [],
   preferences = [],
   skillsSink,
 }: {
@@ -1065,6 +1069,7 @@ async function runAgentTurnOnce({
   clock?: ClientClock;
   forceWeb?: boolean;
   disabledSkills?: string[];
+  enabledSkills?: string[];
   /** Preferințe aprobate de utilizator (profil), deja filtrate pe proiect în aplicație. */
   preferences?: string[];
   skillsSink?: string[];
@@ -1093,6 +1098,7 @@ async function runAgentTurnOnce({
   // Competențele: 0–3 alese pentru cerere (cuvinte-cheie + sens); doar ele intră complet în context.
   const chosenSkills = await selectSkillsForTurn(sanitizedMessage, {
     disabled: Array.isArray(disabledSkills) ? disabledSkills.map(String) : [],
+    enabled: Array.isArray(enabledSkills) ? enabledSkills.map(String) : [],
     rank: (q, texts) => rankTextsBySense(q, texts, (t) => embedTextCached(t, "skills-sense")),
   });
   if (skillsSink) {
@@ -1770,6 +1776,13 @@ app.post("/api/media/ingest", (req, res) => {
   });
 });
 
+// Competențele din dosarul skills/ (SKILL.md): doar text, nimic nu se rulează.
+{
+  const { skills: fileSkills, errors: skillErrors } = loadSkillsFromDir(path.join(process.cwd(), "skills"));
+  const added = registerFileSkills(fileSkills);
+  console.log(`[competențe] ${added} din dosarul skills/` + (skillErrors.length ? `; ignorate: ${skillErrors.join("; ")}` : ""));
+}
+
 // Catalogul de competențe (pentru Setări → Competențe).
 app.get("/api/skills", (_req, res) => {
   res.json({ skills: publicCatalog() });
@@ -1794,6 +1807,7 @@ app.post("/api/chat", async (req, res) => {
       clientTime,
       timeZone,
       disabledSkills = [],
+      enabledSkills = [],
       preferences = [],
     } = req.body;
 
@@ -1828,6 +1842,7 @@ app.post("/api/chat", async (req, res) => {
       fastVoice: Boolean(fastVoice),
       clock: { clientTime, timeZone },
       disabledSkills: Array.isArray(disabledSkills) ? disabledSkills : [],
+      enabledSkills: Array.isArray(enabledSkills) ? enabledSkills : [],
       preferences: Array.isArray(preferences) ? preferences : [],
       skillsSink: skillsUsed,
     });

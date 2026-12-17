@@ -12,7 +12,7 @@
  */
 import { CORE_OPERATIONAL_SKILLS } from "../lib/operational-skills";
 
-export type SkillSource = "ap-agent" | "adaptat-ultron";
+export type SkillSource = "ap-agent" | "adaptat-ultron" | "extern";
 
 export interface CatalogSkill {
   id: string;
@@ -24,6 +24,10 @@ export interface CatalogSkill {
   /** Cuvinte care o aleg sigur, chiar fără căutarea după sens. */
   triggers: string[];
   source: SkillSource;
+  /** Pornită doar dacă utilizatorul o activează (competențele externe, din dosarul skills/). */
+  defaultOff?: boolean;
+  /** De unde a fost încărcată: „încorporată” sau calea din skills/. */
+  origin?: string;
 }
 
 const ADAPTED: CatalogSkill[] = [
@@ -264,8 +268,22 @@ const EXISTING: CatalogSkill[] = CORE_OPERATIONAL_SKILLS.map((s) => ({
 
 export const SKILL_CATALOG: CatalogSkill[] = [...EXISTING, ...ADAPTED];
 
+/**
+ * Competențele din dosarul skills/ (fișiere SKILL.md), încărcate pe server la pornire.
+ * Un id deja existent nu e suprascris: cele încorporate au prioritate.
+ */
+export function registerFileSkills(list: CatalogSkill[]): number {
+  let added = 0;
+  for (const sk of list) {
+    if (SKILL_CATALOG.some((x) => x.id === sk.id)) continue;
+    SKILL_CATALOG.push(sk);
+    added++;
+  }
+  return added;
+}
+
 export function publicCatalog() {
-  return SKILL_CATALOG.map(({ id, name, l0, l1, body, categories, source }) => ({
+  return SKILL_CATALOG.map(({ id, name, l0, l1, body, categories, source, defaultOff, origin }) => ({
     id,
     name,
     l0,
@@ -273,6 +291,8 @@ export function publicCatalog() {
     body,
     categories,
     source,
+    defaultOff: Boolean(defaultOff),
+    origin: origin || "încorporată",
   }));
 }
 
@@ -292,6 +312,8 @@ export async function selectSkillsForTurn(
   query: string,
   opts: {
     disabled?: string[];
+    /** Competențele oprite implicit pe care utilizatorul le-a pornit. */
+    enabled?: string[];
     limit?: number;
     rank?: (query: string, texts: string[]) => Promise<number[] | null>;
     minScore?: number;
@@ -299,7 +321,8 @@ export async function selectSkillsForTurn(
 ): Promise<CatalogSkill[]> {
   const limit = opts.limit ?? 3;
   const disabled = new Set(opts.disabled ?? []);
-  const pool = SKILL_CATALOG.filter((s) => !disabled.has(s.id));
+  const enabled = new Set(opts.enabled ?? []);
+  const pool = SKILL_CATALOG.filter((s) => (s.defaultOff ? enabled.has(s.id) : !disabled.has(s.id)));
   const q = fold(query);
   if (q.trim().split(/\s+/).length < 3) {
     // Mesaje foarte scurte: doar potrivire exactă pe cuvinte-cheie.
