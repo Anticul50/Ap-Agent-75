@@ -3,10 +3,6 @@ import { getAmendments } from "../sdk/constitution-prefs";
 import { modulesSnapshot } from "../lib/ap-modules";
 import { getDisabledSkills, getEnabledSkills } from "../sdk/skills-prefs";
 import { preferencesForTurn } from "../sdk/preferences-profile";
-import { googleSnapshot } from "../lib/google-workspace";
-import { whatsappSnapshot } from "../lib/whatsapp";
-import { tendersSnapshot } from "../lib/tenders";
-import { grantsSummary } from "../lib/device-grants";
 import { hunterSnapshot } from "../lib/hunter-prospects";
 import { useRef, useState, useEffect, useCallback } from "react";
 import { getActiveStylePayload } from "../sdk/response-style-prefs";
@@ -217,11 +213,9 @@ export function useGeminiLive({
           routines: contextPayload.routines || [],
           disabledSkills: getDisabledSkills(),
           enabledSkills: getEnabledSkills(),
-          preferences: [...preferencesForTurn(), grantsSummary()].filter(Boolean),
-          recentConversation: (contextRef.current as any)?.getRecentConversation?.() || [],
+          preferences: preferencesForTurn(),
           hunterContext: hunterSnapshot(),
           modulesContext: modulesSnapshot(),
-          googleContext: [googleSnapshot(), whatsappSnapshot(), tendersSnapshot()].filter(Boolean).join("\n\n"),
           constitutionAmendments: getAmendments(),
         })
       );
@@ -356,11 +350,9 @@ export function useGeminiLive({
                   routines: contextRef.current.routines || [],
                   disabledSkills: getDisabledSkills(),
                   enabledSkills: getEnabledSkills(),
-                  preferences: [...preferencesForTurn(), grantsSummary()].filter(Boolean),
-                  recentConversation: (contextRef.current as any)?.getRecentConversation?.() || [],
+                  preferences: preferencesForTurn(),
                   hunterContext: hunterSnapshot(),
                   modulesContext: modulesSnapshot(),
-                  googleContext: [googleSnapshot(), whatsappSnapshot(), tendersSnapshot()].filter(Boolean).join("\n\n"),
                   constitutionAmendments: getAmendments(),
                 })
               );

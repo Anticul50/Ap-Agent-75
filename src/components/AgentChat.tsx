@@ -1,6 +1,5 @@
 import React from "react";
 import { FeedbackBox } from "./FeedbackBox";
-import { ExportButtons } from "./ExportButtons";
 import { RuleSuggestion } from "./RuleSuggestion";
 import { looksLikeStandingRule, ruleTextFrom } from "../sdk/correction-detect";
 import { Check, ExternalLink, FileText, Film, Image as ImageIcon, Mic, Radio, Send, Shield, Volume2, VolumeX } from "lucide-react";
@@ -208,9 +207,6 @@ export function AgentChat({
                     m.ruleSuggestion || (prev?.role === "user" && looksLikeStandingRule(prev.text) ? ruleTextFrom(prev.text) : "");
                   return suggestion && mi === messages.length - 1 ? <RuleSuggestion initial={suggestion} /> : null;
                 })()}
-              {m.role === "model" && m.text.length > 600 && (
-                <ExportButtons title={(m.text.split("\n")[0] || "Răspuns AP Agent").replace(/^Gata:\s*/, "").slice(0, 80)} text={m.text.replace(/^Gata:[^\n]*\n+/, "")} />
-              )}
               {m.role === "model" && mi > 0 && mi >= messages.length - 2 && (
                 <FeedbackBox
                   request={[...messages.slice(0, mi)].reverse().find((x) => x.role === "user")?.text || ""}
