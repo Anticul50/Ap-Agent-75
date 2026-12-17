@@ -5,7 +5,8 @@
 import crypto from "node:crypto";
 import type { NextFunction, Request, Response } from "express";
 
-const OPEN_PATHS = new Set(["/api/health", "/api/access/status"]);
+// /api/whatsapp/webhook: Meta nu are cheia AP; se verifică prin token (GET) și semnătura HMAC (POST).
+const OPEN_PATHS = new Set(["/api/health", "/api/access/status", "/api/whatsapp/webhook"]);
 
 export function accessKeyConfigured(): boolean {
   return Boolean((process.env.AP_ACCESS_KEY || "").trim());

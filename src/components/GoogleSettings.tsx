@@ -63,9 +63,8 @@ export function GoogleSettings() {
       <div>
         <h3 className="text-base font-bold text-white">Gmail și Google Calendar</h3>
         <p className="text-sm text-purple-200/80 mt-1">
-          Agentul vede agenda pe 7 zile și e-mailurile necitite din ultimele 7 zile. Poate adăuga întâlniri și poate pregăti
-          <strong> ciorne</strong> de răspuns. <strong>Nu trimite niciodată un e-mail</strong>: ciorna o verifici și o trimiți tu din Gmail.
-          Pentru orice adăugare îți cere „da”.
+          Agentul vede agenda pe 7 zile și e-mailurile necitite din ultimele 7 zile. Poate adăuga întâlniri, poate pregăti
+          ciorne și poate <strong>trimite</strong> e-mailuri. <strong>Înainte de orice trimitere îți citește destinatarul și textul și așteaptă „da”-ul tău.</strong>
         </p>
       </div>
 

@@ -32,6 +32,8 @@ const CONFIRM: ReadonlySet<string> = new Set([
   "request_device_access", // contacte, locație, clipboard, fișiere de pe telefon
   "calendar_add", // scrie în calendarul Google real al utilizatorului
   "gmail_draft", // ciornă în Gmail (nu se trimite niciodată automat)
+  "gmail_send", // trimite un e-mail în numele utilizatorului
+  "whatsapp_send", // trimite pe WhatsApp Business în numele utilizatorului
 ]);
 
 export function classifyAction(action: AgentAction): ActionRisk {
@@ -85,6 +87,10 @@ export function describeAction(action: AgentAction): string {
       return `adaug în Google Calendar „${action.title}”${action.remindAt ? ` (${String(action.remindAt).replace("T", ", ora ")})` : ""}`;
     case "gmail_draft":
       return `pregătesc în Gmail o ciornă${action.to ? ` către ${action.to}` : ""}${action.title ? ` cu subiectul „${action.title}”` : ""} (nu o trimit)`;
+    case "gmail_send":
+      return `TRIMIT e-mailul către ${action.to}${action.title ? `, subiect „${action.title}”` : ""}: „${String(action.value || "").slice(0, 160)}”`;
+    case "whatsapp_send":
+      return `TRIMIT pe WhatsApp către ${action.title || action.to}: „${String(action.value || "").slice(0, 160)}”`;
     case "whatsapp_message":
       return `deschid WhatsApp cu mesajul pentru ${action.title || action.to || "contactul ales"} (îl trimiți tu)`;
     case "request_device_access":

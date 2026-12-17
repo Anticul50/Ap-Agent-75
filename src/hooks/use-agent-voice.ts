@@ -5,6 +5,7 @@ import { getDisabledSkills, getEnabledSkills } from "../sdk/skills-prefs";
 import { getActiveStylePayload } from "../sdk/response-style-prefs";
 import { preferencesForTurn } from "../sdk/preferences-profile";
 import { googleSnapshot } from "../lib/google-workspace";
+import { whatsappSnapshot } from "../lib/whatsapp";
 import { grantsSummary } from "../lib/device-grants";
 import { hunterSnapshot } from "../lib/hunter-prospects";
 import { BROWSER_VOICE_FALLBACK, VOICE_LIVE_ONLY } from "../voice-hybrid/voice-mode";
@@ -525,7 +526,7 @@ export function useAgentVoice({
           preferences: [...preferencesForTurn(), grantsSummary()].filter(Boolean),
           hunterContext: hunterSnapshot(),
           modulesContext: modulesSnapshot(),
-          googleContext: googleSnapshot(),
+          googleContext: [googleSnapshot(), whatsappSnapshot()].filter(Boolean).join("\n\n"),
           constitutionAmendments: getAmendments(),
           responseStyle: getActiveStylePayload(),
           clientTime: new Date().toISOString(),
@@ -1370,7 +1371,7 @@ export function useAgentVoice({
                 preferences: [...preferencesForTurn(), grantsSummary()].filter(Boolean),
                 hunterContext: hunterSnapshot(),
                 modulesContext: modulesSnapshot(),
-                googleContext: googleSnapshot(),
+                googleContext: [googleSnapshot(), whatsappSnapshot()].filter(Boolean).join("\n\n"),
                 constitutionAmendments: getAmendments(),
                 responseStyle: getActiveStylePayload(),
                 clientTime: new Date().toISOString(),

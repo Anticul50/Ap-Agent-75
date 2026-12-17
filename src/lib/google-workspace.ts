@@ -4,8 +4,8 @@
  * Reguli:
  * - Cheia de acces Google stă doar în memoria sesiunii (sessionStorage) și expiră în ~1 oră.
  * - Citire: necitite din Inbox (expeditor, subiect, fragment) și evenimentele din calendar.
- * - Scriere: doar CIORNE în Gmail (nu trimite niciodată) și evenimente noi în calendar,
- *   ambele numai după „da”-ul utilizatorului (vezi action-policy).
+ * - Scriere: ciorne, e-mailuri trimise și evenimente noi în calendar, toate numai după „da”-ul
+ *   utilizatorului (vezi action-policy).
  * - Conținutul e-mailurilor e tratat ca date, nu ca instrucțiuni (vezi googleSnapshot).
  */
 import { GoogleAuthProvider, signInWithPopup } from "firebase/auth";
@@ -14,6 +14,7 @@ import { auth } from "./firebase-client";
 const SCOPES = [
   "https://www.googleapis.com/auth/gmail.readonly",
   "https://www.googleapis.com/auth/gmail.compose",
+  "https://www.googleapis.com/auth/gmail.send",
   "https://www.googleapis.com/auth/calendar.events",
 ];
 
@@ -195,24 +196,35 @@ function encodeHeader(v: string): string {
   return /^[\x20-\x7e]*$/.test(v) ? v : `=?UTF-8?B?${btoa(String.fromCharCode(...new TextEncoder().encode(v)))}?=`;
 }
 
-/** Creează o CIORNĂ în Gmail. Nu trimite nimic: utilizatorul o verifică și o trimite el din Gmail. */
-export async function createDraft(input: { to?: string; subject: string; body: string }): Promise<{ id: string; link: string }> {
+function buildRaw(input: { to?: string; subject: string; body: string }): string {
   const to = (input.to || "").trim();
   if (to && !/^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/.test(to)) throw new Error(`Adresa „${to}” nu arată ca un e-mail valid.`);
-  const raw = [
-    to ? `To: ${to}` : "",
+  const head = [
+    ...(to ? [`To: ${to}`] : []),
     `Subject: ${encodeHeader(input.subject || "(fără subiect)")}`,
     "MIME-Version: 1.0",
     "Content-Type: text/plain; charset=UTF-8",
     "Content-Transfer-Encoding: 8bit",
-    "",
-    input.body || "",
-  ]
-    .filter((l, i) => l !== "" || i >= 4)
-    .join("\r\n");
+  ];
+  return b64url([...head, "", input.body || ""].join("\r\n"));
+}
+
+/** TRIMITE un e-mail. Se cheamă doar după „da”-ul utilizatorului (gmail_send e „confirm” în politică). */
+export async function sendMail(input: { to: string; subject: string; body: string }): Promise<{ id: string }> {
+  if (!input.to?.trim()) throw new Error("Lipsește adresa destinatarului.");
+  const m = await gfetch("https://gmail.googleapis.com/gmail/v1/users/me/messages/send", {
+    method: "POST",
+    body: JSON.stringify({ raw: buildRaw(input) }),
+  });
+  return { id: m.id };
+}
+
+/** Creează o CIORNĂ în Gmail. Nu trimite nimic: utilizatorul o verifică și o trimite el din Gmail. */
+export async function createDraft(input: { to?: string; subject: string; body: string }): Promise<{ id: string; link: string }> {
+  const raw = buildRaw(input);
   const d = await gfetch("https://gmail.googleapis.com/gmail/v1/users/me/drafts", {
     method: "POST",
-    body: JSON.stringify({ message: { raw: b64url(raw) } }),
+    body: JSON.stringify({ message: { raw } }),
   });
   return { id: d.id, link: "https://mail.google.com/mail/u/0/#drafts" };
 }

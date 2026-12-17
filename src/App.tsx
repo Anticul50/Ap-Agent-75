@@ -16,9 +16,10 @@ import { OFFLINE_CAPABILITIES, drainQueue, enqueueRequest, isNetworkError, isOff
 import { LearningSettings } from "./components/LearningSettings";
 import { ConstitutionSettings } from "./components/ConstitutionSettings";
 import { AccessKeySettings } from "./components/AccessKeySettings";
-import { createDraft, createEvent, googleSnapshot, refreshGoogle } from "./lib/google-workspace";
+import { createDraft, createEvent, googleSnapshot, refreshGoogle, sendMail } from "./lib/google-workspace";
 import { GoogleSettings } from "./components/GoogleSettings";
-import { whatsappUrl, normalizePhone } from "./lib/whatsapp";
+import { WhatsappSettings } from "./components/WhatsappSettings";
+import { whatsappUrl, normalizePhone, refreshWaInbox, sendWhatsappBusiness, whatsappSnapshot } from "./lib/whatsapp";
 import { grantsSummary, isGranted, recordGrant } from "./lib/device-grants";
 import { VoiceDiagnostics } from "./components/VoiceDiagnostics";
 import { WorkPanel } from "./components/WorkPanel";
@@ -154,13 +155,19 @@ export default function App() {
   // Gmail + Calendar: reîmprospătare la pornire, la revenirea în aplicație și la 10 minute (doar dacă e conectat).
   useEffect(() => {
     void refreshGoogle();
+    void refreshWaInbox();
     const t = window.setInterval(() => void refreshGoogle(), 10 * 60_000);
+    const tw = window.setInterval(() => void refreshWaInbox(), 2 * 60_000);
     const onVis = () => {
-      if (document.visibilityState === "visible") void refreshGoogle();
+      if (document.visibilityState === "visible") {
+        void refreshGoogle();
+        void refreshWaInbox();
+      }
     };
     document.addEventListener("visibilitychange", onVis);
     return () => {
       window.clearInterval(t);
+      window.clearInterval(tw);
       document.removeEventListener("visibilitychange", onVis);
     };
   }, []);
@@ -625,6 +632,30 @@ export default function App() {
           void createDraft({ to: act.to, subject, body })
             .then(() => appendJournal("gmail_draft", `${act.to || "fără destinatar"}: ${subject}`))
             .catch((e) => setVoiceError(`Nu am putut crea ciorna: ${e?.message || e}`));
+        }
+      } else if (act.type === "whatsapp_send") {
+        const text = String(act.value || "").trim();
+        const to = String(act.to || act.title || "").trim();
+        if (!text || !to) {
+          summaries.push("✗ Pentru WhatsApp îmi trebuie destinatarul și textul");
+        } else {
+          summaries.push(`✓ Trimit pe WhatsApp Business către ${act.title || to}`);
+          void sendWhatsappBusiness(to, text).then((r) => {
+            if (r.ok) appendJournal("whatsapp_send", `${act.title || to}: ${text.slice(0, 80)}`);
+            else setVoiceError(`WhatsApp: ${r.error}`);
+          });
+        }
+      } else if (act.type === "gmail_send") {
+        const to = String(act.to || "").trim();
+        const subject = String(act.title || "").trim();
+        const body = String(act.value || "").trim();
+        if (!to || !body) {
+          summaries.push("✗ Pentru e-mail îmi trebuie adresa și textul");
+        } else {
+          summaries.push(`✓ Trimit e-mailul către ${to}`);
+          void sendMail({ to, subject, body })
+            .then(() => appendJournal("gmail_send", `${to}: ${subject}`))
+            .catch((e) => setVoiceError(`Nu am putut trimite e-mailul: ${e?.message || e}`));
         }
       } else if (act.type === "whatsapp_message") {
         const text = String(act.value || "").trim();
@@ -1595,7 +1626,7 @@ export default function App() {
           preferences: [...preferencesForTurn(), grantsSummary()].filter(Boolean),
           hunterContext: hunterSnapshot(),
           modulesContext: modulesSnapshot(),
-          googleContext: googleSnapshot(),
+          googleContext: [googleSnapshot(), whatsappSnapshot()].filter(Boolean).join("\n\n"),
           constitutionAmendments: getAmendments(),
           responseStyle: getActiveStylePayload(),
           voiceName,
@@ -2188,7 +2219,7 @@ export default function App() {
                         { section: "style", label: "Stil de răspuns", Icon: MessageSquare },
                         { section: "skills", label: "Competențe", Icon: Sparkles },
                         { section: "constitution", label: "Constituția", Icon: Shield },
-                        { section: "google", label: "Gmail și Calendar", Icon: Mail },
+                        { section: "google", label: "Gmail, Calendar, WhatsApp", Icon: Mail },
                       ] as const
                     ).map(({ section, label, Icon }) => {
                       const current = activeView === "settings" && settingsSection === section;
@@ -3234,7 +3265,7 @@ export default function App() {
             <div className="flex items-center justify-between border-b border-purple-900/30 pb-3">
               <div>
                 <h2 className="text-xl font-bold text-white">
-                  {settingsSection === "voice" ? "Setări: voce" : settingsSection === "privacy" ? "Setări: confidențialitate" : settingsSection === "skills" ? "Setări: competențe" : settingsSection === "constitution" ? "Setări: Constituția" : settingsSection === "google" ? "Setări: Gmail și Calendar" : settingsSection === "style" ? "Setări: stil de răspuns" : "Setări: asistent"}
+                  {settingsSection === "voice" ? "Setări: voce" : settingsSection === "privacy" ? "Setări: confidențialitate" : settingsSection === "skills" ? "Setări: competențe" : settingsSection === "constitution" ? "Setări: Constituția" : settingsSection === "google" ? "Setări: Gmail, Calendar, WhatsApp" : settingsSection === "style" ? "Setări: stil de răspuns" : "Setări: asistent"}
                 </h2>
                 <p className="text-xs text-purple-300/70">
                   {settingsSection === "voice"
@@ -3244,7 +3275,7 @@ export default function App() {
                     : settingsSection === "skills"
                     ? "Ce știe să facă AP Agent. La fiecare cerere alege 1–3 potrivite; restul nu costă nimic."
                     : settingsSection === "google"
-                    ? "Agenda și e-mailurile necitite; întâlniri noi și ciorne, doar cu „da”-ul tău"
+                    ? "Agenda, e-mailurile și WhatsApp Business; orice trimitere doar cu „da”-ul tău"
                     : settingsSection === "constitution"
                     ? "Regulile după care lucrează agentul, completările tale și refuzurile ocolite"
                     : settingsSection === "style"
@@ -3504,6 +3535,7 @@ export default function App() {
             {settingsSection === "constitution" && <ConstitutionSettings />}
 
             {settingsSection === "google" && <GoogleSettings />}
+            {settingsSection === "google" && <WhatsappSettings />}
 
             {settingsSection === "skills" && (
               <section aria-label="Competențe" className="bg-[#120f24] border border-purple-900/40 p-4 rounded-2xl flex flex-col gap-3">

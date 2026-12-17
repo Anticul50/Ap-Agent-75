@@ -106,6 +106,8 @@ export interface AgentAction {
     | "calendar_add"
     | "gmail_draft"
     | "whatsapp_message"
+    | "whatsapp_send"
+    | "gmail_send"
     | "request_device_access";
   title?: string;
   category?: "Muncă" | "Personal" | "Sănătate" | "Sistem";
