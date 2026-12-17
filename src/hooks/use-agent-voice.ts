@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { getDisabledSkills } from "../sdk/skills-prefs";
 import { getActiveStylePayload } from "../sdk/response-style-prefs";
-import { getCustomSkills } from "../sdk/custom-skills-prefs";
 import { BROWSER_VOICE_FALLBACK, VOICE_LIVE_ONLY } from "../voice-hybrid/voice-mode";
 import type { AgentAction, MemoryItem, Reminder, Routine, Task } from "../lib/agent-types";
 import { EnergyVadEngine, type VadMetrics } from "../lib/energy-vad";
@@ -517,7 +516,6 @@ export function useAgentVoice({
           fastVoice: true,
           disabledSkills: getDisabledSkills(),
           responseStyle: getActiveStylePayload(),
-          customSkills: getCustomSkills(),
           clientTime: new Date().toISOString(),
           timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
         }),
@@ -1356,7 +1354,6 @@ export function useAgentVoice({
                 fastVoice: true,
                 disabledSkills: getDisabledSkills(),
                 responseStyle: getActiveStylePayload(),
-                customSkills: getCustomSkills(),
                 clientTime: new Date().toISOString(),
                 timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
               }),

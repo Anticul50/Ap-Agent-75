@@ -1,7 +1,5 @@
 import { useRef, useState, useEffect, useCallback } from "react";
 import { getActiveStylePayload } from "../sdk/response-style-prefs";
-import { getDisabledSkills } from "../sdk/skills-prefs";
-import { getCustomSkills } from "../sdk/custom-skills-prefs";
 import type { AgentAction } from "../lib/agent-types";
 
 export interface LiveContextPayload {
@@ -207,8 +205,6 @@ export function useGeminiLive({
           tasks: contextPayload.tasks || [],
           reminders: contextPayload.reminders || [],
           routines: contextPayload.routines || [],
-          disabledSkills: getDisabledSkills(),
-          customSkills: getCustomSkills(),
         })
       );
     } catch {}
@@ -340,8 +336,6 @@ export function useGeminiLive({
                   tasks: contextRef.current.tasks || [],
                   reminders: contextRef.current.reminders || [],
                   routines: contextRef.current.routines || [],
-                  disabledSkills: getDisabledSkills(),
-                  customSkills: getCustomSkills(),
                 })
               );
             } catch {}
