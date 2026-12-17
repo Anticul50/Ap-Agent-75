@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { CheckCircle2, Circle, Loader2, Trash2, XCircle } from "lucide-react";
 import type { WorkJob } from "../sdk/deep-work";
 import { deleteWork, listWork, markWorkSeen, seenWork } from "../lib/work-client";
+import { ExportButtons } from "./ExportButtons";
 
 /**
  * „Lucru în fundal” pe Acasă: sarcinile mari, pas cu pas. Când una e gata, rezultatul intră în chat
@@ -125,6 +126,12 @@ export function WorkPanel({ onDone }: { onDone: (job: WorkJob) => void }) {
                   </ol>
                   {j.verification && <p className="text-emerald-300/90">{j.verification}</p>}
                   {j.result && <div className="whitespace-pre-wrap text-sm text-purple-100 border-t border-purple-900/40 pt-2">{j.result}</div>}
+                  {j.result && (
+                    <ExportButtons
+                      title={j.title}
+                      text={`${j.result}${j.sources.length ? `\n\n## Surse\n${j.sources.map((s, i) => `${i + 1}. ${s.title} — ${s.url}`).join("\n")}` : ""}`}
+                    />
+                  )}
                   {j.sources.length > 0 && (
                     <ol className="list-decimal pl-5 flex flex-col gap-0.5">
                       {j.sources.map((s, i) => (
