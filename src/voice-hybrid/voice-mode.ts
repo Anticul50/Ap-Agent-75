@@ -11,7 +11,7 @@
 export type VoiceMode = "live-only" | "hybrid";
 
 export const VOICE_MODE: VoiceMode = "hybrid";
-export const VOICE_LIVE_ONLY = VOICE_MODE === "live-only";
+export const VOICE_LIVE_ONLY: boolean = (VOICE_MODE as VoiceMode) === "live-only";
 
 /**
  * Vocea telefonului ca ultimă rezervă. Oprită: răspunsul rămâne scris pe ecran dacă nici Mihai,
