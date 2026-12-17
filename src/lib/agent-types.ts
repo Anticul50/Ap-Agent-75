@@ -105,6 +105,7 @@ export interface AgentAction {
     | "restore_chat"
     | "calendar_add"
     | "gmail_draft"
+    | "whatsapp_message"
     | "request_device_access";
   title?: string;
   category?: "Muncă" | "Personal" | "Sănătate" | "Sistem";
@@ -128,6 +129,6 @@ export interface AgentAction {
   nextStep?: string;
   nextDate?: string;
   note?: string;
-  /** gmail_draft: destinatarul ciornei. */
+  /** gmail_draft: adresa destinatarului; whatsapp_message: numărul de telefon. */
   to?: string;
 }

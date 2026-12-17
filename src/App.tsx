@@ -18,6 +18,7 @@ import { ConstitutionSettings } from "./components/ConstitutionSettings";
 import { AccessKeySettings } from "./components/AccessKeySettings";
 import { createDraft, createEvent, googleSnapshot, refreshGoogle } from "./lib/google-workspace";
 import { GoogleSettings } from "./components/GoogleSettings";
+import { whatsappUrl, normalizePhone } from "./lib/whatsapp";
 import { grantsSummary, isGranted, recordGrant } from "./lib/device-grants";
 import { VoiceDiagnostics } from "./components/VoiceDiagnostics";
 import { WorkPanel } from "./components/WorkPanel";
@@ -624,6 +625,20 @@ export default function App() {
           void createDraft({ to: act.to, subject, body })
             .then(() => appendJournal("gmail_draft", `${act.to || "fără destinatar"}: ${subject}`))
             .catch((e) => setVoiceError(`Nu am putut crea ciorna: ${e?.message || e}`));
+        }
+      } else if (act.type === "whatsapp_message") {
+        const text = String(act.value || "").trim();
+        if (!text) {
+          summaries.push("✗ Mesajul pentru WhatsApp nu are text");
+        } else {
+          const url = whatsappUrl(text, act.to);
+          const who = act.title || (normalizePhone(act.to) ? act.to : "") || "";
+          const w = window.open(url, "_blank", "noopener,noreferrer");
+          if (!w) setPendingOpen({ name: "WhatsApp", url });
+          summaries.push(
+            `✓ Deschid WhatsApp cu mesajul${who ? ` pentru ${who}` : ""}${normalizePhone(act.to) ? "" : " (alegi tu contactul)"}; apeși tu „Trimite”`
+          );
+          appendJournal("whatsapp_message", `${who || "contact ales manual"}: ${text.slice(0, 80)}`);
         }
       } else if (act.type === "clear_chat") {
         try {

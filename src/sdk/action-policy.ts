@@ -23,6 +23,7 @@ const SAFE: ReadonlySet<string> = new Set([
   "start_work", // lucru în fundal: caută, citește, scrie, verifică; nu trimite nimic nimănui
   "clear_chat", // golește conversația de pe ecran; se poate readuce cu restore_chat
   "restore_chat",
+  "whatsapp_message", // doar deschide WhatsApp cu textul pus; trimiterea o face utilizatorul
 ]);
 
 /** Acțiuni care cer confirmarea explicită a utilizatorului. */
@@ -84,6 +85,8 @@ export function describeAction(action: AgentAction): string {
       return `adaug în Google Calendar „${action.title}”${action.remindAt ? ` (${String(action.remindAt).replace("T", ", ora ")})` : ""}`;
     case "gmail_draft":
       return `pregătesc în Gmail o ciornă${action.to ? ` către ${action.to}` : ""}${action.title ? ` cu subiectul „${action.title}”` : ""} (nu o trimit)`;
+    case "whatsapp_message":
+      return `deschid WhatsApp cu mesajul pentru ${action.title || action.to || "contactul ales"} (îl trimiți tu)`;
     case "request_device_access":
       return `citesc de pe telefon ${RESOURCE_LABEL[String(action.resource)] || "date"}`;
     case "open_hunter":
