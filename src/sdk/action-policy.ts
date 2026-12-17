@@ -19,6 +19,7 @@ const SAFE: ReadonlySet<string> = new Set([
   "module_note", // dosarul local al unui modul AP
   "module_add_step",
   "module_complete_step",
+  "open_module", // deschide adresa salvată a modulului, nimic altceva
 ]);
 
 /** Acțiuni care cer confirmarea explicită a utilizatorului. */
@@ -60,6 +61,8 @@ export function describeAction(action: AgentAction): string {
       return `adaug în Hunter firma „${action.title || action.cui}”`;
     case "hunter_update_prospect":
       return `actualizez în Hunter firma „${action.title || action.cui}”${action.stage ? ` (etapa: ${action.stage})` : ""}`;
+    case "open_module":
+      return `deschid ${action.title}${action.value === "admin" ? " (administrarea)" : ""}`;
     case "module_note":
       return `notez la modulul ${action.title}`;
     case "module_add_step":

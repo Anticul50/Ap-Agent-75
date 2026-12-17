@@ -40,6 +40,8 @@ export interface ModuleStep {
 export interface ModuleState {
   id: string;
   url?: string;
+  /** Panoul de administrare / redacția (opțional), ex. https://.../redactie */
+  adminUrl?: string;
   status?: string;
   goal?: string;
   notes: Array<{ at: string; text: string }>;
@@ -108,9 +110,10 @@ export function modulesMentioned(text: string): ApModuleDef[] {
   return AP_MODULES.filter((m) => m.aliases.some((a) => new RegExp(`[^a-z0-9]${fold(a).replace(/[.]/g, "\\.")}[^a-z0-9]`).test(q)));
 }
 
-export function updateModuleInfo(id: string, patch: { url?: string; status?: string; goal?: string }): ModuleState {
+export function updateModuleInfo(id: string, patch: { url?: string; adminUrl?: string; status?: string; goal?: string }): ModuleState {
   const s = getModuleState(id);
   if (patch.url !== undefined) s.url = /^https:\/\//.test(patch.url.trim()) ? patch.url.trim().slice(0, 300) : undefined;
+  if (patch.adminUrl !== undefined) s.adminUrl = /^https:\/\//.test(patch.adminUrl.trim()) ? patch.adminUrl.trim().slice(0, 300) : undefined;
   if (patch.status !== undefined) s.status = patch.status.trim().slice(0, 40) || undefined;
   if (patch.goal !== undefined) s.goal = patch.goal.trim().slice(0, 300) || undefined;
   return put(s);
@@ -181,6 +184,7 @@ export function modulesSnapshot(onlyIds?: string[], now: Date = new Date()): str
     const open = (s?.steps || []).filter((x) => !x.done);
     const due = open.filter((x) => x.date && x.date <= today);
     const parts = [`${def.name} (${status})`];
+    if (s?.url || s?.adminUrl) parts.push(`se poate deschide${s?.adminUrl ? " (și administrarea)" : ""} cu open_module`);
     if (s?.goal) parts.push(`obiectiv: ${s.goal}`);
     if (open.length) parts.push(`pași deschiși: ${open.slice(0, 5).map((x) => x.text + (x.date ? ` [${x.date}]` : "")).join("; ")}`);
     if (due.length) parts.push(`CU TERMEN AZI SAU DEPĂȘIT: ${due.map((x) => x.text).join("; ")}`);
@@ -188,4 +192,10 @@ export function modulesSnapshot(onlyIds?: string[], now: Date = new Date()): str
     lines.push(`- ${parts.join(" · ")}`);
   }
   return lines.length ? `Data de azi: ${today}. Modulele Access Power:\n${lines.join("\n")}`.slice(0, 3000) : "";
+}
+
+/** Adresa de deschis pentru un modul: aplicația sau administrarea. */
+export function moduleOpenUrl(id: string, target: "app" | "admin" = "app"): string | undefined {
+  const s = getModuleState(id);
+  return target === "admin" ? s.adminUrl || s.url : s.url;
 }

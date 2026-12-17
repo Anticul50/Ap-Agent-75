@@ -28,7 +28,7 @@ export function ModulesView({ onOpenHunter, onBack }: { onOpenHunter: () => void
         <div>
           <h2 className="text-xl font-bold text-white">Module AP</h2>
           <p className="text-xs text-purple-300/70">
-            Dosarul fiecărui modul: stadiu, obiectiv, pași și note. Agentul le citește („ce mai am de făcut la revistă?”) și le actualizează când îi ceri.
+            Fiecare modul rămâne proiectul lui; de aici îl deschizi (sau îi spui agentului „deschide revista”) și îi ții dosarul: stadiu, obiectiv, pași, note.
           </p>
         </div>
         <button type="button" onClick={onBack} className="min-h-[44px] px-3 text-xs text-purple-400 hover:text-white">
@@ -44,6 +44,7 @@ export function ModulesView({ onOpenHunter, onBack }: { onOpenHunter: () => void
           const isOpen = open === def.id;
           return (
             <li key={def.id} className={`bg-[#120f24] border rounded-2xl ${due ? "border-amber-500/60" : "border-purple-900/40"}`}>
+              <div className="flex items-stretch">
               <button
                 type="button"
                 aria-expanded={def.id === "hunter" ? undefined : isOpen}
@@ -63,6 +64,33 @@ export function ModulesView({ onOpenHunter, onBack }: { onOpenHunter: () => void
                   {def.id === "hunter" ? "deschide" : st.status || def.defaultStatus}
                 </span>
               </button>
+              {def.id !== "hunter" && (st.url || st.adminUrl) && (
+                <div className="flex flex-col justify-center gap-1 pr-3">
+                  {st.url && (
+                    <a
+                      href={st.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label={`Deschide ${def.name}`}
+                      className="min-h-[44px] px-3 rounded-xl bg-purple-600 text-white text-xs font-semibold flex items-center gap-1.5"
+                    >
+                      <ExternalLink className="w-4 h-4" aria-hidden="true" /> Deschide
+                    </a>
+                  )}
+                  {st.adminUrl && (
+                    <a
+                      href={st.adminUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label={`Deschide administrarea ${def.name}`}
+                      className="min-h-[44px] px-3 rounded-xl border border-purple-700/60 text-purple-100 text-xs flex items-center"
+                    >
+                      Administrare
+                    </a>
+                  )}
+                </div>
+              )}
+              </div>
 
               {isOpen && def.id !== "hunter" && (
                 <div className="px-4 pb-4 flex flex-col gap-3 text-sm text-purple-100">
@@ -96,16 +124,18 @@ export function ModulesView({ onOpenHunter, onBack }: { onOpenHunter: () => void
                         className={field}
                       />
                     </label>
-                    {st.url && (
-                      <a
-                        href={st.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="self-end min-h-[44px] px-3 rounded-xl border border-purple-800/50 flex items-center gap-1.5 text-xs"
-                      >
-                        <ExternalLink className="w-4 h-4" aria-hidden="true" /> Deschide {def.name}
-                      </a>
-                    )}
+                    <label className="flex flex-col gap-1 flex-1 min-w-[200px]">
+                      <span className="text-xs">Adresa administrării / redacției (opțional)</span>
+                      <input
+                        defaultValue={st.adminUrl || ""}
+                        onBlur={(e) => {
+                          updateModuleInfo(def.id, { adminUrl: e.target.value });
+                          refresh();
+                        }}
+                        placeholder="https://.../redactie"
+                        className={field}
+                      />
+                    </label>
                   </div>
 
                   <label className="flex flex-col gap-1">

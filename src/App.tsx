@@ -1,4 +1,4 @@
-import { addModuleNote, addModuleStep, completeModuleStep, findModule, modulesSnapshot } from "./lib/ap-modules";
+import { addModuleNote, addModuleStep, completeModuleStep, findModule, moduleOpenUrl, modulesSnapshot } from "./lib/ap-modules";
 /**
  * @license
  * SPDX-License-Identifier: Apache-2.0
@@ -456,6 +456,7 @@ export default function App() {
   }, [googleToken]);
 
   /** Execută efectiv acțiunile și raportează rezultatul real (✓ făcut, ✗ nereușit). */
+  const [pendingOpen, setPendingOpen] = useState<{ name: string; url: string } | null>(null);
   const runActionsNow = (actions: AgentAction[]): string[] => {
     if (!Array.isArray(actions) || actions.length === 0) return [];
     const summaries: string[] = [];
@@ -560,6 +561,19 @@ export default function App() {
         memChanged = true;
         summaries.push(`✓ Șters din memorie: ${act.key}${removedIds.size > 1 ? ` (${removedIds.size} intrări)` : ""}`);
         appendJournal("voice_delete_memory", act.key);
+      } else if (act.type === "open_module") {
+        const mod = findModule(String(act.title || ""));
+        const target = act.value === "admin" ? "admin" : "app";
+        const url = mod ? moduleOpenUrl(mod.id, target) : undefined;
+        if (!mod) {
+          summaries.push(`✗ Nu știu modulul „${act.title || ""}”`);
+        } else if (!url) {
+          summaries.push(`✗ ${mod.name} nu are încă adresa salvată (Module AP → ${mod.name})`);
+        } else {
+          const w = window.open(url, "_blank", "noopener,noreferrer");
+          if (!w) setPendingOpen({ name: mod.name, url }); // browserul a blocat fereastra: arătăm un buton
+          summaries.push(`✓ Deschid ${mod.name}${target === "admin" ? " (administrarea)" : ""}`);
+        }
       } else if (act.type === "module_note" || act.type === "module_add_step" || act.type === "module_complete_step") {
         const mod = findModule(String(act.title || ""));
         if (!mod) {
@@ -2451,6 +2465,18 @@ export default function App() {
                 </section>
               )}
             </div>
+
+            {pendingOpen && (
+              <a
+                href={pendingOpen.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => setPendingOpen(null)}
+                className="min-h-[44px] px-4 rounded-2xl bg-purple-600 text-white text-sm font-semibold flex items-center"
+              >
+                Deschide {pendingOpen.name}
+              </a>
+            )}
 
             <button
               type="button"

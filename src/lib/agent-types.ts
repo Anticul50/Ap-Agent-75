@@ -99,6 +99,7 @@ export interface AgentAction {
     | "module_note"
     | "module_add_step"
     | "module_complete_step"
+    | "open_module"
     | "request_device_access";
   title?: string;
   category?: "Muncă" | "Personal" | "Sănătate" | "Sistem";
