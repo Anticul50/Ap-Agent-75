@@ -5,6 +5,8 @@
 
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import { getDisabledSkills, setDisabledSkills } from "./sdk/skills-prefs";
+import { getActiveStylePayload } from "./sdk/response-style-prefs";
+import { ResponseStyleSettings } from "./components/ResponseStyleSettings";
 import { VOICE_LIVE_ONLY } from "./voice-hybrid/voice-mode";
 import { currentPlatform, inQuietHours, nativeOpenBatterySettings, nativeSetSpeaking, nativeStartListening, nativeStopListening, onNativeEvent } from "./platform/native-bridge";
 import { WebWakeListener } from "./voice-hybrid/background-wake-web";
@@ -109,7 +111,7 @@ export default function App() {
   const [autoSpeak, setAutoSpeak] = useState(true);
   const [isLoading, setIsLoading] = useState(false);
   const [showKeyboard, setShowKeyboard] = useState(false);
-  const [settingsSection, setSettingsSection] = useState<"assistant" | "voice" | "privacy" | "skills">("voice");
+  const [settingsSection, setSettingsSection] = useState<"assistant" | "voice" | "privacy" | "skills" | "style">("voice");
   // Competențe: catalogul vine de pe server; ce oprești rămâne pe dispozitiv.
   const [skillCatalog, setSkillCatalog] = useState<Array<{ id: string; name: string; l0: string; l1: string; body: string; source: string }>>([]);
   const [disabledSkills, setDisabledSkillsState] = useState<string[]>(() => getDisabledSkills());
@@ -1008,6 +1010,7 @@ export default function App() {
           assistantName,
           includeAudio: autoSpeak,
           disabledSkills,
+          responseStyle: getActiveStylePayload(),
           voiceName,
           clientTime: new Date().toISOString(),
           timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
@@ -1101,6 +1104,7 @@ export default function App() {
           history: messages.slice(-10).map((m) => ({ role: m.role, text: m.text })),
           includeAudio: autoSpeak,
           disabledSkills,
+          responseStyle: getActiveStylePayload(),
         }),
       });
       const data = await res.json();
@@ -1505,6 +1509,7 @@ export default function App() {
                         { section: "voice", label: "Voce", Icon: Volume2 },
                         { section: "privacy", label: "Confidențialitate", Icon: Shield },
                         { section: "assistant", label: "Asistent", Icon: Settings },
+                        { section: "style", label: "Stil de răspuns", Icon: MessageSquare },
                         { section: "skills", label: "Competențe", Icon: Sparkles },
                       ] as const
                     ).map(({ section, label, Icon }) => {
@@ -2387,6 +2392,7 @@ export default function App() {
                   ["voice", "Voce"],
                   ["privacy", "Confidențialitate"],
                   ["assistant", "Asistent"],
+                  ["style", "Stil"],
                   ["skills", "Competențe"],
                 ] as const
               ).map(([id, label]) => (
@@ -2599,6 +2605,8 @@ export default function App() {
                 </div>
               )}
             </div>
+
+            {settingsSection === "style" && <ResponseStyleSettings />}
 
             {settingsSection === "skills" && (
               <section aria-label="Competențe" className="bg-[#120f24] border border-purple-900/40 p-4 rounded-2xl flex flex-col gap-3">

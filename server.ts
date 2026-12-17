@@ -32,6 +32,7 @@ import { buildConversationGuidance, type ClientClock } from "./src/sdk/conversat
 import { createDefaultProviders } from "./src/sdk/providers.config";
 import { rankTextsBySense, selectMemoryBySense, semanticMemoryStatus, warmUpSemanticMemory } from "./src/sdk/semantic-memory";
 import { publicCatalog, renderSkillsForPrompt, selectSkillsForTurn } from "./src/sdk/skills-catalog";
+import { renderStyleForPrompt, resolveStyle } from "./src/sdk/response-styles";
 import {
   fetchWeatherLive,
   fetchWebPageText,
@@ -970,6 +971,7 @@ async function runAgentTurn({
   forceWeb = false,
   disabledSkills = [],
   skillsSink,
+  responseStyle,
 }: {
   message: string;
   history?: any[];
@@ -985,13 +987,14 @@ async function runAgentTurn({
   forceWeb?: boolean;
   disabledSkills?: string[];
   skillsSink?: string[];
+  responseStyle?: unknown;
 }): Promise<{ reply: string; actions: any[]; sources?: Array<{ title: string; url: string }>; provider?: string }> {
   const sink: string[] = skillsSink ?? [];
-  const result = await runAgentTurnOnce({ message, history, memory, memoryEdges, tasks, reminders, routines, assistantName, attachments, fastVoice, clock, forceWeb, disabledSkills, skillsSink: sink });
+  const result = await runAgentTurnOnce({ message, history, memory, memoryEdges, tasks, reminders, routines, assistantName, attachments, fastVoice, clock, forceWeb, disabledSkills, skillsSink: sink, responseStyle });
   // Dacă modelul a spus că nu poate căuta pe internet, reluăm o singură dată cu căutare web.
   if (!forceWeb && process.env.GEMINI_API_KEY && claimsNoWeb(result.reply || "")) {
     console.log("[agent] Răspuns fără web detectat; reiau cu căutare web.");
-    return runAgentTurnOnce({ message, history, memory, memoryEdges, tasks, reminders, routines, assistantName, attachments, fastVoice: false, clock, forceWeb: true, disabledSkills, skillsSink: sink });
+    return runAgentTurnOnce({ message, history, memory, memoryEdges, tasks, reminders, routines, assistantName, attachments, fastVoice: false, clock, forceWeb: true, disabledSkills, skillsSink: sink, responseStyle });
   }
   return result;
 }
@@ -1011,6 +1014,7 @@ async function runAgentTurnOnce({
   forceWeb = false,
   disabledSkills = [],
   skillsSink,
+  responseStyle,
 }: {
   message: string;
   history?: any[];
@@ -1026,6 +1030,7 @@ async function runAgentTurnOnce({
   forceWeb?: boolean;
   disabledSkills?: string[];
   skillsSink?: string[];
+  responseStyle?: unknown;
 }): Promise<{ reply: string; actions: any[]; sources?: Array<{ title: string; url: string }>; provider?: string }> {
   if (attachments.length === 0) {
     const deterministic = await tryResolveLibraryOrLawQuery(message);
@@ -1077,7 +1082,9 @@ async function runAgentTurnOnce({
       query: sanitizedMessage,
     }) +
     // Firul conversației: stil de interlocutor, ora de pe dispozitiv, corecturile din conversație.
-    buildConversationGuidance({ history, message: sanitizedMessage, clock, voice: Boolean(fastVoice) });
+    buildConversationGuidance({ history, message: sanitizedMessage, clock, voice: Boolean(fastVoice) }) +
+    // Stilul de răspuns ales în Setări → Stil (doar forma răspunsului).
+    renderStyleForPrompt(resolveStyle(responseStyle), { voice: Boolean(fastVoice) });
 
   // Conversația obișnuită merge întâi pe Groq; uneltele (web, documente, vreme) rămân pe Gemini.
   // Routerul încearcă: Groq -> Gemini -> mod degradat. Același drum când Gemini lipsește sau bugetul e atins.
@@ -1746,6 +1753,7 @@ app.post("/api/chat", async (req, res) => {
       clientTime,
       timeZone,
       disabledSkills = [],
+      responseStyle,
     } = req.body;
 
     const resolvedAttachments: ServerAttachmentRecord[] = Array.isArray(attachmentIds)
@@ -1780,6 +1788,7 @@ app.post("/api/chat", async (req, res) => {
       clock: { clientTime, timeZone },
       disabledSkills: Array.isArray(disabledSkills) ? disabledSkills : [],
       skillsSink: skillsUsed,
+      responseStyle,
     });
     // Voce hibridă: Piper Mihai local pe server -> Gemini TTS -> vocea browserului.
     const tts = includeAudio
@@ -1882,6 +1891,7 @@ app.post("/api/voice-audio", async (req, res) => {
       history = [],
       includeAudio = true,
       voiceName = "Charon",
+      responseStyle,
     } = req.body;
     if (!audio || typeof audio !== "string") {
       return res.status(400).json({ error: "Datele audio lipsesc." });
@@ -1955,6 +1965,7 @@ app.post("/api/voice-audio", async (req, res) => {
         routines,
         assistantName,
         fastVoice: true,
+        responseStyle,
       });
       reply = turn.reply;
       actions = turn.actions;
@@ -2949,7 +2960,17 @@ async function startServer() {
     const targetLanguageCode = urlParams.get("target") || urlParams.get("targetLanguageCode") || "en";
     const baseSystemInstruction =
       getSystemInstruction(assistantName) +
-      `\n\nPlaybook activ:\n${selectRelevantSkillsText("strategie audit invatare")}`;
+      `\n\nPlaybook activ:\n${selectRelevantSkillsText("strategie audit invatare")}` +
+      (mode === "translate"
+        ? ""
+        : renderStyleForPrompt(
+            resolveStyle({
+              id: urlParams.get("style") || "",
+              name: urlParams.get("styleName") || "",
+              instructions: urlParams.get("styleText") || "",
+            }),
+            { voice: true }
+          ));
 
     let liveSession: any = null;
     let clientClosed = false;

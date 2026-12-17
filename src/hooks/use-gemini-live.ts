@@ -1,4 +1,5 @@
 import { useRef, useState, useEffect, useCallback } from "react";
+import { getActiveStylePayload } from "../sdk/response-style-prefs";
 import type { AgentAction } from "../lib/agent-types";
 
 export interface LiveContextPayload {
@@ -302,7 +303,14 @@ export function useGeminiLive({
         if (outCtx.state === "suspended") await outCtx.resume().catch(() => {});
 
         const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
-        const wsUrl = `${proto}//${window.location.host}/ws/live?voice=${encodeURIComponent(voiceName)}&assistant=${encodeURIComponent(assistantName)}&mode=${encodeURIComponent(chosenMode)}&target=${encodeURIComponent(chosenLang)}`;
+        // Stilul de răspuns ales în Setări → Stil (presetările merg doar cu id-ul).
+        const style = getActiveStylePayload();
+        const styleQs =
+          `&style=${encodeURIComponent(style.id)}` +
+          (style.instructions
+            ? `&styleName=${encodeURIComponent(style.name || "")}&styleText=${encodeURIComponent(style.instructions)}`
+            : "");
+        const wsUrl = `${proto}//${window.location.host}/ws/live?voice=${encodeURIComponent(voiceName)}&assistant=${encodeURIComponent(assistantName)}&mode=${encodeURIComponent(chosenMode)}&target=${encodeURIComponent(chosenLang)}${styleQs}`;
         logDiagnostic("WebSocket /ws/live", "Conexiune inițiată la " + wsUrl);
 
         const ws = new WebSocket(wsUrl);
