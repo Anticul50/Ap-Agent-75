@@ -23,6 +23,7 @@ const SAFE: ReadonlySet<string> = new Set([
   "start_work", // lucru în fundal: caută, citește, scrie, verifică; nu trimite nimic nimănui
   "clear_chat", // golește conversația de pe ecran; se poate readuce cu restore_chat
   "restore_chat",
+  "drive_find", // doar citire din Drive
   "whatsapp_message", // doar deschide WhatsApp cu textul pus; trimiterea o face utilizatorul
 ]);
 

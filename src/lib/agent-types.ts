@@ -108,6 +108,7 @@ export interface AgentAction {
     | "whatsapp_message"
     | "whatsapp_send"
     | "gmail_send"
+    | "drive_find"
     | "request_device_access";
   title?: string;
   category?: "Muncă" | "Personal" | "Sănătate" | "Sistem";

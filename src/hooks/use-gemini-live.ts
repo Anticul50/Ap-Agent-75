@@ -5,6 +5,7 @@ import { getDisabledSkills, getEnabledSkills } from "../sdk/skills-prefs";
 import { preferencesForTurn } from "../sdk/preferences-profile";
 import { googleSnapshot } from "../lib/google-workspace";
 import { whatsappSnapshot } from "../lib/whatsapp";
+import { tendersSnapshot } from "../lib/tenders";
 import { grantsSummary } from "../lib/device-grants";
 import { hunterSnapshot } from "../lib/hunter-prospects";
 import { useRef, useState, useEffect, useCallback } from "react";
@@ -220,7 +221,7 @@ export function useGeminiLive({
           recentConversation: (contextRef.current as any)?.getRecentConversation?.() || [],
           hunterContext: hunterSnapshot(),
           modulesContext: modulesSnapshot(),
-          googleContext: [googleSnapshot(), whatsappSnapshot()].filter(Boolean).join("\n\n"),
+          googleContext: [googleSnapshot(), whatsappSnapshot(), tendersSnapshot()].filter(Boolean).join("\n\n"),
           constitutionAmendments: getAmendments(),
         })
       );
@@ -359,7 +360,7 @@ export function useGeminiLive({
                   recentConversation: (contextRef.current as any)?.getRecentConversation?.() || [],
                   hunterContext: hunterSnapshot(),
                   modulesContext: modulesSnapshot(),
-                  googleContext: [googleSnapshot(), whatsappSnapshot()].filter(Boolean).join("\n\n"),
+                  googleContext: [googleSnapshot(), whatsappSnapshot(), tendersSnapshot()].filter(Boolean).join("\n\n"),
                   constitutionAmendments: getAmendments(),
                 })
               );

@@ -72,6 +72,17 @@ export function whatsappSnapshot(): string {
   c.messages.slice(-25).forEach((m) =>
     lines.push(`- ${fmt(m.at)} ${m.dir === "in" ? "de la" : "către"} ${m.name || m.phone} (${m.phone}): ${m.text.slice(0, 200)}`)
   );
+  // Fără răspuns: ultimul mesaj din conversație e al tău, trimis acum 3–14 zile.
+  const lastBy = new Map<string, (typeof c.messages)[number]>();
+  c.messages.forEach((m) => lastBy.set(m.phone, m));
+  const now = Date.now();
+  const waiting = [...lastBy.values()].filter((m) => m.dir === "out" && now - m.at > 3 * 86400_000 && now - m.at < 14 * 86400_000);
+  if (waiting.length)
+    lines.push(
+      `AȘTEPȚI RĂSPUNS pe WhatsApp de la: ${waiting
+        .map((m) => `${m.name || m.phone} (de ${Math.round((now - m.at) / 86400_000)} zile: „${m.text.slice(0, 60)}”)`)
+        .join("; ")}. Pentru revenire: whatsapp_message (fereastra de 24 h e închisă).`
+    );
   lines.push(
     c.openWindows.length
       ? `Poți răspunde direct (fereastra de 24 h deschisă) către: ${c.openWindows.map((w) => `${w.name || w.phone} (${w.phone})`).join(", ")}.`

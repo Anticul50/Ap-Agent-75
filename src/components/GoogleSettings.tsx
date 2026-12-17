@@ -61,9 +61,9 @@ export function GoogleSettings() {
   return (
     <section aria-label="Google: Gmail și Calendar" className="bg-[#120f24] border border-purple-900/40 p-5 rounded-2xl flex flex-col gap-4">
       <div>
-        <h3 className="text-base font-bold text-white">Gmail și Google Calendar</h3>
+        <h3 className="text-base font-bold text-white">Gmail, Google Calendar și Drive</h3>
         <p className="text-sm text-purple-200/80 mt-1">
-          Agentul vede agenda pe 7 zile și e-mailurile necitite din ultimele 7 zile. Poate adăuga întâlniri, poate pregăti
+          Agentul vede agenda pe 7 zile, e-mailurile necitite din ultimele 7 zile și pe cele la care aștepți răspuns; caută și citește documente din Drive (doar citire). Poate adăuga întâlniri, poate pregăti
           ciorne și poate <strong>trimite</strong> e-mailuri. <strong>Înainte de orice trimitere îți citește destinatarul și textul și așteaptă „da”-ul tău.</strong>
         </p>
       </div>
@@ -135,7 +135,7 @@ export function GoogleSettings() {
       <details className="text-xs text-purple-300/80">
         <summary className="cursor-pointer min-h-[44px] flex items-center">Dacă Google refuză accesul</summary>
         <p className="mt-1">
-          În proiectul Google Cloud al aplicației trebuie pornite „Gmail API” și „Google Calendar API”, iar contul tău adăugat ca
+          În proiectul Google Cloud al aplicației trebuie pornite „Gmail API”, „Google Calendar API” și „Google Drive API”, iar contul tău adăugat ca
           utilizator de test pe ecranul de consimțământ OAuth. În aplicația Android fereastra Google poate să nu se deschidă;
           conectează-te din browser sau din aplicația de calculator.
         </p>
