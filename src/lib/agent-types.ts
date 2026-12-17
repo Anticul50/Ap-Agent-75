@@ -78,6 +78,17 @@ export interface Reminder {
   fired: boolean;
 }
 
+export interface CalendarEvent {
+  id: string;
+  title: string;
+  startIso: string;
+  endIso?: string;
+  location?: string;
+  description?: string;
+  googleEventId?: string;
+  allDay?: boolean;
+}
+
 export interface JournalEntry {
   id: string;
   actionType: string;
@@ -90,6 +101,12 @@ export interface AgentAction {
     | "add_task"
     | "complete_task"
     | "add_reminder"
+    | "edit_reminder"
+    | "read_reminders"
+    | "create_calendar_event"
+    | "edit_calendar_event"
+    | "read_calendar_events"
+    | "delete_calendar_event"
     | "add_routine"
     | "save_memory"
     | "delete_memory"
@@ -100,15 +117,8 @@ export interface AgentAction {
     | "module_add_step"
     | "module_complete_step"
     | "open_module"
-    | "start_work"
     | "clear_chat"
     | "restore_chat"
-    | "calendar_add"
-    | "gmail_draft"
-    | "whatsapp_message"
-    | "whatsapp_send"
-    | "gmail_send"
-    | "drive_find"
     | "request_device_access";
   title?: string;
   category?: "Muncă" | "Personal" | "Sănătate" | "Sistem";
@@ -132,6 +142,14 @@ export interface AgentAction {
   nextStep?: string;
   nextDate?: string;
   note?: string;
-  /** gmail_draft: adresa destinatarului; whatsapp_message: numărul de telefon. */
-  to?: string;
+  /** Calendar & reminder query parameters */
+  startIso?: string;
+  endIso?: string;
+  location?: string;
+  description?: string;
+  newTitle?: string;
+  eventId?: string;
+  reminderId?: string;
+  query?: string;
+  date?: string;
 }

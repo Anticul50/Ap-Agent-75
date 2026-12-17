@@ -7,6 +7,11 @@ export type VoiceIntentType =
   | "ADD_TASK"
   | "COMPLETE_TASK"
   | "ADD_REMINDER"
+  | "EDIT_REMINDER"
+  | "READ_REMINDERS"
+  | "CREATE_CALENDAR_EVENT"
+  | "EDIT_CALENDAR_EVENT"
+  | "READ_CALENDAR_EVENTS"
   | "SCHEDULE_ROUTINE"
   | "BRIEFING"
   | "QUERY_TASKS"
@@ -74,6 +79,26 @@ export interface ParsedVoiceIntent {
       days: string;
       prompt: string;
     };
+    calendarEvent?: {
+      title: string;
+      startIso: string;
+      endIso?: string;
+      location?: string;
+    };
+    editCalendar?: {
+      query: string;
+      startIso?: string;
+      endIso?: string;
+      newTitle?: string;
+    };
+    editReminder?: {
+      query: string;
+      remindAt?: string;
+      newTitle?: string;
+    };
+    startIso?: string;
+    endIso?: string;
+    query?: string;
     view?: string;
     hunterQuery?: string;
   };
@@ -334,6 +359,7 @@ export function parseIntentFromSegment(
         tasks?: Task[];
         reminders?: Reminder[];
         routines?: Routine[];
+        calendarEvents?: any[];
         customCommands?: CustomVoiceCommand[];
         now?: Date;
       },
@@ -381,7 +407,141 @@ export function parseIntentFromSegment(
     }
   }
 
-  // 2. Add Reminder: "amintește-mi...", "pune un memento...", "notifică-mă..."
+  // 2a. Read Calendar: "ce am în calendar", "citește calendarul", "arată-mi calendarul", "ce evenimente am"
+  if (/\b(?:ce\s+am\s+in\s+calendar|ce\s+evenimente\s+am|citeste(?:\s*[- ]?mi)?\s+calendarul|arata(?:\s*[- ]?mi)?\s+calendarul|deschide\s+calendarul|orarul\s+meu|intalnirile\s+mele)\b/.test(t)) {
+    return {
+      id,
+      type: "READ_CALENDAR_EVENTS",
+      rawSegment: segment,
+      confidence: 0.95,
+      entities: { temporal },
+      actionPayload: {
+        title: "Evenimente calendar",
+      },
+    };
+  }
+
+  // 2b. Edit Calendar Event: "modifică evenimentul...", "reprogramează ședința...", "mută întâlnirea..."
+  if (/\b(?:modifica|reprogrameaza|muta|schimba)\s+(?:evenimentul|intalnirea|sedinta)(?:\s+din\s+calendar)?\b/.test(t)) {
+    const rawQ = segment.replace(
+      /^(?:.*?\b(?:modifica|reprogrameaza|muta|schimba)\s+(?:evenimentul|intalnirea|sedinta)(?:\s+din\s+calendar)?\b\s*)/i,
+      ""
+    );
+    const query = cleanSegmentTitle(
+      rawQ
+        .replace(/\b(?:azi|astazi|maine|poimaine|diseara)\b/gi, " ")
+        .replace(/\bla\s+(?:ora\s+)?\d{1,2}(?:[:.]\d{2})?\b/gi, " ")
+        .replace(/\b(?:peste|in)\s+\d{1,3}\s*(?:de\s*)?min(?:ute)?\b/gi, " ")
+        .replace(/\b(?:peste|in)\s+(?:\d{1,2}|o|doua|trei)\s*(?:de\s*)?ore?\b/gi, " ")
+        .trim()
+    );
+    const startIso = temporal ? temporal.isoDate : localIso(new Date(now.getTime() + 60 * 60_000));
+    const endIso = localIso(new Date(new Date(startIso).getTime() + 60 * 60_000));
+
+    return {
+      id,
+      type: "EDIT_CALENDAR_EVENT",
+      rawSegment: segment,
+      confidence: 0.94,
+      entities: { temporal, priority, category },
+      actionPayload: {
+        title: query || "Eveniment",
+        query: query || "Eveniment",
+        startIso,
+        endIso,
+        editCalendar: {
+          query: query || "Eveniment",
+          startIso,
+          endIso,
+        },
+      },
+    };
+  }
+
+  // 2c. Create Calendar Event: "adaugă în calendar...", "pune o întâlnire în calendar...", "programează în calendar..."
+  if (
+    /\b(?:adauga|pune|creeaza|programeaza)\s+(?:o\s+intalnire|o\s+sedinta|un\s+eveniment)?\s*in calendar\b/.test(t) ||
+    /\b(?:eveniment\s+in\s+calendar|intalnire\s+in\s+calendar|sedinta\s+in\s+calendar)\b/.test(t) ||
+    (/\bcalendar\b/.test(t) && /\b(?:adauga|pune|creeaza|programeaza)\b/.test(t))
+  ) {
+    const titleMatch = segment.replace(
+      /^(?:.*?\b(?:adauga|pune|creeaza|programeaza)(?:\s+(?:o\s+intalnire|o\s+sedinta|un\s+eveniment))?\s*(?:in|pe)?\s*calendar\b\s*)/i,
+      ""
+    );
+    const title = cleanSegmentTitle(
+      titleMatch
+        .replace(/\b(?:azi|astazi|maine|poimaine|diseara)\b/gi, " ")
+        .replace(/\bla\s+(?:ora\s+)?\d{1,2}(?:[:.]\d{2})?\b/gi, " ")
+        .replace(/\b(?:peste|in)\s+\d{1,3}\s*(?:de\s*)?min(?:ute)?\b/gi, " ")
+        .replace(/\b(?:peste|in)\s+(?:\d{1,2}|o|doua|trei)\s*(?:de\s*)?ore?\b/gi, " ")
+        .trim()
+    );
+    const startIso = temporal ? temporal.isoDate : localIso(new Date(now.getTime() + 60 * 60_000));
+    const endIso = localIso(new Date(new Date(startIso).getTime() + 60 * 60_000));
+
+    return {
+      id,
+      type: "CREATE_CALENDAR_EVENT",
+      rawSegment: segment,
+      confidence: 0.94,
+      entities: { temporal, priority, category, companyName, cui },
+      actionPayload: {
+        title: title || "Eveniment Calendar",
+        startIso,
+        endIso,
+        calendarEvent: {
+          title: title || "Eveniment Calendar",
+          startIso,
+          endIso,
+        },
+      },
+    };
+  }
+
+  // 2d. Read Reminders: "ce mementouri am", "citește mementourile", "ce alarme am"
+  if (/\b(?:ce memento-?uri am|ce alarme am|citeste mementourile|citeste-mi mementourile|spune-mi mementourile)\b/.test(t)) {
+    return {
+      id,
+      type: "READ_REMINDERS",
+      rawSegment: segment,
+      confidence: 0.95,
+      entities: { temporal },
+      actionPayload: {
+        title: "Mementouri active",
+      },
+    };
+  }
+
+  // 2e. Edit Reminder: "modifică mementoul...", "amână mementoul...", "reprogramează alarma..."
+  if (/\b(?:modifica|reprogrameaza|muta|schimba|amana)\s+(?:mementoul|alarma)\b/.test(t)) {
+    const rawQ = segment.replace(/^(?:.*?\b(?:modifica|reprogrameaza|muta|schimba|amana)\s+(?:mementoul|alarma)\b\s*)/i, "");
+    const cleanQ = cleanSegmentTitle(
+      rawQ
+        .replace(/\b(?:cu|peste)\s+\d{1,3}\s*(?:de\s*)?min(?:ute)?\b/gi, " ")
+        .replace(/\b(?:azi|astazi|maine|diseara)\b/gi, " ")
+        .replace(/\bla\s+(?:ora\s+)?\d{1,2}(?:[:.]\d{2})?\b/gi, " ")
+        .trim()
+    );
+    const remindAt = temporal ? temporal.isoDate : localIso(new Date(now.getTime() + 15 * 60_000));
+    return {
+      id,
+      type: "EDIT_REMINDER",
+      rawSegment: segment,
+      confidence: 0.94,
+      entities: { temporal, priority, category },
+      actionPayload: {
+        title: cleanQ || "Memento",
+        query: cleanQ || "Memento",
+        remindAt,
+        editReminder: {
+          query: cleanQ || "Memento",
+          remindAt,
+        },
+      },
+    };
+  }
+
+  // 2f. Add Reminder: "amintește-mi...", "pune un memento...", "notifică-mă..."
   if (
     /\b(?:aminteste(?:[- ]?mi)?|adu(?:[- ]?mi)? aminte|notifica(?:[- ]?ma)?|pune(?:[- ]?mi)?\s*(?:un\s*)?(?:memento|alarma)|seteaza\s*(?:un\s*)?memento)\b/.test(t) ||
     (temporal && /\b(?:aminteste|notifica|alarma|memento)\b/.test(t))
@@ -586,6 +746,38 @@ export function synthesizeNaturalSpokenResponse(
         planParts.push(`✓ Memento programat: ${remTitle} (${rem?.remindAt || intent.actionPayload.remindAt})`);
         break;
       }
+      case "CREATE_CALENDAR_EVENT": {
+        const cal = intent.actionPayload.calendarEvent;
+        const calTitle = cal?.title || intent.actionPayload.title || "Eveniment";
+        const timeDesc = intent.entities?.temporal?.description || "în calendar";
+        naturalParts.push(`Am programat în calendar evenimentul „${calTitle}” pentru ${timeDesc}.`);
+        planParts.push(`✓ Eveniment calendar adăugat: ${calTitle} (${cal?.startIso || intent.actionPayload.startIso})`);
+        break;
+      }
+      case "EDIT_CALENDAR_EVENT": {
+        const q = intent.actionPayload.query || intent.actionPayload.title || "Eveniment";
+        const timeDesc = intent.entities?.temporal?.description || "noua dată";
+        naturalParts.push(`Am reprogramat în calendar evenimentul „${q}” pentru ${timeDesc}.`);
+        planParts.push(`✓ Eveniment calendar modificat: ${q}`);
+        break;
+      }
+      case "READ_CALENDAR_EVENTS": {
+        naturalParts.push("Consult evenimentele din calendar.");
+        planParts.push("✓ Evenimente din calendar consultate");
+        break;
+      }
+      case "EDIT_REMINDER": {
+        const q = intent.actionPayload.query || intent.actionPayload.title || "Memento";
+        const timeDesc = intent.entities?.temporal?.description || "noua oră";
+        naturalParts.push(`Am reprogramat mementoul „${q}” pentru ${timeDesc}.`);
+        planParts.push(`✓ Memento reprogramat: ${q} (${intent.actionPayload.remindAt})`);
+        break;
+      }
+      case "READ_REMINDERS": {
+        naturalParts.push("Consult mementourile programate.");
+        planParts.push("✓ Mementouri consultate");
+        break;
+      }
       case "BRIEFING": {
         const briefing = generateOperationalBriefing({
           tasks: ctx.tasks || [],
@@ -651,6 +843,7 @@ export function analyzeComplexVoiceCommand(
   ctx: {
     tasks?: Task[];
     reminders?: Reminder[];
+    calendarEvents?: any[];
     routines?: Routine[];
     customCommands?: CustomVoiceCommand[];
     now?: Date;
@@ -695,6 +888,44 @@ export function analyzeComplexVoiceCommand(
         repeat: intent.actionPayload.reminder.repeat || "once",
       };
       suggestedActions.push(act);
+    } else if (intent.type === "CREATE_CALENDAR_EVENT" && intent.actionPayload.calendarEvent) {
+      const act: AgentAction = {
+        type: "create_calendar_event",
+        title: intent.actionPayload.calendarEvent.title,
+        startIso: intent.actionPayload.calendarEvent.startIso,
+        endIso: intent.actionPayload.calendarEvent.endIso,
+      };
+      (act as any).payload = {
+        title: intent.actionPayload.calendarEvent.title,
+        startIso: intent.actionPayload.calendarEvent.startIso,
+        endIso: intent.actionPayload.calendarEvent.endIso,
+      };
+      suggestedActions.push(act);
+    } else if (intent.type === "EDIT_CALENDAR_EVENT") {
+      const act: AgentAction = {
+        type: "edit_calendar_event",
+        title: intent.actionPayload.query || intent.actionPayload.title,
+        query: intent.actionPayload.query || intent.actionPayload.title,
+        startIso: intent.actionPayload.startIso,
+        endIso: intent.actionPayload.endIso,
+      };
+      suggestedActions.push(act);
+    } else if (intent.type === "READ_CALENDAR_EVENTS") {
+      suggestedActions.push({
+        type: "read_calendar_events",
+      });
+    } else if (intent.type === "EDIT_REMINDER") {
+      const act: AgentAction = {
+        type: "edit_reminder",
+        title: intent.actionPayload.query || intent.actionPayload.title,
+        query: intent.actionPayload.query || intent.actionPayload.title,
+        remindAt: intent.actionPayload.remindAt,
+      };
+      suggestedActions.push(act);
+    } else if (intent.type === "READ_REMINDERS") {
+      suggestedActions.push({
+        type: "read_reminders",
+      });
     } else if (intent.type === "COMPLETE_TASK" && intent.actionPayload.title) {
       suggestedActions.push({
         type: "complete_task",

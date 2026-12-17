@@ -77,6 +77,7 @@ import {
 } from "./lib/privacy-filter";
 import type {
   AgentAction,
+  CalendarEvent,
   JournalEntry,
   MemoryEdge,
   MemoryItem,
@@ -286,7 +287,16 @@ export default function App() {
 
   // Google Workspace State
   const [googleToken, setGoogleToken] = useState(() => localStorage.getItem("ap_google_token") || "");
-  const [calendarEvents, setCalendarEvents] = useState<any[]>([]);
+  const [calendarEvents, setCalendarEvents] = useState<CalendarEvent[]>(() => {
+    try {
+      const saved = localStorage.getItem("ap_agent_calendar_events");
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch {}
+    return [];
+  });
   const [gmailMessages, setGmailMessages] = useState<any[]>([]);
   const [workspaceLoading, setWorkspaceLoading] = useState(false);
   const [workspaceError, setWorkspaceError] = useState("");
@@ -455,6 +465,12 @@ export default function App() {
     else localStorage.removeItem("ap_google_token");
   }, [googleToken]);
 
+  useEffect(() => {
+    try {
+      localStorage.setItem("ap_agent_calendar_events", JSON.stringify(calendarEvents));
+    } catch {}
+  }, [calendarEvents]);
+
   const fetchGoogleWorkspaceData = async (token: string) => {
     if (!token) return;
     setWorkspaceLoading(true);
@@ -467,7 +483,21 @@ export default function App() {
       if (calData.error) {
         setWorkspaceError(calData.error.message || JSON.stringify(calData.error));
       } else {
-        setCalendarEvents(calData.items || []);
+        const fetchedEvents: CalendarEvent[] = (calData.items || []).map((ev: any) => ({
+          id: ev.id || `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          title: ev.summary || "Eveniment Google",
+          startIso: ev.start?.dateTime || ev.start?.date || new Date().toISOString(),
+          endIso: ev.end?.dateTime || ev.end?.date,
+          location: ev.location,
+          description: ev.description,
+          googleEventId: ev.id,
+          allDay: !ev.start?.dateTime && Boolean(ev.start?.date),
+        }));
+        setCalendarEvents((prev) => {
+          const googleIds = new Set(fetchedEvents.map((e) => e.googleEventId || e.id));
+          const localOnly = prev.filter((e) => !e.googleEventId || !googleIds.has(e.googleEventId));
+          return [...fetchedEvents, ...localOnly];
+        });
       }
 
       const gmailRes = await fetch("/api/workspace/gmail", {
@@ -563,6 +593,142 @@ export default function App() {
         setRoutines((prev) => [newRt, ...prev]);
         summaries.push(`✓ Rutină creată: ${act.title}`);
         appendJournal("voice_add_routine", `${act.title} (${newRt.triggerTime})`);
+      } else if (act.type === "edit_reminder") {
+        const q = (act.query || act.title || "").toLowerCase();
+        let matched = false;
+        setReminders((prev) =>
+          prev.map((r) => {
+            const titleMatch = q && r.title.toLowerCase().includes(q);
+            const idMatch = act.reminderId && r.id === act.reminderId;
+            if (!matched && (titleMatch || idMatch)) {
+              matched = true;
+              return {
+                ...r,
+                title: act.newTitle || (act.query ? r.title : act.title || r.title),
+                remindAt: act.remindAt || r.remindAt,
+                repeat: act.repeat || r.repeat,
+                fired: false,
+              };
+            }
+            return r;
+          })
+        );
+        if (matched) {
+          summaries.push(`✓ Memento actualizat: ${act.newTitle || act.title || act.query} (${act.remindAt || "oră salvată"})`);
+          appendJournal("voice_edit_reminder", `${act.query || act.title} -> ${act.remindAt || ""}`);
+        } else {
+          summaries.push(`✗ Nu am găsit mementoul de modificat: ${act.query || act.title}`);
+        }
+      } else if (act.type === "read_reminders") {
+        const active = reminders.filter((r) => r.active && !r.fired);
+        if (active.length === 0) {
+          summaries.push("ℹ Nu ai mementouri active programate.");
+        } else {
+          const listSummary = active
+            .slice(0, 3)
+            .map((r) => `${r.title} la ${r.remindAt.replace("T", " ")}`)
+            .join("; ");
+          summaries.push(`✓ Mementouri active (${active.length}): ${listSummary}`);
+        }
+        appendJournal("voice_read_reminders", `Active: ${active.length}`);
+      } else if (act.type === "create_calendar_event" && act.title) {
+        const pad = (n: number) => String(n).padStart(2, "0");
+        const defaultStart = new Date(Date.now() + 60 * 60 * 1000);
+        const defaultEnd = new Date(Date.now() + 120 * 60 * 1000);
+        const fmtIso = (d: Date) =>
+          `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+        const newEv: CalendarEvent = {
+          id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          title: act.title,
+          startIso: act.startIso || fmtIso(defaultStart),
+          endIso: act.endIso || fmtIso(defaultEnd),
+          location: act.location,
+          description: act.description,
+        };
+        setCalendarEvents((prev) => [newEv, ...prev]);
+        if (googleToken) {
+          fetch("/api/workspace/calendar/events", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              token: googleToken,
+              title: newEv.title,
+              start: newEv.startIso,
+              end: newEv.endIso,
+              description: newEv.description,
+            }),
+          })
+            .then((res) => res.json())
+            .then((data) => {
+              if (data?.event?.id) {
+                setCalendarEvents((prev) =>
+                  prev.map((e) => (e.id === newEv.id ? { ...e, googleEventId: data.event.id } : e))
+                );
+              }
+            })
+            .catch(() => {});
+        }
+        summaries.push(`✓ Eveniment adăugat în calendar: ${act.title} (${newEv.startIso.replace("T", " ")})`);
+        appendJournal("voice_create_calendar_event", `${act.title} (${newEv.startIso})`);
+      } else if (act.type === "edit_calendar_event") {
+        const q = (act.query || act.title || "").toLowerCase();
+        let matched = false;
+        setCalendarEvents((prev) =>
+          prev.map((e) => {
+            const titleMatch = q && e.title.toLowerCase().includes(q);
+            const idMatch = act.eventId && e.id === act.eventId;
+            if (!matched && (titleMatch || idMatch)) {
+              matched = true;
+              return {
+                ...e,
+                title: act.newTitle || (act.query ? e.title : act.title || e.title),
+                startIso: act.startIso || e.startIso,
+                endIso: act.endIso || e.endIso,
+                location: act.location !== undefined ? act.location : e.location,
+                description: act.description !== undefined ? act.description : e.description,
+              };
+            }
+            return e;
+          })
+        );
+        if (matched) {
+          summaries.push(`✓ Eveniment calendar actualizat: ${act.newTitle || act.title || act.query} (${act.startIso ? act.startIso.replace("T", " ") : "oră modificată"})`);
+          appendJournal("voice_edit_calendar_event", `${act.query || act.title} -> ${act.startIso || ""}`);
+        } else {
+          summaries.push(`✗ Nu am găsit evenimentul din calendar: ${act.query || act.title}`);
+        }
+      } else if (act.type === "read_calendar_events") {
+        const count = calendarEvents.length;
+        if (count === 0) {
+          summaries.push("ℹ Nu ai evenimente viitoare în calendar.");
+        } else {
+          const listSummary = calendarEvents
+            .slice(0, 3)
+            .map((e) => `${e.title} (${(e.startIso || "").replace("T", " ") || "fără oră"}${e.location ? ` @ ${e.location}` : ""})`)
+            .join("; ");
+          summaries.push(`✓ Evenimente calendar (${count}): ${listSummary}`);
+        }
+        appendJournal("voice_read_calendar", `Evenimente: ${count}`);
+      } else if (act.type === "delete_calendar_event") {
+        const q = (act.query || act.title || "").toLowerCase();
+        let deletedTitle = "";
+        setCalendarEvents((prev) => {
+          const filtered = prev.filter((e) => {
+            const match = (q && e.title.toLowerCase().includes(q)) || (act.eventId && e.id === act.eventId);
+            if (match && !deletedTitle) {
+              deletedTitle = e.title;
+              return false;
+            }
+            return true;
+          });
+          return filtered;
+        });
+        if (deletedTitle) {
+          summaries.push(`✓ Eveniment șters din calendar: ${deletedTitle}`);
+          appendJournal("voice_delete_calendar_event", deletedTitle);
+        } else {
+          summaries.push(`✗ Nu am găsit evenimentul de șters: ${act.query || act.title}`);
+        }
       } else if (act.type === "save_memory" && act.key && act.value) {
         const outcome = upsertMemory(nextMem, nextEdges, {
           key: act.key,
@@ -1145,6 +1311,7 @@ export default function App() {
         tasks,
         reminders,
         routines,
+        calendarEvents,
         customCommands: customVoiceCommands,
       });
       if (quick) {
@@ -1192,6 +1359,7 @@ export default function App() {
         tasks,
         reminders,
         routines,
+        calendarEvents,
         customCommands: customVoiceCommands,
       });
       if (nlp.isCompound && nlp.suggestedActions.length > 0) {
@@ -1519,6 +1687,7 @@ export default function App() {
             tasks,
             reminders,
             routines,
+            calendarEvents,
             customCommands: customVoiceCommands,
           })
         : null;
@@ -1567,6 +1736,7 @@ export default function App() {
         tasks,
         reminders,
         routines,
+        calendarEvents,
         customCommands: customVoiceCommands,
       });
 
@@ -1650,6 +1820,7 @@ export default function App() {
           tasks,
           reminders,
           routines,
+          calendarEvents,
           assistantName,
           includeAudio: autoSpeak,
           disabledSkills,
@@ -2840,6 +3011,7 @@ export default function App() {
           <RoutinesRemindersView
             routines={routines}
             reminders={reminders}
+            calendarEvents={calendarEvents}
             onAddRoutine={(rt) => {
               setRoutines((prev) => [{ ...rt, id: Date.now().toString() }, ...prev]);
               appendJournal("routine_created", rt.title);
@@ -2857,10 +3029,27 @@ export default function App() {
               setReminders((prev) => [{ ...rem, id: Date.now().toString(), fired: false }, ...prev]);
               appendJournal("reminder_created", rem.title);
             }}
+            onUpdateReminder={(id, patch) => {
+              setReminders((prev) => prev.map((r) => (r.id === id ? { ...r, ...patch } : r)));
+              appendJournal("reminder_updated", id);
+            }}
             onToggleReminder={(id) =>
               setReminders((prev) => prev.map((r) => (r.id === id ? { ...r, active: !r.active } : r)))
             }
             onDeleteReminder={(id) => setReminders((prev) => prev.filter((r) => r.id !== id))}
+            onAddCalendarEvent={(ev) => {
+              const newEv: CalendarEvent = { ...ev, id: Date.now().toString() };
+              setCalendarEvents((prev) => [newEv, ...prev]);
+              appendJournal("calendar_event_created", newEv.title);
+            }}
+            onUpdateCalendarEvent={(id, patch) => {
+              setCalendarEvents((prev) => prev.map((e) => (e.id === id ? { ...e, ...patch } : e)));
+              appendJournal("calendar_event_updated", id);
+            }}
+            onDeleteCalendarEvent={(id) => {
+              setCalendarEvents((prev) => prev.filter((e) => e.id !== id));
+              appendJournal("calendar_event_deleted", id);
+            }}
             onOpenCustomCommands={() => setActiveView("custom_commands")}
             onBackHome={() => setActiveView("home")}
           />

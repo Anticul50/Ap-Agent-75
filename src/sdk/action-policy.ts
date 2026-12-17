@@ -11,6 +11,12 @@ const SAFE: ReadonlySet<string> = new Set([
   "add_task",
   "complete_task", // devine „confirm” dacă se potrivesc mai multe sarcini (vezi App)
   "add_reminder",
+  "edit_reminder",
+  "read_reminders",
+  "create_calendar_event",
+  "edit_calendar_event",
+  "read_calendar_events",
+  "delete_calendar_event",
   "add_routine",
   "save_memory", // memoria păstrează istoricul: o informație înlocuită nu se pierde
   "open_hunter",
@@ -60,6 +66,18 @@ export function describeAction(action: AgentAction): string {
       return `marchez ca finalizată sarcina „${action.title}”`;
     case "add_reminder":
       return `setez mementoul „${action.title}”`;
+    case "edit_reminder":
+      return `modific mementoul „${action.title || action.query || "selectat"}”`;
+    case "read_reminders":
+      return "citesc mementourile active";
+    case "create_calendar_event":
+      return `adaug în calendar evenimentul „${action.title}”`;
+    case "edit_calendar_event":
+      return `modific în calendar evenimentul „${action.title || action.query || "selectat"}”`;
+    case "read_calendar_events":
+      return "citesc evenimentele din calendar";
+    case "delete_calendar_event":
+      return `șterg evenimentul din calendar „${action.title || action.query || "selectat"}”`;
     case "add_routine":
       return `creez rutina „${action.title}”`;
     case "save_memory":

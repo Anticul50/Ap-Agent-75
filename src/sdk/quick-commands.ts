@@ -53,9 +53,29 @@ function listTitles(items: string[], max = 5): string {
   return shown.join("; ") + (more > 0 ? `; și încă ${more}` : "");
 }
 
-/** „mâine la 9”, „azi la 14:30”, „la 7 seara”, „poimâine la 10” -> Date (ora locală) sau null. */
+/** „mâine la 9”, „azi la 14:30”, „peste 30 de minute”, „peste 2 ore” -> Date (ora locală) sau null. */
 export function parseWhen(text: string, now: Date): Date | null {
   const t = fold(text);
+
+  // Relative minutes: "peste 15 minute", "in 30 de minute", "cu 20 de minute"
+  const relMin = /\b(?:peste|in|cu)\s+(\d{1,3})\s*(?:de\s*)?min(?:ute)?\b/.exec(t);
+  if (relMin) {
+    const mins = Number(relMin[1]);
+    if (mins > 0 && mins <= 1440) {
+      return new Date(now.getTime() + mins * 60_000);
+    }
+  }
+
+  // Relative hours: "peste o ora", "peste 2 ore", "in 3 ore"
+  const relHr = /\b(?:peste|in)\s+(\d{1,2}|o|doua|trei)\s*(?:de\s*)?ore?\b/.exec(t);
+  if (relHr) {
+    const val = relHr[1];
+    const hrs = val === "o" ? 1 : val === "doua" ? 2 : val === "trei" ? 3 : Number(val);
+    if (hrs > 0 && hrs <= 48) {
+      return new Date(now.getTime() + hrs * 3600_000);
+    }
+  }
+
   const m = /\bla\s+(?:ora\s+)?(\d{1,2})(?:[:.](\d{2}))?\s*(dimineata|seara|dupa[-\s]?amiaza|noaptea)?/.exec(t);
   if (!m) return null;
   let h = Number(m[1]);
@@ -146,8 +166,9 @@ export function generateOperationalBriefing(ctx: {
 export function tryQuickCommand(
   input: string,
   ctx: {
-    tasks: Task[];
-    reminders: Reminder[];
+    tasks?: Task[];
+    reminders?: Reminder[];
+    calendarEvents?: any[];
     routines?: Routine[];
     customCommands?: CustomVoiceCommand[];
     now?: Date;
@@ -156,9 +177,11 @@ export function tryQuickCommand(
 ): QuickResult | null {
   if (ctx.hasAttachments) return null;
   const raw = String(input || "").trim();
-  if (!raw || raw.length > 220) return null;
+  if (!raw || raw.length > 240) return null;
   const now = ctx.now ?? new Date();
   const t = fold(raw);
+  const tasks = ctx.tasks || [];
+  const reminders = ctx.reminders || [];
 
   // 0. Verificare comenzi vocale personalizate configurate de utilizator
   if (ctx.customCommands && ctx.customCommands.length > 0) {
@@ -215,6 +238,156 @@ export function tryQuickCommand(
     };
   }
 
+  // 1. Citește calendarul / Evenimente viitoare
+  if (
+    /^(?:ce am in calendar|ce evenimente am in calendar|ce evenimente am azi|ce evenimente am maine|ce intalniri am|ce sedinte am|citeste calendarul|citeste-mi calendarul|arata-mi calendarul|spune-mi calendarul|orarul meu)\b/.test(
+      t
+    )
+  ) {
+    const events = Array.isArray(ctx.calendarEvents) ? ctx.calendarEvents : [];
+    const isToday = /\b(?:azi|astazi)\b/.test(t);
+    const isTomorrow = /\b(?:maine|mâine)\b/.test(t);
+    const targetDay = new Date(now);
+    if (isTomorrow) targetDay.setDate(targetDay.getDate() + 1);
+    const dayPrefix = `${targetDay.getFullYear()}-${pad(targetDay.getMonth() + 1)}-${pad(targetDay.getDate())}`;
+
+    const filtered = events.filter((ev: any) => {
+      const dStr = String(ev.startIso || ev.start?.dateTime || ev.start?.date || "");
+      if (isToday || isTomorrow) return dStr.startsWith(dayPrefix);
+      return true;
+    });
+
+    if (filtered.length === 0) {
+      const dayLabel = isToday ? "pentru azi" : isTomorrow ? "pentru mâine" : "programate";
+      return {
+        reply: `Nu ai niciun eveniment în calendar ${dayLabel}.`,
+        actions: [{ type: "read_calendar_events" as const }],
+        command: "calendar_read",
+      };
+    }
+
+    const eventList = filtered
+      .slice(0, 5)
+      .map((ev: any) => {
+        const dStr = String(ev.startIso || ev.start?.dateTime || "");
+        const timePart = dStr.includes("T") ? dStr.split("T")[1]?.slice(0, 5) : "";
+        const loc = ev.location ? ` la ${ev.location}` : "";
+        return `${timePart ? `la ${timePart} ` : ""}„${ev.title || ev.summary || "Eveniment"}”${loc}`;
+      })
+      .join("; ");
+
+    return {
+      reply: `Ai ${filtered.length} ${filtered.length === 1 ? "eveniment" : "evenimente"} în calendar: ${eventList}.`,
+      actions: [{ type: "read_calendar_events" as const }],
+      command: "calendar_read",
+    };
+  }
+
+  // 2. Creează / Adaugă eveniment în calendar: „adaugă în calendar Ședință Proiect mâine la 10:00”, „pune o întâlnire în calendar cu Ion vineri la 14:00”
+  const calCreateM =
+    /^(?:adauga|pune|creeaza|programeaza|noteaza)\s+(?:o\s+intalnire|o\s+sedinta|un\s+eveniment)?\s*in calendar\s+(.+)$/.exec(t) ||
+    /^(?:programeaza|adauga)\s+in calendar\s+(.+)$/.exec(t) ||
+    /^(?:creeaza|adauga|pune)\s+(?:un\s+)?eveniment\s+in calendar\s+(.+)$/.exec(t);
+  if (calCreateM) {
+    const restRaw = fromRaw(raw, t.length - calCreateM[1]!.length);
+    const when = parseWhen(restRaw, now);
+    if (when) {
+      const title = cleanTitle(
+        restRaw
+          .replace(/\b(?:azi|astăzi|astazi|mâine|maine|poimâine|poimaine|diseară|diseara)\b/gi, " ")
+          .replace(/\bla\s+(?:ora\s+)?\d{1,2}(?:[:.]\d{2})?\s*(?:dimineața|dimineata|seara|după[-\s]?amiaza|dupa[-\s]?amiaza|noaptea)?/gi, " ")
+          .replace(/\b(?:peste|in)\s+\d{1,3}\s*(?:de\s*)?min(?:ute)?\b/gi, " ")
+          .replace(/\b(?:peste|in)\s+(?:\d{1,2}|o|doua|trei)\s*(?:de\s*)?ore?\b/gi, " ")
+          .replace(/\s+/g, " ")
+          .trim()
+          .replace(/^(?:să|sa|că|ca)\s+/i, "")
+      );
+      if (title && title.length >= 2) {
+        const startIso = localIso(when);
+        const endWhen = new Date(when.getTime() + 60 * 60_000);
+        const endIso = localIso(endWhen);
+        return {
+          reply: `Am programat în calendar: „${title}”, ${describeWhen(when, now)}.`,
+          actions: [
+            {
+              type: "create_calendar_event",
+              title,
+              startIso,
+              endIso,
+            } as AgentAction,
+          ],
+          command: "calendar_create",
+        };
+      }
+    }
+  }
+
+  // 3. Editează / Modifică / Reprogramează eveniment în calendar: „modifică evenimentul Ședință Proiect la ora 16:00”
+  const calEditM = /^(?:modifica|reprogrameaza|muta|schimba)\s+(?:evenimentul|intalnirea|sedinta)(?:\s+din calendar)?\s+(.+)$/.exec(t);
+  if (calEditM) {
+    const restRaw = fromRaw(raw, t.length - calEditM[1]!.length);
+    const when = parseWhen(restRaw, now);
+    const query = cleanTitle(
+      restRaw
+        .replace(/\b(?:azi|astăzi|astazi|mâine|maine|poimâine|poimaine|diseară|diseara)\b/gi, " ")
+        .replace(/\bla\s+(?:ora\s+)?\d{1,2}(?:[:.]\d{2})?\s*(?:dimineața|dimineata|seara|după[-\s]?amiaza|dupa[-\s]?amiaza|noaptea)?/gi, " ")
+        .replace(/\b(?:peste|in)\s+\d{1,3}\s*(?:de\s*)?min(?:ute)?\b/gi, " ")
+        .replace(/\b(?:peste|in)\s+(?:\d{1,2}|o|doua|trei)\s*(?:de\s*)?ore?\b/gi, " ")
+        .replace(/\s+/g, " ")
+        .trim()
+    );
+    if (query && when) {
+      const startIso = localIso(when);
+      const endIso = localIso(new Date(when.getTime() + 60 * 60_000));
+      return {
+        reply: `Am reprogramat evenimentul „${query}” pentru ${describeWhen(when, now)}.`,
+        actions: [
+          {
+            type: "edit_calendar_event",
+            title: query,
+            query,
+            startIso,
+            endIso,
+          } as AgentAction,
+        ],
+        command: "calendar_edit",
+      };
+    }
+  }
+
+  // 4. Editează / Modifică / Amână memento: „modifică mementoul raport la ora 18:00”, „amână mementoul raport cu 15 minute”
+  const remEditM = /^(?:modifica|reprogrameaza|muta|schimba|amana)\s+(?:mementoul|alarma)\s+(.+)$/.exec(t);
+  if (remEditM) {
+    const restRaw = fromRaw(raw, t.length - remEditM[1]!.length);
+    let when = parseWhen(restRaw, now);
+    const delayM = /\b(?:cu|peste)\s+(\d{1,3})\s*(?:de\s*)?min(?:ute)?\b/.exec(fold(restRaw));
+    if (delayM && !when) {
+      when = new Date(now.getTime() + Number(delayM[1]) * 60_000);
+    }
+    const query = cleanTitle(
+      restRaw
+        .replace(/\b(?:cu|peste)\s+\d{1,3}\s*(?:de\s*)?min(?:ute)?\b/gi, " ")
+        .replace(/\b(?:azi|astăzi|astazi|mâine|maine|poimâine|poimaine|diseară|diseara)\b/gi, " ")
+        .replace(/\bla\s+(?:ora\s+)?\d{1,2}(?:[:.]\d{2})?\s*(?:dimineața|dimineata|seara|după[-\s]?amiaza|dupa[-\s]?amiaza|noaptea)?/gi, " ")
+        .replace(/\s+/g, " ")
+        .trim()
+    );
+    if (query && when) {
+      return {
+        reply: `Am reprogramat mementoul „${query}” pentru ${describeWhen(when, now)}.`,
+        actions: [
+          {
+            type: "edit_reminder",
+            title: query,
+            query,
+            remindAt: localIso(when),
+          } as AgentAction,
+        ],
+        command: "memento_edit",
+      };
+    }
+  }
+
   // Briefing operațional și sinteza zilei
   if (
     /^(?:briefing(?:ul)?|fa-mi briefingul|fa un briefing|fă-mi briefingul|briefing de dimineata|briefing de dimineață|sinteza zilei|sinteza de azi|rezumat operational|rezumat operațional|status operational|status operațional|raport rapid|ce avem azi de facut)\b/.test(
@@ -222,8 +395,8 @@ export function tryQuickCommand(
     )
   ) {
     const reply = generateOperationalBriefing({
-      tasks: ctx.tasks,
-      reminders: ctx.reminders,
+      tasks,
+      reminders,
       routines: ctx.routines,
       now,
     });
@@ -260,9 +433,9 @@ export function tryQuickCommand(
 
   // Ce am azi / sarcini deschise
   if (/^(?:ce am (?:de facut )?(?:azi|astazi)|ce am pe azi|ce sarcini am|ce am de facut|ce am pe lista)\b/.test(t)) {
-    const open = ctx.tasks.filter((x) => !x.completed);
+    const open = tasks.filter((x) => !x.completed);
     const today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-    const rem = ctx.reminders
+    const rem = reminders
       .filter((r) => r.active && !r.fired && (r.repeat !== "once" || String(r.remindAt).startsWith(today)))
       .sort((a, b) => String(a.remindAt).localeCompare(String(b.remindAt)));
     const parts: string[] = [];
@@ -271,11 +444,14 @@ export function tryQuickCommand(
     return { reply: parts.join(" "), actions: [], command: "ce am azi" };
   }
 
-  if (/^(?:ce memento-?uri am|ce reminder-?e am|ce amintiri am programate)\b/.test(t)) {
-    const rem = ctx.reminders.filter((r) => r.active && !r.fired);
+  // 5. Citește mementouri active
+  if (/^(?:ce memento-?uri am|ce reminder-?e am|ce alarme am|citeste-mi mementourile|citeste mementourile|spune-mi mementourile|ce amintiri am programate)\b/.test(t)) {
+    const rem = reminders.filter((r) => r.active && !r.fired);
     return {
-      reply: rem.length ? `Ai ${rem.length} memento-uri: ${listTitles(rem.map((r) => `${r.title} (${String(r.remindAt).replace("T", " ")})`))}.` : "Nu ai memento-uri active.",
-      actions: [],
+      reply: rem.length
+        ? `Ai ${rem.length} ${rem.length === 1 ? "memento activ" : "memento-uri active"}: ${listTitles(rem.map((r) => `„${r.title}” (${String(r.remindAt).replace("T", " ")})`))}.`
+        : "Nu ai niciun memento activ programat în acest moment.",
+      actions: [{ type: "read_reminders" as const }],
       command: "memento-uri",
     };
   }
@@ -290,6 +466,8 @@ export function tryQuickCommand(
       restRaw
         .replace(/\b(?:azi|astăzi|astazi|mâine|maine|poimâine|poimaine|diseară|diseara)\b/gi, " ")
         .replace(/\bla\s+(?:ora\s+)?\d{1,2}(?:[:.]\d{2})?\s*(?:dimineața|dimineata|seara|după[-\s]?amiaza|dupa[-\s]?amiaza|noaptea)?/gi, " ")
+        .replace(/\b(?:peste|in)\s+\d{1,3}\s*(?:de\s*)?min(?:ute)?\b/gi, " ")
+        .replace(/\b(?:peste|in)\s+(?:\d{1,2}|o|doua|trei)\s*(?:de\s*)?ore?\b/gi, " ")
         .replace(/\s+/g, " ")
         .trim()
         .replace(/^(?:să|sa|că|ca)\s+/i, "")
@@ -319,7 +497,7 @@ export function tryQuickCommand(
   const doneM = /^(?:bifeaza|marcheaza ca (?:facut|terminat)|am terminat(?: cu)?|gata cu|am facut)\s+(.+)$/.exec(t);
   if (doneM) {
     const q = doneM[1]!.replace(/^(?:sarcina|task-ul|taskul)\s+/, "");
-    const matches = ctx.tasks.filter((x) => !x.completed && fold(x.title).includes(q));
+    const matches = tasks.filter((x) => !x.completed && fold(x.title).includes(q));
     if (matches.length !== 1) return null; // 0 sau mai multe: decide modelul / poarta de confirmare
     return {
       reply: `Bifez: „${matches[0]!.title}”.`,
