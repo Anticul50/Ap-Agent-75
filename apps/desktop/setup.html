@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>AP Agent: adresa aplicației</title>
+<style>
+  body { background:#0b0818; color:#fff; font:16px system-ui, sans-serif; margin:0; padding:48px 32px; }
+  h1 { font-size:24px; margin:0 0 12px; }
+  p { color:#c4b5fd; }
+  label { display:block; margin:16px 0 6px; }
+  input { width:100%; box-sizing:border-box; min-height:48px; padding:8px 12px; font-size:16px; border-radius:12px; border:1px solid #6d28d9; background:#120f24; color:#fff; }
+  button { margin-top:16px; min-height:48px; padding:0 24px; font-size:16px; border:0; border-radius:12px; background:#7c3aed; color:#fff; cursor:pointer; }
+  button:focus-visible, input:focus-visible { outline:3px solid #fbbf24; outline-offset:2px; }
+  #err { color:#fca5a5; min-height:24px; }
+</style>
+</head>
+<body>
+  <main>
+    <h1>AP Agent</h1>
+    <p>Scrie adresa aplicației AP Agent publicate. Începe cu https://.</p>
+    <form id="f">
+      <label for="url">Adresa aplicației</label>
+      <input id="url" type="url" required placeholder="https://..." autocomplete="url">
+      <p id="err" role="alert"></p>
+      <button type="submit">Deschide</button>
+    </form>
+  </main>
+<script>
+  const params = new URLSearchParams(location.search);
+  document.getElementById("url").value = params.get("current") || "";
+  if (params.get("error")) document.getElementById("err").textContent = params.get("error");
+  document.getElementById("f").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const v = document.getElementById("url").value.trim();
+    if (!/^https:\/\/[^\s/]+/.test(v)) { document.getElementById("err").textContent = "Adresa trebuie să înceapă cu https://"; return; }
+    location.href = "ap-setup://save?url=" + encodeURIComponent(v);
+  });
+</script>
+</body>
+</html>

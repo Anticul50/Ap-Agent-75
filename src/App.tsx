@@ -1352,7 +1352,7 @@ export default function App() {
 
   // Android: serviciul nativ face ascultarea; aici primim doar comenzile și starea.
   useEffect(() => {
-    if (platform !== "android") return;
+    if (platform === "web") return; // Android: serviciul nativ; desktop: scurtătura globală și tava trimit „talk”
     return onNativeEvent((ev) => {
       if (ev.type === "state") setBgState(ev.state);
       else if (ev.type === "command") {
