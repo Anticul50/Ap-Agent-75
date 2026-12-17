@@ -242,7 +242,7 @@ export function AgentChat({
             </div>
             <div className="bg-[#1a1533] p-4 rounded-2xl text-sm text-purple-300 flex items-center gap-2">
               <span className="w-2 h-2 rounded-full bg-purple-400 animate-bounce"></span>
-              <span>{processingVoice ? `${assistantName} transcrie și execută...` : `${assistantName} procesează...`}</span>
+              <span>{assistantName} procesează...</span>
             </div>
           </div>
         )}

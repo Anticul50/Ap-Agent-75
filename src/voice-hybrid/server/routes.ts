@@ -14,6 +14,7 @@ import { hybridSpeak, hybridTranscribe } from "./hybrid";
 import { piperStatus, preparePiper, synthesizePiper } from "./piper-tts";
 import { matchWakePhrase } from "../wake-phrase";
 import { serverVoiceLiveOnly } from "../voice-mode";
+import { analyzeComplexVoiceCommand } from "../../sdk/voice-nlp-engine";
 
 export type GeminiVoiceDeps = {
   /** TTS Gemini existent; întoarce audio base64 sau null. */
@@ -93,6 +94,35 @@ export function registerVoiceHybridRoutes(app: Express, deps: GeminiVoiceDeps): 
       req.body?.interim === true
         ? await hybridTranscribe(bytes, mime, { "groq-whisper": providers["groq-whisper"] }, ["groq-whisper"], 4000)
         : await hybridTranscribe(bytes, mime, providers);
+
+    if (req.body?.includeNlp && result.text) {
+      const nlp = analyzeComplexVoiceCommand(result.text, {
+        tasks: Array.isArray(req.body?.tasks) ? req.body.tasks : [],
+        reminders: Array.isArray(req.body?.reminders) ? req.body.reminders : [],
+        routines: Array.isArray(req.body?.routines) ? req.body.routines : [],
+        customCommands: Array.isArray(req.body?.customCommands) ? req.body.customCommands : [],
+      });
+      return res.json({ ...result, nlp });
+    }
+
     res.json(result);
+  });
+
+  /**
+   * POST /api/voice/nlp-analyze — rulează motorul NLP de procesare a comenzilor complexe
+   * { text, tasks?, reminders?, routines?, customCommands? } -> ComplexVoiceCommandAnalysis
+   */
+  app.post("/api/voice/nlp-analyze", (req, res) => {
+    const text = typeof req.body?.text === "string" ? req.body.text.trim() : "";
+    if (!text) return res.status(400).json({ error: "Textul lipsește pentru analiza NLP." });
+
+    const analysis = analyzeComplexVoiceCommand(text, {
+      tasks: Array.isArray(req.body?.tasks) ? req.body.tasks : [],
+      reminders: Array.isArray(req.body?.reminders) ? req.body.reminders : [],
+      routines: Array.isArray(req.body?.routines) ? req.body.routines : [],
+      customCommands: Array.isArray(req.body?.customCommands) ? req.body.customCommands : [],
+    });
+
+    res.json(analysis);
   });
 }

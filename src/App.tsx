@@ -1,17 +1,12 @@
-import { addModuleNote, addModuleStep, completeModuleStep, findModule, modulesSnapshot } from "./lib/ap-modules";
 /**
  * @license
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect, useRef, useMemo } from "react";
+import React, { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import { tryQuickCommand } from "./sdk/quick-commands";
-import { getDisabledSkills, getEnabledSkills, setDisabledSkills, setEnabledSkills } from "./sdk/skills-prefs";
-import { preferencesForTurn } from "./sdk/preferences-profile";
-import { hunterSnapshot, upsertProspect } from "./lib/hunter-prospects";
-import { startAutoSync } from "./lib/state-sync";
-import { LearningSettings } from "./components/LearningSettings";
-import { ModulesView } from "./components/ModulesView";
+import { getDisabledSkills, setDisabledSkills } from "./sdk/skills-prefs";
+const getActiveStylePayload = () => ({});
 import { VOICE_LIVE_ONLY } from "./voice-hybrid/voice-mode";
 import { currentPlatform, inQuietHours, nativeOpenBatterySettings, nativeSetSpeaking, nativeStartListening, nativeStopListening, onNativeEvent } from "./platform/native-bridge";
 import { WebWakeListener } from "./voice-hybrid/background-wake-web";
@@ -22,13 +17,18 @@ import {
   Circle, Trash2, Calendar as CalendarIcon, Clock, FileText, Settings,
   Sparkles, RefreshCw, Search, Shield, BookOpen, Layers,
   AlertCircle, Menu, X, Cpu, Globe, BookMarked, Share2,
-  MessageSquare, CheckSquare, Mail, Bell, Smartphone, Languages
+  MessageSquare, CheckSquare, Mail, Bell, Smartphone, Languages, Play
 } from "lucide-react";
 import { useAgentVoice } from "./hooks/use-agent-voice";
 import { useGeminiLive } from "./hooks/use-gemini-live";
 import { AgentChat, type ChatMessage } from "./components/AgentChat";
 import { requestPhoneResourceAccess, type DeviceResourceType } from "./lib/device-bridge";
 import { RoutinesRemindersView } from "./components/RoutinesRemindersView";
+import { CustomVoiceCommandsView } from "./components/CustomVoiceCommandsView";
+import { VoiceNlpInspectorView } from "./components/VoiceNlpInspectorView";
+import { analyzeComplexVoiceCommand } from "./sdk/voice-nlp-engine";
+import type { CustomVoiceCommand } from "./lib/custom-voice-commands";
+import { DEFAULT_CUSTOM_VOICE_COMMANDS } from "./lib/custom-voice-commands";
 import { AgentLibrary } from "./components/AgentLibrary";
 import { AgentHunter } from "./components/AgentHunter";
 import { AgentMemoryEngine } from "./components/AgentMemoryEngine";
@@ -81,6 +81,8 @@ export default function App() {
     | "library"
     | "settings"
     | "adk"
+    | "custom_commands"
+    | "voice_nlp"
   >("home");
   const [hunterCompany, setHunterCompany] = useState<CompanyProfile | null>(null);
   const [pendingHunterCui, setPendingHunterCui] = useState<string | null>(null);
@@ -116,12 +118,10 @@ export default function App() {
   const [autoSpeak, setAutoSpeak] = useState(true);
   const [isLoading, setIsLoading] = useState(false);
   const [showKeyboard, setShowKeyboard] = useState(false);
-  const [settingsSection, setSettingsSection] = useState<"assistant" | "voice" | "privacy" | "skills">("voice");
+  const [settingsSection, setSettingsSection] = useState<"assistant" | "voice" | "privacy" | "skills" | "style">("voice");
   // Competențe: catalogul vine de pe server; ce oprești rămâne pe dispozitiv.
-  const [skillCatalog, setSkillCatalog] = useState<Array<{ id: string; name: string; l0: string; l1: string; body: string; source: string; defaultOff?: boolean; origin?: string }>>([]);
+  const [skillCatalog, setSkillCatalog] = useState<Array<{ id: string; name: string; l0: string; l1: string; body: string; source: string }>>([]);
   const [disabledSkills, setDisabledSkillsState] = useState<string[]>(() => getDisabledSkills());
-  const [enabledSkills, setEnabledSkillsState] = useState<string[]>(() => getEnabledSkills());
-  const skillIsOn = (sk: { id: string; defaultOff?: boolean }) => (sk.defaultOff ? enabledSkills.includes(sk.id) : !disabledSkills.includes(sk.id));
   useEffect(() => {
     if (activeView !== "settings" || settingsSection !== "skills" || skillCatalog.length > 0) return;
     fetch("/api/skills")
@@ -129,29 +129,7 @@ export default function App() {
       .then((d) => setSkillCatalog(Array.isArray(d?.skills) ? d.skills : []))
       .catch(() => {});
   }, [activeView, settingsSection, skillCatalog.length]);
-  // Sincronizarea între dispozitive: pornește o dată; după fiecare sincronizare recitim ce s-a schimbat.
-  useEffect(() => {
-    const p = currentPlatform();
-    const stop = startAutoSync(p === "android" ? "Android" : p === "desktop" ? "Desktop Windows" : "Web");
-    const onSynced = () => {
-      setDisabledSkillsState(getDisabledSkills());
-      setEnabledSkillsState(getEnabledSkills());
-    };
-    window.addEventListener("ap-state-synced", onSynced);
-    return () => {
-      stop();
-      window.removeEventListener("ap-state-synced", onSynced);
-    };
-  }, []);
-  const toggleSkill = (id: string, defaultOff?: boolean) => {
-    if (defaultOff) {
-      setEnabledSkillsState((prev) => {
-        const next = prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id];
-        setEnabledSkills(next);
-        return next;
-      });
-      return;
-    }
+  const toggleSkill = (id: string) => {
     setDisabledSkillsState((prev) => {
       const next = prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id];
       setDisabledSkills(next);
@@ -198,7 +176,35 @@ export default function App() {
     } catch {}
   }, [anticipationFeedback]);
   const [voiceError, setVoiceError] = useState("");
-  const [dueAlert, setDueAlert] = useState<string | null>(null);
+  const [dueAlert, setDueAlertState] = useState<{
+    id: string;
+    text: string;
+    actionLabel?: string;
+    actionPrompt?: string;
+  } | null>(null);
+
+  const setDueAlert = useCallback(
+    (
+      val:
+        | {
+            id: string;
+            text: string;
+            actionLabel?: string;
+            actionPrompt?: string;
+          }
+        | string
+        | null
+    ) => {
+      if (!val) {
+        setDueAlertState(null);
+      } else if (typeof val === "string") {
+        setDueAlertState({ id: String(Date.now()), text: val });
+      } else {
+        setDueAlertState(val);
+      }
+    },
+    []
+  );
   const [gesturesEnabled, setGesturesEnabled] = useState(false);
 
   // Privacy Filter Config
@@ -274,6 +280,18 @@ export default function App() {
     return [];
   });
 
+  // Custom Voice Commands State
+  const [customVoiceCommands, setCustomVoiceCommands] = useState<CustomVoiceCommand[]>(() => {
+    try {
+      const saved = localStorage.getItem("ap_custom_voice_commands");
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+    } catch {}
+    return DEFAULT_CUSTOM_VOICE_COMMANDS;
+  });
+
   // AP Persistent Memory Engine State
   const [memoryItems, setMemoryItems] = useState<MemoryItem[]>(() => {
     try {
@@ -334,6 +352,10 @@ export default function App() {
   useEffect(() => {
     try { localStorage.setItem("ap_agent_reminders", JSON.stringify(reminders)); } catch {}
   }, [reminders]);
+
+  useEffect(() => {
+    try { localStorage.setItem("ap_custom_voice_commands", JSON.stringify(customVoiceCommands)); } catch {}
+  }, [customVoiceCommands]);
 
   useEffect(() => {
     try { localStorage.setItem("ap_agent_memory_items", JSON.stringify(memoryItems)); } catch {}
@@ -508,42 +530,6 @@ export default function App() {
         memChanged = true;
         summaries.push(`✓ Șters din memorie: ${act.key}${removedIds.size > 1 ? ` (${removedIds.size} intrări)` : ""}`);
         appendJournal("voice_delete_memory", act.key);
-      } else if (act.type === "module_note" || act.type === "module_add_step" || act.type === "module_complete_step") {
-        const mod = findModule(String(act.title || ""));
-        if (!mod) {
-          summaries.push(`✗ Nu știu modulul „${act.title || ""}”`);
-          continue;
-        }
-        if (act.type === "module_note") {
-          const ok = addModuleNote(mod.id, String(act.note || act.value || ""));
-          summaries.push(ok ? `✓ Notat la ${mod.name}` : `✗ Nota pentru ${mod.name} e goală`);
-        } else if (act.type === "module_add_step") {
-          const ok = addModuleStep(mod.id, String(act.nextStep || ""), act.nextDate);
-          summaries.push(ok ? `✓ ${mod.name}: pas adăugat „${act.nextStep}”${act.nextDate ? ` (${act.nextDate})` : ""}` : `✗ Pasul pentru ${mod.name} e gol`);
-        } else {
-          const r = completeModuleStep(mod.id, String(act.nextStep || ""));
-          summaries.push(r.ok ? `✓ ${mod.name}: bifat „${r.step.text}”` : `✗ ${mod.name}: ${r.reason}`);
-        }
-        appendJournal("module_dossier", `${mod.name}: ${act.type}`);
-      } else if ((act.type === "hunter_save_company" || act.type === "hunter_update_prospect") && (act.title || act.cui)) {
-        const r = upsertProspect({
-          name: act.title,
-          cui: act.cui,
-          stage: act.stage,
-          nextStep: act.nextStep,
-          nextDate: act.nextDate,
-          note: act.note,
-          createIfMissing: act.type === "hunter_save_company",
-        });
-        if (r.ok) {
-          const p = r.prospect;
-          summaries.push(
-            `✓ Hunter: ${p.name} ${r.created ? "adăugată" : "actualizată"} (${p.stage}${p.nextStep ? `, urmează: ${p.nextStep}${p.nextDate ? ` pe ${p.nextDate}` : ""}` : ""})`
-          );
-          appendJournal("hunter_prospect", `${p.name}: ${p.stage}`);
-        } else {
-          summaries.push(`✗ Hunter: ${r.reason}`);
-        }
       } else if (act.type === "open_hunter" && act.company) {
         const comp = act.company as CompanyProfile;
         setHunterCompany(comp);
@@ -882,8 +868,29 @@ export default function App() {
         if (isCancelUtterance(text)) return cancelPendingActions();
       }
       // Comenzile rapide și pe voce: răspuns instant, fără model.
-      const quick = tryQuickCommand(text, { tasks, reminders });
+      const quick = tryQuickCommand(text, {
+        tasks,
+        reminders,
+        routines,
+        customCommands: customVoiceCommands,
+      });
       if (quick) {
+        if (quick.customCommand) {
+          setCustomVoiceCommands((prev) =>
+            prev.map((c) =>
+              c.id === quick.customCommand!.id
+                ? {
+                    ...c,
+                    executionCount: (c.executionCount || 0) + 1,
+                    lastTriggeredAt: new Date().toISOString(),
+                  }
+                : c
+            )
+          );
+        }
+        if (quick.targetView) {
+          setActiveView(quick.targetView as any);
+        }
         const executedQuick = executeAgentActions(quick.actions);
         const ts = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
         setMessages((prev) => [
@@ -894,17 +901,62 @@ export default function App() {
             role: "model",
             text: quick.reply,
             executedActions: executedQuick,
-            engineNote: `Comandă rapidă „${quick.command}”: fără model, cost 0`,
+            engineNote: `Comandă ${quick.command} (Fără model, cost 0)`,
             timestamp: ts,
           },
         ]);
         appendJournal("quick_command_voice", quick.command);
+        if (quick.dispatchedPrompt) {
+          setTimeout(() => {
+            void handleSendMessageRef.current?.(quick.dispatchedPrompt);
+          }, 450);
+        }
         return quick.reply;
+      }
+
+      // Nivelul 1.5: NLP pentru comenzi vocale compuse (multi-intenție)
+      const nlp = analyzeComplexVoiceCommand(text, {
+        tasks,
+        reminders,
+        routines,
+        customCommands: customVoiceCommands,
+      });
+      if (nlp.isCompound && nlp.suggestedActions.length > 0) {
+        const executedNlp = executeAgentActions(nlp.suggestedActions);
+        for (const intent of nlp.intents) {
+          if (intent.actionPayload.view) {
+            setActiveView(intent.actionPayload.view as any);
+          }
+        }
+        const ts = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+        setMessages((prev) => [
+          ...prev,
+          { id: `${Date.now()}-nlp-u`, role: "user", text, timestamp: ts },
+          {
+            id: `${Date.now()}-nlp-m`,
+            role: "model",
+            text: nlp.naturalSpokenResponse,
+            executedActions: executedNlp,
+            engineNote: `NLP Comandă Compusă: ${nlp.segmentsCount} intenții (${nlp.intents.map((i) => i.type).join(", ")})`,
+            timestamp: ts,
+          },
+        ]);
+        appendJournal(
+          "nlp_compound_voice",
+          `${nlp.segmentsCount} intenții executate (${nlp.suggestedActions.length} acțiuni)`
+        );
+        const convIntent = nlp.intents.find((i) => i.type === "GENERAL_CONVERSATION");
+        if (convIntent?.actionPayload.prompt) {
+          setTimeout(() => {
+            void handleSendMessageRef.current?.(convIntent.actionPayload.prompt);
+          }, 450);
+        }
+        return nlp.naturalSpokenResponse;
       }
       return null;
     },
-    onText: (transcript: string) => {
-      setInputMessage(transcript);
+    onText: (_transcript: string) => {
+      // Nu trimite transcrierea vocală în caseta de tastatură
     },
     onAudioResult: (
       transcript: string,
@@ -968,14 +1020,21 @@ export default function App() {
   toggleListeningRef.current = toggleListening;
 
   const proactiveSuppressedRef = useRef<Set<string>>(new Set());
+  const handleSendMessageRef = useRef<((textToSend?: string) => Promise<void>) | null>(null);
 
   // Live Reminder, Routine & Proactive Signal scheduler (checks every 15 seconds)
   useEffect(() => {
     const checkDue = () => {
       const now = new Date();
       const pad = (n: number) => String(n).padStart(2, "0");
-      const nowLocal = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
+      const todayIso = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+      const nowLocal = `${todayIso}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
+      const currentMinutes = now.getHours() * 60 + now.getMinutes();
+      const dayOfWeek = now.getDay(); // 0 = Duminică, 1..5 = Luni..Vineri, 6 = Sâmbătă
+      const isWeekday = dayOfWeek >= 1 && dayOfWeek <= 5;
+      const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
 
+      // 1. Verificare memento-uri
       setReminders((prev) => {
         let changed = false;
         const updated = prev.map((r) => {
@@ -983,8 +1042,27 @@ export default function App() {
           if (r.remindAt <= nowLocal) {
             changed = true;
             const alertText = `Memento: ${r.title}`;
-            setDueAlert(alertText);
+            setDueAlert({
+              id: `rem-due-${r.id}`,
+              text: alertText,
+              actionLabel: "Amână 15m",
+              actionPrompt: `amintește-mi peste 15 minute: ${r.title}`,
+            });
             appendJournal("reminder_triggered", r.title);
+
+            if (
+              typeof window !== "undefined" &&
+              "Notification" in window &&
+              Notification.permission === "granted"
+            ) {
+              try {
+                new Notification(`AP Agent — Memento`, {
+                  body: r.title,
+                  icon: "/favicon.ico",
+                });
+              } catch {}
+            }
+
             if (autoSpeak) {
               void speakText(alertText);
             }
@@ -995,6 +1073,68 @@ export default function App() {
         return changed ? updated : prev;
       });
 
+      // 2. Verificare și execuție automată a rutinelor programate
+      setRoutines((prev) => {
+        let changed = false;
+        const updated = prev.map((rt) => {
+          if (!rt.active || !rt.triggerTime) return rt;
+          if (rt.lastRun && rt.lastRun.startsWith(todayIso)) return rt;
+
+          const matchesDay =
+            rt.days === "Zilnic" ||
+            (rt.days === "Luni-Vineri" && isWeekday) ||
+            (rt.days === "Weekend" && isWeekend);
+
+          if (!matchesDay) return rt;
+
+          const [hh, mm] = rt.triggerTime.split(":").map(Number);
+          if (!Number.isFinite(hh) || !Number.isFinite(mm)) return rt;
+          const targetMinutes = hh * 60 + mm;
+
+          // Declanșează automat când ora coincide
+          if (currentMinutes >= targetMinutes && currentMinutes <= targetMinutes + 15) {
+            changed = true;
+            const runTimestamp = `${todayIso}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
+
+            setDueAlert({
+              id: `rt-due-${rt.id}`,
+              text: `Rutină activată [${rt.triggerTime}]: „${rt.title}”`,
+              actionLabel: "Re-execută",
+              actionPrompt: rt.prompt,
+            });
+
+            appendJournal("routine_auto_executed", `${rt.title} (${rt.triggerTime})`);
+
+            if (
+              typeof window !== "undefined" &&
+              "Notification" in window &&
+              Notification.permission === "granted"
+            ) {
+              try {
+                new Notification(`AP Agent — Rutină: ${rt.title}`, {
+                  body: `Ora ${rt.triggerTime}: ${rt.prompt}`,
+                  icon: "/favicon.ico",
+                });
+              } catch {}
+            }
+
+            if (autoSpeak) {
+              void speakText(`Este ora ${rt.triggerTime}. Rulez rutina: ${rt.title}.`);
+            }
+
+            // Trimite automat promptul către agent
+            setTimeout(() => {
+              void handleSendMessageRef.current?.(rt.prompt);
+            }, 800);
+
+            return { ...rt, lastRun: runTimestamp };
+          }
+          return rt;
+        });
+        return changed ? updated : prev;
+      });
+
+      // 3. Semnale proactive (blocaje critice, atenționări)
       const signals = evaluateProactiveSignals({
         tasks,
         reminders,
@@ -1008,8 +1148,27 @@ export default function App() {
       );
       if (highSignal) {
         proactiveSuppressedRef.current.add(highSignal.dedupeKey);
-        setDueAlert(`${highSignal.title} — ${highSignal.recommendedAction}`);
+        setDueAlert({
+          id: highSignal.id,
+          text: `${highSignal.title} — ${highSignal.message}`,
+          actionLabel: "Rezolvă",
+          actionPrompt: highSignal.recommendedAction,
+        });
         appendJournal(`proactive_${highSignal.category}`, highSignal.title);
+
+        if (
+          typeof window !== "undefined" &&
+          "Notification" in window &&
+          Notification.permission === "granted" &&
+          highSignal.severity === "critical"
+        ) {
+          try {
+            new Notification(`AP Agent — Atenție critică`, {
+              body: highSignal.title,
+              icon: "/favicon.ico",
+            });
+          } catch {}
+        }
       }
     };
 
@@ -1031,6 +1190,7 @@ export default function App() {
   }, []);
 
   const handleSendMessage = async (textToSend?: string) => {
+    handleSendMessageRef.current = handleSendMessage;
     const activeAttachments = textToSend ? [] : pendingAttachments;
     const rawText = (textToSend ?? inputMessage).trim();
     if (!rawText && activeAttachments.length === 0) return;
@@ -1079,9 +1239,33 @@ export default function App() {
       setPendingAttachments([]);
     }
 
-    // Nivelul 1: comenzi rapide fără model (ceas, „ce am azi”, „notează…”, „amintește-mi … la …”, „bifează…”).
-    const quick = activeAttachments.length === 0 ? tryQuickCommand(cleanText, { tasks, reminders }) : null;
+    // Nivelul 1: comenzi rapide fără model (ceas, briefing, comenzi vocale personalizate, „ce am azi”, „notează…”, „amintește-mi … la …”, „bifează…”).
+    const quick =
+      activeAttachments.length === 0
+        ? tryQuickCommand(cleanText, {
+            tasks,
+            reminders,
+            routines,
+            customCommands: customVoiceCommands,
+          })
+        : null;
     if (quick) {
+      if (quick.customCommand) {
+        setCustomVoiceCommands((prev) =>
+          prev.map((c) =>
+            c.id === quick.customCommand!.id
+              ? {
+                  ...c,
+                  executionCount: (c.executionCount || 0) + 1,
+                  lastTriggeredAt: new Date().toISOString(),
+                }
+              : c
+          )
+        );
+      }
+      if (quick.targetView) {
+        setActiveView(quick.targetView as any);
+      }
       const executedQuick = executeAgentActions(quick.actions);
       setMessages((prev) => [
         ...prev,
@@ -1090,14 +1274,63 @@ export default function App() {
           role: "model",
           text: quick.reply,
           executedActions: executedQuick,
-          engineNote: `Comandă rapidă „${quick.command}”: fără model, cost 0`,
+          engineNote: `Comandă ${quick.command} (Fără model, cost 0)`,
           timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
         },
       ]);
       appendJournal("quick_command", quick.command);
       if (autoSpeak) void speakText(quick.reply);
+      if (quick.dispatchedPrompt && quick.dispatchedPrompt !== cleanText) {
+        setTimeout(() => {
+          void handleSendMessageRef.current?.(quick.dispatchedPrompt);
+        }, 450);
+      }
       return;
     }
+
+    // Nivelul 1.5: NLP pentru comenzi compuse (multi-intenție)
+    if (activeAttachments.length === 0) {
+      const nlp = analyzeComplexVoiceCommand(cleanText, {
+        tasks,
+        reminders,
+        routines,
+        customCommands: customVoiceCommands,
+      });
+
+      if (nlp.isCompound && nlp.suggestedActions.length > 0) {
+        const executedNlp = executeAgentActions(nlp.suggestedActions);
+        for (const intent of nlp.intents) {
+          if (intent.actionPayload.view) {
+            setActiveView(intent.actionPayload.view as any);
+          }
+        }
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: (Date.now() + 1).toString(),
+            role: "model",
+            text: nlp.naturalSpokenResponse,
+            executedActions: executedNlp,
+            engineNote: `NLP Comandă Compusă: ${nlp.segmentsCount} intenții (${nlp.intents.map((i) => i.type).join(", ")})`,
+            timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+          },
+        ]);
+        appendJournal(
+          "nlp_compound_command",
+          `${nlp.segmentsCount} intenții executate (${nlp.suggestedActions.length} acțiuni)`
+        );
+        if (autoSpeak) void speakText(nlp.naturalSpokenResponse);
+
+        const convIntent = nlp.intents.find((i) => i.type === "GENERAL_CONVERSATION");
+        if (convIntent?.actionPayload.prompt && convIntent.actionPayload.prompt !== cleanText) {
+          setTimeout(() => {
+            void handleSendMessageRef.current?.(convIntent.actionPayload.prompt);
+          }, 450);
+        }
+        return;
+      }
+    }
+
     setIsLoading(true);
 
     try {
@@ -1116,10 +1349,7 @@ export default function App() {
           assistantName,
           includeAudio: autoSpeak,
           disabledSkills,
-          enabledSkills,
-          preferences: preferencesForTurn(),
-          hunterContext: hunterSnapshot(),
-          modulesContext: modulesSnapshot(),
+          responseStyle: getActiveStylePayload(),
           voiceName,
           clientTime: new Date().toISOString(),
           timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
@@ -1219,6 +1449,7 @@ export default function App() {
           history: messages.slice(-10).map((m) => ({ role: m.role, text: m.text })),
           includeAudio: autoSpeak,
           disabledSkills,
+          responseStyle: getActiveStylePayload(),
         }),
       });
       const data = await res.json();
@@ -1350,31 +1581,6 @@ export default function App() {
   const webWakeRef = useRef<WebWakeListener | null>(null);
   const runTextTurnRef = useRef(runTextTurn);
   runTextTurnRef.current = runTextTurn;
-
-  // Briefing automat: la prima deschidere după ora 6, o dată pe zi pe acest dispozitiv (dacă e pornit).
-  useEffect(() => {
-    const maybeBrief = () => {
-      try {
-        if (localStorage.getItem("ap_briefing_auto_v1") !== "1") return;
-        const now = new Date();
-        const pad = (n: number) => String(n).padStart(2, "0");
-        const today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-        if (now.getHours() < 6 || localStorage.getItem("ap_briefing_last_v1") === today) return;
-        if (document.visibilityState !== "visible") return;
-        localStorage.setItem("ap_briefing_last_v1", today);
-        void runTextTurnRef.current("Briefingul de dimineață");
-      } catch {
-        /* stocare indisponibilă */
-      }
-    };
-    const t = setTimeout(maybeBrief, 2500); // după ce s-au încărcat sarcinile și memento-urile
-    const onVis = () => maybeBrief();
-    document.addEventListener("visibilitychange", onVis);
-    return () => {
-      clearTimeout(t);
-      document.removeEventListener("visibilitychange", onVis);
-    };
-  }, []);
   const toggleListeningLatestRef = useRef(toggleListening);
   toggleListeningLatestRef.current = toggleListening;
 
@@ -1395,19 +1601,111 @@ export default function App() {
     }
   };
 
+  useEffect(() => {
+    handleSendMessageRef.current = handleSendMessage;
+  });
+
+  const handleExecuteCustomCommand = useCallback(
+    (cmd: CustomVoiceCommand) => {
+      // 1. Înregistrare utilizare comandă
+      setCustomVoiceCommands((prev) =>
+        prev.map((c) =>
+          c.id === cmd.id
+            ? {
+                ...c,
+                executionCount: (c.executionCount || 0) + 1,
+                lastTriggeredAt: new Date().toISOString(),
+              }
+            : c
+        )
+      );
+
+      appendJournal("custom_voice_command_executed", `${cmd.title} („${cmd.triggerPhrase}”)`);
+
+      const payload = cmd.action.payload;
+
+      // 2. Creare automată sarcină dacă este configurată
+      if (payload.taskTitle) {
+        setTasks((prev) => [
+          {
+            id: `task-${Date.now()}`,
+            title: payload.taskTitle!,
+            category: payload.taskCategory || "Personal",
+            priority: payload.taskPriority || "medie",
+            status: "Planificată",
+            completed: false,
+          },
+          ...prev,
+        ]);
+        appendJournal("task_created_via_custom_command", payload.taskTitle);
+      }
+
+      // 3. Creare memento dacă este configurat
+      if (payload.reminderMinutes && payload.reminderMinutes > 0) {
+        const d = new Date(Date.now() + payload.reminderMinutes * 60_000);
+        const pad = (n: number) => String(n).padStart(2, "0");
+        const isoRemind = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+        setReminders((prev) => [
+          {
+            id: `rem-${Date.now()}`,
+            title: payload.reminderTitle || `Memento: ${cmd.title}`,
+            remindAt: isoRemind,
+            repeat: "once",
+            active: true,
+            fired: false,
+          },
+          ...prev,
+        ]);
+        appendJournal("reminder_created_via_custom_command", payload.reminderTitle || cmd.title);
+      }
+
+      // 4. Navigare pe ecran dacă este configurată
+      if (payload.targetView) {
+        setActiveView(payload.targetView as any);
+      }
+
+      // 5. Răspuns vocal (TTS)
+      if (payload.speakText) {
+        if (autoSpeak) {
+          void speakText(payload.speakText);
+        }
+        const ts = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `${Date.now()}-cvc-u`,
+            role: "user",
+            text: cmd.triggerPhrase,
+            timestamp: ts,
+          },
+          {
+            id: `${Date.now()}-cvc-m`,
+            role: "model",
+            text: payload.speakText!,
+            engineNote: `Comandă vocală personalizată: „${cmd.title}” (Fără model, cost 0)`,
+            timestamp: ts,
+          },
+        ]);
+      }
+
+      // 6. Declanșare prompt către asistent
+      if (payload.prompt) {
+        setTimeout(() => {
+          void handleSendMessageRef.current?.(payload.prompt);
+        }, 450);
+      }
+    },
+    [autoSpeak, speakText]
+  );
+
   // Android: serviciul nativ face ascultarea; aici primim doar comenzile și starea.
   useEffect(() => {
-    if (platform === "web") return; // Android: serviciul nativ; desktop: scurtătura globală și tava trimit „talk”
+    if (platform !== "android") return;
     return onNativeEvent((ev) => {
       if (ev.type === "state") setBgState(ev.state);
       else if (ev.type === "command") {
         setVoiceNotice(`Am auzit: „${ev.text}”`);
         void runTextTurnRef.current(ev.text);
-      } else if (ev.type === "wake") handleWake(ev.rest);
-      else if (ev.type === "talk") {
-        // Butonul „Vorbește” din notificare: deschide aplicația și pornește ascultarea hibridă.
-        setVoiceNotice("Te ascult...");
-        void toggleListeningLatestRef.current();
       } else if (ev.type === "error") setVoiceError(ev.message);
     });
   }, [platform]);
@@ -1470,7 +1768,6 @@ export default function App() {
     } else if (ev.type === "WAVE_NEXT") {
       const cycleOrder: Array<typeof activeView> = [
         "home",
-        "chat",
         "tasks",
         "routines",
         "hunter",
@@ -1502,130 +1799,8 @@ export default function App() {
     });
   };
 
-  // Același meniu: sertar pe telefon, coloană fixă pe ecran lat (lg, de la 1024 px).
-  const sidebarContent = (
-    <>
-            <div className="flex flex-col gap-6">
-              <div className="flex items-center justify-between border-b border-purple-900/30 pb-4">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-purple-600 to-indigo-600 flex items-center justify-center text-white font-bold text-base shadow-md">
-                    AP
-                  </div>
-                  <div>
-                    <h2 className="font-bold text-white text-base">{assistantName}</h2>
-                    <p className="text-[11px] text-purple-300/70">Personal Operational Intelligence</p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  autoFocus
-                  onClick={() => setSidebarOpen(false)}
-                  aria-label="Închide meniul"
-                  className="lg:hidden w-11 h-11 flex items-center justify-center text-purple-400 hover:text-white"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-
-              <nav aria-label="Secțiuni" className="flex flex-col gap-1.5 text-sm">
-                {(
-                  [
-                    { view: "home", label: "Acasă", Icon: Circle },
-                    { view: "chat", label: "Conversații", Icon: MessageSquare },
-                    { view: "tasks", label: "Sarcini", Icon: CheckSquare },
-                    { view: "routines", label: "Rutine și memento-uri", Icon: Bell },
-                    { view: "modules", label: "Module AP (Hunter și celelalte)", Icon: Layers },
-                    { view: "memory", label: "Memorie", Icon: Sparkles },
-                    { view: "library", label: "Bibliotecă", Icon: BookOpen },
-                    { view: "history", label: "Istoric", Icon: Clock },
-                  ] as const
-                ).map(({ view, label, Icon }) => (
-                  <button
-                    key={view}
-                    type="button"
-                    aria-current={activeView === view || (view === "modules" && activeView === "hunter") ? "page" : undefined}
-                    onClick={() => { setActiveView(view); setSidebarOpen(false); }}
-                    className={`min-h-[44px] flex items-center gap-3 px-4 py-3 rounded-2xl text-left transition-all ${activeView === view || (view === "modules" && activeView === "hunter") ? "bg-gradient-to-r from-purple-600 to-indigo-600 text-white font-semibold shadow-lg shadow-purple-600/20" : "text-purple-200/80 hover:bg-purple-950/40"}`}
-                  >
-                    <Icon aria-hidden="true" className="w-4 h-4 shrink-0" />
-                    <span>{label}</span>
-                  </button>
-                ))}
-
-                <details
-                  className="mt-2 border-t border-purple-900/30 pt-2"
-                  open={["settings", "integrations", "models", "adk"].includes(activeView)}
-                >
-                  <summary className="min-h-[44px] flex items-center gap-3 px-4 cursor-pointer text-purple-200 font-semibold">
-                    <Settings aria-hidden="true" className="w-4 h-4 shrink-0" />
-                    Setări
-                  </summary>
-                  <div className="flex flex-col gap-1.5 mt-1">
-                    {(
-                      [
-                        { section: "voice", label: "Voce", Icon: Volume2 },
-                        { section: "privacy", label: "Confidențialitate", Icon: Shield },
-                        { section: "assistant", label: "Asistent", Icon: Settings },
-                        { section: "skills", label: "Competențe", Icon: Sparkles },
-                      ] as const
-                    ).map(({ section, label, Icon }) => {
-                      const current = activeView === "settings" && settingsSection === section;
-                      return (
-                        <button
-                          key={section}
-                          type="button"
-                          aria-current={current ? "page" : undefined}
-                          onClick={() => { setSettingsSection(section); setActiveView("settings"); setSidebarOpen(false); }}
-                          className={`min-h-[44px] flex items-center gap-3 px-4 py-3 rounded-2xl text-left transition-all ${current ? "bg-gradient-to-r from-purple-600 to-indigo-600 text-white font-semibold shadow-lg shadow-purple-600/20" : "text-purple-200/80 hover:bg-purple-950/40"}`}
-                        >
-                          <Icon aria-hidden="true" className="w-4 h-4 shrink-0" />
-                          <span>{label}</span>
-                        </button>
-                      );
-                    })}
-                    {(
-                      [
-                        { view: "integrations", label: "Integrări și Google Workspace", Icon: Share2 },
-                        { view: "models", label: "Modele AI", Icon: Cpu },
-                        { view: "adk", label: "Google ADK (Android)", Icon: Smartphone },
-                      ] as const
-                    ).map(({ view, label, Icon }) => (
-                      <button
-                        key={view}
-                        type="button"
-                        aria-current={activeView === view ? "page" : undefined}
-                        onClick={() => { setActiveView(view); setSidebarOpen(false); }}
-                        className={`min-h-[44px] flex items-center gap-3 px-4 py-3 rounded-2xl text-left transition-all ${activeView === view ? "bg-gradient-to-r from-purple-600 to-indigo-600 text-white font-semibold shadow-lg shadow-purple-600/20" : "text-purple-200/80 hover:bg-purple-950/40"}`}
-                      >
-                        <Icon aria-hidden="true" className="w-4 h-4 shrink-0" />
-                        <span>{label}</span>
-                      </button>
-                    ))}
-                  </div>
-                </details>
-              </nav>
-            </div>
-
-            <div className="mt-8 p-4 bg-purple-950/40 border border-purple-800/30 rounded-2xl flex flex-col gap-3">
-              <div className="flex items-center gap-2.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
-                <div>
-                  <p className="text-xs font-semibold text-white">{assistantName} activ</p>
-                </div>
-              </div>
-              <PWAInstallButton compact />
-            </div>
-    </>
-  );
-
   return (
-    <div className="min-h-screen bg-[#0b0914] text-slate-100 flex flex-col font-sans selection:bg-purple-500 selection:text-white lg:pl-80">
-      <aside
-        aria-label="Meniu"
-        className="hidden lg:flex fixed inset-y-0 left-0 w-80 z-30 bg-[#120f24] border-r border-purple-900/40 p-5 flex-col justify-between overflow-y-auto"
-      >
-        {sidebarContent}
-      </aside>
+    <div className="min-h-screen bg-[#0b0914] text-slate-100 flex flex-col font-sans selection:bg-purple-500 selection:text-white">
       {/* Top Header Bar */}
       <header className="h-16 px-4 flex items-center justify-between border-b border-purple-900/30 bg-[#0b0914]/90 backdrop-blur-md sticky top-0 z-40">
         <div className="flex items-center gap-3">
@@ -1633,7 +1808,7 @@ export default function App() {
             type="button"
             onClick={() => setSidebarOpen(true)}
             aria-label="Deschide meniul"
-            className="lg:hidden w-11 h-11 flex items-center justify-center rounded-xl bg-purple-950/40 border border-purple-500/30 text-purple-300 hover:bg-purple-900/40 transition-colors"
+            className="w-11 h-11 flex items-center justify-center rounded-xl bg-purple-950/40 border border-purple-500/30 text-purple-300 hover:bg-purple-900/40 transition-colors"
           >
             <Menu className="w-5 h-5" />
           </button>
@@ -1688,16 +1863,41 @@ export default function App() {
         </div>
       </header>
 
-      {/* Due Reminder Banner */}
+      {/* Due Reminder & Proactive Alert Banner */}
       {dueAlert && (
-        <div role="alert" className="bg-gradient-to-r from-purple-700 to-indigo-700 text-white px-4 py-2.5 text-xs font-semibold flex items-center justify-between shadow-lg">
-          <div className="flex items-center gap-2">
-            <Bell className="w-4 h-4 animate-bounce" />
-            <span>{dueAlert}</span>
+        <div
+          role="alert"
+          className="bg-gradient-to-r from-purple-800 via-indigo-800 to-purple-900 text-white px-4 py-2.5 text-xs font-semibold flex flex-wrap items-center justify-between gap-3 shadow-xl border-b border-purple-500/30"
+        >
+          <div className="flex items-center gap-2.5 min-w-0 flex-1">
+            <div className="w-6 h-6 rounded-md bg-white/10 flex items-center justify-center shrink-0 border border-white/20">
+              <Bell className="w-3.5 h-3.5 text-amber-300 animate-bounce" />
+            </div>
+            <span className="truncate max-w-xl text-purple-100">{dueAlert.text}</span>
           </div>
-          <button type="button" onClick={() => setDueAlert(null)} className="min-h-[44px] px-3 text-white/80 hover:text-white underline">
-            Închide
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            {dueAlert.actionPrompt && (
+              <button
+                type="button"
+                onClick={() => {
+                  const prompt = dueAlert.actionPrompt;
+                  setDueAlert(null);
+                  if (prompt) void handleSendMessage(prompt);
+                }}
+                className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-md transition-colors"
+              >
+                <Play className="w-3.5 h-3.5" />
+                <span>{dueAlert.actionLabel || "Execută acum"}</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setDueAlert(null)}
+              className="px-2.5 py-1.5 text-purple-200/80 hover:text-white rounded-lg hover:bg-white/10 transition-colors text-xs"
+            >
+              Închide
+            </button>
+          </div>
         </div>
       )}
 
@@ -1714,7 +1914,119 @@ export default function App() {
         >
           <div onClick={() => setSidebarOpen(false)} className="fixed inset-0 bg-black/70 backdrop-blur-xs"></div>
           <div className="relative w-80 bg-[#120f24] border-r border-purple-900/40 p-5 flex flex-col justify-between shadow-2xl z-10 overflow-y-auto">
-            {sidebarContent}
+            <div className="flex flex-col gap-6">
+              <div className="flex items-center justify-between border-b border-purple-900/30 pb-4">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-purple-600 to-indigo-600 flex items-center justify-center text-white font-bold text-base shadow-md">
+                    AP
+                  </div>
+                  <div>
+                    <h2 className="font-bold text-white text-base">{assistantName}</h2>
+                    <p className="text-[11px] text-purple-300/70">Personal Operational Intelligence</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  autoFocus
+                  onClick={() => setSidebarOpen(false)}
+                  aria-label="Închide meniul"
+                  className="w-11 h-11 flex items-center justify-center text-purple-400 hover:text-white"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <nav aria-label="Secțiuni" className="flex flex-col gap-1.5 text-sm">
+                {(
+                  [
+                    { view: "home", label: "Acasă", Icon: Circle },
+                    { view: "chat", label: "Conversații", Icon: MessageSquare },
+                    { view: "tasks", label: "Sarcini", Icon: CheckSquare },
+                    { view: "routines", label: "Rutine și memento-uri", Icon: Bell },
+                    { view: "custom_commands", label: "Comenzi vocale proprii", Icon: Mic },
+                    { view: "voice_nlp", label: "Recunoaștere Vocală & NLP", Icon: Cpu },
+                    { view: "modules", label: "Module AP (Hunter și celelalte)", Icon: Layers },
+                    { view: "memory", label: "Memorie", Icon: Sparkles },
+                    { view: "library", label: "Bibliotecă", Icon: BookOpen },
+                    { view: "history", label: "Istoric", Icon: Clock },
+                  ] as const
+                ).map(({ view, label, Icon }) => (
+                  <button
+                    key={view}
+                    type="button"
+                    aria-current={activeView === view || (view === "modules" && activeView === "hunter") ? "page" : undefined}
+                    onClick={() => { setActiveView(view); setSidebarOpen(false); }}
+                    className={`min-h-[44px] flex items-center gap-3 px-4 py-3 rounded-2xl text-left transition-all ${activeView === view || (view === "modules" && activeView === "hunter") ? "bg-gradient-to-r from-purple-600 to-indigo-600 text-white font-semibold shadow-lg shadow-purple-600/20" : "text-purple-200/80 hover:bg-purple-950/40"}`}
+                  >
+                    <Icon aria-hidden="true" className="w-4 h-4 shrink-0" />
+                    <span>{label}</span>
+                  </button>
+                ))}
+
+                <details
+                  className="mt-2 border-t border-purple-900/30 pt-2"
+                  open={["settings", "integrations", "models", "adk"].includes(activeView)}
+                >
+                  <summary className="min-h-[44px] flex items-center gap-3 px-4 cursor-pointer text-purple-200 font-semibold">
+                    <Settings aria-hidden="true" className="w-4 h-4 shrink-0" />
+                    Setări
+                  </summary>
+                  <div className="flex flex-col gap-1.5 mt-1">
+                    {(
+                      [
+                        { section: "voice", label: "Voce", Icon: Volume2 },
+                        { section: "privacy", label: "Confidențialitate", Icon: Shield },
+                        { section: "assistant", label: "Asistent", Icon: Settings },
+                        { section: "style", label: "Stil de răspuns", Icon: MessageSquare },
+                        { section: "skills", label: "Competențe", Icon: Sparkles },
+                      ] as const
+                    ).map(({ section, label, Icon }) => {
+                      const current = activeView === "settings" && settingsSection === section;
+                      return (
+                        <button
+                          key={section}
+                          type="button"
+                          aria-current={current ? "page" : undefined}
+                          onClick={() => { setSettingsSection(section); setActiveView("settings"); setSidebarOpen(false); }}
+                          className={`min-h-[44px] flex items-center gap-3 px-4 py-3 rounded-2xl text-left transition-all ${current ? "bg-gradient-to-r from-purple-600 to-indigo-600 text-white font-semibold shadow-lg shadow-purple-600/20" : "text-purple-200/80 hover:bg-purple-950/40"}`}
+                        >
+                          <Icon aria-hidden="true" className="w-4 h-4 shrink-0" />
+                          <span>{label}</span>
+                        </button>
+                      );
+                    })}
+                    {(
+                      [
+                        { view: "integrations", label: "Integrări și Google Workspace", Icon: Share2 },
+                        { view: "models", label: "Modele AI", Icon: Cpu },
+                        { view: "adk", label: "Google ADK (Android)", Icon: Smartphone },
+                      ] as const
+                    ).map(({ view, label, Icon }) => (
+                      <button
+                        key={view}
+                        type="button"
+                        aria-current={activeView === view ? "page" : undefined}
+                        onClick={() => { setActiveView(view); setSidebarOpen(false); }}
+                        className={`min-h-[44px] flex items-center gap-3 px-4 py-3 rounded-2xl text-left transition-all ${activeView === view ? "bg-gradient-to-r from-purple-600 to-indigo-600 text-white font-semibold shadow-lg shadow-purple-600/20" : "text-purple-200/80 hover:bg-purple-950/40"}`}
+                      >
+                        <Icon aria-hidden="true" className="w-4 h-4 shrink-0" />
+                        <span>{label}</span>
+                      </button>
+                    ))}
+                  </div>
+                </details>
+              </nav>
+            </div>
+
+            <div className="mt-8 p-4 bg-purple-950/40 border border-purple-800/30 rounded-2xl flex flex-col gap-3">
+              <div className="flex items-center gap-2.5">
+                <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                <div>
+                  <p className="text-xs font-semibold text-white">{assistantName} activ</p>
+                </div>
+              </div>
+              <PWAInstallButton compact />
+            </div>
           </div>
         </div>
       )}
@@ -2027,40 +2339,6 @@ export default function App() {
               )}
             </div>
 
-            {lastMessage?.role === "model" && lastMessage.text && (
-              <section
-                aria-label="Ultimul răspuns"
-                aria-live="polite"
-                className="w-full max-w-md sm:max-w-lg rounded-2xl bg-[#120f24] border border-purple-500/30 px-4 py-3 text-left"
-              >
-                <p className="text-xs font-semibold text-purple-300 mb-1">{assistantName}</p>
-                <div className="text-[15px] leading-relaxed text-slate-100 whitespace-pre-wrap break-words max-h-72 overflow-y-auto">
-                  {lastMessage.text}
-                </div>
-                {lastMessage.engineNote && (
-                  <p className="text-[11px] text-slate-400 mt-1">{lastMessage.engineNote}</p>
-                )}
-                <button
-                  type="button"
-                  onClick={() => setActiveView("chat")}
-                  className="mt-2 min-h-[44px] text-sm font-medium text-purple-300 hover:text-white underline underline-offset-4"
-                >
-                  Vezi toată conversația
-                </button>
-              </section>
-            )}
-
-            <button
-              type="button"
-              onClick={() => {
-                unlockAudio(true);
-                void runTextTurnRef.current("Briefingul de dimineață");
-              }}
-              className="min-h-[44px] px-4 rounded-2xl border border-purple-700/50 text-sm text-purple-200 hover:text-white hover:border-purple-400"
-            >
-              Briefingul zilei
-            </button>
-
             {showKeyboard && (
               <ComposerBox
                 value={inputMessage}
@@ -2131,7 +2409,7 @@ export default function App() {
             onRunRoutine={(rt) => {
               appendJournal("routine_executed", rt.title);
               void handleSendMessage(rt.prompt);
-              setActiveView("chat");
+              setActiveView("home");
             }}
             onAddReminder={(rem) => {
               setReminders((prev) => [{ ...rem, id: Date.now().toString(), fired: false }, ...prev]);
@@ -2141,6 +2419,93 @@ export default function App() {
               setReminders((prev) => prev.map((r) => (r.id === id ? { ...r, active: !r.active } : r)))
             }
             onDeleteReminder={(id) => setReminders((prev) => prev.filter((r) => r.id !== id))}
+            onOpenCustomCommands={() => setActiveView("custom_commands")}
+            onBackHome={() => setActiveView("home")}
+          />
+        )}
+
+        {activeView === "custom_commands" && (
+          <CustomVoiceCommandsView
+            commands={customVoiceCommands}
+            onAddCommand={(cmd) => {
+              const newCmd: CustomVoiceCommand = {
+                ...cmd,
+                id: `cvc-${Date.now()}`,
+                executionCount: 0,
+                createdAt: new Date().toISOString(),
+                updatedAt: new Date().toISOString(),
+              };
+              setCustomVoiceCommands((prev) => [newCmd, ...prev]);
+              appendJournal("custom_command_created", cmd.title);
+            }}
+            onUpdateCommand={(cmd) => {
+              setCustomVoiceCommands((prev) => prev.map((c) => (c.id === cmd.id ? cmd : c)));
+              appendJournal("custom_command_updated", cmd.title);
+            }}
+            onDeleteCommand={(id) => {
+              setCustomVoiceCommands((prev) => prev.filter((c) => c.id !== id));
+              appendJournal("custom_command_deleted", id);
+            }}
+            onToggleCommand={(id) => {
+              setCustomVoiceCommands((prev) =>
+                prev.map((c) =>
+                  c.id === id ? { ...c, active: !c.active, updatedAt: new Date().toISOString() } : c
+                )
+              );
+            }}
+            onTestExecute={(cmd) => {
+              handleExecuteCustomCommand(cmd);
+            }}
+            onResetToDefaults={() => {
+              setCustomVoiceCommands(DEFAULT_CUSTOM_VOICE_COMMANDS);
+              appendJournal("custom_commands_reset", "presets");
+            }}
+            onBackHome={() => setActiveView("home")}
+          />
+        )}
+
+        {activeView === "voice_nlp" && (
+          <VoiceNlpInspectorView
+            tasks={tasks}
+            reminders={reminders}
+            routines={routines}
+            customCommands={customVoiceCommands}
+            onExecutePlan={(analysis) => {
+              const executedActions = executeAgentActions(analysis.suggestedActions);
+              for (const intent of analysis.intents) {
+                if (intent.actionPayload.view) {
+                  setActiveView(intent.actionPayload.view as any);
+                }
+              }
+              const ts = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+              setMessages((prev) => [
+                ...prev,
+                {
+                  id: `${Date.now()}-nlp-exec-u`,
+                  role: "user",
+                  text: analysis.rawUtterance,
+                  timestamp: ts,
+                },
+                {
+                  id: `${Date.now()}-nlp-exec-m`,
+                  role: "model",
+                  text: analysis.naturalSpokenResponse,
+                  executedActions,
+                  engineNote: `NLP Inspector: ${analysis.segmentsCount} segmente executate`,
+                  timestamp: ts,
+                },
+              ]);
+              appendJournal(
+                "nlp_inspector_execute",
+                `${analysis.segmentsCount} intenții (${analysis.suggestedActions.length} acțiuni)`
+              );
+              if (autoSpeak) {
+                void speakText(analysis.naturalSpokenResponse);
+              }
+            }}
+            onSpeakText={(text) => {
+              void speakText(text);
+            }}
             onBackHome={() => setActiveView("home")}
           />
         )}
@@ -2281,7 +2646,57 @@ export default function App() {
         )}
 
         {activeView === "modules" && (
-          <ModulesView onOpenHunter={() => setActiveView("hunter")} onBack={() => setActiveView("home")} />
+          <div className="flex-1 w-full flex flex-col gap-4 py-4">
+            <div className="flex items-center justify-between border-b border-purple-900/30 pb-3">
+              <div>
+                <h2 className="text-xl font-bold text-white">Module AP — Ecosistem 2027–2030</h2>
+                <p className="text-xs text-purple-300/70">Arhitectura strategică Access Power</p>
+              </div>
+              <button onClick={() => setActiveView("home")} className="text-xs text-purple-400 hover:text-white">Înapoi</button>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {[
+                { name: "Hunter", desc: "Discovery • ANAF • Bilanț • Dosar PDF", status: "activ", icon: Search, view: "hunter" as const },
+                { name: "Hub", desc: "Ecosistem & comunitate", status: "în lucru", icon: Globe },
+                { name: "Agency", desc: "Servicii, media, publishing", status: "idee", icon: FileText },
+                { name: "Studio", desc: "Creare, editare, PDF, AI", status: "publicat", icon: Sparkles },
+                { name: "Academy", desc: "Training & educație", status: "idee", icon: BookOpen },
+                { name: "Etihal UPA", desc: "Unități protejate • Instituții & companii", status: "în lucru", icon: Shield },
+                { name: "AccessPower.ai", desc: "Marketplace • 9 categorii", status: "în lucru", icon: Layers },
+                { name: "Business Disability Magazine", desc: "Revistă • Business & dizabilitate", status: "publicat", icon: BookMarked },
+              ].map((mod, i) => (
+                <div
+                  key={i}
+                  role={mod.view ? "button" : undefined}
+                  tabIndex={mod.view ? 0 : undefined}
+                  aria-label={mod.view ? `Deschide ${mod.name}` : undefined}
+                  onClick={mod.view ? () => setActiveView(mod.view) : undefined}
+                  onKeyDown={
+                    mod.view
+                      ? (e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            setActiveView(mod.view!);
+                          }
+                        }
+                      : undefined
+                  }
+                  className={`p-5 bg-[#120f24] border border-purple-900/40 rounded-2xl flex items-center justify-between hover:border-purple-600 transition-colors ${mod.view ? "cursor-pointer" : ""}`}
+                >
+                  <div className="flex items-center gap-4">
+                    <div className="w-10 h-10 rounded-xl bg-purple-950/60 border border-purple-800/40 flex items-center justify-center text-purple-300">
+                      <mod.icon className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <h3 className="font-bold text-white">{mod.name}</h3>
+                      <p className="text-xs text-purple-300/70">{mod.desc}</p>
+                    </div>
+                  </div>
+                  <span className="text-[10px] bg-purple-950/80 border border-purple-800/40 px-2.5 py-1 rounded-full text-purple-300">{mod.status}</span>
+                </div>
+              ))}
+            </div>
+          </div>
         )}
 
         {activeView === "integrations" && (
@@ -2512,6 +2927,7 @@ export default function App() {
                   ["voice", "Voce"],
                   ["privacy", "Confidențialitate"],
                   ["assistant", "Asistent"],
+                  ["style", "Stil"],
                   ["skills", "Competențe"],
                 ] as const
               ).map(([id, label]) => (
@@ -2616,8 +3032,6 @@ export default function App() {
                 </div>
               )}
 
-              {settingsSection === "assistant" && <LearningSettings />}
-
               {settingsSection === "assistant" && (
                 <div className="flex flex-col gap-2 pt-2 border-t border-purple-900/40">
                   <span className="text-sm font-medium">Permisiuni acces dispozitiv / telefon</span>
@@ -2629,7 +3043,6 @@ export default function App() {
                         type="button"
                         onClick={() => {
                           executeAgentActions([{ type: "request_device_access", resource: res }]);
-                          setActiveView("chat");
                         }}
                         className="px-3 py-1.5 rounded-xl bg-[#1a1533] border border-purple-800/50 text-xs text-purple-200 hover:border-purple-400 hover:text-white"
                       >
@@ -2727,16 +3140,18 @@ export default function App() {
               )}
             </div>
 
+            {settingsSection === "style" && <div className="text-purple-300 text-sm">Setări stil indisponibile.</div>}
+
             {settingsSection === "skills" && (
               <section aria-label="Competențe" className="bg-[#120f24] border border-purple-900/40 p-4 rounded-2xl flex flex-col gap-3">
                 <p className="text-xs text-purple-300/70">
                   {skillCatalog.length === 0
                     ? "Încarc lista..."
-                    : `${skillCatalog.filter(skillIsOn).length} din ${skillCatalog.length} pornite. Cele externe (din dosarul skills/) pornesc oprite: citește-le înainte să le pornești.`}
+                    : `${skillCatalog.length - disabledSkills.filter((id) => skillCatalog.some((s) => s.id === id)).length} din ${skillCatalog.length} pornite.`}
                 </p>
                 <ul className="flex flex-col gap-2">
                   {skillCatalog.map((sk) => {
-                    const on = skillIsOn(sk);
+                    const on = !disabledSkills.includes(sk.id);
                     return (
                       <li key={sk.id} className="border border-purple-900/40 rounded-xl p-3 flex flex-col gap-1">
                         <label className="flex items-start justify-between gap-3 min-h-[44px]">
@@ -2748,7 +3163,7 @@ export default function App() {
                             type="checkbox"
                             aria-label={`${sk.name}: ${on ? "pornită" : "oprită"}`}
                             checked={on}
-                            onChange={() => toggleSkill(sk.id, sk.defaultOff)}
+                            onChange={() => toggleSkill(sk.id)}
                             className="accent-purple-600 w-5 h-5 shrink-0 mt-1"
                           />
                         </label>
@@ -2756,7 +3171,7 @@ export default function App() {
                           <summary className="cursor-pointer min-h-[44px] flex items-center text-xs text-purple-300">Când și cum o folosește</summary>
                           <p className="text-xs text-purple-200/80 mb-1">{sk.l1}</p>
                           <pre className="text-xs text-slate-200 whitespace-pre-wrap font-sans">{sk.body}</pre>
-                          <p className="text-[11px] text-slate-400 mt-1">{sk.source === "adaptat-ultron" ? "Adaptată după rolurile folosite de Ultron (agency-agents)." : sk.source === "extern" ? `Externă, din ${sk.origin}. Verific-o înainte s-o pornești.` : "Competență proprie AP Agent."}</p>
+                          <p className="text-[11px] text-slate-400 mt-1">{sk.source === "adaptat-ultron" ? "Adaptată după rolurile folosite de Ultron (agency-agents)." : "Competență proprie AP Agent."}</p>
                         </details>
                       </li>
                     );
@@ -2875,15 +3290,8 @@ export default function App() {
       </main>
 
       {/* Bottom Navigation Bar */}
-      <nav aria-label="Bară rapidă" className="lg:hidden h-16 px-4 bg-[#0b0914] border-t border-purple-900/40 flex items-center justify-around z-30">
-        <button
-          type="button"
-          onClick={() => setActiveView("chat")}
-          className="min-h-[44px] flex items-center gap-2 px-4 py-2 rounded-full bg-[#16122d] border border-purple-900/50 text-purple-200 text-xs font-semibold hover:border-purple-500 transition-all"
-        >
-          <span>‹</span>
-          <span>Chat</span>
-        </button>
+      <nav className="h-16 px-4 bg-[#0b0914] border-t border-purple-900/40 flex items-center justify-around z-30">
+
 
         <button
           onClick={() => {

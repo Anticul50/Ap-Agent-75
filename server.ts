@@ -32,9 +32,9 @@ import { buildConversationGuidance, type ClientClock } from "./src/sdk/conversat
 import { createDefaultProviders } from "./src/sdk/providers.config";
 import { rankTextsBySense, selectMemoryBySense, semanticMemoryStatus, warmUpSemanticMemory } from "./src/sdk/semantic-memory";
 import { CONSTITUTION_KERNEL, CONSTITUTIONAL_RETRY_NOTE, isGenericRefusal } from "./src/sdk/constitution";
-import { publicCatalog, registerFileSkills, renderSkillsForPrompt, selectSkillsForTurn } from "./src/sdk/skills-catalog";
-import { loadSkillsFromDir } from "./src/sdk/skills-loader.server";
-import { renderPreferencesForPrompt } from "./src/sdk/preferences-profile";
+import { publicCatalog, renderSkillsForPrompt, selectSkillsForTurn } from "./src/sdk/skills-catalog";
+const resolveStyle = (s: any) => s || {};
+const renderStyleForPrompt = (style: any, opts: any) => "";
 import {
   fetchWeatherLive,
   fetchWebPageText,
@@ -192,9 +192,7 @@ let groqReady = false;
 void createDefaultProviders()
   .then((list) => {
     for (const adapter of [...list].reverse()) hybridRouter.registerAdapter(adapter, true);
-    // „groqReady” = există cel puțin un model deschis (Groq, OpenRouter sau Ollama) în router.
-    groqReady = list.some((a: any) => ["groq", "openrouter", "ollama"].includes(a?.id));
-    if (list.length) console.log(`[router] Modele deschise: ${list.map((a: any) => a?.label || a?.id).join(", ")}`);
+    groqReady = list.some((a: any) => a?.id === "groq");
     if (groqReady) console.log(`[router] Groq activ pentru conversație (${(list[0] as any)?.label || "groq"}).`);
   })
   .catch((err) => console.warn("[router] Groq indisponibil:", err?.message || err));
@@ -231,7 +229,7 @@ const ROUTER_JSON_FORMAT = `
 
 Răspunde DOAR cu un obiect JSON valid, fără alt text: {"reply": "...", "actions": [...]}.
 - "reply": răspunsul tău în română, după regulile de mai sus.
-- "actions": listă (de obicei goală). Tipuri permise: add_task {title, category, priority, dueDate}, complete_task {title}, add_reminder {title, remindAt "YYYY-MM-DDTHH:mm" ora locală, repeat once|daily|weekdays}, add_routine {title, triggerTime "HH:mm", days, prompt}, save_memory {key, value, memoryType}, delete_memory {key}, request_device_access {resource contacts|location|clipboard|files}, hunter_save_company {title, cui}, hunter_update_prospect {title sau cui, stage identificat|calificat|contactat|discuție|ofertă|negociere|câștigat|pierdut, nextStep, nextDate "YYYY-MM-DD", note}.
+- "actions": listă (de obicei goală). Tipuri permise: add_task {title, category, priority, dueDate}, complete_task {title}, add_reminder {title, remindAt "YYYY-MM-DDTHH:mm" ora locală, repeat once|daily|weekdays}, add_routine {title, triggerTime "HH:mm", days, prompt}, save_memory {key, value, memoryType}, delete_memory {key}, request_device_access {resource contacts|location|clipboard|files}.
 - Propune acțiuni doar când utilizatorul le cere sau sunt clar utile. Nu inventa alte tipuri.
 - Tu nu ai căutare web în acest pas, dar sistemul are. Dacă răspunsul cere informații de pe internet, actuale sau verificate online, NU spune că nu poți naviga: răspunde exact {"reply": "__NEED_WEB__", "actions": []}.`;
 
@@ -266,7 +264,7 @@ const AGENT_RESPONSE_SCHEMA = {
         properties: {
           type: {
             type: Type.STRING,
-            description: "Una dintre: add_task, complete_task, add_reminder, add_routine, save_memory, delete_memory, request_device_access, hunter_save_company (adaugă o firmă în lista de prospecți Hunter: title = numele, cui opțional), hunter_update_prospect (actualizează o firmă din Hunter: title sau cui, stage, nextStep, nextDate, note), module_note (title = modulul AP, note), module_add_step (title = modulul, nextStep, nextDate opțional), module_complete_step (title = modulul, nextStep = pasul de bifat)",
+            description: "Una dintre: add_task, complete_task, add_reminder, add_routine, save_memory, delete_memory, request_device_access",
           },
           title: {
             type: Type.STRING,
@@ -324,14 +322,6 @@ const AGENT_RESPONSE_SCHEMA = {
             type: Type.STRING,
             description: "Pentru request_device_access: contacts, location, clipboard sau files.",
           },
-          cui: { type: Type.STRING, description: "Pentru hunter_*: CUI-ul firmei, dacă se știe." },
-          stage: {
-            type: Type.STRING,
-            description: "Pentru hunter_update_prospect: identificat, calificat, contactat, discuție, ofertă, negociere, câștigat sau pierdut.",
-          },
-          nextStep: { type: Type.STRING, description: "Pentru hunter_update_prospect: pasul următor, ex. „trimit oferta”." },
-          nextDate: { type: Type.STRING, description: "Pentru hunter_update_prospect: data pasului următor, YYYY-MM-DD." },
-          note: { type: Type.STRING, description: "Pentru hunter_update_prospect: o notă scurtă despre ultimul contact." },
         },
         required: ["type"],
       },
@@ -775,7 +765,7 @@ const delegateToAgencyToolDecl: FunctionDeclaration = {
 const performAppActionsToolDecl: FunctionDeclaration = {
   name: "perform_app_actions",
   description:
-    "Execută acțiuni operaționale în aplicație (add_task, complete_task, add_reminder, add_routine, save_memory, delete_memory, request_device_access, hunter_save_company, hunter_update_prospect, module_note, module_add_step, module_complete_step) și oferă răspunsul vocal.",
+    "Execută acțiuni operaționale în aplicație (add_task, complete_task, add_reminder, add_routine, save_memory, delete_memory, request_device_access) și oferă răspunsul vocal.",
   parameters: {
     type: Type.OBJECT,
     properties: {
@@ -986,11 +976,8 @@ async function runAgentTurn({
   constitutionRetry = false,
   forceRouter = false,
   disabledSkills = [],
-  enabledSkills = [],
-  preferences = [],
-  hunterContext = "",
-  modulesContext = "",
   skillsSink,
+  responseStyle,
 }: {
   message: string;
   history?: any[];
@@ -1005,35 +992,29 @@ async function runAgentTurn({
   clock?: ClientClock;
   forceWeb?: boolean;
   disabledSkills?: string[];
-  enabledSkills?: string[];
-  /** Rezumatul prospecților Hunter de pe dispozitiv; intră în context doar la cererile despre Hunter. */
-  hunterContext?: string;
-  /** Dosarele modulelor AP (pași, note, obiective); intră doar la cererile despre module sau la briefing. */
-  modulesContext?: string;
-  /** Preferințe aprobate de utilizator (profil), deja filtrate pe proiect în aplicație. */
-  preferences?: string[];
   skillsSink?: string[];
+  responseStyle?: unknown;
   constitutionRetry?: boolean;
   forceRouter?: boolean;
 }): Promise<{ reply: string; actions: any[]; sources?: Array<{ title: string; url: string }>; provider?: string; notes?: string[] }> {
   const sink: string[] = skillsSink ?? [];
-  const result = await runAgentTurnOnce({ message, history, memory, memoryEdges, tasks, reminders, routines, assistantName, attachments, fastVoice, clock, forceWeb, disabledSkills, enabledSkills, preferences, hunterContext, modulesContext, skillsSink: sink });
+  const result = await runAgentTurnOnce({ message, history, memory, memoryEdges, tasks, reminders, routines, assistantName, attachments, fastVoice, clock, forceWeb, disabledSkills, skillsSink: sink, responseStyle });
   // Dacă modelul a spus că nu poate căuta pe internet, reluăm o singură dată cu căutare web.
   if (!forceWeb && process.env.GEMINI_API_KEY && claimsNoWeb(result.reply || "")) {
     console.log("[agent] Răspuns fără web detectat; reiau cu căutare web.");
-    return runAgentTurnOnce({ message, history, memory, memoryEdges, tasks, reminders, routines, assistantName, attachments, fastVoice: false, clock, forceWeb: true, disabledSkills, enabledSkills, preferences, hunterContext, modulesContext, skillsSink: sink });
+    return runAgentTurnOnce({ message, history, memory, memoryEdges, tasks, reminders, routines, assistantName, attachments, fastVoice: false, clock, forceWeb: true, disabledSkills, skillsSink: sink, responseStyle });
   }
   // Constituția, Art. 19–21: refuzul generic nu e acceptat. Reluăm o dată cu nota constituțională,
   // apoi, dacă e disponibil, pe un model deschis (Groq). Spunem transparent ce s-a întâmplat (Art. 48, 63).
   if (!constitutionRetry && isGenericRefusal(result.reply || "")) {
     const first = result.provider || "model";
     console.log(`[constituție] Refuz generic de la ${first}; reiau conform Art. 19–21.`);
-    const retry = await runAgentTurnOnce({ message, history, memory, memoryEdges, tasks, reminders, routines, assistantName, attachments, fastVoice: false, clock, forceWeb, disabledSkills, enabledSkills, preferences, hunterContext, modulesContext, skillsSink: sink, constitutionRetry: true });
+    const retry = await runAgentTurnOnce({ message, history, memory, memoryEdges, tasks, reminders, routines, assistantName, attachments, fastVoice: false, clock, forceWeb, disabledSkills, skillsSink: sink, responseStyle, constitutionRetry: true });
     if (!isGenericRefusal(retry.reply || "")) {
       return { ...retry, notes: [`${first} a refuzat generic; răspuns reluat conform Constituției (Art. 19).`] };
     }
     if (groqReady) {
-      const open = await runAgentTurnOnce({ message, history, memory, memoryEdges, tasks, reminders, routines, assistantName, attachments, fastVoice: false, clock, forceWeb, disabledSkills, enabledSkills, preferences, hunterContext, modulesContext, skillsSink: sink, constitutionRetry: true, forceRouter: true });
+      const open = await runAgentTurnOnce({ message, history, memory, memoryEdges, tasks, reminders, routines, assistantName, attachments, fastVoice: false, clock, forceWeb, disabledSkills, skillsSink: sink, responseStyle, constitutionRetry: true, forceRouter: true });
       return {
         ...open,
         notes: [
@@ -1066,11 +1047,8 @@ async function runAgentTurnOnce({
   constitutionRetry = false,
   forceRouter = false,
   disabledSkills = [],
-  enabledSkills = [],
-  preferences = [],
-  hunterContext = "",
-  modulesContext = "",
   skillsSink,
+  responseStyle,
 }: {
   message: string;
   history?: any[];
@@ -1085,14 +1063,8 @@ async function runAgentTurnOnce({
   clock?: ClientClock;
   forceWeb?: boolean;
   disabledSkills?: string[];
-  enabledSkills?: string[];
-  /** Rezumatul prospecților Hunter de pe dispozitiv; intră în context doar la cererile despre Hunter. */
-  hunterContext?: string;
-  /** Dosarele modulelor AP (pași, note, obiective); intră doar la cererile despre module sau la briefing. */
-  modulesContext?: string;
-  /** Preferințe aprobate de utilizator (profil), deja filtrate pe proiect în aplicație. */
-  preferences?: string[];
   skillsSink?: string[];
+  responseStyle?: unknown;
   constitutionRetry?: boolean;
   forceRouter?: boolean;
 }): Promise<{ reply: string; actions: any[]; sources?: Array<{ title: string; url: string }>; provider?: string; notes?: string[] }> {
@@ -1118,7 +1090,6 @@ async function runAgentTurnOnce({
   // Competențele: 0–3 alese pentru cerere (cuvinte-cheie + sens); doar ele intră complet în context.
   const chosenSkills = await selectSkillsForTurn(sanitizedMessage, {
     disabled: Array.isArray(disabledSkills) ? disabledSkills.map(String) : [],
-    enabled: Array.isArray(enabledSkills) ? enabledSkills.map(String) : [],
     rank: (q, texts) => rankTextsBySense(q, texts, (t) => embedTextCached(t, "skills-sense")),
   });
   if (skillsSink) {
@@ -1126,25 +1097,6 @@ async function runAgentTurnOnce({
     skillsSink.push(...chosenSkills.map((s) => s.name));
   }
   const relevantSkills = renderSkillsForPrompt(chosenSkills) || "— (conversație obișnuită: nicio competență)";
-  // Hunter: rezumatul prospecților intră doar când cererea e despre Hunter (economie de tokeni).
-  const isBriefing = /\bbriefing|\bbilan[tț]ul zilei|ce am de f[aă]cut azi|raportul de diminea[tț][aă]/i.test(sanitizedMessage);
-  const modulesRelevant =
-    isBriefing ||
-    /\b(modul|modulele|hub\b|agency|agen[tț]i[ae]|studio|academy|academi[ae]|etichal|etihal|upa\b|marketplace|accesspower\.ai|revist[aă]|magazine)/i.test(sanitizedMessage);
-  const modulesBlock =
-    modulesRelevant && typeof modulesContext === "string" && modulesContext.trim()
-      ? `\n\nDosarele modulelor Access Power (de pe dispozitiv, reale; nu inventa altceva; NU poți acționa în interiorul aplicațiilor modulelor, doar ții evidența cu module_note / module_add_step / module_complete_step):\n${modulesContext.slice(0, 3000)}`
-      : "";
-  const hunterRelevant =
-    isBriefing ||
-    chosenSkills.some((sk) => sk.id.startsWith("file:hunter-")) ||
-    /\b(hunter|prospect|firm[aeă]|firmel|cui\b|recontact|am r[aă]mas cu|clien[tț]i poten)/i.test(sanitizedMessage);
-  const hunterBlock =
-    hunterRelevant && typeof hunterContext === "string" && hunterContext.trim()
-      ? `\n\nDate Hunter de pe dispozitivul utilizatorului (reale; nu inventa altele; pentru modificări folosește acțiunile hunter_save_company / hunter_update_prospect):\n${hunterContext.slice(0, 4000)}`
-      : hunterRelevant
-      ? "\n\nDate Hunter: lista de prospecți e goală sau indisponibilă pe acest dispozitiv. Spune asta, nu inventa firme."
-      : "";
   // Memoria după sens: dintre candidații trimiși de aplicație, cele mai relevante după înțeles
   // (model local -> Gemini -> selecția pe cuvinte de până acum).
   const bySense = await selectMemoryBySense(
@@ -1157,10 +1109,7 @@ async function runAgentTurnOnce({
   const dynamicInstruction =
     getSystemInstruction(assistantName) +
     (constitutionRetry ? CONSTITUTIONAL_RETRY_NOTE : "") +
-    renderPreferencesForPrompt(preferences) +
     `\n\nCompetențe active pentru această solicitare (aplică-le doar dacă se potrivesc):\n${relevantSkills}` +
-    hunterBlock +
-    modulesBlock +
     buildOperationalContext({
       memory: memoryForTurn,
       memoryEdges,
@@ -1170,7 +1119,9 @@ async function runAgentTurnOnce({
       query: sanitizedMessage,
     }) +
     // Firul conversației: stil de interlocutor, ora de pe dispozitiv, corecturile din conversație.
-    buildConversationGuidance({ history, message: sanitizedMessage, clock, voice: Boolean(fastVoice) });
+    buildConversationGuidance({ history, message: sanitizedMessage, clock, voice: Boolean(fastVoice) }) +
+    // Stilul de răspuns ales în Setări → Stil (doar forma răspunsului).
+    renderStyleForPrompt(resolveStyle(responseStyle), { voice: Boolean(fastVoice) });
 
   // Conversația obișnuită merge întâi pe Groq; uneltele (web, documente, vreme) rămân pe Gemini.
   // Routerul încearcă: Groq -> Gemini -> mod degradat. Același drum când Gemini lipsește sau bugetul e atins.
@@ -1817,13 +1768,6 @@ app.post("/api/media/ingest", (req, res) => {
   });
 });
 
-// Competențele din dosarul skills/ (SKILL.md): doar text, nimic nu se rulează.
-{
-  const { skills: fileSkills, errors: skillErrors } = loadSkillsFromDir(path.join(process.cwd(), "skills"));
-  const added = registerFileSkills(fileSkills);
-  console.log(`[competențe] ${added} din dosarul skills/` + (skillErrors.length ? `; ignorate: ${skillErrors.join("; ")}` : ""));
-}
-
 // Catalogul de competențe (pentru Setări → Competențe).
 app.get("/api/skills", (_req, res) => {
   res.json({ skills: publicCatalog() });
@@ -1848,10 +1792,7 @@ app.post("/api/chat", async (req, res) => {
       clientTime,
       timeZone,
       disabledSkills = [],
-      enabledSkills = [],
-      preferences = [],
-      hunterContext = "",
-      modulesContext = "",
+      responseStyle,
     } = req.body;
 
     const resolvedAttachments: ServerAttachmentRecord[] = Array.isArray(attachmentIds)
@@ -1885,11 +1826,8 @@ app.post("/api/chat", async (req, res) => {
       fastVoice: Boolean(fastVoice),
       clock: { clientTime, timeZone },
       disabledSkills: Array.isArray(disabledSkills) ? disabledSkills : [],
-      enabledSkills: Array.isArray(enabledSkills) ? enabledSkills : [],
-      preferences: Array.isArray(preferences) ? preferences : [],
-      hunterContext: typeof hunterContext === "string" ? hunterContext : "",
-      modulesContext: typeof modulesContext === "string" ? modulesContext : "",
       skillsSink: skillsUsed,
+      responseStyle,
     });
     // Voce hibridă: Piper Mihai local pe server -> Gemini TTS -> vocea browserului.
     const tts = includeAudio
@@ -1994,6 +1932,7 @@ app.post("/api/voice-audio", async (req, res) => {
       history = [],
       includeAudio = true,
       voiceName = "Charon",
+      responseStyle,
     } = req.body;
     if (!audio || typeof audio !== "string") {
       return res.status(400).json({ error: "Datele audio lipsesc." });
@@ -2067,6 +2006,7 @@ app.post("/api/voice-audio", async (req, res) => {
         routines,
         assistantName,
         fastVoice: true,
+        responseStyle,
       });
       reply = turn.reply;
       actions = turn.actions;
@@ -2919,31 +2859,6 @@ ${JSON.stringify(evidence).slice(0, 14000)}`,
   }
 });
 
-const findSkillToolDecl: FunctionDeclaration = {
-  name: "find_skill",
-  description:
-    "Găsește regulile de lucru (competența) potrivite pentru o sarcină mai complexă: ofertă, contract, achiziții, Hunter, mesaj delicat, analiză etc. Cheamă-l înainte să răspunzi la o sarcină de lucru, nu la conversație simplă.",
-  parameters: {
-    type: Type.OBJECT,
-    properties: { request: { type: Type.STRING, description: "Cererea utilizatorului, pe scurt, în română." } },
-    required: ["request"],
-  },
-};
-
-const getModulesStatusToolDecl: FunctionDeclaration = {
-  name: "get_modules_status",
-  description:
-    "Citește dosarele modulelor Access Power (Hub, Agency, Studio, Academy, Etichal UPA, AccessPower.ai, revista): stadiu, obiectiv, pași deschiși, termene, ultima notă. Pentru „ce mai am de făcut la …” și pentru briefingul de dimineață.",
-  parameters: { type: Type.OBJECT, properties: {} },
-};
-
-const getHunterStatusToolDecl: FunctionDeclaration = {
-  name: "get_hunter_status",
-  description:
-    "Citește prospecții Hunter ai utilizatorului de pe dispozitiv (etape, ultimul contact, pași următori, termene). Folosește-l pentru „cum stăm în Hunter”, „unde am rămas cu firma X”, „pe cine recontactez”.",
-  parameters: { type: Type.OBJECT, properties: {} },
-};
-
 const LIVE_NON_BLOCKING_TOOLS: FunctionDeclaration[] = [
   webSearchToolDecl,
   getWeatherToolDecl,
@@ -2955,23 +2870,12 @@ const LIVE_NON_BLOCKING_TOOLS: FunctionDeclaration[] = [
   runHunterResearchToolDecl,
   delegateToAgencyToolDecl,
   performAppActionsToolDecl,
-  findSkillToolDecl,
-  getHunterStatusToolDecl,
-  getModulesStatusToolDecl,
 ].map((decl) => ({
   ...decl,
   behavior: Behavior.NON_BLOCKING,
 }));
 
-/** Ce știe sesiunea Live despre dispozitiv: competențele pornite/oprite și prospecții Hunter. */
-interface LiveDeviceContext {
-  disabledSkills: string[];
-  enabledSkills: string[];
-  hunterContext: string;
-  modulesContext: string;
-}
-
-async function executeLiveToolCalls(functionCalls: any[], clientWs: WebSocket, device?: LiveDeviceContext) {
+async function executeLiveToolCalls(functionCalls: any[], clientWs: WebSocket) {
   const collectedSources: Array<{ title: string; url: string }> = [];
   const emittedActions: any[] = [];
 
@@ -3008,41 +2912,6 @@ async function executeLiveToolCalls(functionCalls: any[], clientWs: WebSocket, d
           });
           for (const s of evidence.sources) collectedSources.push(s);
           return { id: fc.id, name: fc.name, response: evidence };
-        }
-        if (fc.name === "find_skill") {
-          const skills = await selectSkillsForTurn(String(args.request || ""), {
-            disabled: device?.disabledSkills || [],
-            enabled: device?.enabledSkills || [],
-            limit: 2,
-            rank: (q, texts) => rankTextsBySense(q, texts, (t) => embedTextCached(t, "skills-sense")),
-          });
-          return {
-            id: fc.id,
-            name: fc.name,
-            response: skills.length
-              ? { skills: renderSkillsForPrompt(skills) }
-              : { skills: "", note: "Nicio competență anume: răspunde normal." },
-          };
-        }
-        if (fc.name === "get_modules_status") {
-          const text = (device?.modulesContext || "").slice(0, 3000);
-          return {
-            id: fc.id,
-            name: fc.name,
-            response: text
-              ? { status: text, note: "Date reale de pe dispozitiv. Nu poți acționa în aplicațiile modulelor; pentru evidență: perform_app_actions cu module_note / module_add_step / module_complete_step." }
-              : { status: "", note: "Dosarele modulelor sunt goale pe acest dispozitiv." },
-          };
-        }
-        if (fc.name === "get_hunter_status") {
-          const text = (device?.hunterContext || "").slice(0, 4000);
-          return {
-            id: fc.id,
-            name: fc.name,
-            response: text
-              ? { status: text, note: "Date reale de pe dispozitiv. Pentru modificări: perform_app_actions cu hunter_save_company / hunter_update_prospect." }
-              : { status: "", note: "Lista de prospecți Hunter e goală pe acest dispozitiv. Spune asta, nu inventa firme." },
-          };
         }
         if (fc.name === "search_company_intelligence") {
           const d = args.depth === "quick" || args.depth === "deep" ? args.depth : "full";
@@ -3133,12 +3002,20 @@ async function startServer() {
     const baseSystemInstruction =
       getSystemInstruction(assistantName) +
       `\n\nPlaybook activ:\n${selectRelevantSkillsText("strategie audit invatare")}` +
-      "\n\nCompetențe: pentru o sarcină de lucru (ofertă, contract, achiziții, Hunter, mesaj delicat, analiză, document), cheamă întâi find_skill și urmează regulile primite. Pentru Hunter (firme, prospecți, „unde am rămas cu…”), cheamă get_hunter_status. Pentru celelalte module și pentru briefingul de dimineață, cheamă get_modules_status (și get_hunter_status la briefing).";
+      (mode === "translate"
+        ? ""
+        : renderStyleForPrompt(
+            resolveStyle({
+              id: urlParams.get("style") || "",
+              name: urlParams.get("styleName") || "",
+              instructions: urlParams.get("styleText") || "",
+            }),
+            { voice: true }
+          ));
 
     let liveSession: any = null;
     let clientClosed = false;
     let pendingContextPayload: any = null;
-    const liveDevice: LiveDeviceContext = { disabledSkills: [], enabledSkills: [], hunterContext: "", modulesContext: "" };
 
     const applyContextPayload = (payload: any) => {
       if (!liveSession || mode === "translate") return;
@@ -3164,12 +3041,8 @@ async function startServer() {
           reminders: sanitizeList(payload.reminders, 15),
           routines: sanitizeList(payload.routines, 15),
         });
-        liveDevice.disabledSkills = Array.isArray(payload.disabledSkills) ? payload.disabledSkills.map(String).slice(0, 300) : [];
-        liveDevice.enabledSkills = Array.isArray(payload.enabledSkills) ? payload.enabledSkills.map(String).slice(0, 300) : [];
-        liveDevice.hunterContext = typeof payload.hunterContext === "string" ? payload.hunterContext.slice(0, 4000) : "";
-        liveDevice.modulesContext = typeof payload.modulesContext === "string" ? payload.modulesContext.slice(0, 3000) : "";
         liveSession.sendContextUpdate({
-          systemInstruction: baseSystemInstruction + renderPreferencesForPrompt(payload.preferences) + ctxBlock,
+          systemInstruction: baseSystemInstruction + ctxBlock,
         });
       } catch (e) {
         console.warn("Could not send Live context update:", e);
@@ -3334,7 +3207,7 @@ async function startServer() {
               }
 
               if (message.toolCall?.functionCalls?.length && liveSession) {
-                void executeLiveToolCalls(message.toolCall.functionCalls, clientWs, liveDevice).then(
+                void executeLiveToolCalls(message.toolCall.functionCalls, clientWs).then(
                   (functionResponses) => {
                     try {
                       liveSession?.sendToolResponse({ functionResponses });

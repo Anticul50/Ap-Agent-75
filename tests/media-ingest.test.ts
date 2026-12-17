@@ -182,3 +182,129 @@ test("ingestUploadedFile populates standard MIME types and inlineData for PDF, D
     await fs.rm(tmpDir, { recursive: true, force: true });
   }
 });
+
+test("ingestUploadedFile successfully processes all file categories: image, audio, video, document, archive, binary", async () => {
+  const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "ap-all-cat-suite-"));
+  try {
+    // 1. Image
+    const pngPath = path.join(tmpDir, "photo.png");
+    await fs.writeFile(pngPath, Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64"));
+    const imgRes = await ingestUploadedFile({ filePath: pngPath, originalName: "photo.png", ai: null });
+    assert.equal(imgRes.publicMeta.kind, "image");
+
+    // 2. Audio
+    const wavPath = path.join(tmpDir, "sunet.wav");
+    const wavBuf = Buffer.alloc(44);
+    wavBuf.write("RIFF", 0);
+    wavBuf.writeUInt32LE(36, 4);
+    wavBuf.write("WAVE", 8);
+    wavBuf.write("fmt ", 12);
+    wavBuf.writeUInt32LE(16, 16);
+    wavBuf.writeUInt16LE(1, 20);
+    wavBuf.writeUInt16LE(1, 22);
+    wavBuf.writeUInt32LE(16000, 24);
+    wavBuf.writeUInt32LE(32000, 28);
+    wavBuf.writeUInt16LE(2, 32);
+    wavBuf.writeUInt16LE(16, 34);
+    wavBuf.write("data", 36);
+    wavBuf.writeUInt32LE(0, 40);
+    await fs.writeFile(wavPath, wavBuf);
+    const audioRes = await ingestUploadedFile({ filePath: wavPath, originalName: "sunet.wav", ai: null });
+    assert.equal(audioRes.publicMeta.kind, "audio");
+
+    // 3. Video
+    const mp4Path = path.join(tmpDir, "clip.mp4");
+    const mp4Buf = Buffer.alloc(32);
+    mp4Buf.writeUInt32BE(32, 0);
+    mp4Buf.write("ftyp", 4);
+    mp4Buf.write("isom", 8);
+    await fs.writeFile(mp4Path, mp4Buf);
+    const videoRes = await ingestUploadedFile({ filePath: mp4Path, originalName: "clip.mp4", ai: null });
+    assert.equal(videoRes.publicMeta.kind, "video");
+
+    // 4. Document (CSV / TXT)
+    const txtPath = path.join(tmpDir, "document.txt");
+    await fs.writeFile(txtPath, "Raport de conformitate 2026");
+    const docRes = await ingestUploadedFile({ filePath: txtPath, originalName: "document.txt", ai: null });
+    assert.equal(docRes.publicMeta.kind, "document");
+
+    // 5. Archive (ZIP)
+    const zip = new JSZip();
+    zip.file("nota.txt", "Text extras");
+    const zipPath = path.join(tmpDir, "arhiva.zip");
+    await fs.writeFile(zipPath, await zip.generateAsync({ type: "nodebuffer" }));
+    const archRes = await ingestUploadedFile({ filePath: zipPath, originalName: "arhiva.zip", ai: null });
+    assert.equal(archRes.publicMeta.kind, "archive");
+
+    // 6. Binary
+    const binPath = path.join(tmpDir, "structura.bin");
+    await fs.writeFile(binPath, Buffer.from([0x00, 0x01, 0x02, 0xff]));
+    const binRes = await ingestUploadedFile({ filePath: binPath, originalName: "structura.bin", ai: null });
+    assert.equal(binRes.publicMeta.kind, "binary");
+  } finally {
+    await fs.rm(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("ingestUploadedFile successfully processes all file categories: image, audio, video, document, archive, binary", async () => {
+  const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "ap-all-cat-suite-"));
+  try {
+    // 1. Image
+    const pngPath = path.join(tmpDir, "photo.png");
+    await fs.writeFile(pngPath, Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64"));
+    const imgRes = await ingestUploadedFile({ filePath: pngPath, originalName: "photo.png", ai: null });
+    assert.equal(imgRes.publicMeta.kind, "image");
+
+    // 2. Audio
+    const wavPath = path.join(tmpDir, "sunet.wav");
+    const wavBuf = Buffer.alloc(44);
+    wavBuf.write("RIFF", 0);
+    wavBuf.writeUInt32LE(36, 4);
+    wavBuf.write("WAVE", 8);
+    wavBuf.write("fmt ", 12);
+    wavBuf.writeUInt32LE(16, 16);
+    wavBuf.writeUInt16LE(1, 20);
+    wavBuf.writeUInt16LE(1, 22);
+    wavBuf.writeUInt32LE(16000, 24);
+    wavBuf.writeUInt32LE(32000, 28);
+    wavBuf.writeUInt16LE(2, 32);
+    wavBuf.writeUInt16LE(16, 34);
+    wavBuf.write("data", 36);
+    wavBuf.writeUInt32LE(0, 40);
+    await fs.writeFile(wavPath, wavBuf);
+    const audioRes = await ingestUploadedFile({ filePath: wavPath, originalName: "sunet.wav", ai: null });
+    assert.equal(audioRes.publicMeta.kind, "audio");
+
+    // 3. Video
+    const mp4Path = path.join(tmpDir, "clip.mp4");
+    const mp4Buf = Buffer.alloc(32);
+    mp4Buf.writeUInt32BE(32, 0);
+    mp4Buf.write("ftyp", 4);
+    mp4Buf.write("isom", 8);
+    await fs.writeFile(mp4Path, mp4Buf);
+    const videoRes = await ingestUploadedFile({ filePath: mp4Path, originalName: "clip.mp4", ai: null });
+    assert.equal(videoRes.publicMeta.kind, "video");
+
+    // 4. Document (CSV / TXT)
+    const txtPath = path.join(tmpDir, "document.txt");
+    await fs.writeFile(txtPath, "Raport de conformitate 2026");
+    const docRes = await ingestUploadedFile({ filePath: txtPath, originalName: "document.txt", ai: null });
+    assert.equal(docRes.publicMeta.kind, "document");
+
+    // 5. Archive (ZIP)
+    const zip = new JSZip();
+    zip.file("nota.txt", "Text extras");
+    const zipPath = path.join(tmpDir, "arhiva.zip");
+    await fs.writeFile(zipPath, await zip.generateAsync({ type: "nodebuffer" }));
+    const archRes = await ingestUploadedFile({ filePath: zipPath, originalName: "arhiva.zip", ai: null });
+    assert.equal(archRes.publicMeta.kind, "archive");
+
+    // 6. Binary
+    const binPath = path.join(tmpDir, "structura.bin");
+    await fs.writeFile(binPath, Buffer.from([0x00, 0x01, 0x02, 0xff]));
+    const binRes = await ingestUploadedFile({ filePath: binPath, originalName: "structura.bin", ai: null });
+    assert.equal(binRes.publicMeta.kind, "binary");
+  } finally {
+    await fs.rm(tmpDir, { recursive: true, force: true });
+  }
+});

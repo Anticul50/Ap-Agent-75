@@ -3,6 +3,7 @@ import { getDisabledSkills, getEnabledSkills } from "../sdk/skills-prefs";
 import { preferencesForTurn } from "../sdk/preferences-profile";
 import { hunterSnapshot } from "../lib/hunter-prospects";
 import { useRef, useState, useEffect, useCallback } from "react";
+import { getActiveStylePayload } from "../sdk/response-style-prefs";
 import type { AgentAction } from "../lib/agent-types";
 
 export interface LiveContextPayload {
@@ -311,7 +312,14 @@ export function useGeminiLive({
         if (outCtx.state === "suspended") await outCtx.resume().catch(() => {});
 
         const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
-        const wsUrl = `${proto}//${window.location.host}/ws/live?voice=${encodeURIComponent(voiceName)}&assistant=${encodeURIComponent(assistantName)}&mode=${encodeURIComponent(chosenMode)}&target=${encodeURIComponent(chosenLang)}`;
+        // Stilul de răspuns ales în Setări → Stil (presetările merg doar cu id-ul).
+        const style = getActiveStylePayload() as { id?: string; name?: string; instructions?: string };
+        const styleQs =
+          (style.id ? `&style=${encodeURIComponent(String(style.id))}` : "") +
+          (style.instructions
+            ? `&styleName=${encodeURIComponent(String(style.name || ""))}&styleText=${encodeURIComponent(String(style.instructions))}`
+            : "");
+        const wsUrl = `${proto}//${window.location.host}/ws/live?voice=${encodeURIComponent(voiceName)}&assistant=${encodeURIComponent(assistantName)}&mode=${encodeURIComponent(chosenMode)}&target=${encodeURIComponent(chosenLang)}${styleQs}`;
         logDiagnostic("WebSocket /ws/live", "Conexiune inițiată la " + wsUrl);
 
         const ws = new WebSocket(wsUrl);

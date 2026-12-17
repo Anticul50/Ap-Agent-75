@@ -7,13 +7,21 @@
  * Ce nu e sigur (lipsă oră, formulare ambiguă) NU e ghicit: merge la model, ca înainte.
  * Acțiunile trec prin aceeași poartă (action-policy) ca acțiunile propuse de model.
  */
-import type { AgentAction, Reminder, Task } from "../lib/agent-types";
+import type { AgentAction, Reminder, Routine, Task } from "../lib/agent-types";
+import type { CustomVoiceCommand } from "../lib/custom-voice-commands";
+import { findMatchingCustomVoiceCommand } from "./custom-voice-matcher";
 
 export interface QuickResult {
   reply: string;
   actions: AgentAction[];
   /** Pentru transparență: ce comandă a recunoscut. */
   command: string;
+  /** Opțional: prompt delegat către model */
+  dispatchedPrompt?: string;
+  /** Opțional: navigare ecran */
+  targetView?: string;
+  /** Comanda personalizată identificată */
+  customCommand?: CustomVoiceCommand;
 }
 
 const fold = (s: string) =>
@@ -75,15 +83,125 @@ function describeWhen(d: Date, now: Date): string {
   return `${zi} la ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
+export function generateOperationalBriefing(ctx: {
+  tasks: Task[];
+  reminders: Reminder[];
+  routines?: Routine[];
+  now?: Date;
+}): string {
+  const now = ctx.now ?? new Date();
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  const h = now.getHours();
+
+  const greeting = h < 12 ? "Bună dimineața" : h < 18 ? "Bună ziua" : "Bună seara";
+  const dateInfo = `Azi e ${ZILE[now.getDay()]}, ${now.getDate()} ${LUNI[now.getMonth()]}, ora ${pad(h)}:${pad(now.getMinutes())}.`;
+
+  const openTasks = ctx.tasks.filter((x) => !x.completed);
+  const blockedTasks = openTasks.filter((x) => x.status === "Blocată");
+  const highTasks = openTasks.filter((x) => x.priority === "ridicată" && x.status !== "Blocată");
+
+  const todayReminders = ctx.reminders
+    .filter((r) => r.active && !r.fired && (r.repeat !== "once" || String(r.remindAt).startsWith(today)))
+    .sort((a, b) => String(a.remindAt).localeCompare(String(b.remindAt)));
+
+  const activeRoutines = (ctx.routines || []).filter((r) => r.active);
+
+  const sentences: string[] = [`${greeting}! ${dateInfo}`];
+
+  if (blockedTasks.length > 0) {
+    sentences.push(
+      `Atenție: ai ${blockedTasks.length} ${blockedTasks.length === 1 ? "sarcină blocată" : "sarcini blocate"}: ${listTitles(blockedTasks.map((t) => t.title), 3)}.`
+    );
+  }
+
+  if (highTasks.length > 0) {
+    sentences.push(
+      `Priorități pe azi: ${listTitles(highTasks.map((t) => t.title), 4)}.`
+    );
+  } else if (openTasks.length > 0) {
+    sentences.push(
+      `Ai ${openTasks.length} ${openTasks.length === 1 ? "sarcină deschisă" : "sarcini deschise"}: ${listTitles(openTasks.map((t) => t.title), 3)}.`
+    );
+  } else {
+    sentences.push("Toate sarcinile din lista ta sunt finalizate.");
+  }
+
+  if (todayReminders.length > 0) {
+    sentences.push(
+      `Memento-uri azi: ${listTitles(todayReminders.map((r) => `${String(r.remindAt).slice(11, 16) || "activ"} ${r.title}`), 3)}.`
+    );
+  }
+
+  if (activeRoutines.length > 0) {
+    sentences.push(
+      `Rutine active: ${listTitles(activeRoutines.map((r) => `${r.triggerTime} ${r.title}`), 3)}.`
+    );
+  }
+
+  sentences.push("Sunt pregătit pentru noile tale instrucțiuni.");
+  return sentences.join(" ");
+}
+
 export function tryQuickCommand(
   input: string,
-  ctx: { tasks: Task[]; reminders: Reminder[]; now?: Date; hasAttachments?: boolean }
+  ctx: {
+    tasks: Task[];
+    reminders: Reminder[];
+    routines?: Routine[];
+    customCommands?: CustomVoiceCommand[];
+    now?: Date;
+    hasAttachments?: boolean;
+  }
 ): QuickResult | null {
   if (ctx.hasAttachments) return null;
   const raw = String(input || "").trim();
   if (!raw || raw.length > 220) return null;
   const now = ctx.now ?? new Date();
   const t = fold(raw);
+
+  // 0. Verificare comenzi vocale personalizate configurate de utilizator
+  if (ctx.customCommands && ctx.customCommands.length > 0) {
+    const customMatch = findMatchingCustomVoiceCommand(raw, ctx.customCommands);
+    if (customMatch) {
+      const actions: AgentAction[] = [];
+      const payload = customMatch.resolvedAction.payload;
+
+      if (payload.taskTitle) {
+        actions.push({
+          type: "add_task",
+          title: payload.taskTitle,
+          category: payload.taskCategory || "Personal",
+          priority: payload.taskPriority || "medie",
+        });
+      }
+
+      if (payload.reminderMinutes && payload.reminderMinutes > 0) {
+        const remDate = new Date(now.getTime() + payload.reminderMinutes * 60_000);
+        actions.push({
+          type: "add_reminder",
+          title: payload.reminderTitle || `Memento: ${customMatch.command.title}`,
+          remindAt: localIso(remDate),
+          repeat: "once",
+        });
+      }
+
+      const reply =
+        payload.speakText ||
+        (payload.prompt
+          ? `Execut comanda personalizată „${customMatch.command.title}”...`
+          : `Am executat comanda „${customMatch.command.title}”.`);
+
+      return {
+        reply,
+        actions,
+        command: `personalizată: ${customMatch.command.title}`,
+        dispatchedPrompt: payload.prompt,
+        targetView: payload.targetView,
+        customCommand: customMatch.command,
+      };
+    }
+  }
 
   // Ceasul și data
   if (/^(?:cat e ceasul|ce ora e|ce ora este|cat este ceasul|spune-mi ora)\b/.test(t)) {
@@ -95,6 +213,49 @@ export function tryQuickCommand(
       actions: [],
       command: "data",
     };
+  }
+
+  // Briefing operațional și sinteza zilei
+  if (
+    /^(?:briefing(?:ul)?|fa-mi briefingul|fa un briefing|fă-mi briefingul|briefing de dimineata|briefing de dimineață|sinteza zilei|sinteza de azi|rezumat operational|rezumat operațional|status operational|status operațional|raport rapid|ce avem azi de facut)\b/.test(
+      t
+    )
+  ) {
+    const reply = generateOperationalBriefing({
+      tasks: ctx.tasks,
+      reminders: ctx.reminders,
+      routines: ctx.routines,
+      now,
+    });
+    return { reply, actions: [], command: "briefing" };
+  }
+
+  // Adaugă / programează rutină determinist: „adaugă rutină Sinteză seară la 19:30”
+  const routM = /^(?:adauga|creeaza|seteaza|programeaza) (?:o )?rutina\s+(.+?)\s+la\s+(\d{1,2})[:.](\d{2})$/.exec(t);
+  if (routM) {
+    const h = Number(routM[2]);
+    const m = Number(routM[3]);
+    if (h >= 0 && h <= 23 && m >= 0 && m <= 59) {
+      const titleStart = t.indexOf(routM[1]!);
+      const rawTitle = titleStart >= 0 ? raw.slice(titleStart, titleStart + routM[1]!.length) : routM[1]!;
+      const title = cleanTitle(rawTitle);
+      if (title.length >= 2) {
+        const triggerTime = `${pad(h)}:${pad(m)}`;
+        return {
+          reply: `Am setat rutina „${title}”, zilnic la ora ${triggerTime}.`,
+          actions: [
+            {
+              type: "add_routine",
+              title,
+              triggerTime,
+              days: "Zilnic",
+              prompt: `Execută rutina: ${title}`,
+            } as AgentAction,
+          ],
+          command: "rutină",
+        };
+      }
+    }
   }
 
   // Ce am azi / sarcini deschise
