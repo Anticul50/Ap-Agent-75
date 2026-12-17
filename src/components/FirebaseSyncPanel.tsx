@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { onAuthStateChanged, type User } from "firebase/auth";
 import { auth, signInWithGoogle, signOutFirebase } from "../lib/firebase-client";
+import { isAutoSyncOn, setAutoSync, setSessionPassphrase, syncNow } from "../lib/state-sync";
 import {
   pullHunterCompaniesFromCloud,
   pullMemoriesFromCloud,
@@ -43,7 +44,21 @@ export function FirebaseSyncPanel({
   const [authReady, setAuthReady] = useState(false);
   const [user, setUser] = useState<User | null>(null);
   const [useAeadEncryption, setUseAeadEncryption] = useState(true);
-  const [aeadPassphrase, setAeadPassphrase] = useState("");
+  const [aeadPassphrase, setAeadPassphraseState] = useState("");
+  const setAeadPassphrase = (v: string) => {
+    setAeadPassphraseState(v);
+    setSessionPassphrase(useAeadEncryption ? v : "");
+  };
+  const [autoSync, setAutoSyncState] = useState(isAutoSyncOn());
+  const stateSyncSummary = async (): Promise<string> => {
+    if (useAeadEncryption && aeadPassphrase.length < 4) {
+      return " Hunter, reguli, exemple și competențe nu s-au sincronizat: ai ales criptarea, scrie parola.";
+    }
+    setSessionPassphrase(useAeadEncryption ? aeadPassphrase : "");
+    const r = await syncNow();
+    if (!r) return "";
+    return ` Hunter, reguli, exemple și competențe: sincronizate${r.needsPassphrase ? " (unele sunt criptate în cloud: pune parola)" : ""}.`;
+  };
   const [syncing, setSyncing] = useState(false);
   const [statusMsg, setStatusMsg] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
@@ -112,7 +127,7 @@ export function FirebaseSyncPanel({
       const taskCount = await syncTasksToCloud(tasks);
       const msg = `Sincronizat în cloud: ${memCount} amintiri${
         useAeadEncryption ? " (criptate AEAD AES-256-GCM)" : ""
-      } și ${taskCount} task-uri.`;
+      } și ${taskCount} task-uri.` + (await stateSyncSummary());
       setStatusMsg(msg);
       onLogJournal?.("firebase_sync_push", msg);
     } catch (err) {
@@ -137,7 +152,7 @@ export function FirebaseSyncPanel({
       if (cloudTasks.length > 0) onMergeTasks(cloudTasks);
       setCloudHunters(hunters);
 
-      let msg = `Descărcat din cloud: ${cloudMemories.length} amintiri, ${cloudTasks.length} task-uri, ${hunters.length} firme Hunter.`;
+      let msg = `Descărcat din cloud: ${cloudMemories.length} amintiri, ${cloudTasks.length} task-uri, ${hunters.length} firme Hunter.` + (await stateSyncSummary());
       if (encryptedSkipped > 0) {
         msg += ` (${encryptedSkipped} amintiri criptate AEAD necesită parola corectă.)`;
       }
@@ -234,6 +249,23 @@ export function FirebaseSyncPanel({
               />
             )}
           </div>
+
+          <label className="flex items-start gap-2.5 text-xs text-slate-200 min-h-[44px]">
+            <input
+              type="checkbox"
+              checked={autoSync}
+              onChange={(e) => {
+                setAutoSync(e.target.checked);
+                setAutoSyncState(e.target.checked);
+                if (e.target.checked) void stateSyncSummary().then((m) => m && setStatusMsg(m.trim()));
+              }}
+              className="accent-purple-600 w-5 h-5 mt-0.5"
+            />
+            <span>
+              Sincronizare automată între telefon, desktop și web (prospecți Hunter, reguli, exemple, competențe): la pornire, la 5 minute și când închizi aplicația.
+              {useAeadEncryption ? " Criptată doar după ce scrii parola în sesiunea curentă; fără parolă, datele criptate din cloud nu se ating." : " Fără criptare: datele stau în contul tău Firebase, vizibile doar ție."}
+            </span>
+          </label>
 
           {/* Sync Actions */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">

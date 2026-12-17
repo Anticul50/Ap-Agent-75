@@ -8,6 +8,8 @@
  * Se aplică imediat, prin context; nu e antrenare și nu schimbă modelul.
  */
 
+import { recordTombstone, touchStamp } from "../lib/sync-tombstones";
+
 export type PreferenceScope = "proiect" | "general";
 
 export interface ApprovedPreference {
@@ -74,6 +76,7 @@ export function addPreference(input: { text: string; scope: PreferenceScope; pro
 }
 
 export function removePreference(id: string): void {
+  recordTombstone("preferences", id);
   savePreferences(loadPreferences().filter((p) => p.id !== id));
 }
 
@@ -88,6 +91,7 @@ export function getActiveProject(): string {
 export function setActiveProject(name: string): void {
   try {
     storage()?.setItem(PROJECT_KEY, name.trim().slice(0, 80));
+    touchStamp("activeProject");
   } catch {
     /* ignorăm */
   }

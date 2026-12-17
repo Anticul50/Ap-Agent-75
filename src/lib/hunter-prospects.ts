@@ -1,3 +1,5 @@
+import { recordTombstone } from "./sync-tombstones";
+
 /**
  * Prospecții Hunter: firmele urmărite, cu etapă, ultimul contact și pasul următor.
  * Stau pe dispozitiv (localStorage). Agentul le primește ca rezumat scurt doar la cererile despre Hunter
@@ -143,6 +145,7 @@ export function upsertProspect(input: {
 }
 
 export function removeProspect(key: string): void {
+  recordTombstone("hunterProspects", key);
   saveProspects(loadProspects().filter((p) => p.key !== key));
 }
 

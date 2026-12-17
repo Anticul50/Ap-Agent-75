@@ -123,6 +123,30 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+
+    function isValidStateEnvelope(env) {
+      return env is map &&
+        env.keys().hasOnly(['format', 'keyId', 'salt', 'iv', 'ciphertext', 'associatedData', 'timestamp']) &&
+        env.format == 'google-tink-aead-aes256gcm-v1' &&
+        env.ciphertext is string && env.ciphertext.size() <= 950000 &&
+        env.associatedData is string && env.associatedData.size() <= 200;
+    }
+
+    // Starea sincronizată între dispozitive (prospecți Hunter, reguli, exemple, competențe, proiect activ).
+    function isValidAppState(data, userId, stateKey) {
+      return data.keys().hasAll(['ownerId', 'stateKey', 'deviceLabel', 'encrypted', 'payload', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'stateKey', 'deviceLabel', 'encrypted', 'payload', 'envelope', 'updatedAt']) &&
+        data.ownerId == userId &&
+        data.ownerId == request.auth.uid &&
+        data.stateKey == stateKey &&
+        stateKey in ['hunterProspects', 'preferences', 'feedback', 'skills', 'activeProject'] &&
+        data.deviceLabel is string && data.deviceLabel.size() <= 80 &&
+        data.encrypted is bool &&
+        data.payload is string && data.payload.size() <= 900000 &&
+        (!data.encrypted || isValidStateEnvelope(data.envelope)) &&
+        data.updatedAt == request.time;
+    }
+
     match /users/{userId} {
       allow get: if isValidId(userId) && isOwner(userId);
       allow list: if false;
@@ -174,6 +198,15 @@ service cloud.firestore {
           incoming().updatedAt == request.time &&
           incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'priority', 'status', 'completed', 'dueDate', 'updatedAt']);
         allow delete: if isValidId(userId) && isValidId(taskId) && isOwner(userId);
+      }
+
+      match /appState/{stateKey} {
+        allow get: if isValidId(userId) && isValidId(stateKey) && isOwner(userId);
+        allow list: if false;
+        allow create, update: if isValidId(userId) && isValidId(stateKey) && isOwner(userId) &&
+          hasValidParentUser(userId) &&
+          isValidAppState(incoming(), userId, stateKey);
+        allow delete: if isValidId(userId) && isValidId(stateKey) && isOwner(userId);
       }
 
       match /hunterSearches/{searchId} {

@@ -10,6 +10,8 @@
  *    într-o antrenare, trebuie refăcut adaptorul (vezi docs/EVALUARE_SI_ANTRENARE.md, §6).
  */
 
+import { recordTombstone } from "../lib/sync-tombstones";
+
 export type FeedbackVerdict = "bun" | "slab";
 export type FeedbackDestination = "evaluare" | "antrenare" | "nimic";
 export type FeedbackScope = "doar-aici" | "proiect" | "general";
@@ -92,6 +94,7 @@ export function addFeedbackExample(input: Omit<FeedbackExample, "id" | "createdA
 }
 
 export function removeFeedbackExample(id: string): void {
+  recordTombstone("feedback", id);
   saveAll(loadFeedbackExamples().filter((e) => e.id !== id));
 }
 

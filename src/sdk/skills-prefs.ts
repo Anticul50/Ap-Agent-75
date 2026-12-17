@@ -1,3 +1,4 @@
+import { touchStamp } from "../lib/sync-tombstones";
 /** Competențele oprite de utilizator (Setări → Competențe), păstrate pe dispozitiv. */
 const KEY = "ap_disabled_skills_v1";
 
@@ -14,6 +15,7 @@ export function getDisabledSkills(): string[] {
 export function setDisabledSkills(ids: string[]): void {
   try {
     localStorage.setItem(KEY, JSON.stringify(Array.from(new Set(ids))));
+    touchStamp("skills");
   } catch {}
 }
 
@@ -33,5 +35,6 @@ export function getEnabledSkills(): string[] {
 export function setEnabledSkills(ids: string[]): void {
   try {
     localStorage.setItem(ENABLED_KEY, JSON.stringify(Array.from(new Set(ids))));
+    touchStamp("skills");
   } catch {}
 }

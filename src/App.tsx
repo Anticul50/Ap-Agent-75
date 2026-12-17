@@ -8,6 +8,7 @@ import { tryQuickCommand } from "./sdk/quick-commands";
 import { getDisabledSkills, getEnabledSkills, setDisabledSkills, setEnabledSkills } from "./sdk/skills-prefs";
 import { preferencesForTurn } from "./sdk/preferences-profile";
 import { hunterSnapshot, upsertProspect } from "./lib/hunter-prospects";
+import { startAutoSync } from "./lib/state-sync";
 import { LearningSettings } from "./components/LearningSettings";
 import { VOICE_LIVE_ONLY } from "./voice-hybrid/voice-mode";
 import { currentPlatform, inQuietHours, nativeOpenBatterySettings, nativeSetSpeaking, nativeStartListening, nativeStopListening, onNativeEvent } from "./platform/native-bridge";
@@ -126,6 +127,20 @@ export default function App() {
       .then((d) => setSkillCatalog(Array.isArray(d?.skills) ? d.skills : []))
       .catch(() => {});
   }, [activeView, settingsSection, skillCatalog.length]);
+  // Sincronizarea între dispozitive: pornește o dată; după fiecare sincronizare recitim ce s-a schimbat.
+  useEffect(() => {
+    const p = currentPlatform();
+    const stop = startAutoSync(p === "android" ? "Android" : p === "desktop" ? "Desktop Windows" : "Web");
+    const onSynced = () => {
+      setDisabledSkillsState(getDisabledSkills());
+      setEnabledSkillsState(getEnabledSkills());
+    };
+    window.addEventListener("ap-state-synced", onSynced);
+    return () => {
+      stop();
+      window.removeEventListener("ap-state-synced", onSynced);
+    };
+  }, []);
   const toggleSkill = (id: string, defaultOff?: boolean) => {
     if (defaultOff) {
       setEnabledSkillsState((prev) => {

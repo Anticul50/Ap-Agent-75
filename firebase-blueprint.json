@@ -36,7 +36,15 @@
           "format": "date-time"
         }
       },
-      "required": ["uid", "displayName", "email", "encryptedSyncEnabled", "deviceLabel", "createdAt", "updatedAt"]
+      "required": [
+        "uid",
+        "displayName",
+        "email",
+        "encryptedSyncEnabled",
+        "deviceLabel",
+        "createdAt",
+        "updatedAt"
+      ]
     },
     "SyncedMemoryRecord": {
       "title": "SyncedMemoryRecord",
@@ -92,7 +100,18 @@
           "format": "date-time"
         }
       },
-      "required": ["ownerId", "memoryId", "key", "value", "memoryType", "priority", "source", "encrypted", "createdAt", "updatedAt"]
+      "required": [
+        "ownerId",
+        "memoryId",
+        "key",
+        "value",
+        "memoryType",
+        "priority",
+        "source",
+        "encrypted",
+        "createdAt",
+        "updatedAt"
+      ]
     },
     "SyncedTaskRecord": {
       "title": "SyncedTaskRecord",
@@ -118,11 +137,20 @@
         },
         "category": {
           "type": "string",
-          "enum": ["Muncă", "Personal", "Sănătate", "Sistem"]
+          "enum": [
+            "Muncă",
+            "Personal",
+            "Sănătate",
+            "Sistem"
+          ]
         },
         "priority": {
           "type": "string",
-          "enum": ["ridicată", "medie", "scăzută"]
+          "enum": [
+            "ridicată",
+            "medie",
+            "scăzută"
+          ]
         },
         "status": {
           "type": "string",
@@ -144,7 +172,18 @@
           "format": "date-time"
         }
       },
-      "required": ["ownerId", "taskId", "title", "category", "priority", "status", "completed", "dueDate", "createdAt", "updatedAt"]
+      "required": [
+        "ownerId",
+        "taskId",
+        "title",
+        "category",
+        "priority",
+        "status",
+        "completed",
+        "dueDate",
+        "createdAt",
+        "updatedAt"
+      ]
     },
     "SyncedHunterCompany": {
       "title": "SyncedHunterCompany",
@@ -199,25 +238,97 @@
           "format": "date-time"
         }
       },
-      "required": ["ownerId", "searchId", "cui", "companyName", "county", "employees", "turnover", "maxUpaAnnualSpend", "notes", "createdAt", "updatedAt"]
+      "required": [
+        "ownerId",
+        "searchId",
+        "cui",
+        "companyName",
+        "county",
+        "employees",
+        "turnover",
+        "maxUpaAnnualSpend",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SyncedAppState": {
+      "title": "SyncedAppState",
+      "type": "object",
+      "description": "Starea sincronizată între dispozitive: prospecți Hunter, reguli aprobate, exemple de feedback, competențe, proiect activ.",
+      "properties": {
+        "ownerId": {
+          "type": "string"
+        },
+        "stateKey": {
+          "type": "string",
+          "enum": [
+            "hunterProspects",
+            "preferences",
+            "feedback",
+            "skills",
+            "activeProject"
+          ]
+        },
+        "deviceLabel": {
+          "type": "string"
+        },
+        "encrypted": {
+          "type": "boolean"
+        },
+        "payload": {
+          "type": "string",
+          "description": "JSON sau [AEAD] când e criptat"
+        },
+        "envelope": {
+          "type": "object",
+          "description": "Plic AES-256-GCM când encrypted = true"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "stateKey",
+        "deviceLabel",
+        "encrypted",
+        "payload",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
     "/users/{userId}": {
-      "schema": { "$ref": "#/entities/UserSyncProfile" },
+      "schema": {
+        "$ref": "#/entities/UserSyncProfile"
+      },
       "description": "Private user synchronization profile document."
     },
     "/users/{userId}/memories/{memoryId}": {
-      "schema": { "$ref": "#/entities/SyncedMemoryRecord" },
+      "schema": {
+        "$ref": "#/entities/SyncedMemoryRecord"
+      },
       "description": "User-owned cognitive memory items synced across web and mobile."
     },
     "/users/{userId}/tasks/{taskId}": {
-      "schema": { "$ref": "#/entities/SyncedTaskRecord" },
+      "schema": {
+        "$ref": "#/entities/SyncedTaskRecord"
+      },
       "description": "User-owned operational tasks synced across web and mobile."
     },
     "/users/{userId}/hunterSearches/{searchId}": {
-      "schema": { "$ref": "#/entities/SyncedHunterCompany" },
+      "schema": {
+        "$ref": "#/entities/SyncedHunterCompany"
+      },
       "description": "User-owned AP Hunter saved company & Law 448 analyses."
+    },
+    "/users/{userId}/appState/{stateKey}": {
+      "schema": {
+        "$ref": "#/entities/SyncedAppState"
+      },
+      "description": "Starea AP Agent sincronizată între telefon, desktop și web."
     }
   }
 }
