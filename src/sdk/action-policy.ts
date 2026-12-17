@@ -29,6 +29,8 @@ const SAFE: ReadonlySet<string> = new Set([
 const CONFIRM: ReadonlySet<string> = new Set([
   "delete_memory", // ștergere ireversibilă
   "request_device_access", // contacte, locație, clipboard, fișiere de pe telefon
+  "calendar_add", // scrie în calendarul Google real al utilizatorului
+  "gmail_draft", // ciornă în Gmail (nu se trimite niciodată automat)
 ]);
 
 export function classifyAction(action: AgentAction): ActionRisk {
@@ -78,6 +80,10 @@ export function describeAction(action: AgentAction): string {
       return `adaug la modulul ${action.title} pasul „${action.nextStep}”`;
     case "module_complete_step":
       return `bifez la modulul ${action.title} pasul „${action.nextStep}”`;
+    case "calendar_add":
+      return `adaug în Google Calendar „${action.title}”${action.remindAt ? ` (${String(action.remindAt).replace("T", ", ora ")})` : ""}`;
+    case "gmail_draft":
+      return `pregătesc în Gmail o ciornă${action.to ? ` către ${action.to}` : ""}${action.title ? ` cu subiectul „${action.title}”` : ""} (nu o trimit)`;
     case "request_device_access":
       return `citesc de pe telefon ${RESOURCE_LABEL[String(action.resource)] || "date"}`;
     case "open_hunter":

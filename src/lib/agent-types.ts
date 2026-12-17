@@ -103,6 +103,8 @@ export interface AgentAction {
     | "start_work"
     | "clear_chat"
     | "restore_chat"
+    | "calendar_add"
+    | "gmail_draft"
     | "request_device_access";
   title?: string;
   category?: "Muncă" | "Personal" | "Sănătate" | "Sistem";
@@ -126,4 +128,6 @@ export interface AgentAction {
   nextStep?: string;
   nextDate?: string;
   note?: string;
+  /** gmail_draft: destinatarul ciornei. */
+  to?: string;
 }
