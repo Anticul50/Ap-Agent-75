@@ -1457,96 +1457,9 @@ export default function App() {
     });
   };
 
-  return (
-    <div className="min-h-screen bg-[#0b0914] text-slate-100 flex flex-col font-sans selection:bg-purple-500 selection:text-white">
-      {/* Top Header Bar */}
-      <header className="h-16 px-4 flex items-center justify-between border-b border-purple-900/30 bg-[#0b0914]/90 backdrop-blur-md sticky top-0 z-40">
-        <div className="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={() => setSidebarOpen(true)}
-            aria-label="Deschide meniul"
-            className="w-11 h-11 flex items-center justify-center rounded-xl bg-purple-950/40 border border-purple-500/30 text-purple-300 hover:bg-purple-900/40 transition-colors"
-          >
-            <Menu className="w-5 h-5" />
-          </button>
-          <div className="hidden md:flex items-center gap-2">
-            <span className="w-2.5 h-2.5 rounded-full bg-purple-500 animate-pulse"></span>
-            <span className="text-xs font-bold text-purple-200 tracking-wider uppercase">{assistantName}</span>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2.5">
-          {privacyConfig.enabled && (
-            <button
-              type="button"
-              onClick={() => { setSettingsSection("privacy"); setActiveView("settings"); }}
-              className="hidden sm:flex items-center gap-1 text-[11px] text-emerald-300 bg-emerald-950/40 border border-emerald-500/30 px-2.5 py-1 rounded-full"
-              title="Filtru confidențialitate activ"
-            >
-              <Shield className="w-3 h-3" />
-              <span>Confidențial</span>
-            </button>
-          )}
-          <button
-            onClick={() => {
-              if (speaking) stopSpeaking();
-              setAutoSpeak((v) => !v);
-            }}
-            type="button"
-            aria-label={autoSpeak ? "Răspunsurile se citesc cu voce. Apasă pentru a opri vocea" : "Răspunsurile nu se citesc. Apasă pentru a porni vocea"}
-            aria-pressed={autoSpeak}
-            className={`w-11 h-11 flex items-center justify-center rounded-full border transition-colors ${
-              autoSpeak
-                ? "bg-purple-950/40 border-purple-500/30 text-purple-300 hover:bg-purple-900/40"
-                : "bg-slate-900/60 border-slate-700/50 text-slate-400"
-            }`}
-            title={autoSpeak ? "Voce activă" : "Voce dezactivată"}
-          >
-            {autoSpeak ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveView("integrations")}
-            aria-label={`Google Workspace: ${googleToken ? "conectat" : "deconectat"}. Deschide integrările`}
-            className="min-h-[44px] flex items-center gap-1.5 text-xs text-purple-300 bg-purple-950/40 border border-purple-500/30 px-3 py-1.5 rounded-full hover:bg-purple-900/40 transition-colors"
-          >
-            <Share2 className="w-3.5 h-3.5 text-purple-400" />
-            <span className="hidden sm:inline">Workspace</span>
-            <span>{googleToken ? "Conectat" : "Deconectat"}</span>
-          </button>
-          <div aria-hidden="true" className="w-10 h-10 rounded-full bg-gradient-to-tr from-purple-600 to-indigo-500 flex items-center justify-center text-white font-bold text-sm shadow-lg shadow-purple-500/20 border border-purple-400/30">
-            CJ
-          </div>
-        </div>
-      </header>
-
-      {/* Due Reminder Banner */}
-      {dueAlert && (
-        <div role="alert" className="bg-gradient-to-r from-purple-700 to-indigo-700 text-white px-4 py-2.5 text-xs font-semibold flex items-center justify-between shadow-lg">
-          <div className="flex items-center gap-2">
-            <Bell className="w-4 h-4 animate-bounce" />
-            <span>{dueAlert}</span>
-          </div>
-          <button type="button" onClick={() => setDueAlert(null)} className="min-h-[44px] px-3 text-white/80 hover:text-white underline">
-            Închide
-          </button>
-        </div>
-      )}
-
-      {/* Sidebar Drawer */}
-      {sidebarOpen && (
-        <div
-          className="fixed inset-0 z-50 flex"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Meniu"
-          onKeyDown={(e) => {
-            if (e.key === "Escape") setSidebarOpen(false);
-          }}
-        >
-          <div onClick={() => setSidebarOpen(false)} className="fixed inset-0 bg-black/70 backdrop-blur-xs"></div>
-          <div className="relative w-80 bg-[#120f24] border-r border-purple-900/40 p-5 flex flex-col justify-between shadow-2xl z-10 overflow-y-auto">
+  // Același meniu: sertar pe telefon, coloană fixă pe ecran lat (lg, de la 1024 px).
+  const sidebarContent = (
+    <>
             <div className="flex flex-col gap-6">
               <div className="flex items-center justify-between border-b border-purple-900/30 pb-4">
                 <div className="flex items-center gap-3">
@@ -1563,7 +1476,7 @@ export default function App() {
                   autoFocus
                   onClick={() => setSidebarOpen(false)}
                   aria-label="Închide meniul"
-                  className="w-11 h-11 flex items-center justify-center text-purple-400 hover:text-white"
+                  className="lg:hidden w-11 h-11 flex items-center justify-center text-purple-400 hover:text-white"
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -1657,6 +1570,106 @@ export default function App() {
               </div>
               <PWAInstallButton compact />
             </div>
+    </>
+  );
+
+  return (
+    <div className="min-h-screen bg-[#0b0914] text-slate-100 flex flex-col font-sans selection:bg-purple-500 selection:text-white lg:pl-80">
+      <aside
+        aria-label="Meniu"
+        className="hidden lg:flex fixed inset-y-0 left-0 w-80 z-30 bg-[#120f24] border-r border-purple-900/40 p-5 flex-col justify-between overflow-y-auto"
+      >
+        {sidebarContent}
+      </aside>
+      {/* Top Header Bar */}
+      <header className="h-16 px-4 flex items-center justify-between border-b border-purple-900/30 bg-[#0b0914]/90 backdrop-blur-md sticky top-0 z-40">
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => setSidebarOpen(true)}
+            aria-label="Deschide meniul"
+            className="lg:hidden w-11 h-11 flex items-center justify-center rounded-xl bg-purple-950/40 border border-purple-500/30 text-purple-300 hover:bg-purple-900/40 transition-colors"
+          >
+            <Menu className="w-5 h-5" />
+          </button>
+          <div className="hidden md:flex items-center gap-2">
+            <span className="w-2.5 h-2.5 rounded-full bg-purple-500 animate-pulse"></span>
+            <span className="text-xs font-bold text-purple-200 tracking-wider uppercase">{assistantName}</span>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2.5">
+          {privacyConfig.enabled && (
+            <button
+              type="button"
+              onClick={() => { setSettingsSection("privacy"); setActiveView("settings"); }}
+              className="hidden sm:flex items-center gap-1 text-[11px] text-emerald-300 bg-emerald-950/40 border border-emerald-500/30 px-2.5 py-1 rounded-full"
+              title="Filtru confidențialitate activ"
+            >
+              <Shield className="w-3 h-3" />
+              <span>Confidențial</span>
+            </button>
+          )}
+          <button
+            onClick={() => {
+              if (speaking) stopSpeaking();
+              setAutoSpeak((v) => !v);
+            }}
+            type="button"
+            aria-label={autoSpeak ? "Răspunsurile se citesc cu voce. Apasă pentru a opri vocea" : "Răspunsurile nu se citesc. Apasă pentru a porni vocea"}
+            aria-pressed={autoSpeak}
+            className={`w-11 h-11 flex items-center justify-center rounded-full border transition-colors ${
+              autoSpeak
+                ? "bg-purple-950/40 border-purple-500/30 text-purple-300 hover:bg-purple-900/40"
+                : "bg-slate-900/60 border-slate-700/50 text-slate-400"
+            }`}
+            title={autoSpeak ? "Voce activă" : "Voce dezactivată"}
+          >
+            {autoSpeak ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveView("integrations")}
+            aria-label={`Google Workspace: ${googleToken ? "conectat" : "deconectat"}. Deschide integrările`}
+            className="min-h-[44px] flex items-center gap-1.5 text-xs text-purple-300 bg-purple-950/40 border border-purple-500/30 px-3 py-1.5 rounded-full hover:bg-purple-900/40 transition-colors"
+          >
+            <Share2 className="w-3.5 h-3.5 text-purple-400" />
+            <span className="hidden sm:inline">Workspace</span>
+            <span>{googleToken ? "Conectat" : "Deconectat"}</span>
+          </button>
+          <div aria-hidden="true" className="w-10 h-10 rounded-full bg-gradient-to-tr from-purple-600 to-indigo-500 flex items-center justify-center text-white font-bold text-sm shadow-lg shadow-purple-500/20 border border-purple-400/30">
+            CJ
+          </div>
+        </div>
+      </header>
+
+      {/* Due Reminder Banner */}
+      {dueAlert && (
+        <div role="alert" className="bg-gradient-to-r from-purple-700 to-indigo-700 text-white px-4 py-2.5 text-xs font-semibold flex items-center justify-between shadow-lg">
+          <div className="flex items-center gap-2">
+            <Bell className="w-4 h-4 animate-bounce" />
+            <span>{dueAlert}</span>
+          </div>
+          <button type="button" onClick={() => setDueAlert(null)} className="min-h-[44px] px-3 text-white/80 hover:text-white underline">
+            Închide
+          </button>
+        </div>
+      )}
+
+      {/* Sidebar Drawer */}
+      {sidebarOpen && (
+        <div
+          className="fixed inset-0 z-50 flex"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Meniu"
+          onKeyDown={(e) => {
+            if (e.key === "Escape") setSidebarOpen(false);
+          }}
+        >
+          <div onClick={() => setSidebarOpen(false)} className="fixed inset-0 bg-black/70 backdrop-blur-xs"></div>
+          <div className="relative w-80 bg-[#120f24] border-r border-purple-900/40 p-5 flex flex-col justify-between shadow-2xl z-10 overflow-y-auto">
+            {sidebarContent}
           </div>
         </div>
       )}
@@ -2856,7 +2869,7 @@ export default function App() {
       </main>
 
       {/* Bottom Navigation Bar */}
-      <nav className="h-16 px-4 bg-[#0b0914] border-t border-purple-900/40 flex items-center justify-around z-30">
+      <nav aria-label="Bară rapidă" className="lg:hidden h-16 px-4 bg-[#0b0914] border-t border-purple-900/40 flex items-center justify-around z-30">
         <button
           type="button"
           onClick={() => setActiveView("chat")}
