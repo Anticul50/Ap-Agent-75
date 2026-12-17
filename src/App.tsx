@@ -4,6 +4,7 @@
  */
 
 import React, { useState, useEffect, useRef, useMemo } from "react";
+import { tryQuickCommand } from "./sdk/quick-commands";
 import { getDisabledSkills, setDisabledSkills } from "./sdk/skills-prefs";
 import { VOICE_LIVE_ONLY } from "./voice-hybrid/voice-mode";
 import { currentPlatform, inQuietHours, nativeOpenBatterySettings, nativeSetSpeaking, nativeStartListening, nativeStopListening, onNativeEvent } from "./platform/native-bridge";
@@ -810,9 +811,30 @@ export default function App() {
     history: messages.map((m) => ({ role: m.role, text: m.text })),
     // „Confirm” / „Anulează” rostite cât timp există acțiuni în așteptare: răspund direct, fără model.
     interceptUtterance: (text: string) => {
-      if (pendingActionsRef.current.length === 0) return null;
-      if (isConfirmUtterance(text)) return confirmPendingActions();
-      if (isCancelUtterance(text)) return cancelPendingActions();
+      if (pendingActionsRef.current.length > 0) {
+        if (isConfirmUtterance(text)) return confirmPendingActions();
+        if (isCancelUtterance(text)) return cancelPendingActions();
+      }
+      // Comenzile rapide și pe voce: răspuns instant, fără model.
+      const quick = tryQuickCommand(text, { tasks, reminders });
+      if (quick) {
+        const executedQuick = executeAgentActions(quick.actions);
+        const ts = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+        setMessages((prev) => [
+          ...prev,
+          { id: `${Date.now()}-qv-u`, role: "user", text, timestamp: ts },
+          {
+            id: `${Date.now()}-qv-m`,
+            role: "model",
+            text: quick.reply,
+            executedActions: executedQuick,
+            engineNote: `Comandă rapidă „${quick.command}”: fără model, cost 0`,
+            timestamp: ts,
+          },
+        ]);
+        appendJournal("quick_command_voice", quick.command);
+        return quick.reply;
+      }
       return null;
     },
     onText: (transcript: string) => {
@@ -989,6 +1011,26 @@ export default function App() {
     if (!textToSend) {
       setInputMessage("");
       setPendingAttachments([]);
+    }
+
+    // Nivelul 1: comenzi rapide fără model (ceas, „ce am azi”, „notează…”, „amintește-mi … la …”, „bifează…”).
+    const quick = activeAttachments.length === 0 ? tryQuickCommand(cleanText, { tasks, reminders }) : null;
+    if (quick) {
+      const executedQuick = executeAgentActions(quick.actions);
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: (Date.now() + 1).toString(),
+          role: "model",
+          text: quick.reply,
+          executedActions: executedQuick,
+          engineNote: `Comandă rapidă „${quick.command}”: fără model, cost 0`,
+          timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+        },
+      ]);
+      appendJournal("quick_command", quick.command);
+      if (autoSpeak) void speakText(quick.reply);
+      return;
     }
     setIsLoading(true);
 
