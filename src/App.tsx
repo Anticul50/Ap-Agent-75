@@ -1028,6 +1028,12 @@ export default function App() {
         executedActions,
         sources: Array.isArray(data.sources) ? data.sources : [],
         skillsUsed: Array.isArray(data.skills) ? data.skills : [],
+        engineNote: [
+          data.provider ? `Răspuns de: ${data.provider}` : "",
+          ...(Array.isArray(data.notes) ? data.notes : []),
+        ]
+          .filter(Boolean)
+          .join(" · "),
         timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
       };
 
@@ -1881,6 +1887,9 @@ export default function App() {
                 <div className="text-[15px] leading-relaxed text-slate-100 whitespace-pre-wrap break-words max-h-72 overflow-y-auto">
                   {lastMessage.text}
                 </div>
+                {lastMessage.engineNote && (
+                  <p className="text-[11px] text-slate-400 mt-1">{lastMessage.engineNote}</p>
+                )}
                 <button
                   type="button"
                   onClick={() => setActiveView("chat")}
