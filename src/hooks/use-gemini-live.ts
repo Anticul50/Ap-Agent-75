@@ -1,3 +1,6 @@
+import { getDisabledSkills, getEnabledSkills } from "../sdk/skills-prefs";
+import { preferencesForTurn } from "../sdk/preferences-profile";
+import { hunterSnapshot } from "../lib/hunter-prospects";
 import { useRef, useState, useEffect, useCallback } from "react";
 import type { AgentAction } from "../lib/agent-types";
 
@@ -204,6 +207,10 @@ export function useGeminiLive({
           tasks: contextPayload.tasks || [],
           reminders: contextPayload.reminders || [],
           routines: contextPayload.routines || [],
+          disabledSkills: getDisabledSkills(),
+          enabledSkills: getEnabledSkills(),
+          preferences: preferencesForTurn(),
+          hunterContext: hunterSnapshot(),
         })
       );
     } catch {}
@@ -328,6 +335,10 @@ export function useGeminiLive({
                   tasks: contextRef.current.tasks || [],
                   reminders: contextRef.current.reminders || [],
                   routines: contextRef.current.routines || [],
+                  disabledSkills: getDisabledSkills(),
+                  enabledSkills: getEnabledSkills(),
+                  preferences: preferencesForTurn(),
+                  hunterContext: hunterSnapshot(),
                 })
               );
             } catch {}

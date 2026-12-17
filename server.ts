@@ -2901,6 +2901,24 @@ ${JSON.stringify(evidence).slice(0, 14000)}`,
   }
 });
 
+const findSkillToolDecl: FunctionDeclaration = {
+  name: "find_skill",
+  description:
+    "Găsește regulile de lucru (competența) potrivite pentru o sarcină mai complexă: ofertă, contract, achiziții, Hunter, mesaj delicat, analiză etc. Cheamă-l înainte să răspunzi la o sarcină de lucru, nu la conversație simplă.",
+  parameters: {
+    type: Type.OBJECT,
+    properties: { request: { type: Type.STRING, description: "Cererea utilizatorului, pe scurt, în română." } },
+    required: ["request"],
+  },
+};
+
+const getHunterStatusToolDecl: FunctionDeclaration = {
+  name: "get_hunter_status",
+  description:
+    "Citește prospecții Hunter ai utilizatorului de pe dispozitiv (etape, ultimul contact, pași următori, termene). Folosește-l pentru „cum stăm în Hunter”, „unde am rămas cu firma X”, „pe cine recontactez”.",
+  parameters: { type: Type.OBJECT, properties: {} },
+};
+
 const LIVE_NON_BLOCKING_TOOLS: FunctionDeclaration[] = [
   webSearchToolDecl,
   getWeatherToolDecl,
@@ -2912,12 +2930,21 @@ const LIVE_NON_BLOCKING_TOOLS: FunctionDeclaration[] = [
   runHunterResearchToolDecl,
   delegateToAgencyToolDecl,
   performAppActionsToolDecl,
+  findSkillToolDecl,
+  getHunterStatusToolDecl,
 ].map((decl) => ({
   ...decl,
   behavior: Behavior.NON_BLOCKING,
 }));
 
-async function executeLiveToolCalls(functionCalls: any[], clientWs: WebSocket) {
+/** Ce știe sesiunea Live despre dispozitiv: competențele pornite/oprite și prospecții Hunter. */
+interface LiveDeviceContext {
+  disabledSkills: string[];
+  enabledSkills: string[];
+  hunterContext: string;
+}
+
+async function executeLiveToolCalls(functionCalls: any[], clientWs: WebSocket, device?: LiveDeviceContext) {
   const collectedSources: Array<{ title: string; url: string }> = [];
   const emittedActions: any[] = [];
 
@@ -2954,6 +2981,31 @@ async function executeLiveToolCalls(functionCalls: any[], clientWs: WebSocket) {
           });
           for (const s of evidence.sources) collectedSources.push(s);
           return { id: fc.id, name: fc.name, response: evidence };
+        }
+        if (fc.name === "find_skill") {
+          const skills = await selectSkillsForTurn(String(args.request || ""), {
+            disabled: device?.disabledSkills || [],
+            enabled: device?.enabledSkills || [],
+            limit: 2,
+            rank: (q, texts) => rankTextsBySense(q, texts, (t) => embedTextCached(t, "skills-sense")),
+          });
+          return {
+            id: fc.id,
+            name: fc.name,
+            response: skills.length
+              ? { skills: renderSkillsForPrompt(skills) }
+              : { skills: "", note: "Nicio competență anume: răspunde normal." },
+          };
+        }
+        if (fc.name === "get_hunter_status") {
+          const text = (device?.hunterContext || "").slice(0, 4000);
+          return {
+            id: fc.id,
+            name: fc.name,
+            response: text
+              ? { status: text, note: "Date reale de pe dispozitiv. Pentru modificări: perform_app_actions cu hunter_save_company / hunter_update_prospect." }
+              : { status: "", note: "Lista de prospecți Hunter e goală pe acest dispozitiv. Spune asta, nu inventa firme." },
+          };
         }
         if (fc.name === "search_company_intelligence") {
           const d = args.depth === "quick" || args.depth === "deep" ? args.depth : "full";
@@ -3043,11 +3095,13 @@ async function startServer() {
     const targetLanguageCode = urlParams.get("target") || urlParams.get("targetLanguageCode") || "en";
     const baseSystemInstruction =
       getSystemInstruction(assistantName) +
-      `\n\nPlaybook activ:\n${selectRelevantSkillsText("strategie audit invatare")}`;
+      `\n\nPlaybook activ:\n${selectRelevantSkillsText("strategie audit invatare")}` +
+      "\n\nCompetențe: pentru o sarcină de lucru (ofertă, contract, achiziții, Hunter, mesaj delicat, analiză, document), cheamă întâi find_skill și urmează regulile primite. Pentru Hunter (firme, prospecți, „unde am rămas cu…”), cheamă get_hunter_status.";
 
     let liveSession: any = null;
     let clientClosed = false;
     let pendingContextPayload: any = null;
+    const liveDevice: LiveDeviceContext = { disabledSkills: [], enabledSkills: [], hunterContext: "" };
 
     const applyContextPayload = (payload: any) => {
       if (!liveSession || mode === "translate") return;
@@ -3073,8 +3127,11 @@ async function startServer() {
           reminders: sanitizeList(payload.reminders, 15),
           routines: sanitizeList(payload.routines, 15),
         });
+        liveDevice.disabledSkills = Array.isArray(payload.disabledSkills) ? payload.disabledSkills.map(String).slice(0, 300) : [];
+        liveDevice.enabledSkills = Array.isArray(payload.enabledSkills) ? payload.enabledSkills.map(String).slice(0, 300) : [];
+        liveDevice.hunterContext = typeof payload.hunterContext === "string" ? payload.hunterContext.slice(0, 4000) : "";
         liveSession.sendContextUpdate({
-          systemInstruction: baseSystemInstruction + ctxBlock,
+          systemInstruction: baseSystemInstruction + renderPreferencesForPrompt(payload.preferences) + ctxBlock,
         });
       } catch (e) {
         console.warn("Could not send Live context update:", e);
@@ -3239,7 +3296,7 @@ async function startServer() {
               }
 
               if (message.toolCall?.functionCalls?.length && liveSession) {
-                void executeLiveToolCalls(message.toolCall.functionCalls, clientWs).then(
+                void executeLiveToolCalls(message.toolCall.functionCalls, clientWs, liveDevice).then(
                   (functionResponses) => {
                     try {
                       liveSession?.sendToolResponse({ functionResponses });
