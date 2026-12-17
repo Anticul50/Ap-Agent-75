@@ -1218,19 +1218,19 @@ async function runAgentTurnOnce({
       deterministicHint: () =>
         JSON.stringify({
           reply: [
-            `Analiză AP Local/Hybrid pentru: „${sanitizedMessage}”`,
+            // Niciun model nu a răspuns: spunem cinstit de ce și ce merge totuși, fără o „analiză” șablon.
+            `Nu pot ajunge acum la niciun model AI (${
+              !process.env.GEMINI_API_KEY
+                ? "lipsește cheia GEMINI_API_KEY"
+                : !defaultBudgetGuard.canSpend(0.01).allowed
+                ? "s-a atins limita de cost stabilită"
+                : "furnizorii nu răspund"
+            }), așa că nu-ți pot da un răspuns bun la asta acum. Pe dispozitiv merg în continuare sarcinile, memento-urile, „ce am azi”, comenzile rapide și comenzile tale vocale. Încearcă din nou peste puțin.`,
             attachments.length > 0
               ? `Fișiere procesate local:\n${attachments
                   .map((a) => `• ${a.summary}${a.extractedPreview ? `\n  ${a.extractedPreview.slice(0, 300)}` : ""}`)
                   .join("\n")}`
               : "",
-            critique.vulnerabilities.length
-              ? `Riscuri detectate: ${critique.vulnerabilities.join(" ")}`
-              : "",
-            critique.blueTeamAlternatives.length
-              ? `Alternativă recomandată: ${critique.blueTeamAlternatives.join(" ")}`
-              : "",
-            `Pași următori: ${critique.nextSteps.join(" ")}`,
           ]
             .filter(Boolean)
             .join("\n\n"),
