@@ -1,3 +1,4 @@
+import { getAmendments } from "../sdk/constitution-prefs";
 import { modulesSnapshot } from "../lib/ap-modules";
 import { useEffect, useRef, useState } from "react";
 import { getDisabledSkills, getEnabledSkills } from "../sdk/skills-prefs";
@@ -522,6 +523,7 @@ export function useAgentVoice({
           preferences: preferencesForTurn(),
           hunterContext: hunterSnapshot(),
           modulesContext: modulesSnapshot(),
+          constitutionAmendments: getAmendments(),
           responseStyle: getActiveStylePayload(),
           clientTime: new Date().toISOString(),
           timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
@@ -1364,6 +1366,7 @@ export function useAgentVoice({
                 preferences: preferencesForTurn(),
                 hunterContext: hunterSnapshot(),
                 modulesContext: modulesSnapshot(),
+                constitutionAmendments: getAmendments(),
                 responseStyle: getActiveStylePayload(),
                 clientTime: new Date().toISOString(),
                 timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,

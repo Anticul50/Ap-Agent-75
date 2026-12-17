@@ -23,6 +23,7 @@ export const SYNC_SPECS: Record<string, ListSpec | ValueSpec> = {
   skills: { kind: "value", storageKeys: ["ap_disabled_skills_v1", "ap_enabled_skills_v1"] },
   activeProject: { kind: "value", storageKeys: ["ap_active_project_v1"] },
   briefing: { kind: "value", storageKeys: ["ap_briefing_auto_v1"] },
+  constitution: { kind: "value", storageKeys: ["ap_constitution_amendments_v1"] },
 };
 export const SYNC_KEYS = Object.keys(SYNC_SPECS);
 

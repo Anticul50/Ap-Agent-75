@@ -1,3 +1,4 @@
+import { getAmendments } from "../sdk/constitution-prefs";
 import { modulesSnapshot } from "../lib/ap-modules";
 import { getDisabledSkills, getEnabledSkills } from "../sdk/skills-prefs";
 import { preferencesForTurn } from "../sdk/preferences-profile";
@@ -214,6 +215,7 @@ export function useGeminiLive({
           preferences: preferencesForTurn(),
           hunterContext: hunterSnapshot(),
           modulesContext: modulesSnapshot(),
+          constitutionAmendments: getAmendments(),
         })
       );
     } catch {}
@@ -350,6 +352,7 @@ export function useGeminiLive({
                   preferences: preferencesForTurn(),
                   hunterContext: hunterSnapshot(),
                   modulesContext: modulesSnapshot(),
+                  constitutionAmendments: getAmendments(),
                 })
               );
             } catch {}

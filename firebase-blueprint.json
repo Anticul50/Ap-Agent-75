@@ -269,7 +269,8 @@
             "modules",
             "skills",
             "activeProject",
-            "briefing"
+            "briefing",
+            "constitution"
           ]
         },
         "deviceLabel": {

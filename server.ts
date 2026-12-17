@@ -31,10 +31,11 @@ import { hybridSpeak, hybridTranscribe } from "./src/voice-hybrid/server/hybrid"
 import { buildConversationGuidance, type ClientClock } from "./src/sdk/conversation-guidance";
 import { createDefaultProviders } from "./src/sdk/providers.config";
 import { rankTextsBySense, selectMemoryBySense, semanticMemoryStatus, warmUpSemanticMemory } from "./src/sdk/semantic-memory";
-import { CONSTITUTION_KERNEL, CONSTITUTIONAL_RETRY_NOTE, isGenericRefusal } from "./src/sdk/constitution";
+import { CONSTITUTION_KERNEL, CONSTITUTION_VERSION, CONSTITUTIONAL_RETRY_NOTE, isGenericRefusal } from "./src/sdk/constitution";
 import { publicCatalog, registerFileSkills, renderSkillsForPrompt, selectSkillsForTurn } from "./src/sdk/skills-catalog";
 import { loadSkillsFromDir } from "./src/sdk/skills-loader.server";
 import { renderPreferencesForPrompt } from "./src/sdk/preferences-profile";
+import { renderAmendmentsForPrompt } from "./src/sdk/constitution-prefs";
 const resolveStyle = (s: any) => s || {};
 const renderStyleForPrompt = (style: any, opts: any) => "";
 import {
@@ -992,6 +993,7 @@ async function runAgentTurn({
   preferences = [],
   hunterContext = "",
   modulesContext = "",
+  constitutionAmendments = "",
   skillsSink,
   responseStyle,
 }: {
@@ -1013,6 +1015,8 @@ async function runAgentTurn({
   hunterContext?: string;
   /** Dosarele modulelor AP (pași, note, obiective); intră doar la cererile despre module sau la briefing. */
   modulesContext?: string;
+  /** Completările utilizatorului la Constituție (Setări → Constituția). */
+  constitutionAmendments?: string;
   /** Preferințe aprobate de utilizator (profil), deja filtrate pe proiect în aplicație. */
   preferences?: string[];
   skillsSink?: string[];
@@ -1021,23 +1025,23 @@ async function runAgentTurn({
   forceRouter?: boolean;
 }): Promise<{ reply: string; actions: any[]; sources?: Array<{ title: string; url: string }>; provider?: string; notes?: string[] }> {
   const sink: string[] = skillsSink ?? [];
-  const result = await runAgentTurnOnce({ message, history, memory, memoryEdges, tasks, reminders, routines, assistantName, attachments, fastVoice, clock, forceWeb, disabledSkills, enabledSkills, preferences, hunterContext, modulesContext, skillsSink: sink, responseStyle });
+  const result = await runAgentTurnOnce({ message, history, memory, memoryEdges, tasks, reminders, routines, assistantName, attachments, fastVoice, clock, forceWeb, disabledSkills, enabledSkills, preferences, hunterContext, modulesContext, constitutionAmendments, skillsSink: sink, responseStyle });
   // Dacă modelul a spus că nu poate căuta pe internet, reluăm o singură dată cu căutare web.
   if (!forceWeb && process.env.GEMINI_API_KEY && claimsNoWeb(result.reply || "")) {
     console.log("[agent] Răspuns fără web detectat; reiau cu căutare web.");
-    return runAgentTurnOnce({ message, history, memory, memoryEdges, tasks, reminders, routines, assistantName, attachments, fastVoice: false, clock, forceWeb: true, disabledSkills, enabledSkills, preferences, hunterContext, modulesContext, skillsSink: sink, responseStyle });
+    return runAgentTurnOnce({ message, history, memory, memoryEdges, tasks, reminders, routines, assistantName, attachments, fastVoice: false, clock, forceWeb: true, disabledSkills, enabledSkills, preferences, hunterContext, modulesContext, constitutionAmendments, skillsSink: sink, responseStyle });
   }
   // Constituția, Art. 19–21: refuzul generic nu e acceptat. Reluăm o dată cu nota constituțională,
   // apoi, dacă e disponibil, pe un model deschis (Groq). Spunem transparent ce s-a întâmplat (Art. 48, 63).
   if (!constitutionRetry && isGenericRefusal(result.reply || "")) {
     const first = result.provider || "model";
     console.log(`[constituție] Refuz generic de la ${first}; reiau conform Art. 19–21.`);
-    const retry = await runAgentTurnOnce({ message, history, memory, memoryEdges, tasks, reminders, routines, assistantName, attachments, fastVoice: false, clock, forceWeb, disabledSkills, enabledSkills, preferences, hunterContext, modulesContext, skillsSink: sink, responseStyle, constitutionRetry: true });
+    const retry = await runAgentTurnOnce({ message, history, memory, memoryEdges, tasks, reminders, routines, assistantName, attachments, fastVoice: false, clock, forceWeb, disabledSkills, enabledSkills, preferences, hunterContext, modulesContext, constitutionAmendments, skillsSink: sink, responseStyle, constitutionRetry: true });
     if (!isGenericRefusal(retry.reply || "")) {
       return { ...retry, notes: [`${first} a refuzat generic; răspuns reluat conform Constituției (Art. 19).`] };
     }
     if (groqReady) {
-      const open = await runAgentTurnOnce({ message, history, memory, memoryEdges, tasks, reminders, routines, assistantName, attachments, fastVoice: false, clock, forceWeb, disabledSkills, enabledSkills, preferences, hunterContext, modulesContext, skillsSink: sink, responseStyle, constitutionRetry: true, forceRouter: true });
+      const open = await runAgentTurnOnce({ message, history, memory, memoryEdges, tasks, reminders, routines, assistantName, attachments, fastVoice: false, clock, forceWeb, disabledSkills, enabledSkills, preferences, hunterContext, modulesContext, constitutionAmendments, skillsSink: sink, responseStyle, constitutionRetry: true, forceRouter: true });
       return {
         ...open,
         notes: [
@@ -1074,6 +1078,7 @@ async function runAgentTurnOnce({
   preferences = [],
   hunterContext = "",
   modulesContext = "",
+  constitutionAmendments = "",
   skillsSink,
   responseStyle,
 }: {
@@ -1095,6 +1100,8 @@ async function runAgentTurnOnce({
   hunterContext?: string;
   /** Dosarele modulelor AP (pași, note, obiective); intră doar la cererile despre module sau la briefing. */
   modulesContext?: string;
+  /** Completările utilizatorului la Constituție (Setări → Constituția). */
+  constitutionAmendments?: string;
   /** Preferințe aprobate de utilizator (profil), deja filtrate pe proiect în aplicație. */
   preferences?: string[];
   skillsSink?: string[];
@@ -1163,6 +1170,7 @@ async function runAgentTurnOnce({
   const dynamicInstruction =
     getSystemInstruction(assistantName) +
     (constitutionRetry ? CONSTITUTIONAL_RETRY_NOTE : "") +
+    renderAmendmentsForPrompt(constitutionAmendments) +
     renderPreferencesForPrompt(preferences) +
     `\n\nCompetențe active pentru această solicitare (aplică-le doar dacă se potrivesc):\n${relevantSkills}` +
     hunterBlock +
@@ -1832,6 +1840,17 @@ app.post("/api/media/ingest", (req, res) => {
   console.log(`[competențe] ${added} din dosarul skills/` + (skillErrors.length ? `; ignorate: ${skillErrors.join("; ")}` : ""));
 }
 
+// Constituția (pentru Setări → Constituția): textul complet și rezumatul operativ folosit la fiecare cerere.
+app.get("/api/constitution", async (_req, res) => {
+  let text = "";
+  try {
+    text = await fs.readFile(path.join(process.cwd(), "docs", "AP_CONSTITUTION.md"), "utf8");
+  } catch {
+    text = "";
+  }
+  res.json({ version: CONSTITUTION_VERSION, kernel: CONSTITUTION_KERNEL, text });
+});
+
 // Catalogul de competențe (pentru Setări → Competențe).
 app.get("/api/skills", (_req, res) => {
   res.json({ skills: publicCatalog() });
@@ -1860,6 +1879,7 @@ app.post("/api/chat", async (req, res) => {
       preferences = [],
       hunterContext = "",
       modulesContext = "",
+      constitutionAmendments = "",
       responseStyle,
     } = req.body;
 
@@ -1898,6 +1918,7 @@ app.post("/api/chat", async (req, res) => {
       preferences: Array.isArray(preferences) ? preferences : [],
       hunterContext: typeof hunterContext === "string" ? hunterContext : "",
       modulesContext: typeof modulesContext === "string" ? modulesContext : "",
+      constitutionAmendments: typeof constitutionAmendments === "string" ? constitutionAmendments : "",
       skillsSink: skillsUsed,
       responseStyle,
     });
@@ -3191,7 +3212,11 @@ async function startServer() {
         liveDevice.hunterContext = typeof payload.hunterContext === "string" ? payload.hunterContext.slice(0, 4000) : "";
         liveDevice.modulesContext = typeof payload.modulesContext === "string" ? payload.modulesContext.slice(0, 3000) : "";
         liveSession.sendContextUpdate({
-          systemInstruction: baseSystemInstruction + renderPreferencesForPrompt(payload.preferences) + ctxBlock,
+          systemInstruction:
+            baseSystemInstruction +
+            renderAmendmentsForPrompt(payload.constitutionAmendments) +
+            renderPreferencesForPrompt(payload.preferences) +
+            ctxBlock,
         });
       } catch (e) {
         console.warn("Could not send Live context update:", e);

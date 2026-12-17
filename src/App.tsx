@@ -13,6 +13,8 @@ import { hunterSnapshot, upsertProspect } from "./lib/hunter-prospects";
 import { startAutoSync } from "./lib/state-sync";
 import { OFFLINE_CAPABILITIES, drainQueue, enqueueRequest, isNetworkError, isOffline, loadQueue } from "./lib/offline-queue";
 import { LearningSettings } from "./components/LearningSettings";
+import { ConstitutionSettings } from "./components/ConstitutionSettings";
+import { getAmendments, logRefusalIfAny } from "./sdk/constitution-prefs";
 import { ModulesView } from "./components/ModulesView";
 import { VOICE_LIVE_ONLY } from "./voice-hybrid/voice-mode";
 import { currentPlatform, inQuietHours, nativeOpenBatterySettings, nativeScheduleReminders, nativeSetSpeaking, nativeStartListening, nativeStopListening, onNativeEvent } from "./platform/native-bridge";
@@ -125,7 +127,7 @@ export default function App() {
   const [autoSpeak, setAutoSpeak] = useState(true);
   const [isLoading, setIsLoading] = useState(false);
   const [showKeyboard, setShowKeyboard] = useState(false);
-  const [settingsSection, setSettingsSection] = useState<"assistant" | "voice" | "privacy" | "skills" | "style">("voice");
+  const [settingsSection, setSettingsSection] = useState<"assistant" | "voice" | "privacy" | "skills" | "style" | "constitution">("voice");
   // Competențe: catalogul vine de pe server; ce oprești rămâne pe dispozitiv.
   const [skillCatalog, setSkillCatalog] = useState<Array<{ id: string; name: string; l0: string; l1: string; body: string; source: string; defaultOff?: boolean; origin?: string }>>([]);
   const [disabledSkills, setDisabledSkillsState] = useState<string[]>(() => getDisabledSkills());
@@ -1474,6 +1476,7 @@ export default function App() {
           preferences: preferencesForTurn(),
           hunterContext: hunterSnapshot(),
           modulesContext: modulesSnapshot(),
+          constitutionAmendments: getAmendments(),
           responseStyle: getActiveStylePayload(),
           voiceName,
           clientTime: new Date().toISOString(),
@@ -1484,6 +1487,7 @@ export default function App() {
       const reply = data.reply || data.error || "Sistemul a procesat cererea.";
       const executedActions = executeAgentActions(data.actions || []);
 
+      logRefusalIfAny(cleanText, data.notes, data.provider);
       const modelMsg: ChatMessage = {
         id: (Date.now() + 1).toString(),
         role: "model",
@@ -2062,6 +2066,7 @@ export default function App() {
                         { section: "assistant", label: "Asistent", Icon: Settings },
                         { section: "style", label: "Stil de răspuns", Icon: MessageSquare },
                         { section: "skills", label: "Competențe", Icon: Sparkles },
+                        { section: "constitution", label: "Constituția", Icon: Shield },
                       ] as const
                     ).map(({ section, label, Icon }) => {
                       const current = activeView === "settings" && settingsSection === section;
@@ -3087,7 +3092,7 @@ export default function App() {
             <div className="flex items-center justify-between border-b border-purple-900/30 pb-3">
               <div>
                 <h2 className="text-xl font-bold text-white">
-                  {settingsSection === "voice" ? "Setări: voce" : settingsSection === "privacy" ? "Setări: confidențialitate" : settingsSection === "skills" ? "Setări: competențe" : "Setări: asistent"}
+                  {settingsSection === "voice" ? "Setări: voce" : settingsSection === "privacy" ? "Setări: confidențialitate" : settingsSection === "skills" ? "Setări: competențe" : settingsSection === "constitution" ? "Setări: Constituția" : "Setări: asistent"}
                 </h2>
                 <p className="text-xs text-purple-300/70">
                   {settingsSection === "voice"
@@ -3096,6 +3101,8 @@ export default function App() {
                     ? "Ce se maschează înainte să plece spre AI"
                     : settingsSection === "skills"
                     ? "Ce știe să facă AP Agent. La fiecare cerere alege 1–3 potrivite; restul nu costă nimic."
+                    : settingsSection === "constitution"
+                    ? "Regulile după care lucrează agentul, completările tale și refuzurile ocolite"
                     : "Nume, funcționare în fundal, gesturi și accesul la telefon"}
                 </p>
               </div>
@@ -3125,7 +3132,7 @@ export default function App() {
               ))}
             </div>
 
-            <div className={`bg-[#120f24] border border-purple-900/40 p-6 rounded-2xl flex flex-col gap-5 [&>*:first-child]:border-t-0 [&>*:first-child]:pt-0 ${settingsSection === "privacy" || settingsSection === "skills" ? "hidden" : ""}`}>
+            <div className={`bg-[#120f24] border border-purple-900/40 p-6 rounded-2xl flex flex-col gap-5 [&>*:first-child]:border-t-0 [&>*:first-child]:pt-0 ${settingsSection === "privacy" || settingsSection === "skills" || settingsSection === "constitution" ? "hidden" : ""}`}>
               {settingsSection === "assistant" && (
                 <div className="flex flex-col gap-1.5">
                   <label className="text-xs font-semibold text-purple-200">Nume asistent în interfață</label>
@@ -3324,6 +3331,8 @@ export default function App() {
             </div>
 
             {settingsSection === "style" && <div className="text-purple-300 text-sm">Setări stil indisponibile.</div>}
+
+            {settingsSection === "constitution" && <ConstitutionSettings />}
 
             {settingsSection === "skills" && (
               <section aria-label="Competențe" className="bg-[#120f24] border border-purple-900/40 p-4 rounded-2xl flex flex-col gap-3">
