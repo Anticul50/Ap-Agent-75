@@ -11,10 +11,11 @@ const getActiveStylePayload = () => ({});
 import { preferencesForTurn } from "./sdk/preferences-profile";
 import { hunterSnapshot, upsertProspect } from "./lib/hunter-prospects";
 import { startAutoSync } from "./lib/state-sync";
+import { OFFLINE_CAPABILITIES, drainQueue, enqueueRequest, isNetworkError, isOffline, loadQueue } from "./lib/offline-queue";
 import { LearningSettings } from "./components/LearningSettings";
 import { ModulesView } from "./components/ModulesView";
 import { VOICE_LIVE_ONLY } from "./voice-hybrid/voice-mode";
-import { currentPlatform, inQuietHours, nativeOpenBatterySettings, nativeSetSpeaking, nativeStartListening, nativeStopListening, onNativeEvent } from "./platform/native-bridge";
+import { currentPlatform, inQuietHours, nativeOpenBatterySettings, nativeScheduleReminders, nativeSetSpeaking, nativeStartListening, nativeStopListening, onNativeEvent } from "./platform/native-bridge";
 import { WebWakeListener } from "./voice-hybrid/background-wake-web";
 import { applyFeedback, EMPTY_FEEDBACK, evaluateAnticipations, pruneActivity, type ActivityEntry, type AnticipationFeedback, type Suggestion } from "./sdk/anticipation";
 import { classifyAction, describeAction, isCancelUtterance, isConfirmUtterance } from "./sdk/action-policy";
@@ -1411,6 +1412,30 @@ export default function App() {
       }
     }
 
+    // Fără internet: păstrăm cererea și o trimitem când revine conexiunea.
+    const queueOffline = () => {
+      if (activeAttachments.length === 0) enqueueRequest(cleanText);
+      const reply =
+        activeAttachments.length === 0
+          ? `${OFFLINE_CAPABILITIES} Am păstrat cererea ta și o trimit singur când revine internetul.`
+          : `${OFFLINE_CAPABILITIES} Atașamentele nu le pot păstra; trimite-le din nou când revine internetul.`;
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: (Date.now() + 1).toString(),
+          role: "model",
+          text: reply,
+          engineNote: "Fără internet (pe dispozitiv)",
+          timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+        },
+      ]);
+      appendJournal("offline_queued", cleanText.slice(0, 120));
+    };
+    if (isOffline()) {
+      queueOffline();
+      return;
+    }
+
     setIsLoading(true);
 
     try {
@@ -1495,11 +1520,33 @@ export default function App() {
         void speakText(reply, data.audioBase64, Boolean(data.ttsUnavailable));
       }
     } catch (err: any) {
-      setVoiceError("Eroare la comunicarea cu serverul: " + (err?.message || "necunoscută"));
+      if (isNetworkError(err)) queueOffline();
+      else setVoiceError("Eroare la comunicarea cu serverul: " + (err?.message || "necunoscută"));
     } finally {
       setIsLoading(false);
     }
   };
+
+  handleSendMessageRef.current = handleSendMessage;
+
+  // Când revine internetul: trimitem, pe rând, cererile păstrate.
+  useEffect(() => {
+    const flush = async () => {
+      if (isOffline() || loadQueue().length === 0) return;
+      const items = drainQueue();
+      setVoiceNotice(`Internetul a revenit: trimit ${items.length === 1 ? "cererea păstrată" : `${items.length} cereri păstrate`}.`);
+      for (const it of items) {
+        await handleSendMessageRef.current?.(it.text);
+      }
+    };
+    const onOnline = () => void flush();
+    window.addEventListener("online", onOnline);
+    const t = setTimeout(onOnline, 4000); // și la pornire, dacă a rămas ceva
+    return () => {
+      window.removeEventListener("online", onOnline);
+      clearTimeout(t);
+    };
+  }, []);
 
   const handleAudioFileUpload = async (file: File) => {
     unlockAudio();
@@ -1627,6 +1674,10 @@ export default function App() {
    * Cele două nu rulează niciodată împreună.
    */
   const startHybridListening = () => {
+    if (isOffline() && !listening) {
+      setVoiceNotice(`${OFFLINE_CAPABILITIES} Vocea are nevoie de internet; scrie comanda în chat.`);
+      return;
+    }
     if (liveActive || liveConnecting) {
       stopLiveSession();
       window.setTimeout(() => void toggleListening(), 300);
@@ -1637,6 +1688,10 @@ export default function App() {
 
   /** Pornește Gemini Live doar după ce lanțul hibrid a tăcut și și-a anulat răspunsul în curs. */
   const startLive = (mode?: "live" | "translate", lang?: string) => {
+    if (isOffline()) {
+      setVoiceNotice(`${OFFLINE_CAPABILITIES} Gemini Live are nevoie de internet; scrie comanda în chat.`);
+      return Promise.resolve();
+    }
     stopVoiceAll(true);
     return startLiveSession(mode as any, lang as any);
   };
@@ -1853,6 +1908,16 @@ export default function App() {
   }, [bgListen.enabled, bgListen.quietFrom, bgListen.quietTo, platform]);
 
   useEffect(() => () => webWakeRef.current?.stop(), []);
+
+  // Android: memento-urile active trec și în telefon (AlarmManager), ca să sune cu aplicația închisă.
+  useEffect(() => {
+    if (platform !== "android") return;
+    nativeScheduleReminders(
+      reminders
+        .filter((r) => r.active && !(r.fired && r.repeat === "once"))
+        .map((r) => ({ id: r.id, title: r.title, remindAt: r.remindAt, repeat: r.repeat, active: r.active, fired: r.fired }))
+    );
+  }, [reminders, platform]);
 
   // Cât timp agentul ascultă, gândește sau vorbește, nu căutăm „Agent…” (nu se aude pe el însuși).
   const voiceBusy = listening || speaking || processingVoice || liveActive || liveConnecting || liveSpeaking;

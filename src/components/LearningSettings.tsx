@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { Download, Trash2 } from "lucide-react";
 import { addPreference, getActiveProject, loadPreferences, removePreference, setActiveProject } from "../sdk/preferences-profile";
 import { touchStamp } from "../lib/sync-tombstones";
+import { currentPlatform, nativeCanScheduleExactAlarms, nativeOpenExactAlarmSettings } from "../platform/native-bridge";
 import { countByDestination, exportJsonl, loadFeedbackExamples, removeFeedbackExample } from "../sdk/feedback-examples";
 
 /** Setări → Asistent: ce a învățat agentul (profil aprobat) și exemplele păstrate. Totul local. */
@@ -37,6 +38,15 @@ export function LearningSettings() {
   const field = "bg-[#0d0a1c] border border-purple-900/60 rounded-xl px-3 min-h-[44px] text-sm text-purple-100";
   return (
     <div className="flex flex-col gap-4 pt-2 border-t border-purple-900/40">
+      {currentPlatform() === "android" && !nativeCanScheduleExactAlarms() && (
+        <div className="p-3 rounded-xl border border-amber-500/50 text-xs text-amber-100 flex flex-col gap-2">
+          <span>Memento-urile sună și cu aplicația închisă, dar pot întârzia câteva minute. Pentru memento-uri la minut, permite „Alarme și memento-uri” pentru AP Agent.</span>
+          <button type="button" onClick={() => nativeOpenExactAlarmSettings()} className="self-start min-h-[44px] px-4 rounded-xl bg-amber-600 text-white font-semibold">
+            Deschide setarea
+          </button>
+        </div>
+      )}
+
       <label className="flex items-start gap-3 min-h-[44px]">
         <input
           type="checkbox"

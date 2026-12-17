@@ -64,6 +64,28 @@ final class ApBridge {
         WakeListenerService.setAgentBusy(speaking);
     }
 
+    /** Lista de memento-uri (JSON) pentru programare în telefon, ca să sune și cu aplicația închisă. */
+    @JavascriptInterface
+    public void scheduleReminders(String remindersJson) {
+        if (!trusted()) return;
+        ReminderScheduler.saveAndSchedule(ctx, remindersJson);
+    }
+
+    /** Setarea Android „Alarme și memento-uri” (pentru memento-uri la minut). */
+    @JavascriptInterface
+    public void openExactAlarmSettings() {
+        if (!trusted() || android.os.Build.VERSION.SDK_INT < 31) return;
+        Intent i = new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:" + ctx.getPackageName()));
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try { ctx.startActivity(i); } catch (Exception ignored) {}
+    }
+
+    @JavascriptInterface
+    public boolean canScheduleExactAlarms() {
+        if (android.os.Build.VERSION.SDK_INT < 31) return true;
+        return ctx.getSystemService(android.app.AlarmManager.class).canScheduleExactAlarms();
+    }
+
     @JavascriptInterface
     public void openBatterySettings() {
         if (!trusted()) return;

@@ -154,7 +154,8 @@ if (!app.requestSingleInstanceLock()) {
     session.defaultSession.setPermissionRequestHandler((wc, permission, callback, details) => {
       const fromApp = originOf(details.requestingUrl || wc.getURL()) === originOf(settings.serverUrl);
       const audioOnly = permission === "media" && (details.mediaTypes || []).every((t) => t === "audio");
-      callback(Boolean(fromApp && (audioOnly || permission === "clipboard-sanitized-write")));
+      // Notificările Windows: pentru memento-uri când fereastra e ascunsă în tavă.
+      callback(Boolean(fromApp && (audioOnly || permission === "notifications" || permission === "clipboard-sanitized-write")));
     });
 
     ipcMain.on("ap:background-mode", (_e, on) => { settings.backgroundMode = Boolean(on); saveSettings(); });

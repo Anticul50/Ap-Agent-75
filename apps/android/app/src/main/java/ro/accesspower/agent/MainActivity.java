@@ -39,6 +39,9 @@ public class MainActivity extends Activity {
     private static final int REQ_PERMS = 10;
     private static final int REQ_FILES = 11;
 
+    /** Aplicația e pe ecran: memento-urile apar în interfață, nu ca notificare. */
+    static volatile boolean inForeground = false;
+
     private WebView web;
     private ApBridge bridge;
     private String origin = "";
@@ -272,6 +275,18 @@ public class MainActivity extends Activity {
         }
         fileCallback.onReceiveValue(result);
         fileCallback = null;
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        inForeground = true;
+    }
+
+    @Override
+    protected void onPause() {
+        inForeground = false;
+        super.onPause();
     }
 
     @Override

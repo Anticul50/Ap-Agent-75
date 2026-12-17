@@ -31,6 +31,9 @@ interface APNativeApi {
   getStatus(): string;
   setSpeaking(speaking: boolean): void;
   openBatterySettings?(): void;
+  scheduleReminders?(remindersJson: string): void;
+  openExactAlarmSettings?(): void;
+  canScheduleExactAlarms?(): boolean;
 }
 
 interface APDesktopApi {
@@ -101,4 +104,29 @@ export function inQuietHours(from?: string, to?: string, now = new Date()): bool
   if (a === null || b === null || a === b) return false;
   const t = now.getHours() * 60 + now.getMinutes();
   return a < b ? t >= a && t < b : t >= a || t < b;
+}
+
+/** Android: memento-urile se programează în telefon, ca să sune și cu aplicația închisă. */
+export function nativeScheduleReminders(reminders: unknown[]): boolean {
+  try {
+    if (!window.APNative?.scheduleReminders) return false;
+    window.APNative.scheduleReminders(JSON.stringify(reminders));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function nativeCanScheduleExactAlarms(): boolean {
+  try {
+    return window.APNative?.canScheduleExactAlarms ? Boolean(window.APNative.canScheduleExactAlarms()) : true;
+  } catch {
+    return true;
+  }
+}
+
+export function nativeOpenExactAlarmSettings(): void {
+  try {
+    window.APNative?.openExactAlarmSettings?.();
+  } catch {}
 }
