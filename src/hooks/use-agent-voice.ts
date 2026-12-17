@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { getDisabledSkills, getEnabledSkills } from "../sdk/skills-prefs";
 import { getActiveStylePayload } from "../sdk/response-style-prefs";
 import { preferencesForTurn } from "../sdk/preferences-profile";
+import { grantsSummary } from "../lib/device-grants";
 import { hunterSnapshot } from "../lib/hunter-prospects";
 import { BROWSER_VOICE_FALLBACK, VOICE_LIVE_ONLY } from "../voice-hybrid/voice-mode";
 import type { AgentAction, MemoryItem, Reminder, Routine, Task } from "../lib/agent-types";
@@ -520,7 +521,7 @@ export function useAgentVoice({
           fastVoice: true,
           disabledSkills: getDisabledSkills(),
           enabledSkills: getEnabledSkills(),
-          preferences: preferencesForTurn(),
+          preferences: [...preferencesForTurn(), grantsSummary()].filter(Boolean),
           hunterContext: hunterSnapshot(),
           modulesContext: modulesSnapshot(),
           constitutionAmendments: getAmendments(),
@@ -1364,7 +1365,7 @@ export function useAgentVoice({
                 fastVoice: true,
                 disabledSkills: getDisabledSkills(),
                 enabledSkills: getEnabledSkills(),
-                preferences: preferencesForTurn(),
+                preferences: [...preferencesForTurn(), grantsSummary()].filter(Boolean),
                 hunterContext: hunterSnapshot(),
                 modulesContext: modulesSnapshot(),
                 constitutionAmendments: getAmendments(),

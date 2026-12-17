@@ -3,6 +3,7 @@ import { getAmendments } from "../sdk/constitution-prefs";
 import { modulesSnapshot } from "../lib/ap-modules";
 import { getDisabledSkills, getEnabledSkills } from "../sdk/skills-prefs";
 import { preferencesForTurn } from "../sdk/preferences-profile";
+import { grantsSummary } from "../lib/device-grants";
 import { hunterSnapshot } from "../lib/hunter-prospects";
 import { useRef, useState, useEffect, useCallback } from "react";
 import { getActiveStylePayload } from "../sdk/response-style-prefs";
@@ -213,7 +214,8 @@ export function useGeminiLive({
           routines: contextPayload.routines || [],
           disabledSkills: getDisabledSkills(),
           enabledSkills: getEnabledSkills(),
-          preferences: preferencesForTurn(),
+          preferences: [...preferencesForTurn(), grantsSummary()].filter(Boolean),
+          recentConversation: (contextRef.current as any)?.getRecentConversation?.() || [],
           hunterContext: hunterSnapshot(),
           modulesContext: modulesSnapshot(),
           constitutionAmendments: getAmendments(),
@@ -350,7 +352,8 @@ export function useGeminiLive({
                   routines: contextRef.current.routines || [],
                   disabledSkills: getDisabledSkills(),
                   enabledSkills: getEnabledSkills(),
-                  preferences: preferencesForTurn(),
+                  preferences: [...preferencesForTurn(), grantsSummary()].filter(Boolean),
+                  recentConversation: (contextRef.current as any)?.getRecentConversation?.() || [],
                   hunterContext: hunterSnapshot(),
                   modulesContext: modulesSnapshot(),
                   constitutionAmendments: getAmendments(),

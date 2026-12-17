@@ -16,6 +16,9 @@ import { OFFLINE_CAPABILITIES, drainQueue, enqueueRequest, isNetworkError, isOff
 import { LearningSettings } from "./components/LearningSettings";
 import { ConstitutionSettings } from "./components/ConstitutionSettings";
 import { AccessKeySettings } from "./components/AccessKeySettings";
+import { grantsSummary, isGranted, recordGrant } from "./lib/device-grants";
+import { VoiceDiagnostics } from "./components/VoiceDiagnostics";
+import { DeviceGrantsSettings } from "./components/DeviceGrantsSettings";
 import { looksLikeStandingRule, ruleTextFrom } from "./sdk/correction-detect";
 import { getAmendments, logRefusalIfAny } from "./sdk/constitution-prefs";
 import { ModulesView } from "./components/ModulesView";
@@ -665,6 +668,7 @@ export default function App() {
         summaries.push(`✓ Cerere de acces trimisă telefonului: ${resType} (rezultatul apare separat)`);
         void requestPhoneResourceAccess(resType).then((result) => {
           appendJournal(`device_access_${resType}`, result.summary);
+          if (result.ok) recordGrant(resType);
           if (result.ok && result.data) {
             const valStr =
               typeof result.data === "string"
@@ -715,6 +719,8 @@ export default function App() {
     const summaries: string[] = [];
     for (const act of actions) {
       let risk = classifyAction(act);
+      // Acces dat deja (ținut minte): nu mai cerem confirmare de fiecare dată.
+      if (risk === "confirm" && act.type === "request_device_access" && isGranted(String(act.resource || "contacts"))) risk = "safe";
       // Finalizarea a mai multor sarcini deodată cere confirmare.
       if (risk === "safe" && act.type === "complete_task" && act.title) {
         const q = act.title.toLowerCase();
@@ -838,6 +844,12 @@ export default function App() {
   }, []);
   const liveContextPayload = useMemo(
     () => ({
+      // Continuitate: ultimele mesaje din conversație (ce s-a discutat, ce a propus agentul).
+      getRecentConversation: () =>
+        messagesRef.current
+          .filter((m) => m.text && !m.text.startsWith("✓") && !m.text.startsWith("✗"))
+          .slice(-16)
+          .map((m) => ({ role: m.role, text: String(m.text).slice(0, 400) })),
       memory: sanitizedLiveMemory,
       memoryEdges,
       tasks,
@@ -846,6 +858,8 @@ export default function App() {
       // Se schimbă când se actualizează Hunter / modulele / regulile: Live primește datele noi pe loc.
       deviceDataVersion,
     }),
+    // Mesajele intră la pornirea sesiunii și când se schimbă datele (nu la fiecare cuvânt transcris).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [sanitizedLiveMemory, memoryEdges, tasks, reminders, routines, deviceDataVersion]
   );
 
@@ -1514,7 +1528,7 @@ export default function App() {
           includeAudio: autoSpeak,
           disabledSkills,
           enabledSkills,
-          preferences: preferencesForTurn(),
+          preferences: [...preferencesForTurn(), grantsSummary()].filter(Boolean),
           hunterContext: hunterSnapshot(),
           modulesContext: modulesSnapshot(),
           constitutionAmendments: getAmendments(),
@@ -3228,6 +3242,8 @@ export default function App() {
                 </div>
               )}
 
+              {settingsSection === "voice" && <VoiceDiagnostics />}
+
               {settingsSection === "voice" && (
                 <div className="flex items-center justify-between pt-2 border-t border-purple-900/40">
                   <span className="text-sm font-medium">Răspuns vocal automat (TTS)</span>
@@ -3438,6 +3454,7 @@ export default function App() {
 
             {/* Privacy Filter Panel */}
             {settingsSection === "privacy" && <AccessKeySettings />}
+            {settingsSection === "privacy" && <DeviceGrantsSettings />}
 
             {settingsSection === "privacy" && (
               <div className="bg-[#120f24] border border-purple-900/40 p-6 rounded-2xl flex flex-col gap-4">

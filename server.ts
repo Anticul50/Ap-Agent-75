@@ -3222,12 +3222,23 @@ async function startServer() {
         liveDevice.enabledSkills = Array.isArray(payload.enabledSkills) ? payload.enabledSkills.map(String).slice(0, 300) : [];
         liveDevice.hunterContext = typeof payload.hunterContext === "string" ? payload.hunterContext.slice(0, 4000) : "";
         liveDevice.modulesContext = typeof payload.modulesContext === "string" ? payload.modulesContext.slice(0, 3000) : "";
+        // Continuitate între sesiuni: ultimele mesaje din aplicație (chat + Live), scurtate.
+        const recent = Array.isArray(payload.recentConversation)
+          ? payload.recentConversation
+              .slice(-16)
+              .map((m: any) => `${m?.role === "user" ? "Utilizator" : "AP Agent"}: ${sanitizeForAi(String(m?.text || "").slice(0, 400)).sanitizedText}`)
+              .join("\n")
+          : "";
+        const recentBlock = recent
+          ? `\n\nConversația recentă din aplicație (pentru continuitate; ce ai propus sau promis acolo e valabil, nu spune că nu-ți amintești):\n${recent}`
+          : "";
         liveSession.sendContextUpdate({
           systemInstruction:
             baseSystemInstruction +
             renderAmendmentsForPrompt(payload.constitutionAmendments) +
             renderPreferencesForPrompt(payload.preferences) +
-            ctxBlock,
+            ctxBlock +
+            recentBlock,
         });
       } catch (e) {
         console.warn("Could not send Live context update:", e);
