@@ -3145,7 +3145,7 @@ async function startServer() {
     const baseSystemInstruction =
       getSystemInstruction(assistantName) +
       `\n\nPlaybook activ:\n${selectRelevantSkillsText("strategie audit invatare")}` +
-      "\n\nCompetențe: pentru o sarcină de lucru (ofertă, contract, achiziții, Hunter, mesaj delicat, analiză, document), cheamă întâi find_skill și urmează regulile primite. Pentru Hunter (firme, prospecți, „unde am rămas cu…”), cheamă get_hunter_status. Pentru celelalte module și pentru briefingul de dimineață, cheamă get_modules_status (și get_hunter_status la briefing)." +
+      "\n\nCompetențe: pentru o sarcină de lucru (ofertă, contract, achiziții, Hunter, mesaj delicat, analiză, document), cheamă întâi find_skill și urmează regulile primite. Pentru Hunter (firme, prospecți, „unde am rămas cu…”), cheamă get_hunter_status. Pentru celelalte module și pentru briefingul de dimineață, cheamă get_modules_status (și get_hunter_status la briefing). Când o acțiune cere confirmare (ștergere, acces la date de pe telefon), spune pe scurt ce urmează și cere un „da” sau „nu”; nu confirma tu: aplicația ascultă răspunsul, execută și îți trimite rezultatul, pe care îl spui în una-două propoziții." +
       (mode === "translate"
         ? ""
         : renderStyleForPrompt(
@@ -3222,6 +3222,14 @@ async function startServer() {
               { audioInSeconds: pcmSecondsFromBase64(String(payload.audio), 16000) },
               "gemini-live-session"
             );
+          }
+        } else if (payload.type === "text" && mode !== "translate" && typeof payload.text === "string") {
+          // Mesaj de la aplicație (ex. rezultatul unei confirmări vocale), ca modelul să-l spună.
+          const safe = guardUntrustedContent(payload.text.slice(0, 2000), "ws_context", 2000).safeText;
+          try {
+            liveSession?.sendClientContent({ turns: [{ role: "user", parts: [{ text: safe }] }], turnComplete: true });
+          } catch (e) {
+            console.warn("Live: nu am putut trimite textul aplicației:", e);
           }
         } else if (payload.type === "context" && mode !== "translate") {
           if (liveSession) {

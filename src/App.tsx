@@ -457,6 +457,9 @@ export default function App() {
   }, [googleToken]);
 
   /** Execută efectiv acțiunile și raportează rezultatul real (✓ făcut, ✗ nereușit). */
+  const liveUserBufRef = useRef("");
+  const liveConfirmTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const sendLiveTextRef = useRef<((t: string) => boolean) | null>(null);
   const [pendingOpen, setPendingOpen] = useState<{ name: string; url: string } | null>(null);
   const runActionsNow = (actions: AgentAction[]): string[] => {
     if (!Array.isArray(actions) || actions.length === 0) return [];
@@ -859,14 +862,26 @@ export default function App() {
     diagnosticLogs,
     startLiveSession,
     stopLiveSession,
+    sendLiveText,
   } = useGeminiLive({
     voiceName,
     assistantName,
     contextPayload: liveContextPayload,
     onInputTranscript: (text) => {
       appendLiveTranscript("user", text);
+      // „Da” / „Nu” rostite în Gemini Live pentru acțiunile în așteptare (după o scurtă pauză, ca „da” să nu fie începutul lui „dar…”).
+      liveUserBufRef.current = `${liveUserBufRef.current} ${text}`.trim();
+      if (liveConfirmTimerRef.current) clearTimeout(liveConfirmTimerRef.current);
+      liveConfirmTimerRef.current = setTimeout(() => {
+        const said = liveUserBufRef.current;
+        liveUserBufRef.current = "";
+        if (pendingActionsRef.current.length === 0 || !said) return;
+        const result = isConfirmUtterance(said) ? confirmPendingActions() : isCancelUtterance(said) ? cancelPendingActions() : "";
+        if (result) sendLiveTextRef.current?.(`[Aplicația AP Agent] ${result} Spune-i utilizatorului rezultatul, pe scurt.`);
+      }, 900);
     },
     onOutputTranscript: (text) => {
+      liveUserBufRef.current = "";
       appendLiveTranscript("model", text);
     },
     onText: (text) => {
@@ -910,6 +925,7 @@ export default function App() {
       void toggleListeningRef.current();
     },
   });
+  sendLiveTextRef.current = sendLiveText;
 
   const {
     listening,

@@ -641,7 +641,19 @@ export function useGeminiLive({
     };
   }, [stopLiveSession]);
 
+  /** Trimite un mesaj text în sesiunea Live (ex. rezultatul unei confirmări), ca modelul să-l spună. */
+  const sendLiveText = useCallback((text: string) => {
+    try {
+      if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN && text.trim()) {
+        wsRef.current.send(JSON.stringify({ type: "text", text: text.slice(0, 2000) }));
+        return true;
+      }
+    } catch {}
+    return false;
+  }, []);
+
   return {
+    sendLiveText,
     liveActive,
     liveConnecting,
     activeMode,
