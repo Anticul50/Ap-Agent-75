@@ -50,5 +50,78 @@ export async function createDefaultProviders() {
     }
   }
 
+  // OpenRouter: modele deschise „cârmuibile” (ex. Hermes), pentru când Gemini refuză. Oprit fără cheie.
+  const orKey = typeof process !== "undefined" ? process.env?.OPENROUTER_API_KEY || "" : "";
+  if (orKey) {
+    const model = await getOpenRouterModel(orKey);
+    if (model) {
+      providers.push(
+        new OpenAiCompatibleAdapter({
+          id: "openrouter" as any,
+          label: `OpenRouter (${model})`,
+          isLocal: false,
+          costPer1MTokensEur: 0, // variază pe model; costul real se vede în contul OpenRouter
+          baseUrl: "https://openrouter.ai/api/v1/chat/completions",
+          apiKey: orKey,
+          model,
+        })
+      );
+    }
+  }
+
+  // Ollama pe calculatorul tău (desktop): nimic nu pleacă în afară. Oprit fără OLLAMA_URL.
+  const ollamaUrl = typeof process !== "undefined" ? process.env?.OLLAMA_URL || "" : "";
+  if (ollamaUrl) {
+    const model = await getOllamaModel(ollamaUrl);
+    if (model) {
+      providers.push(
+        new OpenAiCompatibleAdapter({
+          id: "ollama" as any,
+          label: `Ollama local (${model})`,
+          isLocal: true,
+          costPer1MTokensEur: 0,
+          baseUrl: `${ollamaUrl.replace(/\/+$/, "")}/v1/chat/completions`,
+          apiKey: "ollama",
+          model,
+        })
+      );
+    }
+  }
+
   return providers;
+}
+
+/**
+ * Modelul OpenRouter: din OPENROUTER_MODEL sau din lista reală (preferă Hermes, apoi Dolphin, apoi Qwen/Llama mari).
+ * Nu se inventează nume: dacă lista nu se poate citi și nu e setat OPENROUTER_MODEL, OpenRouter e sărit.
+ */
+async function getOpenRouterModel(apiKey: string): Promise<string | null> {
+  const env = typeof process !== "undefined" ? process.env?.OPENROUTER_MODEL : "";
+  if (env) return env;
+  try {
+    const res = await fetch("https://openrouter.ai/api/v1/models", { headers: { Authorization: `Bearer ${apiKey}` } });
+    if (!res.ok) return null;
+    const data = (await res.json()) as any;
+    const ids: string[] = (Array.isArray(data?.data) ? data.data : []).map((m: any) => String(m?.id || "")).filter(Boolean);
+    const rank = (id: string) =>
+      /hermes-4/i.test(id) ? 0 : /hermes/i.test(id) ? 1 : /dolphin/i.test(id) ? 2 : /qwen3.*(?:32b|235b)|llama-3\.3-70b/i.test(id) ? 3 : 9;
+    const best = ids.filter((id) => rank(id) < 9).sort((a, b) => rank(a) - rank(b) || (a.includes(":free") ? 1 : -1));
+    return best[0] || null;
+  } catch {
+    return null;
+  }
+}
+
+/** Modelul Ollama: din OLLAMA_MODEL sau primul model instalat pe calculator. */
+async function getOllamaModel(baseUrl: string): Promise<string | null> {
+  const env = typeof process !== "undefined" ? process.env?.OLLAMA_MODEL : "";
+  if (env) return env;
+  try {
+    const res = await fetch(`${baseUrl.replace(/\/+$/, "")}/api/tags`);
+    if (!res.ok) return null;
+    const data = (await res.json()) as any;
+    return String(data?.models?.[0]?.name || "") || null;
+  } catch {
+    return null;
+  }
 }

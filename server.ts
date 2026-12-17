@@ -190,7 +190,9 @@ let groqReady = false;
 void createDefaultProviders()
   .then((list) => {
     for (const adapter of [...list].reverse()) hybridRouter.registerAdapter(adapter, true);
-    groqReady = list.some((a: any) => a?.id === "groq");
+    // „groqReady” = există cel puțin un model deschis (Groq, OpenRouter sau Ollama) în router.
+    groqReady = list.some((a: any) => ["groq", "openrouter", "ollama"].includes(a?.id));
+    if (list.length) console.log(`[router] Modele deschise: ${list.map((a: any) => a?.label || a?.id).join(", ")}`);
     if (groqReady) console.log(`[router] Groq activ pentru conversație (${(list[0] as any)?.label || "groq"}).`);
   })
   .catch((err) => console.warn("[router] Groq indisponibil:", err?.message || err));
