@@ -303,6 +303,22 @@ const fold = (s: string) =>
     .toLowerCase();
 
 /**
+ * Cuvântul-cheie trebuie să înceapă un cuvânt din cerere (ca rădăcină: „achiziți” prinde „achiziții”),
+ * nu să apară oriunde („upa” nu mai prinde „după”).
+ */
+function hasTrigger(foldedQuery: string, trigger: string): boolean {
+  const t = fold(trigger).trim();
+  if (!t) return false;
+  let from = 0;
+  for (;;) {
+    const i = foldedQuery.indexOf(t, from);
+    if (i < 0) return false;
+    if (i === 0 || !/[a-z0-9]/.test(foldedQuery[i - 1]!)) return true;
+    from = i + 1;
+  }
+}
+
+/**
  * Alege 0–3 competențe pentru o cerere:
  * 1. cele declanșate de cuvinte-cheie (sigure);
  * 2. completare după sens (dacă e disponibilă), doar peste un prag de asemănare.
@@ -326,12 +342,12 @@ export async function selectSkillsForTurn(
   const q = fold(query);
   if (q.trim().split(/\s+/).length < 3) {
     // Mesaje foarte scurte: doar potrivire exactă pe cuvinte-cheie.
-    return pool.filter((s) => s.triggers.some((t) => q.includes(fold(t)))).slice(0, 1);
+    return pool.filter((s) => s.triggers.some((t) => hasTrigger(q, t))).slice(0, 1);
   }
 
   // Mai multe cuvinte-cheie potrivite = competență mai relevantă.
   const byTrigger = pool
-    .map((s) => ({ s, hits: s.triggers.filter((t) => q.includes(fold(t))).length }))
+    .map((s) => ({ s, hits: s.triggers.filter((t) => hasTrigger(q, t)).length }))
     .filter((x) => x.hits > 0)
     .sort((a, b) => b.hits - a.hits)
     .map((x) => x.s);
