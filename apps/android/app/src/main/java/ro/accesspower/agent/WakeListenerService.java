@@ -62,10 +62,12 @@ public class WakeListenerService extends Service {
     private final ArrayDeque<Long> recentRequests = new ArrayDeque<>();
     private String serverUrl = "";
     private String quietFrom = "", quietTo = "";
+    private String accessKey = "";
 
-    static void start(Context ctx, String server, String quietFrom, String quietTo) {
+    static void start(Context ctx, String server, String quietFrom, String quietTo, String accessKey) {
         Intent i = new Intent(ctx, WakeListenerService.class).setAction(ACTION_START)
-                .putExtra("server", server).putExtra("quietFrom", quietFrom).putExtra("quietTo", quietTo);
+                .putExtra("server", server).putExtra("quietFrom", quietFrom).putExtra("quietTo", quietTo)
+                .putExtra("accessKey", accessKey);
         ctx.startForegroundService(i);
     }
 
@@ -102,6 +104,8 @@ public class WakeListenerService extends Service {
             serverUrl = String.valueOf(intent.getStringExtra("server"));
             quietFrom = intent.getStringExtra("quietFrom");
             quietTo = intent.getStringExtra("quietTo");
+            String k = intent.getStringExtra("accessKey");
+            accessKey = k == null ? "" : k;
         }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED || !serverUrl.startsWith("https://")) {
             ApEvents.error(serverUrl.startsWith("https://") ? "Lipsește permisiunea pentru microfon." : "Adresa serverului nu e sigură (https).");
@@ -290,6 +294,13 @@ public class WakeListenerService extends Service {
         try {
             JSONObject res = post("/api/voice/wake", wav, 6000);
             if (res == null) return null;
+            if (res.optInt("_status") == 401) {
+                ApEvents.error("Cheia de acces lipsește sau e greșită (Setări → Confidențialitate).");
+                running = false;
+                setState("error", "cheie");
+                stopSelf();
+                return null;
+            }
             if (res.optInt("_status") == 503) {
                 ApEvents.error("Ascultarea în fundal are nevoie de cheia GROQ_API_KEY pe server.");
                 running = false;
@@ -323,6 +334,7 @@ public class WakeListenerService extends Service {
         c.setReadTimeout(timeoutMs);
         c.setDoOutput(true);
         c.setRequestProperty("Content-Type", "application/json");
+        if (!accessKey.isEmpty()) c.setRequestProperty("x-ap-key", accessKey);
         try (OutputStream os = c.getOutputStream()) {
             os.write(body.toString().getBytes(StandardCharsets.UTF_8));
         }

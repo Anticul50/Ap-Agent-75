@@ -15,6 +15,7 @@ import { startAutoSync } from "./lib/state-sync";
 import { OFFLINE_CAPABILITIES, drainQueue, enqueueRequest, isNetworkError, isOffline, loadQueue } from "./lib/offline-queue";
 import { LearningSettings } from "./components/LearningSettings";
 import { ConstitutionSettings } from "./components/ConstitutionSettings";
+import { AccessKeySettings } from "./components/AccessKeySettings";
 import { looksLikeStandingRule, ruleTextFrom } from "./sdk/correction-detect";
 import { getAmendments, logRefusalIfAny } from "./sdk/constitution-prefs";
 import { ModulesView } from "./components/ModulesView";
@@ -3411,6 +3412,8 @@ export default function App() {
             )}
 
             {/* Privacy Filter Panel */}
+            {settingsSection === "privacy" && <AccessKeySettings />}
+
             {settingsSection === "privacy" && (
               <div className="bg-[#120f24] border border-purple-900/40 p-6 rounded-2xl flex flex-col gap-4">
                 <div className="flex items-center justify-between">

@@ -38,14 +38,15 @@ final class ApBridge {
     @JavascriptInterface
     public void startBackgroundListening(String optionsJson) {
         if (!trusted()) return;
-        String quietFrom = "", quietTo = "";
+        String quietFrom = "", quietTo = "", accessKey = "";
         try {
             JSONObject o = new JSONObject(optionsJson == null ? "{}" : optionsJson);
             quietFrom = o.optString("quietFrom", "");
             quietTo = o.optString("quietTo", "");
+            accessKey = o.optString("accessKey", "");
         } catch (Exception ignored) {}
         // Serverul e mereu originea aplicației, nu ce trimite pagina (nu trimitem audio altundeva).
-        WakeListenerService.start(ctx, allowedOrigin, quietFrom, quietTo);
+        WakeListenerService.start(ctx, allowedOrigin, quietFrom, quietTo, accessKey);
     }
 
     @JavascriptInterface

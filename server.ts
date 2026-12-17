@@ -37,6 +37,7 @@ import { loadSkillsFromDir } from "./src/sdk/skills-loader.server";
 import { renderPreferencesForPrompt } from "./src/sdk/preferences-profile";
 import { renderAmendmentsForPrompt } from "./src/sdk/constitution-prefs";
 import { renderStyleForPrompt, resolveStyle } from "./src/sdk/response-styles";
+import { accessGuard, accessKeyConfigured, keyMatches } from "./src/lib/access-guard.server";
 import {
   fetchWeatherLive,
   fetchWebPageText,
@@ -112,6 +113,9 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const app = express();
+// Cheia de acces (AP_ACCESS_KEY): înaintea oricărei rute /api.
+app.use(accessGuard);
+app.get("/api/access/status", (_req, res) => res.json({ required: accessKeyConfigured() }));
 app.use(express.json({ limit: "35mb" }));
 
 const UPLOAD_TMP_DIR = path.join(os.tmpdir(), "ap-agent-uploads");
@@ -3143,6 +3147,14 @@ async function startServer() {
   const wss = new WebSocketServer({ server, path: "/ws/live" });
 
   wss.on("connection", async (clientWs: WebSocket, req: any) => {
+    // Cheia de acces și pentru Gemini Live (WebSocket-ul nu are antete: vine ca ?k=).
+    if (!keyMatches(new URLSearchParams(req?.url?.split("?")[1] || "").get("k") || "")) {
+      try {
+        clientWs.send(JSON.stringify({ error: "Cheie de acces lipsă sau greșită (Setări → Confidențialitate)." }));
+      } catch {}
+      clientWs.close();
+      return;
+    }
     const budgetCheck = defaultBudgetGuard.canSpend(0.01, "gemini-live-session", 0.5, "GeminiLive");
     if (!budgetCheck.allowed) {
       if (clientWs.readyState === WebSocket.OPEN) {

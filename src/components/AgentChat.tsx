@@ -207,7 +207,7 @@ export function AgentChat({
                     m.ruleSuggestion || (prev?.role === "user" && looksLikeStandingRule(prev.text) ? ruleTextFrom(prev.text) : "");
                   return suggestion && mi === messages.length - 1 ? <RuleSuggestion initial={suggestion} /> : null;
                 })()}
-              {m.role === "model" && mi > 0 && (
+              {m.role === "model" && mi > 0 && mi >= messages.length - 2 && (
                 <FeedbackBox
                   request={[...messages.slice(0, mi)].reverse().find((x) => x.role === "user")?.text || ""}
                   response={m.text}

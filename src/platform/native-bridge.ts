@@ -1,3 +1,4 @@
+import { getAccessKey } from "../lib/access-key";
 /**
  * Stratul de platformă: același cod de interfață rulează în browser, în aplicația Android și pe desktop.
  *
@@ -72,7 +73,7 @@ export function onNativeEvent(handler: (ev: NativeEvent) => void): () => void {
 export function nativeStartListening(opts: BackgroundListenOptions): boolean {
   if (!window.APNative) return false;
   window.APNative.startBackgroundListening(
-    JSON.stringify({ serverUrl: window.location.origin, ...opts })
+    JSON.stringify({ serverUrl: window.location.origin, accessKey: getAccessKey(), ...opts })
   );
   return true;
 }

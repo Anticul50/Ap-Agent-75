@@ -1,3 +1,4 @@
+import { accessKeyQuery } from "../lib/access-key";
 import { getAmendments } from "../sdk/constitution-prefs";
 import { modulesSnapshot } from "../lib/ap-modules";
 import { getDisabledSkills, getEnabledSkills } from "../sdk/skills-prefs";
@@ -321,8 +322,8 @@ export function useGeminiLive({
           (style.instructions
             ? `&styleName=${encodeURIComponent(String(style.name || ""))}&styleText=${encodeURIComponent(String(style.instructions))}`
             : "");
-        const wsUrl = `${proto}//${window.location.host}/ws/live?voice=${encodeURIComponent(voiceName)}&assistant=${encodeURIComponent(assistantName)}&mode=${encodeURIComponent(chosenMode)}&target=${encodeURIComponent(chosenLang)}${styleQs}`;
-        logDiagnostic("WebSocket /ws/live", "Conexiune inițiată la " + wsUrl);
+        const wsUrl = `${proto}//${window.location.host}/ws/live?voice=${encodeURIComponent(voiceName)}&assistant=${encodeURIComponent(assistantName)}&mode=${encodeURIComponent(chosenMode)}&target=${encodeURIComponent(chosenLang)}${styleQs}${accessKeyQuery()}`;
+        logDiagnostic("WebSocket /ws/live", "Conexiune inițiată la " + wsUrl.replace(/&k=[^&]*/, "&k=***"));
 
         const ws = new WebSocket(wsUrl);
         wsRef.current = ws;

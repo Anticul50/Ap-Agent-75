@@ -1,6 +1,8 @@
 import {createRoot} from 'react-dom/client';
 import {registerSW} from 'virtual:pwa-register';
 import App from './App.tsx';
+import {installAccessKeyFetch} from './lib/access-key';
+import {AccessKeyPrompt} from './components/AccessKeyPrompt';
 import './index.css';
 
 if (import.meta.env.PROD) {
@@ -21,4 +23,10 @@ if (import.meta.env.PROD) {
   }
 }
 
-createRoot(document.getElementById('root')!).render(<App />);
+installAccessKeyFetch();
+createRoot(document.getElementById('root')!).render(
+  <>
+    <App />
+    <AccessKeyPrompt />
+  </>
+);
