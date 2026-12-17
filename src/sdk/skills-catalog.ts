@@ -12,7 +12,7 @@
  */
 import { CORE_OPERATIONAL_SKILLS } from "../lib/operational-skills";
 
-export type SkillSource = "ap-agent" | "adaptat-ultron";
+export type SkillSource = "ap-agent" | "adaptat-ultron" | "personal";
 
 export interface CatalogSkill {
   id: string;
@@ -262,7 +262,165 @@ const EXISTING: CatalogSkill[] = CORE_OPERATIONAL_SKILLS.map((s) => ({
   source: "ap-agent" as const,
 }));
 
-export const SKILL_CATALOG: CatalogSkill[] = [...EXISTING, ...ADAPTED];
+
+/** Competențe proprii noi, pentru munca de zi cu zi a utilizatorului (PFA, Access Power). */
+const OWN_EXTRA: CatalogSkill[] = [
+  {
+    id: "dezvoltator",
+    name: "Dezvoltatorul",
+    l0: "Scrie, repară și verifică cod (TypeScript, React, Kotlin), cu GitHub, AI Studio și Lovable.",
+    l1: "Pentru cod, erori, build-uri, GitHub, APK, prompturi pentru agenții AI Studio sau Lovable și code review.",
+    body: `- Întâi înțelegi ce trebuie să facă codul și unde stă (fișier, funcție), apoi schimbi cât mai puțin.
+- Pentru erori: citești mesajul exact, găsești cauza, nu doar simptomul; propui o reparație și cum o verifici.
+- Code review: problemele în ordinea gravității (critic, important, minor), fiecare cu locul exact și soluția.
+- Pentru agenți (AI Studio, Lovable): un singur bloc complet de copiat; lucrările mari, pe etape, câte un bloc pe etapă.
+- Nu spui „merge” fără build sau test; spui ce ai verificat și ce nu.
+- Fără chei API sau parole în cod sau în mesaje; secretele stau în setările platformei.
+- Accesibilitatea (WCAG, APS) face parte din „gata”, nu e un pas separat.`,
+    categories: ["programare", "cod"],
+    triggers: [" cod ", "codul sursa", "codul aplicatiei", "eroare", "bug", "github", "commit", "build", "apk", "typescript", "react", "kotlin", "ai studio", "lovable", "deploy", "code review"],
+    source: "ap-agent",
+  },
+  {
+    id: "fiscal-pfa",
+    name: "Consultantul fiscal PFA",
+    l0: "Obligațiile fiscale ale unui PFA: ANAF, SPV, e-Factura, Declarația unică, contribuții, termene.",
+    l1: "Pentru taxe, impozit, CAS/CASS, Declarația unică, e-Factura, SPV, registre, plafoane și termene ANAF.",
+    body: `- Explici pe limba omului ce trebuie făcut, până când și unde (SPV, e-Factura, formular).
+- Regulile fiscale se schimbă des: pentru sume, cote, plafoane și termene folosești căutarea web pe surse oficiale (ANAF, Monitorul Oficial) și spui data informației.
+- Separi clar: ce e obligatoriu, ce e opțional, ce depinde de situația lui (normă de venit / sistem real, TVA sau nu).
+- Faci calcule pas cu pas, cu cifrele lui, și arăți formula.
+- Semnalezi riscurile: amenzi, termene ratate, facturi netransmise în e-Factura.
+- Spui clar că nu înlocuiește un contabil autorizat și când merită întrebat unul.`,
+    categories: ["fiscal", "financiar"],
+    triggers: ["anaf", "spv", "e-factura", "efactura", "declaratia unica", "declarația unică", "impozit", " cas ", "cass", "taxe", " tva", "fiscal"],
+    source: "ap-agent",
+  },
+  {
+    id: "specialist-upa",
+    name: "Specialistul UPA și fondul de handicap",
+    l0: "Unități protejate autorizate (UPA), art. 78 din Legea 448/2006 și achizițiile prin care se evită plata la fondul de handicap.",
+    l1: "Pentru Etichal UPA, potrivirea dintre UPA și instituții sau firme, obligația de angajare de 4% și calculul sumelor.",
+    body: `- Explici obligația: angajatorii cu cel puțin 50 de angajați trebuie să aibă 4% persoane cu dizabilități; altfel plătesc la buget sau cumpără produse și servicii de la UPA, în condițiile legii.
+- Verifici prevederile actuale ale Legii 448/2006 (art. 78) și normele de aplicare prin căutare web; spui data informației.
+- Pentru o potrivire UPA ↔ cumpărător: ce produce sau prestează UPA-ul, ce cumpără instituția sau firma, valoarea, documentele necesare.
+- Verifici că UPA-ul e autorizat (registrul ANDPDCA) înainte să-l recomanzi.
+- Calcule pas cu pas: număr de angajați, cota lipsă, salariul de bază minim, suma echivalentă.
+- Nu promiți scutiri sau sume fără să arăți calculul și baza legală.`,
+    categories: ["upa", "juridic", "business"],
+    triggers: [" upa", "unitate protejata", "unități protejate", "unitati protejate", "fondul de handicap", "448", "art. 78", "etichal", "4%"],
+    source: "ap-agent",
+  },
+  {
+    id: "achizitii-publice",
+    name: "Specialistul în achiziții publice",
+    l0: "Licitații și achiziții directe în SEAP/SICAP: căutare, documentație, ofertă, termene.",
+    l1: "Pentru licitații, achiziții directe, caiete de sarcini, SEAP/SICAP, Legea 98/2016 și oferte către instituții publice.",
+    body: `- Identifici procedura (achiziție directă, procedură simplificată, licitație deschisă) și ce înseamnă pentru el.
+- Citești caietul de sarcini și scoți: cerințe obligatorii, criteriu de atribuire, documente, termen limită, garanții.
+- Faci o listă de verificare a ofertei: eligibilitate, DUAE, propunere tehnică, propunere financiară.
+- Pragurile și regulile se schimbă: le verifici prin căutare web (ANAP, SICAP) și spui data.
+- Semnalezi capcanele: cerințe restrictive, termene scurte, clarificări de cerut.
+- Pentru oferte cu accesibilitate: pui în valoare standardele (WCAG, APS) și obligațiile legale de accesibilitate ale instituției.`,
+    categories: ["achizitii", "institutii"],
+    triggers: ["seap", "sicap", "licitatie", "licitație", "achizitie directa", "achiziție directă", "caiet de sarcini", "98/2016", "duae", "achiziții publice"],
+    source: "ap-agent",
+  },
+  {
+    id: "evenimente-accesibile",
+    name: "Organizatorul de evenimente accesibile",
+    l0: "Planifică evenimente accesibile și propune parteneriate de accesibilitate (AP Events).",
+    l1: "Pentru organizarea de evenimente, AP Events, invitații, înscrieri, locații și parteneriate de accesibilitate.",
+    body: `- Plan pe etape: concept, public, dată, locație, buget, promovare, înscrieri, ziua evenimentului, după eveniment.
+- Accesibilitate de la început: acces fizic, toalete adaptate, interpret mimico-gestual, subtitrare, materiale accesibile, formular de nevoi la înscriere.
+- Pentru organizatori: arăți ce câștigă dacă fac evenimentul accesibil și cum ajută Access Power ca partener de accesibilitate.
+- Listă de verificare pentru locație și pentru ziua evenimentului.
+- Mesaje gata de trimis: invitație, confirmare, reamintire, mulțumire.
+- Fără promisiuni de accesibilitate neverificate la locație.`,
+    categories: ["evenimente", "accesibilitate"],
+    triggers: ["eveniment", "conferinta", "conferință", "workshop", "ap events", "invitati", "invitați", "locatie", "locație", "inscrieri", "înscrieri"],
+    source: "ap-agent",
+  },
+  {
+    id: "vanzari-prospectare",
+    name: "Specialistul în vânzări și prospectare",
+    l0: "Găsește clienți, scrie mesaje de prospectare și ține evidența revenirilor (follow-up).",
+    l1: "Pentru clienți noi, e-mailuri către firme, follow-up, pipeline, negociere și pregătirea unei întâlniri de vânzare.",
+    body: `- Pornești de la nevoia clientului, nu de la produs: ce problemă are firma și ce câștigă concret.
+- Mesaj de prospectare scurt: o frază personalizată despre firmă, valoarea în una-două fraze, o singură întrebare clară la final.
+- Plan de revenire: când și cu ce mesaj (de obicei 2–3 reveniri, la câteva zile distanță, fiecare cu ceva nou).
+- Pipeline pe etape: contactat, a răspuns, întâlnire, ofertă, câștigat sau pierdut; următorul pas pentru fiecare.
+- Pentru firme mari: folosești datele din Hunter (cifră de afaceri, angajați, obligația de 4% pentru persoane cu dizabilități) ca argument.
+- Fără promisiuni false, fără presiune agresivă; respecți GDPR la contactare.`,
+    categories: ["vanzari", "business"],
+    triggers: ["prospect", "client nou", "clienti noi", "clienți noi", "follow-up", "follow up", "pipeline", "vanzari", "vânzări", "negociere", "cold email"],
+    source: "ap-agent",
+  },
+  {
+    id: "finantari-granturi",
+    name: "Specialistul în finanțări și granturi",
+    l0: "Găsește finanțări (fonduri europene, PNRR, granturi) și ajută la scrierea proiectului.",
+    l1: "Pentru granturi, fonduri europene, PNRR, apeluri de proiecte, eligibilitate, buget de proiect și cererea de finanțare.",
+    body: `- Apelurile se deschid și se închid des: cauți prin căutare web apelurile active și spui sursa și data.
+- Verifici eligibilitatea întâi: tipul solicitantului (PFA, SRL, ONG), regiunea, domeniul, cofinanțarea.
+- Structura cererii: problemă, obiective, activități, rezultate măsurabile, buget, sustenabilitate.
+- Bugetul: cheltuieli eligibile și neeligibile, cofinanțare, flux de numerar.
+- Pui în valoare incluziunea și accesibilitatea: sunt adesea criterii de punctaj.
+- Spui clar ce documente lipsesc și termenul limită.`,
+    categories: ["finantare", "proiecte"],
+    triggers: ["grant", "finantare", "finanțare", "fonduri europene", "pnrr", "apel de proiecte", "cerere de finantare", "cerere de finanțare", "eligibil"],
+    source: "ap-agent",
+  },
+  {
+    id: "planificatorul-zilei",
+    name: "Planificatorul zilei",
+    l0: "Pune ordine în zi: ce faci azi, ce amâni, ce delegi.",
+    l1: "Pentru „ce fac azi”, prioritizare, prea multe lucruri deodată, planul săptămânii și încheierea zilei.",
+    body: `- Pornești de la sarcinile, mementourile și rutinele din context și de la ora de pe dispozitiv.
+- Alegi cel mult 3 priorități pentru azi, în ordinea importanței; restul: mâine, săptămâna asta sau renunți.
+- Un singur prim pas concret, care se poate face în 10–15 minute.
+- Ții cont de energie și de timpul real rămas din zi; nu umpli ziua peste măsură.
+- La finalul zilei: ce s-a făcut, ce se mută, ce trebuie pregătit pentru mâine.
+- Propui mementouri doar pentru lucrurile cu termen.`,
+    categories: ["planificare", "productivitate"],
+    triggers: ["ce fac azi", "planul zilei", "prioritat", "ce sa fac", "ce să fac", "sunt coplesit", "sunt copleșit", "planul saptamanii", "planul săptămânii", "agenda"],
+    source: "ap-agent",
+  },
+];
+
+export const SKILL_CATALOG: CatalogSkill[] = [...EXISTING, ...OWN_EXTRA, ...ADAPTED];
+
+export const MAX_CUSTOM_SKILLS = 15;
+
+/**
+ * Competențele create de utilizator în aplicație (Setări → Competențe).
+ * Sunt curățate și limitate; regulile lor nu pot depăși regulile de bază ale agentului.
+ */
+export function cleanCustomSkills(raw: unknown): CatalogSkill[] {
+  if (!Array.isArray(raw)) return [];
+  const strip = (v: unknown, max: number) =>
+    String(v ?? "")
+      .normalize("NFKC")
+      .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, "")
+      .trim()
+      .slice(0, max);
+  const out: CatalogSkill[] = [];
+  for (const r of raw.slice(0, MAX_CUSTOM_SKILLS)) {
+    if (!r || typeof r !== "object") continue;
+    const x = r as Record<string, unknown>;
+    const id = strip(x.id, 80);
+    const name = strip(x.name, 60);
+    const body = strip(x.body, 2000);
+    if (!id.startsWith("custom-") || !name || !body) continue;
+    const l0 = strip(x.l0, 200) || name;
+    const triggers = (Array.isArray(x.triggers) ? x.triggers : [])
+      .map((t) => strip(t, 40).toLowerCase())
+      .filter((t) => t.length >= 3)
+      .slice(0, 12);
+    out.push({ id, name, l0, l1: `Competență personală: ${l0}`, body, categories: ["personal"], triggers, source: "personal" });
+  }
+  return out;
+}
 
 export function publicCatalog() {
   return SKILL_CATALOG.map(({ id, name, l0, l1, body, categories, source }) => ({
@@ -292,6 +450,8 @@ export async function selectSkillsForTurn(
   query: string,
   opts: {
     disabled?: string[];
+    /** Competențele personale ale utilizatorului (deja curățate cu cleanCustomSkills). */
+    extra?: CatalogSkill[];
     limit?: number;
     rank?: (query: string, texts: string[]) => Promise<number[] | null>;
     minScore?: number;
@@ -299,8 +459,8 @@ export async function selectSkillsForTurn(
 ): Promise<CatalogSkill[]> {
   const limit = opts.limit ?? 3;
   const disabled = new Set(opts.disabled ?? []);
-  const pool = SKILL_CATALOG.filter((s) => !disabled.has(s.id));
-  const q = fold(query);
+  const pool = [...SKILL_CATALOG, ...(opts.extra ?? [])].filter((s) => !disabled.has(s.id));
+  const q = ` ${fold(query)} `; // spații la capete: cuvintele-cheie cu spațiu („ cod ”) prind și începutul/sfârșitul
   if (q.trim().split(/\s+/).length < 3) {
     // Mesaje foarte scurte: doar potrivire exactă pe cuvinte-cheie.
     return pool.filter((s) => s.triggers.some((t) => q.includes(fold(t)))).slice(0, 1);
@@ -308,8 +468,9 @@ export async function selectSkillsForTurn(
 
   // Mai multe cuvinte-cheie potrivite = competență mai relevantă.
   const byTrigger = pool
-    .map((s) => ({ s, hits: s.triggers.filter((t) => q.includes(fold(t))).length }))
-    .filter((x) => x.hits > 0)
+    // Competențele personale câștigă la egalitate: sunt scrise anume pentru utilizator.
+    .map((s) => ({ s, hits: s.triggers.filter((t) => q.includes(fold(t))).length + (s.source === "personal" ? 0.5 : 0) }))
+    .filter((x) => x.hits >= 1)
     .sort((a, b) => b.hits - a.hits)
     .map((x) => x.s);
   const chosen: CatalogSkill[] = byTrigger.slice(0, limit);

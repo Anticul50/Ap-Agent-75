@@ -32,7 +32,7 @@ import { buildConversationGuidance, type ClientClock } from "./src/sdk/conversat
 import { createDefaultProviders } from "./src/sdk/providers.config";
 import { rankTextsBySense, selectMemoryBySense, semanticMemoryStatus, warmUpSemanticMemory } from "./src/sdk/semantic-memory";
 import { CONSTITUTION_KERNEL, CONSTITUTIONAL_RETRY_NOTE, isGenericRefusal } from "./src/sdk/constitution";
-import { publicCatalog, renderSkillsForPrompt, selectSkillsForTurn } from "./src/sdk/skills-catalog";
+import { cleanCustomSkills, publicCatalog, renderSkillsForPrompt, selectSkillsForTurn } from "./src/sdk/skills-catalog";
 import { renderStyleForPrompt, resolveStyle } from "./src/sdk/response-styles";
 import {
   fetchWeatherLive,
@@ -977,6 +977,7 @@ async function runAgentTurn({
   disabledSkills = [],
   skillsSink,
   responseStyle,
+  customSkills,
 }: {
   message: string;
   history?: any[];
@@ -993,27 +994,28 @@ async function runAgentTurn({
   disabledSkills?: string[];
   skillsSink?: string[];
   responseStyle?: unknown;
+  customSkills?: unknown;
   constitutionRetry?: boolean;
   forceRouter?: boolean;
 }): Promise<{ reply: string; actions: any[]; sources?: Array<{ title: string; url: string }>; provider?: string; notes?: string[] }> {
   const sink: string[] = skillsSink ?? [];
-  const result = await runAgentTurnOnce({ message, history, memory, memoryEdges, tasks, reminders, routines, assistantName, attachments, fastVoice, clock, forceWeb, disabledSkills, skillsSink: sink, responseStyle });
+  const result = await runAgentTurnOnce({ message, history, memory, memoryEdges, tasks, reminders, routines, assistantName, attachments, fastVoice, clock, forceWeb, disabledSkills, skillsSink: sink, responseStyle, customSkills });
   // Dacă modelul a spus că nu poate căuta pe internet, reluăm o singură dată cu căutare web.
   if (!forceWeb && process.env.GEMINI_API_KEY && claimsNoWeb(result.reply || "")) {
     console.log("[agent] Răspuns fără web detectat; reiau cu căutare web.");
-    return runAgentTurnOnce({ message, history, memory, memoryEdges, tasks, reminders, routines, assistantName, attachments, fastVoice: false, clock, forceWeb: true, disabledSkills, skillsSink: sink, responseStyle });
+    return runAgentTurnOnce({ message, history, memory, memoryEdges, tasks, reminders, routines, assistantName, attachments, fastVoice: false, clock, forceWeb: true, disabledSkills, skillsSink: sink, responseStyle, customSkills });
   }
   // Constituția, Art. 19–21: refuzul generic nu e acceptat. Reluăm o dată cu nota constituțională,
   // apoi, dacă e disponibil, pe un model deschis (Groq). Spunem transparent ce s-a întâmplat (Art. 48, 63).
   if (!constitutionRetry && isGenericRefusal(result.reply || "")) {
     const first = result.provider || "model";
     console.log(`[constituție] Refuz generic de la ${first}; reiau conform Art. 19–21.`);
-    const retry = await runAgentTurnOnce({ message, history, memory, memoryEdges, tasks, reminders, routines, assistantName, attachments, fastVoice: false, clock, forceWeb, disabledSkills, skillsSink: sink, responseStyle, constitutionRetry: true });
+    const retry = await runAgentTurnOnce({ message, history, memory, memoryEdges, tasks, reminders, routines, assistantName, attachments, fastVoice: false, clock, forceWeb, disabledSkills, skillsSink: sink, responseStyle, customSkills, constitutionRetry: true });
     if (!isGenericRefusal(retry.reply || "")) {
       return { ...retry, notes: [`${first} a refuzat generic; răspuns reluat conform Constituției (Art. 19).`] };
     }
     if (groqReady) {
-      const open = await runAgentTurnOnce({ message, history, memory, memoryEdges, tasks, reminders, routines, assistantName, attachments, fastVoice: false, clock, forceWeb, disabledSkills, skillsSink: sink, responseStyle, constitutionRetry: true, forceRouter: true });
+      const open = await runAgentTurnOnce({ message, history, memory, memoryEdges, tasks, reminders, routines, assistantName, attachments, fastVoice: false, clock, forceWeb, disabledSkills, skillsSink: sink, responseStyle, customSkills, constitutionRetry: true, forceRouter: true });
       return {
         ...open,
         notes: [
@@ -1048,6 +1050,7 @@ async function runAgentTurnOnce({
   disabledSkills = [],
   skillsSink,
   responseStyle,
+  customSkills,
 }: {
   message: string;
   history?: any[];
@@ -1064,6 +1067,7 @@ async function runAgentTurnOnce({
   disabledSkills?: string[];
   skillsSink?: string[];
   responseStyle?: unknown;
+  customSkills?: unknown;
   constitutionRetry?: boolean;
   forceRouter?: boolean;
 }): Promise<{ reply: string; actions: any[]; sources?: Array<{ title: string; url: string }>; provider?: string; notes?: string[] }> {
@@ -1089,6 +1093,7 @@ async function runAgentTurnOnce({
   // Competențele: 0–3 alese pentru cerere (cuvinte-cheie + sens); doar ele intră complet în context.
   const chosenSkills = await selectSkillsForTurn(sanitizedMessage, {
     disabled: Array.isArray(disabledSkills) ? disabledSkills.map(String) : [],
+    extra: cleanCustomSkills(customSkills),
     rank: (q, texts) => rankTextsBySense(q, texts, (t) => embedTextCached(t, "skills-sense")),
   });
   if (skillsSink) {
@@ -1792,6 +1797,7 @@ app.post("/api/chat", async (req, res) => {
       timeZone,
       disabledSkills = [],
       responseStyle,
+      customSkills,
     } = req.body;
 
     const resolvedAttachments: ServerAttachmentRecord[] = Array.isArray(attachmentIds)
@@ -1827,6 +1833,7 @@ app.post("/api/chat", async (req, res) => {
       disabledSkills: Array.isArray(disabledSkills) ? disabledSkills : [],
       skillsSink: skillsUsed,
       responseStyle,
+      customSkills,
     });
     // Voce hibridă: Piper Mihai local pe server -> Gemini TTS -> vocea browserului.
     const tts = includeAudio
@@ -1932,6 +1939,8 @@ app.post("/api/voice-audio", async (req, res) => {
       includeAudio = true,
       voiceName = "Charon",
       responseStyle,
+      disabledSkills = [],
+      customSkills,
     } = req.body;
     if (!audio || typeof audio !== "string") {
       return res.status(400).json({ error: "Datele audio lipsesc." });
@@ -2006,6 +2015,8 @@ app.post("/api/voice-audio", async (req, res) => {
         assistantName,
         fastVoice: true,
         responseStyle,
+        disabledSkills: Array.isArray(disabledSkills) ? disabledSkills : [],
+        customSkills,
       });
       reply = turn.reply;
       actions = turn.actions;
@@ -2998,9 +3009,9 @@ async function startServer() {
     const voiceName = urlParams.get("voice") || "Charon";
     const assistantName = urlParams.get("assistant") || "AP Agent";
     const targetLanguageCode = urlParams.get("target") || urlParams.get("targetLanguageCode") || "en";
+    // Competențele în Live se aleg după ce spune utilizatorul (vezi refreshLiveSkills), nu o listă fixă.
     const baseSystemInstruction =
       getSystemInstruction(assistantName) +
-      `\n\nPlaybook activ:\n${selectRelevantSkillsText("strategie audit invatare")}` +
       (mode === "translate"
         ? ""
         : renderStyleForPrompt(
@@ -3015,6 +3026,50 @@ async function startServer() {
     let liveSession: any = null;
     let clientClosed = false;
     let pendingContextPayload: any = null;
+    // Ultimul context de la aplicație și competențele alese pentru ce spune utilizatorul.
+    let liveCtxBlock = "";
+    let liveSkillsBlock = "";
+    let liveSkillIds = "";
+    let liveDisabledSkills: string[] = [];
+    let liveCustomSkills: ReturnType<typeof cleanCustomSkills> = [];
+    let liveUtterance = "";
+    let liveSkillsTimer: ReturnType<typeof setTimeout> | null = null;
+    const pushLiveInstruction = () => {
+      if (!liveSession || mode === "translate") return;
+      try {
+        liveSession.sendContextUpdate({ systemInstruction: baseSystemInstruction + liveSkillsBlock + liveCtxBlock });
+      } catch (e) {
+        console.warn("Could not send Live context update:", e);
+      }
+    };
+    const refreshLiveSkills = async (text: string) => {
+      if (mode === "translate" || !text.trim()) return;
+      try {
+        const chosen = await selectSkillsForTurn(sanitizeForAi(text).sanitizedText, {
+          disabled: liveDisabledSkills,
+          extra: liveCustomSkills,
+          rank: (q, texts) => rankTextsBySense(q, texts, (t) => embedTextCached(t, "skills-sense")),
+        });
+        const ids = chosen.map((s) => s.id).join(",");
+        if (ids === liveSkillIds) return;
+        liveSkillIds = ids;
+        liveSkillsBlock = chosen.length
+          ? `\n\nCompetențe active pentru ce spune acum utilizatorul (aplică-le doar dacă se potrivesc):\n${renderSkillsForPrompt(chosen)}`
+          : "";
+        pushLiveInstruction();
+        if (clientWs.readyState === WebSocket.OPEN) {
+          clientWs.send(JSON.stringify({ skills: chosen.map((s) => s.name) }));
+        }
+      } catch (e) {
+        console.warn("Live skills selection failed:", e);
+      }
+    };
+    const onLiveUserText = (txt: string) => {
+      if (mode === "translate") return;
+      liveUtterance = (liveUtterance + " " + txt).slice(-1200);
+      if (liveSkillsTimer) clearTimeout(liveSkillsTimer);
+      liveSkillsTimer = setTimeout(() => void refreshLiveSkills(liveUtterance), 450);
+    };
 
     const applyContextPayload = (payload: any) => {
       if (!liveSession || mode === "translate") return;
@@ -3040,9 +3095,10 @@ async function startServer() {
           reminders: sanitizeList(payload.reminders, 15),
           routines: sanitizeList(payload.routines, 15),
         });
-        liveSession.sendContextUpdate({
-          systemInstruction: baseSystemInstruction + ctxBlock,
-        });
+        liveCtxBlock = ctxBlock;
+        if (Array.isArray(payload.disabledSkills)) liveDisabledSkills = payload.disabledSkills.map(String).slice(0, 100);
+        if (payload.customSkills !== undefined) liveCustomSkills = cleanCustomSkills(payload.customSkills);
+        pushLiveInstruction();
       } catch (e) {
         console.warn("Could not send Live context update:", e);
       }
@@ -3087,6 +3143,7 @@ async function startServer() {
 
     clientWs.on("close", () => {
       clientClosed = true;
+      if (liveSkillsTimer) clearTimeout(liveSkillsTimer);
       clearInterval(heartbeat);
       try {
         liveSession?.close();
@@ -3184,6 +3241,7 @@ async function startServer() {
               if (message.serverContent?.inputTranscription?.text) {
                 const inTxt = String(message.serverContent.inputTranscription.text);
                 clientWs.send(JSON.stringify({ inputTranscript: inTxt }));
+                onLiveUserText(inTxt);
                 // Transcrierile Live sunt incluse în costul audio; nu se numără separat.
               }
               if (message.serverContent?.outputTranscription?.text) {
@@ -3202,6 +3260,7 @@ async function startServer() {
                 clientWs.send(JSON.stringify({ interrupted: true }));
               }
               if (message.serverContent?.turnComplete) {
+                liveUtterance = "";
                 clientWs.send(JSON.stringify({ turnComplete: true }));
               }
 

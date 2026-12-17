@@ -6,6 +6,8 @@
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import { getDisabledSkills, setDisabledSkills } from "./sdk/skills-prefs";
 import { getActiveStylePayload } from "./sdk/response-style-prefs";
+import { getCustomSkills } from "./sdk/custom-skills-prefs";
+import { CustomSkillsEditor } from "./components/CustomSkillsEditor";
 import { ResponseStyleSettings } from "./components/ResponseStyleSettings";
 import { VOICE_LIVE_ONLY } from "./voice-hybrid/voice-mode";
 import { currentPlatform, inQuietHours, nativeOpenBatterySettings, nativeSetSpeaking, nativeStartListening, nativeStopListening, onNativeEvent } from "./platform/native-bridge";
@@ -1011,6 +1013,7 @@ export default function App() {
           includeAudio: autoSpeak,
           disabledSkills,
           responseStyle: getActiveStylePayload(),
+          customSkills: getCustomSkills(),
           voiceName,
           clientTime: new Date().toISOString(),
           timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
@@ -1111,6 +1114,7 @@ export default function App() {
           includeAudio: autoSpeak,
           disabledSkills,
           responseStyle: getActiveStylePayload(),
+          customSkills: getCustomSkills(),
         }),
       });
       const data = await res.json();
@@ -2624,6 +2628,7 @@ export default function App() {
                     ? "Încarc lista..."
                     : `${skillCatalog.length - disabledSkills.filter((id) => skillCatalog.some((s) => s.id === id)).length} din ${skillCatalog.length} pornite.`}
                 </p>
+                <CustomSkillsEditor disabledSkills={disabledSkills} onToggle={toggleSkill} />
                 <ul className="flex flex-col gap-2">
                   {skillCatalog.map((sk) => {
                     const on = !disabledSkills.includes(sk.id);
