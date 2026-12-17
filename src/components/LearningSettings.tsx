@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { Download, Trash2 } from "lucide-react";
 import { addPreference, getActiveProject, loadPreferences, removePreference, setActiveProject } from "../sdk/preferences-profile";
+import { touchStamp } from "../lib/sync-tombstones";
 import { countByDestination, exportJsonl, loadFeedbackExamples, removeFeedbackExample } from "../sdk/feedback-examples";
 
 /** Setări → Asistent: ce a învățat agentul (profil aprobat) și exemplele păstrate. Totul local. */
@@ -11,6 +12,13 @@ export function LearningSettings() {
   const [newRule, setNewRule] = useState("");
   const [newScope, setNewScope] = useState<"general" | "proiect">("general");
   const [showExamples, setShowExamples] = useState(false);
+  const [briefAuto, setBriefAuto] = useState(() => {
+    try {
+      return localStorage.getItem("ap_briefing_auto_v1") === "1";
+    } catch {
+      return false;
+    }
+  });
   const prefs = loadPreferences();
   const examples = loadFeedbackExamples();
   const counts = countByDestination(examples);
@@ -29,6 +37,27 @@ export function LearningSettings() {
   const field = "bg-[#0d0a1c] border border-purple-900/60 rounded-xl px-3 min-h-[44px] text-sm text-purple-100";
   return (
     <div className="flex flex-col gap-4 pt-2 border-t border-purple-900/40">
+      <label className="flex items-start gap-3 min-h-[44px]">
+        <input
+          type="checkbox"
+          checked={briefAuto}
+          onChange={(e) => {
+            setBriefAuto(e.target.checked);
+            try {
+              localStorage.setItem("ap_briefing_auto_v1", e.target.checked ? "1" : "0");
+              touchStamp("briefing");
+            } catch {
+              /* ignorăm */
+            }
+          }}
+          className="accent-purple-600 w-5 h-5 mt-0.5"
+        />
+        <span>
+          <span className="text-sm font-medium block">Briefing automat dimineața</span>
+          <span className="text-xs text-purple-300/60">La prima deschidere după ora 6, o dată pe zi: azi, Hunter și modulele. Îl ceri oricând cu „Briefingul zilei” sau „briefingul de dimineață”.</span>
+        </span>
+      </label>
+
       <div>
         <span className="text-sm font-medium block">Ce a învățat agentul</span>
         <p className="text-xs text-purple-300/60">

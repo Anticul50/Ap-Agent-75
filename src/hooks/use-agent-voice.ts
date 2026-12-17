@@ -1,3 +1,4 @@
+import { modulesSnapshot } from "../lib/ap-modules";
 import { useEffect, useRef, useState } from "react";
 import { getDisabledSkills, getEnabledSkills } from "../sdk/skills-prefs";
 import { preferencesForTurn } from "../sdk/preferences-profile";
@@ -519,6 +520,7 @@ export function useAgentVoice({
           enabledSkills: getEnabledSkills(),
           preferences: preferencesForTurn(),
           hunterContext: hunterSnapshot(),
+          modulesContext: modulesSnapshot(),
           clientTime: new Date().toISOString(),
           timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
         }),
@@ -1359,6 +1361,7 @@ export function useAgentVoice({
                 enabledSkills: getEnabledSkills(),
                 preferences: preferencesForTurn(),
                 hunterContext: hunterSnapshot(),
+                modulesContext: modulesSnapshot(),
                 clientTime: new Date().toISOString(),
                 timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
               }),

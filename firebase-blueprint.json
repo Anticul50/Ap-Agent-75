@@ -266,8 +266,10 @@
             "hunterProspects",
             "preferences",
             "feedback",
+            "modules",
             "skills",
-            "activeProject"
+            "activeProject",
+            "briefing"
           ]
         },
         "deviceLabel": {

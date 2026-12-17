@@ -1,3 +1,4 @@
+import { modulesSnapshot } from "../lib/ap-modules";
 import { getDisabledSkills, getEnabledSkills } from "../sdk/skills-prefs";
 import { preferencesForTurn } from "../sdk/preferences-profile";
 import { hunterSnapshot } from "../lib/hunter-prospects";
@@ -211,6 +212,7 @@ export function useGeminiLive({
           enabledSkills: getEnabledSkills(),
           preferences: preferencesForTurn(),
           hunterContext: hunterSnapshot(),
+          modulesContext: modulesSnapshot(),
         })
       );
     } catch {}
@@ -339,6 +341,7 @@ export function useGeminiLive({
                   enabledSkills: getEnabledSkills(),
                   preferences: preferencesForTurn(),
                   hunterContext: hunterSnapshot(),
+                  modulesContext: modulesSnapshot(),
                 })
               );
             } catch {}

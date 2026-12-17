@@ -19,8 +19,10 @@ export const SYNC_SPECS: Record<string, ListSpec | ValueSpec> = {
   hunterProspects: { kind: "list", storageKey: "ap_hunter_prospects_v1", id: (x) => String(x?.key || ""), time: (x) => String(x?.updatedAt || ""), max: 1000 },
   preferences: { kind: "list", storageKey: "ap_preferences_v1", id: (x) => String(x?.id || ""), time: (x) => String(x?.createdAt || ""), max: 300 },
   feedback: { kind: "list", storageKey: "ap_feedback_examples_v1", id: (x) => String(x?.id || ""), time: (x) => String(x?.createdAt || ""), max: 500 },
+  modules: { kind: "list", storageKey: "ap_modules_v1", id: (x) => String(x?.id || ""), time: (x) => String(x?.updatedAt || ""), max: 50 },
   skills: { kind: "value", storageKeys: ["ap_disabled_skills_v1", "ap_enabled_skills_v1"] },
   activeProject: { kind: "value", storageKeys: ["ap_active_project_v1"] },
+  briefing: { kind: "value", storageKeys: ["ap_briefing_auto_v1"] },
 };
 export const SYNC_KEYS = Object.keys(SYNC_SPECS);
 

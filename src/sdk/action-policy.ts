@@ -16,6 +16,9 @@ const SAFE: ReadonlySet<string> = new Set([
   "open_hunter",
   "hunter_save_company", // doar lista locală de prospecți
   "hunter_update_prospect", // etapă, pas următor, notă; nu trimite nimic nimănui
+  "module_note", // dosarul local al unui modul AP
+  "module_add_step",
+  "module_complete_step",
 ]);
 
 /** Acțiuni care cer confirmarea explicită a utilizatorului. */
@@ -57,6 +60,12 @@ export function describeAction(action: AgentAction): string {
       return `adaug în Hunter firma „${action.title || action.cui}”`;
     case "hunter_update_prospect":
       return `actualizez în Hunter firma „${action.title || action.cui}”${action.stage ? ` (etapa: ${action.stage})` : ""}`;
+    case "module_note":
+      return `notez la modulul ${action.title}`;
+    case "module_add_step":
+      return `adaug la modulul ${action.title} pasul „${action.nextStep}”`;
+    case "module_complete_step":
+      return `bifez la modulul ${action.title} pasul „${action.nextStep}”`;
     case "request_device_access":
       return `citesc de pe telefon ${RESOURCE_LABEL[String(action.resource)] || "date"}`;
     case "open_hunter":

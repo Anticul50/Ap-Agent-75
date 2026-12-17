@@ -96,6 +96,9 @@ export interface AgentAction {
     | "open_hunter"
     | "hunter_save_company"
     | "hunter_update_prospect"
+    | "module_note"
+    | "module_add_step"
+    | "module_complete_step"
     | "request_device_access";
   title?: string;
   category?: "Muncă" | "Personal" | "Sănătate" | "Sistem";

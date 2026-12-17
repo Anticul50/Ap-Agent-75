@@ -1,3 +1,4 @@
+import { addModuleNote, addModuleStep, completeModuleStep, findModule, modulesSnapshot } from "./lib/ap-modules";
 /**
  * @license
  * SPDX-License-Identifier: Apache-2.0
@@ -10,6 +11,7 @@ import { preferencesForTurn } from "./sdk/preferences-profile";
 import { hunterSnapshot, upsertProspect } from "./lib/hunter-prospects";
 import { startAutoSync } from "./lib/state-sync";
 import { LearningSettings } from "./components/LearningSettings";
+import { ModulesView } from "./components/ModulesView";
 import { VOICE_LIVE_ONLY } from "./voice-hybrid/voice-mode";
 import { currentPlatform, inQuietHours, nativeOpenBatterySettings, nativeSetSpeaking, nativeStartListening, nativeStopListening, onNativeEvent } from "./platform/native-bridge";
 import { WebWakeListener } from "./voice-hybrid/background-wake-web";
@@ -506,6 +508,23 @@ export default function App() {
         memChanged = true;
         summaries.push(`✓ Șters din memorie: ${act.key}${removedIds.size > 1 ? ` (${removedIds.size} intrări)` : ""}`);
         appendJournal("voice_delete_memory", act.key);
+      } else if (act.type === "module_note" || act.type === "module_add_step" || act.type === "module_complete_step") {
+        const mod = findModule(String(act.title || ""));
+        if (!mod) {
+          summaries.push(`✗ Nu știu modulul „${act.title || ""}”`);
+          continue;
+        }
+        if (act.type === "module_note") {
+          const ok = addModuleNote(mod.id, String(act.note || act.value || ""));
+          summaries.push(ok ? `✓ Notat la ${mod.name}` : `✗ Nota pentru ${mod.name} e goală`);
+        } else if (act.type === "module_add_step") {
+          const ok = addModuleStep(mod.id, String(act.nextStep || ""), act.nextDate);
+          summaries.push(ok ? `✓ ${mod.name}: pas adăugat „${act.nextStep}”${act.nextDate ? ` (${act.nextDate})` : ""}` : `✗ Pasul pentru ${mod.name} e gol`);
+        } else {
+          const r = completeModuleStep(mod.id, String(act.nextStep || ""));
+          summaries.push(r.ok ? `✓ ${mod.name}: bifat „${r.step.text}”` : `✗ ${mod.name}: ${r.reason}`);
+        }
+        appendJournal("module_dossier", `${mod.name}: ${act.type}`);
       } else if ((act.type === "hunter_save_company" || act.type === "hunter_update_prospect") && (act.title || act.cui)) {
         const r = upsertProspect({
           name: act.title,
@@ -1100,6 +1119,7 @@ export default function App() {
           enabledSkills,
           preferences: preferencesForTurn(),
           hunterContext: hunterSnapshot(),
+          modulesContext: modulesSnapshot(),
           voiceName,
           clientTime: new Date().toISOString(),
           timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
@@ -1330,6 +1350,31 @@ export default function App() {
   const webWakeRef = useRef<WebWakeListener | null>(null);
   const runTextTurnRef = useRef(runTextTurn);
   runTextTurnRef.current = runTextTurn;
+
+  // Briefing automat: la prima deschidere după ora 6, o dată pe zi pe acest dispozitiv (dacă e pornit).
+  useEffect(() => {
+    const maybeBrief = () => {
+      try {
+        if (localStorage.getItem("ap_briefing_auto_v1") !== "1") return;
+        const now = new Date();
+        const pad = (n: number) => String(n).padStart(2, "0");
+        const today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+        if (now.getHours() < 6 || localStorage.getItem("ap_briefing_last_v1") === today) return;
+        if (document.visibilityState !== "visible") return;
+        localStorage.setItem("ap_briefing_last_v1", today);
+        void runTextTurnRef.current("Briefingul de dimineață");
+      } catch {
+        /* stocare indisponibilă */
+      }
+    };
+    const t = setTimeout(maybeBrief, 2500); // după ce s-au încărcat sarcinile și memento-urile
+    const onVis = () => maybeBrief();
+    document.addEventListener("visibilitychange", onVis);
+    return () => {
+      clearTimeout(t);
+      document.removeEventListener("visibilitychange", onVis);
+    };
+  }, []);
   const toggleListeningLatestRef = useRef(toggleListening);
   toggleListeningLatestRef.current = toggleListening;
 
@@ -2005,6 +2050,17 @@ export default function App() {
               </section>
             )}
 
+            <button
+              type="button"
+              onClick={() => {
+                unlockAudio(true);
+                void runTextTurnRef.current("Briefingul de dimineață");
+              }}
+              className="min-h-[44px] px-4 rounded-2xl border border-purple-700/50 text-sm text-purple-200 hover:text-white hover:border-purple-400"
+            >
+              Briefingul zilei
+            </button>
+
             {showKeyboard && (
               <ComposerBox
                 value={inputMessage}
@@ -2225,57 +2281,7 @@ export default function App() {
         )}
 
         {activeView === "modules" && (
-          <div className="flex-1 w-full flex flex-col gap-4 py-4">
-            <div className="flex items-center justify-between border-b border-purple-900/30 pb-3">
-              <div>
-                <h2 className="text-xl font-bold text-white">Module AP — Ecosistem 2027–2030</h2>
-                <p className="text-xs text-purple-300/70">Arhitectura strategică Access Power</p>
-              </div>
-              <button onClick={() => setActiveView("home")} className="text-xs text-purple-400 hover:text-white">Înapoi</button>
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {[
-                { name: "Hunter", desc: "Discovery • ANAF • Bilanț • Dosar PDF", status: "activ", icon: Search, view: "hunter" as const },
-                { name: "Hub", desc: "Ecosistem & comunitate", status: "în lucru", icon: Globe },
-                { name: "Agency", desc: "Servicii, media, publishing", status: "idee", icon: FileText },
-                { name: "Studio", desc: "Creare, editare, PDF, AI", status: "publicat", icon: Sparkles },
-                { name: "Academy", desc: "Training & educație", status: "idee", icon: BookOpen },
-                { name: "Etihal UPA", desc: "Unități protejate • Instituții & companii", status: "în lucru", icon: Shield },
-                { name: "AccessPower.ai", desc: "Marketplace • 9 categorii", status: "în lucru", icon: Layers },
-                { name: "Business Disability Magazine", desc: "Revistă • Business & dizabilitate", status: "publicat", icon: BookMarked },
-              ].map((mod, i) => (
-                <div
-                  key={i}
-                  role={mod.view ? "button" : undefined}
-                  tabIndex={mod.view ? 0 : undefined}
-                  aria-label={mod.view ? `Deschide ${mod.name}` : undefined}
-                  onClick={mod.view ? () => setActiveView(mod.view) : undefined}
-                  onKeyDown={
-                    mod.view
-                      ? (e) => {
-                          if (e.key === "Enter" || e.key === " ") {
-                            e.preventDefault();
-                            setActiveView(mod.view!);
-                          }
-                        }
-                      : undefined
-                  }
-                  className={`p-5 bg-[#120f24] border border-purple-900/40 rounded-2xl flex items-center justify-between hover:border-purple-600 transition-colors ${mod.view ? "cursor-pointer" : ""}`}
-                >
-                  <div className="flex items-center gap-4">
-                    <div className="w-10 h-10 rounded-xl bg-purple-950/60 border border-purple-800/40 flex items-center justify-center text-purple-300">
-                      <mod.icon className="w-5 h-5" />
-                    </div>
-                    <div>
-                      <h3 className="font-bold text-white">{mod.name}</h3>
-                      <p className="text-xs text-purple-300/70">{mod.desc}</p>
-                    </div>
-                  </div>
-                  <span className="text-[10px] bg-purple-950/80 border border-purple-800/40 px-2.5 py-1 rounded-full text-purple-300">{mod.status}</span>
-                </div>
-              ))}
-            </div>
-          </div>
+          <ModulesView onOpenHunter={() => setActiveView("hunter")} onBack={() => setActiveView("home")} />
         )}
 
         {activeView === "integrations" && (
