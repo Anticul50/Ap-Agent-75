@@ -1,3 +1,4 @@
+import { addModuleNote, addModuleStep, completeModuleStep, findModule, modulesSnapshot } from "./lib/ap-modules";
 /**
  * @license
  * SPDX-License-Identifier: Apache-2.0
@@ -5,8 +6,13 @@
 
 import React, { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import { tryQuickCommand } from "./sdk/quick-commands";
-import { getDisabledSkills, setDisabledSkills } from "./sdk/skills-prefs";
+import { getDisabledSkills, getEnabledSkills, setDisabledSkills, setEnabledSkills } from "./sdk/skills-prefs";
 const getActiveStylePayload = () => ({});
+import { preferencesForTurn } from "./sdk/preferences-profile";
+import { hunterSnapshot, upsertProspect } from "./lib/hunter-prospects";
+import { startAutoSync } from "./lib/state-sync";
+import { LearningSettings } from "./components/LearningSettings";
+import { ModulesView } from "./components/ModulesView";
 import { VOICE_LIVE_ONLY } from "./voice-hybrid/voice-mode";
 import { currentPlatform, inQuietHours, nativeOpenBatterySettings, nativeSetSpeaking, nativeStartListening, nativeStopListening, onNativeEvent } from "./platform/native-bridge";
 import { WebWakeListener } from "./voice-hybrid/background-wake-web";
@@ -120,8 +126,10 @@ export default function App() {
   const [showKeyboard, setShowKeyboard] = useState(false);
   const [settingsSection, setSettingsSection] = useState<"assistant" | "voice" | "privacy" | "skills" | "style">("voice");
   // Competențe: catalogul vine de pe server; ce oprești rămâne pe dispozitiv.
-  const [skillCatalog, setSkillCatalog] = useState<Array<{ id: string; name: string; l0: string; l1: string; body: string; source: string }>>([]);
+  const [skillCatalog, setSkillCatalog] = useState<Array<{ id: string; name: string; l0: string; l1: string; body: string; source: string; defaultOff?: boolean; origin?: string }>>([]);
   const [disabledSkills, setDisabledSkillsState] = useState<string[]>(() => getDisabledSkills());
+  const [enabledSkills, setEnabledSkillsState] = useState<string[]>(() => getEnabledSkills());
+  const skillIsOn = (sk: { id: string; defaultOff?: boolean }) => (sk.defaultOff ? enabledSkills.includes(sk.id) : !disabledSkills.includes(sk.id));
   useEffect(() => {
     if (activeView !== "settings" || settingsSection !== "skills" || skillCatalog.length > 0) return;
     fetch("/api/skills")
@@ -129,7 +137,29 @@ export default function App() {
       .then((d) => setSkillCatalog(Array.isArray(d?.skills) ? d.skills : []))
       .catch(() => {});
   }, [activeView, settingsSection, skillCatalog.length]);
-  const toggleSkill = (id: string) => {
+  // Sincronizarea între dispozitive: pornește o dată; după fiecare sincronizare recitim ce s-a schimbat.
+  useEffect(() => {
+    const p = currentPlatform();
+    const stop = startAutoSync(p === "android" ? "Android" : p === "desktop" ? "Desktop Windows" : "Web");
+    const onSynced = () => {
+      setDisabledSkillsState(getDisabledSkills());
+      setEnabledSkillsState(getEnabledSkills());
+    };
+    window.addEventListener("ap-state-synced", onSynced);
+    return () => {
+      stop();
+      window.removeEventListener("ap-state-synced", onSynced);
+    };
+  }, []);
+  const toggleSkill = (id: string, defaultOff?: boolean) => {
+    if (defaultOff) {
+      setEnabledSkillsState((prev) => {
+        const next = prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id];
+        setEnabledSkills(next);
+        return next;
+      });
+      return;
+    }
     setDisabledSkillsState((prev) => {
       const next = prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id];
       setDisabledSkills(next);
@@ -530,6 +560,42 @@ export default function App() {
         memChanged = true;
         summaries.push(`✓ Șters din memorie: ${act.key}${removedIds.size > 1 ? ` (${removedIds.size} intrări)` : ""}`);
         appendJournal("voice_delete_memory", act.key);
+      } else if (act.type === "module_note" || act.type === "module_add_step" || act.type === "module_complete_step") {
+        const mod = findModule(String(act.title || ""));
+        if (!mod) {
+          summaries.push(`✗ Nu știu modulul „${act.title || ""}”`);
+          continue;
+        }
+        if (act.type === "module_note") {
+          const ok = addModuleNote(mod.id, String(act.note || act.value || ""));
+          summaries.push(ok ? `✓ Notat la ${mod.name}` : `✗ Nota pentru ${mod.name} e goală`);
+        } else if (act.type === "module_add_step") {
+          const ok = addModuleStep(mod.id, String(act.nextStep || ""), act.nextDate);
+          summaries.push(ok ? `✓ ${mod.name}: pas adăugat „${act.nextStep}”${act.nextDate ? ` (${act.nextDate})` : ""}` : `✗ Pasul pentru ${mod.name} e gol`);
+        } else {
+          const r = completeModuleStep(mod.id, String(act.nextStep || ""));
+          summaries.push(r.ok ? `✓ ${mod.name}: bifat „${r.step.text}”` : `✗ ${mod.name}: ${r.reason}`);
+        }
+        appendJournal("module_dossier", `${mod.name}: ${act.type}`);
+      } else if ((act.type === "hunter_save_company" || act.type === "hunter_update_prospect") && (act.title || act.cui)) {
+        const r = upsertProspect({
+          name: act.title,
+          cui: act.cui,
+          stage: act.stage,
+          nextStep: act.nextStep,
+          nextDate: act.nextDate,
+          note: act.note,
+          createIfMissing: act.type === "hunter_save_company",
+        });
+        if (r.ok) {
+          const p = r.prospect;
+          summaries.push(
+            `✓ Hunter: ${p.name} ${r.created ? "adăugată" : "actualizată"} (${p.stage}${p.nextStep ? `, urmează: ${p.nextStep}${p.nextDate ? ` pe ${p.nextDate}` : ""}` : ""})`
+          );
+          appendJournal("hunter_prospect", `${p.name}: ${p.stage}`);
+        } else {
+          summaries.push(`✗ Hunter: ${r.reason}`);
+        }
       } else if (act.type === "open_hunter" && act.company) {
         const comp = act.company as CompanyProfile;
         setHunterCompany(comp);
@@ -1349,6 +1415,10 @@ export default function App() {
           assistantName,
           includeAudio: autoSpeak,
           disabledSkills,
+          enabledSkills,
+          preferences: preferencesForTurn(),
+          hunterContext: hunterSnapshot(),
+          modulesContext: modulesSnapshot(),
           responseStyle: getActiveStylePayload(),
           voiceName,
           clientTime: new Date().toISOString(),
@@ -1581,6 +1651,31 @@ export default function App() {
   const webWakeRef = useRef<WebWakeListener | null>(null);
   const runTextTurnRef = useRef(runTextTurn);
   runTextTurnRef.current = runTextTurn;
+
+  // Briefing automat: la prima deschidere după ora 6, o dată pe zi pe acest dispozitiv (dacă e pornit).
+  useEffect(() => {
+    const maybeBrief = () => {
+      try {
+        if (localStorage.getItem("ap_briefing_auto_v1") !== "1") return;
+        const now = new Date();
+        const pad = (n: number) => String(n).padStart(2, "0");
+        const today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+        if (now.getHours() < 6 || localStorage.getItem("ap_briefing_last_v1") === today) return;
+        if (document.visibilityState !== "visible") return;
+        localStorage.setItem("ap_briefing_last_v1", today);
+        void runTextTurnRef.current("Briefingul de dimineață");
+      } catch {
+        /* stocare indisponibilă */
+      }
+    };
+    const t = setTimeout(maybeBrief, 2500); // după ce s-au încărcat sarcinile și memento-urile
+    const onVis = () => maybeBrief();
+    document.addEventListener("visibilitychange", onVis);
+    return () => {
+      clearTimeout(t);
+      document.removeEventListener("visibilitychange", onVis);
+    };
+  }, []);
   const toggleListeningLatestRef = useRef(toggleListening);
   toggleListeningLatestRef.current = toggleListening;
 
@@ -1700,12 +1795,17 @@ export default function App() {
 
   // Android: serviciul nativ face ascultarea; aici primim doar comenzile și starea.
   useEffect(() => {
-    if (platform !== "android") return;
+    if (platform === "web") return; // Android: serviciul nativ; desktop: scurtătura globală și tava trimit „talk”
     return onNativeEvent((ev) => {
       if (ev.type === "state") setBgState(ev.state);
       else if (ev.type === "command") {
         setVoiceNotice(`Am auzit: „${ev.text}”`);
         void runTextTurnRef.current(ev.text);
+      } else if (ev.type === "wake") handleWake(ev.rest);
+      else if (ev.type === "talk") {
+        // Butonul „Vorbește” din notificare: deschide aplicația și pornește ascultarea hibridă.
+        setVoiceNotice("Te ascult...");
+        void toggleListeningLatestRef.current();
       } else if (ev.type === "error") setVoiceError(ev.message);
     });
   }, [platform]);
@@ -1799,8 +1899,133 @@ export default function App() {
     });
   };
 
+  // Același meniu: sertar pe telefon, coloană fixă pe ecran lat (lg, de la 1024 px).
+  const sidebarContent = (
+    <>
+            <div className="flex flex-col gap-6">
+              <div className="flex items-center justify-between border-b border-purple-900/30 pb-4">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-purple-600 to-indigo-600 flex items-center justify-center text-white font-bold text-base shadow-md">
+                    AP
+                  </div>
+                  <div>
+                    <h2 className="font-bold text-white text-base">{assistantName}</h2>
+                    <p className="text-[11px] text-purple-300/70">Personal Operational Intelligence</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  autoFocus
+                  onClick={() => setSidebarOpen(false)}
+                  aria-label="Închide meniul"
+                  className="lg:hidden w-11 h-11 flex items-center justify-center text-purple-400 hover:text-white"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <nav aria-label="Secțiuni" className="flex flex-col gap-1.5 text-sm">
+                {(
+                  [
+                    { view: "home", label: "Acasă", Icon: Circle },
+                    { view: "chat", label: "Conversații", Icon: MessageSquare },
+                    { view: "tasks", label: "Sarcini", Icon: CheckSquare },
+                    { view: "routines", label: "Rutine și memento-uri", Icon: Bell },
+                    { view: "custom_commands", label: "Comenzi vocale proprii", Icon: Mic },
+                    { view: "voice_nlp", label: "Recunoaștere Vocală & NLP", Icon: Cpu },
+                    { view: "modules", label: "Module AP (Hunter și celelalte)", Icon: Layers },
+                    { view: "memory", label: "Memorie", Icon: Sparkles },
+                    { view: "library", label: "Bibliotecă", Icon: BookOpen },
+                    { view: "history", label: "Istoric", Icon: Clock },
+                  ] as const
+                ).map(({ view, label, Icon }) => (
+                  <button
+                    key={view}
+                    type="button"
+                    aria-current={activeView === view || (view === "modules" && activeView === "hunter") ? "page" : undefined}
+                    onClick={() => { setActiveView(view); setSidebarOpen(false); }}
+                    className={`min-h-[44px] flex items-center gap-3 px-4 py-3 rounded-2xl text-left transition-all ${activeView === view || (view === "modules" && activeView === "hunter") ? "bg-gradient-to-r from-purple-600 to-indigo-600 text-white font-semibold shadow-lg shadow-purple-600/20" : "text-purple-200/80 hover:bg-purple-950/40"}`}
+                  >
+                    <Icon aria-hidden="true" className="w-4 h-4 shrink-0" />
+                    <span>{label}</span>
+                  </button>
+                ))}
+
+                <details
+                  className="mt-2 border-t border-purple-900/30 pt-2"
+                  open={["settings", "integrations", "models", "adk"].includes(activeView)}
+                >
+                  <summary className="min-h-[44px] flex items-center gap-3 px-4 cursor-pointer text-purple-200 font-semibold">
+                    <Settings aria-hidden="true" className="w-4 h-4 shrink-0" />
+                    Setări
+                  </summary>
+                  <div className="flex flex-col gap-1.5 mt-1">
+                    {(
+                      [
+                        { section: "voice", label: "Voce", Icon: Volume2 },
+                        { section: "privacy", label: "Confidențialitate", Icon: Shield },
+                        { section: "assistant", label: "Asistent", Icon: Settings },
+                        { section: "style", label: "Stil de răspuns", Icon: MessageSquare },
+                        { section: "skills", label: "Competențe", Icon: Sparkles },
+                      ] as const
+                    ).map(({ section, label, Icon }) => {
+                      const current = activeView === "settings" && settingsSection === section;
+                      return (
+                        <button
+                          key={section}
+                          type="button"
+                          aria-current={current ? "page" : undefined}
+                          onClick={() => { setSettingsSection(section); setActiveView("settings"); setSidebarOpen(false); }}
+                          className={`min-h-[44px] flex items-center gap-3 px-4 py-3 rounded-2xl text-left transition-all ${current ? "bg-gradient-to-r from-purple-600 to-indigo-600 text-white font-semibold shadow-lg shadow-purple-600/20" : "text-purple-200/80 hover:bg-purple-950/40"}`}
+                        >
+                          <Icon aria-hidden="true" className="w-4 h-4 shrink-0" />
+                          <span>{label}</span>
+                        </button>
+                      );
+                    })}
+                    {(
+                      [
+                        { view: "integrations", label: "Integrări și Google Workspace", Icon: Share2 },
+                        { view: "models", label: "Modele AI", Icon: Cpu },
+                        { view: "adk", label: "Google ADK (Android)", Icon: Smartphone },
+                      ] as const
+                    ).map(({ view, label, Icon }) => (
+                      <button
+                        key={view}
+                        type="button"
+                        aria-current={activeView === view ? "page" : undefined}
+                        onClick={() => { setActiveView(view); setSidebarOpen(false); }}
+                        className={`min-h-[44px] flex items-center gap-3 px-4 py-3 rounded-2xl text-left transition-all ${activeView === view ? "bg-gradient-to-r from-purple-600 to-indigo-600 text-white font-semibold shadow-lg shadow-purple-600/20" : "text-purple-200/80 hover:bg-purple-950/40"}`}
+                      >
+                        <Icon aria-hidden="true" className="w-4 h-4 shrink-0" />
+                        <span>{label}</span>
+                      </button>
+                    ))}
+                  </div>
+                </details>
+              </nav>
+            </div>
+
+            <div className="mt-8 p-4 bg-purple-950/40 border border-purple-800/30 rounded-2xl flex flex-col gap-3">
+              <div className="flex items-center gap-2.5">
+                <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                <div>
+                  <p className="text-xs font-semibold text-white">{assistantName} activ</p>
+                </div>
+              </div>
+              <PWAInstallButton compact />
+            </div>
+    </>
+  );
+
   return (
-    <div className="min-h-screen bg-[#0b0914] text-slate-100 flex flex-col font-sans selection:bg-purple-500 selection:text-white">
+    <div className="min-h-screen bg-[#0b0914] text-slate-100 flex flex-col font-sans selection:bg-purple-500 selection:text-white lg:pl-80">
+      <aside
+        aria-label="Meniu"
+        className="hidden lg:flex fixed inset-y-0 left-0 w-80 z-30 bg-[#120f24] border-r border-purple-900/40 p-5 flex-col justify-between overflow-y-auto"
+      >
+        {sidebarContent}
+      </aside>
       {/* Top Header Bar */}
       <header className="h-16 px-4 flex items-center justify-between border-b border-purple-900/30 bg-[#0b0914]/90 backdrop-blur-md sticky top-0 z-40">
         <div className="flex items-center gap-3">
@@ -1808,7 +2033,7 @@ export default function App() {
             type="button"
             onClick={() => setSidebarOpen(true)}
             aria-label="Deschide meniul"
-            className="w-11 h-11 flex items-center justify-center rounded-xl bg-purple-950/40 border border-purple-500/30 text-purple-300 hover:bg-purple-900/40 transition-colors"
+            className="lg:hidden w-11 h-11 flex items-center justify-center rounded-xl bg-purple-950/40 border border-purple-500/30 text-purple-300 hover:bg-purple-900/40 transition-colors"
           >
             <Menu className="w-5 h-5" />
           </button>
@@ -1914,119 +2139,7 @@ export default function App() {
         >
           <div onClick={() => setSidebarOpen(false)} className="fixed inset-0 bg-black/70 backdrop-blur-xs"></div>
           <div className="relative w-80 bg-[#120f24] border-r border-purple-900/40 p-5 flex flex-col justify-between shadow-2xl z-10 overflow-y-auto">
-            <div className="flex flex-col gap-6">
-              <div className="flex items-center justify-between border-b border-purple-900/30 pb-4">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-purple-600 to-indigo-600 flex items-center justify-center text-white font-bold text-base shadow-md">
-                    AP
-                  </div>
-                  <div>
-                    <h2 className="font-bold text-white text-base">{assistantName}</h2>
-                    <p className="text-[11px] text-purple-300/70">Personal Operational Intelligence</p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  autoFocus
-                  onClick={() => setSidebarOpen(false)}
-                  aria-label="Închide meniul"
-                  className="w-11 h-11 flex items-center justify-center text-purple-400 hover:text-white"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-
-              <nav aria-label="Secțiuni" className="flex flex-col gap-1.5 text-sm">
-                {(
-                  [
-                    { view: "home", label: "Acasă", Icon: Circle },
-                    { view: "chat", label: "Conversații", Icon: MessageSquare },
-                    { view: "tasks", label: "Sarcini", Icon: CheckSquare },
-                    { view: "routines", label: "Rutine și memento-uri", Icon: Bell },
-                    { view: "custom_commands", label: "Comenzi vocale proprii", Icon: Mic },
-                    { view: "voice_nlp", label: "Recunoaștere Vocală & NLP", Icon: Cpu },
-                    { view: "modules", label: "Module AP (Hunter și celelalte)", Icon: Layers },
-                    { view: "memory", label: "Memorie", Icon: Sparkles },
-                    { view: "library", label: "Bibliotecă", Icon: BookOpen },
-                    { view: "history", label: "Istoric", Icon: Clock },
-                  ] as const
-                ).map(({ view, label, Icon }) => (
-                  <button
-                    key={view}
-                    type="button"
-                    aria-current={activeView === view || (view === "modules" && activeView === "hunter") ? "page" : undefined}
-                    onClick={() => { setActiveView(view); setSidebarOpen(false); }}
-                    className={`min-h-[44px] flex items-center gap-3 px-4 py-3 rounded-2xl text-left transition-all ${activeView === view || (view === "modules" && activeView === "hunter") ? "bg-gradient-to-r from-purple-600 to-indigo-600 text-white font-semibold shadow-lg shadow-purple-600/20" : "text-purple-200/80 hover:bg-purple-950/40"}`}
-                  >
-                    <Icon aria-hidden="true" className="w-4 h-4 shrink-0" />
-                    <span>{label}</span>
-                  </button>
-                ))}
-
-                <details
-                  className="mt-2 border-t border-purple-900/30 pt-2"
-                  open={["settings", "integrations", "models", "adk"].includes(activeView)}
-                >
-                  <summary className="min-h-[44px] flex items-center gap-3 px-4 cursor-pointer text-purple-200 font-semibold">
-                    <Settings aria-hidden="true" className="w-4 h-4 shrink-0" />
-                    Setări
-                  </summary>
-                  <div className="flex flex-col gap-1.5 mt-1">
-                    {(
-                      [
-                        { section: "voice", label: "Voce", Icon: Volume2 },
-                        { section: "privacy", label: "Confidențialitate", Icon: Shield },
-                        { section: "assistant", label: "Asistent", Icon: Settings },
-                        { section: "style", label: "Stil de răspuns", Icon: MessageSquare },
-                        { section: "skills", label: "Competențe", Icon: Sparkles },
-                      ] as const
-                    ).map(({ section, label, Icon }) => {
-                      const current = activeView === "settings" && settingsSection === section;
-                      return (
-                        <button
-                          key={section}
-                          type="button"
-                          aria-current={current ? "page" : undefined}
-                          onClick={() => { setSettingsSection(section); setActiveView("settings"); setSidebarOpen(false); }}
-                          className={`min-h-[44px] flex items-center gap-3 px-4 py-3 rounded-2xl text-left transition-all ${current ? "bg-gradient-to-r from-purple-600 to-indigo-600 text-white font-semibold shadow-lg shadow-purple-600/20" : "text-purple-200/80 hover:bg-purple-950/40"}`}
-                        >
-                          <Icon aria-hidden="true" className="w-4 h-4 shrink-0" />
-                          <span>{label}</span>
-                        </button>
-                      );
-                    })}
-                    {(
-                      [
-                        { view: "integrations", label: "Integrări și Google Workspace", Icon: Share2 },
-                        { view: "models", label: "Modele AI", Icon: Cpu },
-                        { view: "adk", label: "Google ADK (Android)", Icon: Smartphone },
-                      ] as const
-                    ).map(({ view, label, Icon }) => (
-                      <button
-                        key={view}
-                        type="button"
-                        aria-current={activeView === view ? "page" : undefined}
-                        onClick={() => { setActiveView(view); setSidebarOpen(false); }}
-                        className={`min-h-[44px] flex items-center gap-3 px-4 py-3 rounded-2xl text-left transition-all ${activeView === view ? "bg-gradient-to-r from-purple-600 to-indigo-600 text-white font-semibold shadow-lg shadow-purple-600/20" : "text-purple-200/80 hover:bg-purple-950/40"}`}
-                      >
-                        <Icon aria-hidden="true" className="w-4 h-4 shrink-0" />
-                        <span>{label}</span>
-                      </button>
-                    ))}
-                  </div>
-                </details>
-              </nav>
-            </div>
-
-            <div className="mt-8 p-4 bg-purple-950/40 border border-purple-800/30 rounded-2xl flex flex-col gap-3">
-              <div className="flex items-center gap-2.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
-                <div>
-                  <p className="text-xs font-semibold text-white">{assistantName} activ</p>
-                </div>
-              </div>
-              <PWAInstallButton compact />
-            </div>
+            {sidebarContent}
           </div>
         </div>
       )}
@@ -2339,6 +2452,17 @@ export default function App() {
               )}
             </div>
 
+            <button
+              type="button"
+              onClick={() => {
+                unlockAudio(true);
+                void runTextTurnRef.current("Briefingul de dimineață");
+              }}
+              className="min-h-[44px] px-4 rounded-2xl border border-purple-700/50 text-sm text-purple-200 hover:text-white hover:border-purple-400"
+            >
+              Briefingul zilei
+            </button>
+
             {showKeyboard && (
               <ComposerBox
                 value={inputMessage}
@@ -2646,57 +2770,7 @@ export default function App() {
         )}
 
         {activeView === "modules" && (
-          <div className="flex-1 w-full flex flex-col gap-4 py-4">
-            <div className="flex items-center justify-between border-b border-purple-900/30 pb-3">
-              <div>
-                <h2 className="text-xl font-bold text-white">Module AP — Ecosistem 2027–2030</h2>
-                <p className="text-xs text-purple-300/70">Arhitectura strategică Access Power</p>
-              </div>
-              <button onClick={() => setActiveView("home")} className="text-xs text-purple-400 hover:text-white">Înapoi</button>
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {[
-                { name: "Hunter", desc: "Discovery • ANAF • Bilanț • Dosar PDF", status: "activ", icon: Search, view: "hunter" as const },
-                { name: "Hub", desc: "Ecosistem & comunitate", status: "în lucru", icon: Globe },
-                { name: "Agency", desc: "Servicii, media, publishing", status: "idee", icon: FileText },
-                { name: "Studio", desc: "Creare, editare, PDF, AI", status: "publicat", icon: Sparkles },
-                { name: "Academy", desc: "Training & educație", status: "idee", icon: BookOpen },
-                { name: "Etihal UPA", desc: "Unități protejate • Instituții & companii", status: "în lucru", icon: Shield },
-                { name: "AccessPower.ai", desc: "Marketplace • 9 categorii", status: "în lucru", icon: Layers },
-                { name: "Business Disability Magazine", desc: "Revistă • Business & dizabilitate", status: "publicat", icon: BookMarked },
-              ].map((mod, i) => (
-                <div
-                  key={i}
-                  role={mod.view ? "button" : undefined}
-                  tabIndex={mod.view ? 0 : undefined}
-                  aria-label={mod.view ? `Deschide ${mod.name}` : undefined}
-                  onClick={mod.view ? () => setActiveView(mod.view) : undefined}
-                  onKeyDown={
-                    mod.view
-                      ? (e) => {
-                          if (e.key === "Enter" || e.key === " ") {
-                            e.preventDefault();
-                            setActiveView(mod.view!);
-                          }
-                        }
-                      : undefined
-                  }
-                  className={`p-5 bg-[#120f24] border border-purple-900/40 rounded-2xl flex items-center justify-between hover:border-purple-600 transition-colors ${mod.view ? "cursor-pointer" : ""}`}
-                >
-                  <div className="flex items-center gap-4">
-                    <div className="w-10 h-10 rounded-xl bg-purple-950/60 border border-purple-800/40 flex items-center justify-center text-purple-300">
-                      <mod.icon className="w-5 h-5" />
-                    </div>
-                    <div>
-                      <h3 className="font-bold text-white">{mod.name}</h3>
-                      <p className="text-xs text-purple-300/70">{mod.desc}</p>
-                    </div>
-                  </div>
-                  <span className="text-[10px] bg-purple-950/80 border border-purple-800/40 px-2.5 py-1 rounded-full text-purple-300">{mod.status}</span>
-                </div>
-              ))}
-            </div>
-          </div>
+          <ModulesView onOpenHunter={() => setActiveView("hunter")} onBack={() => setActiveView("home")} />
         )}
 
         {activeView === "integrations" && (
@@ -3032,6 +3106,8 @@ export default function App() {
                 </div>
               )}
 
+              {settingsSection === "assistant" && <LearningSettings />}
+
               {settingsSection === "assistant" && (
                 <div className="flex flex-col gap-2 pt-2 border-t border-purple-900/40">
                   <span className="text-sm font-medium">Permisiuni acces dispozitiv / telefon</span>
@@ -3147,11 +3223,11 @@ export default function App() {
                 <p className="text-xs text-purple-300/70">
                   {skillCatalog.length === 0
                     ? "Încarc lista..."
-                    : `${skillCatalog.length - disabledSkills.filter((id) => skillCatalog.some((s) => s.id === id)).length} din ${skillCatalog.length} pornite.`}
+                    : `${skillCatalog.filter(skillIsOn).length} din ${skillCatalog.length} pornite. Cele externe (din dosarul skills/) pornesc oprite: citește-le înainte să le pornești.`}
                 </p>
                 <ul className="flex flex-col gap-2">
                   {skillCatalog.map((sk) => {
-                    const on = !disabledSkills.includes(sk.id);
+                    const on = skillIsOn(sk);
                     return (
                       <li key={sk.id} className="border border-purple-900/40 rounded-xl p-3 flex flex-col gap-1">
                         <label className="flex items-start justify-between gap-3 min-h-[44px]">
@@ -3163,7 +3239,7 @@ export default function App() {
                             type="checkbox"
                             aria-label={`${sk.name}: ${on ? "pornită" : "oprită"}`}
                             checked={on}
-                            onChange={() => toggleSkill(sk.id)}
+                            onChange={() => toggleSkill(sk.id, sk.defaultOff)}
                             className="accent-purple-600 w-5 h-5 shrink-0 mt-1"
                           />
                         </label>
@@ -3171,7 +3247,7 @@ export default function App() {
                           <summary className="cursor-pointer min-h-[44px] flex items-center text-xs text-purple-300">Când și cum o folosește</summary>
                           <p className="text-xs text-purple-200/80 mb-1">{sk.l1}</p>
                           <pre className="text-xs text-slate-200 whitespace-pre-wrap font-sans">{sk.body}</pre>
-                          <p className="text-[11px] text-slate-400 mt-1">{sk.source === "adaptat-ultron" ? "Adaptată după rolurile folosite de Ultron (agency-agents)." : "Competență proprie AP Agent."}</p>
+                          <p className="text-[11px] text-slate-400 mt-1">{sk.source === "adaptat-ultron" ? "Adaptată după rolurile folosite de Ultron (agency-agents)." : sk.source === "extern" ? `Externă, din ${sk.origin}. Verific-o înainte s-o pornești.` : "Competență proprie AP Agent."}</p>
                         </details>
                       </li>
                     );
@@ -3290,7 +3366,7 @@ export default function App() {
       </main>
 
       {/* Bottom Navigation Bar */}
-      <nav className="h-16 px-4 bg-[#0b0914] border-t border-purple-900/40 flex items-center justify-around z-30">
+      <nav aria-label="Bară rapidă" className="lg:hidden h-16 px-4 bg-[#0b0914] border-t border-purple-900/40 flex items-center justify-around z-30">
 
 
         <button
