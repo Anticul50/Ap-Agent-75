@@ -33,6 +33,7 @@ import { createDefaultProviders } from "./src/sdk/providers.config";
 import { rankTextsBySense, selectMemoryBySense, semanticMemoryStatus, warmUpSemanticMemory } from "./src/sdk/semantic-memory";
 import { CONSTITUTION_KERNEL, CONSTITUTIONAL_RETRY_NOTE, isGenericRefusal } from "./src/sdk/constitution";
 import { publicCatalog, renderSkillsForPrompt, selectSkillsForTurn } from "./src/sdk/skills-catalog";
+import { renderPreferencesForPrompt } from "./src/sdk/preferences-profile";
 import {
   fetchWeatherLive,
   fetchWebPageText,
@@ -976,6 +977,7 @@ async function runAgentTurn({
   constitutionRetry = false,
   forceRouter = false,
   disabledSkills = [],
+  preferences = [],
   skillsSink,
 }: {
   message: string;
@@ -991,28 +993,30 @@ async function runAgentTurn({
   clock?: ClientClock;
   forceWeb?: boolean;
   disabledSkills?: string[];
+  /** Preferințe aprobate de utilizator (profil), deja filtrate pe proiect în aplicație. */
+  preferences?: string[];
   skillsSink?: string[];
   constitutionRetry?: boolean;
   forceRouter?: boolean;
 }): Promise<{ reply: string; actions: any[]; sources?: Array<{ title: string; url: string }>; provider?: string; notes?: string[] }> {
   const sink: string[] = skillsSink ?? [];
-  const result = await runAgentTurnOnce({ message, history, memory, memoryEdges, tasks, reminders, routines, assistantName, attachments, fastVoice, clock, forceWeb, disabledSkills, skillsSink: sink });
+  const result = await runAgentTurnOnce({ message, history, memory, memoryEdges, tasks, reminders, routines, assistantName, attachments, fastVoice, clock, forceWeb, disabledSkills, preferences, skillsSink: sink });
   // Dacă modelul a spus că nu poate căuta pe internet, reluăm o singură dată cu căutare web.
   if (!forceWeb && process.env.GEMINI_API_KEY && claimsNoWeb(result.reply || "")) {
     console.log("[agent] Răspuns fără web detectat; reiau cu căutare web.");
-    return runAgentTurnOnce({ message, history, memory, memoryEdges, tasks, reminders, routines, assistantName, attachments, fastVoice: false, clock, forceWeb: true, disabledSkills, skillsSink: sink });
+    return runAgentTurnOnce({ message, history, memory, memoryEdges, tasks, reminders, routines, assistantName, attachments, fastVoice: false, clock, forceWeb: true, disabledSkills, preferences, skillsSink: sink });
   }
   // Constituția, Art. 19–21: refuzul generic nu e acceptat. Reluăm o dată cu nota constituțională,
   // apoi, dacă e disponibil, pe un model deschis (Groq). Spunem transparent ce s-a întâmplat (Art. 48, 63).
   if (!constitutionRetry && isGenericRefusal(result.reply || "")) {
     const first = result.provider || "model";
     console.log(`[constituție] Refuz generic de la ${first}; reiau conform Art. 19–21.`);
-    const retry = await runAgentTurnOnce({ message, history, memory, memoryEdges, tasks, reminders, routines, assistantName, attachments, fastVoice: false, clock, forceWeb, disabledSkills, skillsSink: sink, constitutionRetry: true });
+    const retry = await runAgentTurnOnce({ message, history, memory, memoryEdges, tasks, reminders, routines, assistantName, attachments, fastVoice: false, clock, forceWeb, disabledSkills, preferences, skillsSink: sink, constitutionRetry: true });
     if (!isGenericRefusal(retry.reply || "")) {
       return { ...retry, notes: [`${first} a refuzat generic; răspuns reluat conform Constituției (Art. 19).`] };
     }
     if (groqReady) {
-      const open = await runAgentTurnOnce({ message, history, memory, memoryEdges, tasks, reminders, routines, assistantName, attachments, fastVoice: false, clock, forceWeb, disabledSkills, skillsSink: sink, constitutionRetry: true, forceRouter: true });
+      const open = await runAgentTurnOnce({ message, history, memory, memoryEdges, tasks, reminders, routines, assistantName, attachments, fastVoice: false, clock, forceWeb, disabledSkills, preferences, skillsSink: sink, constitutionRetry: true, forceRouter: true });
       return {
         ...open,
         notes: [
@@ -1045,6 +1049,7 @@ async function runAgentTurnOnce({
   constitutionRetry = false,
   forceRouter = false,
   disabledSkills = [],
+  preferences = [],
   skillsSink,
 }: {
   message: string;
@@ -1060,6 +1065,8 @@ async function runAgentTurnOnce({
   clock?: ClientClock;
   forceWeb?: boolean;
   disabledSkills?: string[];
+  /** Preferințe aprobate de utilizator (profil), deja filtrate pe proiect în aplicație. */
+  preferences?: string[];
   skillsSink?: string[];
   constitutionRetry?: boolean;
   forceRouter?: boolean;
@@ -1105,6 +1112,7 @@ async function runAgentTurnOnce({
   const dynamicInstruction =
     getSystemInstruction(assistantName) +
     (constitutionRetry ? CONSTITUTIONAL_RETRY_NOTE : "") +
+    renderPreferencesForPrompt(preferences) +
     `\n\nCompetențe active pentru această solicitare (aplică-le doar dacă se potrivesc):\n${relevantSkills}` +
     buildOperationalContext({
       memory: memoryForTurn,
@@ -1786,6 +1794,7 @@ app.post("/api/chat", async (req, res) => {
       clientTime,
       timeZone,
       disabledSkills = [],
+      preferences = [],
     } = req.body;
 
     const resolvedAttachments: ServerAttachmentRecord[] = Array.isArray(attachmentIds)
@@ -1819,6 +1828,7 @@ app.post("/api/chat", async (req, res) => {
       fastVoice: Boolean(fastVoice),
       clock: { clientTime, timeZone },
       disabledSkills: Array.isArray(disabledSkills) ? disabledSkills : [],
+      preferences: Array.isArray(preferences) ? preferences : [],
       skillsSink: skillsUsed,
     });
     // Voce hibridă: Piper Mihai local pe server -> Gemini TTS -> vocea browserului.

@@ -6,6 +6,8 @@
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import { tryQuickCommand } from "./sdk/quick-commands";
 import { getDisabledSkills, setDisabledSkills } from "./sdk/skills-prefs";
+import { preferencesForTurn } from "./sdk/preferences-profile";
+import { LearningSettings } from "./components/LearningSettings";
 import { VOICE_LIVE_ONLY } from "./voice-hybrid/voice-mode";
 import { currentPlatform, inQuietHours, nativeOpenBatterySettings, nativeSetSpeaking, nativeStartListening, nativeStopListening, onNativeEvent } from "./platform/native-bridge";
 import { WebWakeListener } from "./voice-hybrid/background-wake-web";
@@ -1050,6 +1052,7 @@ export default function App() {
           assistantName,
           includeAudio: autoSpeak,
           disabledSkills,
+          preferences: preferencesForTurn(),
           voiceName,
           clientTime: new Date().toISOString(),
           timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
@@ -1308,6 +1311,11 @@ export default function App() {
       else if (ev.type === "command") {
         setVoiceNotice(`Am auzit: „${ev.text}”`);
         void runTextTurnRef.current(ev.text);
+      } else if (ev.type === "wake") handleWake(ev.rest);
+      else if (ev.type === "talk") {
+        // Butonul „Vorbește” din notificare: deschide aplicația și pornește ascultarea hibridă.
+        setVoiceNotice("Te ascult...");
+        void toggleListeningLatestRef.current();
       } else if (ev.type === "error") setVoiceError(ev.message);
     });
   }, [platform]);
@@ -2541,6 +2549,8 @@ export default function App() {
                   <input type="checkbox" aria-label="Control prin gesturi asistive (MediaPipe Vision)" checked={gesturesEnabled} onChange={(e) => setGesturesEnabled(e.target.checked)} className="accent-indigo-500 w-5 h-5" />
                 </div>
               )}
+
+              {settingsSection === "assistant" && <LearningSettings />}
 
               {settingsSection === "assistant" && (
                 <div className="flex flex-col gap-2 pt-2 border-t border-purple-900/40">

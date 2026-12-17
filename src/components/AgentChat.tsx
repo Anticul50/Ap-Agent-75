@@ -1,4 +1,5 @@
 import React from "react";
+import { FeedbackBox } from "./FeedbackBox";
 import { Check, ExternalLink, FileText, Film, Image as ImageIcon, Mic, Radio, Send, Shield, Volume2, VolumeX } from "lucide-react";
 
 export interface ChatMessage {
@@ -136,7 +137,7 @@ export function AgentChat({
       </div>
 
       <div className="flex-1 bg-[#120f24] border border-purple-900/40 rounded-2xl p-4 flex flex-col gap-4 overflow-y-auto max-h-[520px]">
-        {messages.map((m) => (
+        {messages.map((m, mi) => (
           <div key={m.id} className={`flex gap-3 max-w-[85%] ${m.role === "user" ? "ml-auto flex-row-reverse" : "mr-auto"}`}>
             <div className={`w-8 h-8 rounded-xl flex items-center justify-center font-bold text-xs shrink-0 ${m.role === "user" ? "bg-purple-600 text-white" : "bg-indigo-600 text-white"}`}>
               {m.role === "user" ? "CJ" : "AP"}
@@ -193,6 +194,13 @@ export function AgentChat({
               )}
               {m.skillsUsed && m.skillsUsed.length > 0 && (
                 <p className="text-[11px] text-purple-300/70 mt-1">Competențe folosite: {m.skillsUsed.join(", ")}</p>
+              )}
+              {m.role === "model" && mi > 0 && (
+                <FeedbackBox
+                  request={[...messages.slice(0, mi)].reverse().find((x) => x.role === "user")?.text || ""}
+                  response={m.text}
+                  engineNote={m.engineNote}
+                />
               )}
               {m.sources && m.sources.length > 0 && (
                 <div className="flex flex-wrap gap-1.5">
