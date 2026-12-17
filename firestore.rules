@@ -139,7 +139,7 @@ service cloud.firestore {
         data.ownerId == userId &&
         data.ownerId == request.auth.uid &&
         data.stateKey == stateKey &&
-        stateKey in ['hunterProspects', 'preferences', 'feedback', 'modules', 'skills', 'activeProject', 'briefing', 'constitution', 'style'] &&
+        stateKey.matches('^[a-zA-Z]{1,40}$') &&
         data.deviceLabel is string && data.deviceLabel.size() <= 80 &&
         data.encrypted is bool &&
         data.payload is string && data.payload.size() <= 900000 &&
