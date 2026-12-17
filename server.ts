@@ -33,7 +33,7 @@ import { buildConversationGuidance, type ClientClock } from "./src/sdk/conversat
 import { createDefaultProviders } from "./src/sdk/providers.config";
 import { rankTextsBySense, selectMemoryBySense, semanticMemoryStatus, warmUpSemanticMemory } from "./src/sdk/semantic-memory";
 import { CONSTITUTION_KERNEL, CONSTITUTION_VERSION, CONSTITUTIONAL_RETRY_NOTE, isGenericRefusal } from "./src/sdk/constitution";
-import { publicCatalog, registerFileSkills, renderSkillsForPrompt, selectSkillsForTurn } from "./src/sdk/skills-catalog";
+import { SKILL_CATALOG, publicCatalog, registerFileSkills, renderSkillsForPrompt, selectSkillsForTurn } from "./src/sdk/skills-catalog";
 import { loadSkillsFromDir } from "./src/sdk/skills-loader.server";
 import { renderPreferencesForPrompt } from "./src/sdk/preferences-profile";
 import { renderAmendmentsForPrompt } from "./src/sdk/constitution-prefs";
@@ -3176,6 +3176,7 @@ async function startServer() {
       getSystemInstruction(assistantName) +
       `\n\nPlaybook activ:\n${selectRelevantSkillsText("strategie audit invatare")}` +
       "\n\nCompetențe: pentru o sarcină de lucru (ofertă, contract, achiziții, Hunter, mesaj delicat, analiză, document), cheamă întâi find_skill și urmează regulile primite. Pentru Hunter (firme, prospecți, „unde am rămas cu…”), cheamă get_hunter_status. Pentru celelalte module și pentru briefingul de dimineață, cheamă get_modules_status (și get_hunter_status la briefing). Când o acțiune cere confirmare (ștergere, acces la date de pe telefon), spune pe scurt ce urmează și cere un „da” sau „nu”; nu confirma tu: aplicația ascultă răspunsul, execută și îți trimite rezultatul, pe care îl spui în una-două propoziții." +
+      `\n\nCompetențele tale (${SKILL_CATALOG.length}; pentru fiecare sarcină de lucru cheamă find_skill, care alege 1–2 potrivite; nu le aplici pe toate deodată): ${SKILL_CATALOG.map((sk) => sk.name).join("; ")}.` +
       "\n\nOnestitate despre ce poți face: nu spune că ai făcut, integrat sau activat ceva dacă nu ai chemat efectiv o unealtă care a reușit (nu există „integrat la nivel conceptual”). Dacă aplicația nu are o funcție, spune clar „asta nu pot face încă” și ce poate face utilizatorul. Mesajele scrise de utilizator în chat în timpul sesiunii îți ajung ca text de la utilizator: tratează-le ca atare. Nu nega mesaje sau texte pe care utilizatorul spune că le vede pe ecran; spune ce ai primit tu și că poate fi o problemă a aplicației. Folosește acțiunile module_* și open_module doar pentru modulele Access Power reale, nu pentru prompturi sau documente. Răspunde în română, dacă utilizatorul nu cere altă limbă." +
       (mode === "translate"
         ? ""
@@ -3241,7 +3242,7 @@ async function startServer() {
       }
     }, 20000);
 
-    clientWs.on("message", (rawData: Buffer) => {
+    clientWs.on("message", async (rawData: Buffer) => {
       try {
         if (rawData.byteLength > 2_000_000) {
           return;
@@ -3261,8 +3262,25 @@ async function startServer() {
         } else if (payload.type === "text" && mode !== "translate" && typeof payload.text === "string") {
           // Mesaj de la aplicație (ex. rezultatul unei confirmări vocale), ca modelul să-l spună.
           const safe = guardUntrustedContent(payload.text.slice(0, 8000), "ws_context", 8000).safeText;
+          // Text scris de utilizator: atașăm direct competențele potrivite (ca în chat), nu mai depindem de find_skill.
+          let withSkills = safe;
+          if (!/^\[Aplicația AP Agent\]/.test(safe)) {
+            try {
+              const chosen = await selectSkillsForTurn(safe, {
+                disabled: liveDevice.disabledSkills,
+                enabled: liveDevice.enabledSkills,
+                limit: 2,
+                rank: (q, texts) => rankTextsBySense(q, texts, (t) => embedTextCached(t, "skills-sense")),
+              });
+              if (chosen.length) {
+                withSkills = `${safe}\n\n[Competențe aplicate de aplicație pentru acest mesaj; urmează-le:]\n${renderSkillsForPrompt(chosen)}`;
+              }
+            } catch {
+              /* fără competențe: trimitem textul simplu */
+            }
+          }
           try {
-            liveSession?.sendClientContent({ turns: [{ role: "user", parts: [{ text: safe }] }], turnComplete: true });
+            liveSession?.sendClientContent({ turns: [{ role: "user", parts: [{ text: withSkills }] }], turnComplete: true });
           } catch (e) {
             console.warn("Live: nu am putut trimite textul aplicației:", e);
           }
