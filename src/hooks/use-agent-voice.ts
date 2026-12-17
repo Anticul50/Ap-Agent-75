@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { VOICE_LIVE_ONLY } from "../voice-hybrid/voice-mode";
+import { BROWSER_VOICE_FALLBACK, VOICE_LIVE_ONLY } from "../voice-hybrid/voice-mode";
 import type { AgentAction, MemoryItem, Reminder, Routine, Task } from "../lib/agent-types";
 import { EnergyVadEngine, type VadMetrics } from "../lib/energy-vad";
 import {
@@ -699,7 +699,7 @@ export function useAgentVoice({
 
   const speakWithBrowserFallback = (text: string) => {
     // Vocea telefonului e suspendată în modul „doar Gemini Live”.
-    if (VOICE_LIVE_ONLY) return;
+    if (VOICE_LIVE_ONLY || !BROWSER_VOICE_FALLBACK) return;
     if (typeof window === "undefined" || !("speechSynthesis" in window)) {
       setSpeaking(false);
       callbacks.current.onError("Redarea vocală nu este disponibilă în acest browser.");

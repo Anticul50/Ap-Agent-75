@@ -10,8 +10,14 @@
  */
 export type VoiceMode = "live-only" | "hybrid";
 
-export const VOICE_MODE: VoiceMode = "live-only";
+export const VOICE_MODE: VoiceMode = "hybrid";
 export const VOICE_LIVE_ONLY = VOICE_MODE === "live-only";
+
+/**
+ * Vocea telefonului ca ultimă rezervă. Oprită: răspunsul rămâne scris pe ecran dacă nici Mihai,
+ * nici Gemini nu pot vorbi (evită o a treia voce, care suna ca un alt asistent).
+ */
+export const BROWSER_VOICE_FALLBACK = false;
 
 /** Pe server, se poate schimba din variabila de mediu VOICE_MODE fără cod. */
 export function serverVoiceLiveOnly(): boolean {

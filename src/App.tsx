@@ -1168,6 +1168,19 @@ export default function App() {
     setTasks((prev) => prev.filter((t) => t.id !== id));
   };
 
+  /**
+   * Pornește vocea hibridă (Mihai / Groq / Gemini) doar după ce Gemini Live s-a oprit complet.
+   * Cele două nu rulează niciodată împreună.
+   */
+  const startHybridListening = () => {
+    if (liveActive || liveConnecting) {
+      stopLiveSession();
+      window.setTimeout(() => void toggleListening(), 300);
+      return;
+    }
+    void toggleListening();
+  };
+
   /** Pornește Gemini Live doar după ce lanțul hibrid a tăcut și și-a anulat răspunsul în curs. */
   const startLive = (mode?: "live" | "translate", lang?: string) => {
     stopVoiceAll(true);
@@ -1276,7 +1289,7 @@ export default function App() {
     if (ev.type === "HOLD_ACTIVATE") {
       unlockAudio();
       if (VOICE_LIVE_ONLY) void startLive("live");
-      else toggleListening();
+      else startHybridListening();
     } else if (ev.type === "SHAKE_NO") {
       if (speaking) stopSpeaking();
       if (listening) toggleListening();
@@ -1706,7 +1719,7 @@ export default function App() {
                         setVoiceError("");
                         unlockAudio(false);
                         pauseWakeWord();
-                        void toggleListening();
+                        startHybridListening();
                       }}
                       className="min-h-[44px] px-3.5 py-1.5 rounded-full bg-[#141028] border border-slate-700/60 text-slate-300 hover:text-white hover:border-purple-400/50 text-xs font-semibold flex items-center gap-1.5 transition-all"
                       title="Înregistrează un mesaj vocal și primește răspuns vocal"
@@ -1738,7 +1751,13 @@ export default function App() {
                 )}
               </div>
 
-              {voiceNotice && !voiceError && (
+              {!VOICE_LIVE_ONLY && !liveActive && !liveConnecting && !listening && !speaking && (
+                <p className="text-xs text-slate-400 max-w-xs">
+                  Cercul: conversație Gemini Live. „Mesaj vocal” și microfoanele: vocea hibridă. Merge una singură odată.
+                </p>
+              )}
+
+                            {voiceNotice && !voiceError && (
                 <p className="text-xs text-purple-200/90 bg-purple-950/50 border border-purple-500/30 px-3 py-1.5 rounded-xl max-w-md">
                   {voiceNotice}
                 </p>
@@ -1871,8 +1890,11 @@ export default function App() {
                     else void startLive("live");
                     return;
                   }
-                  if (liveActive) stopLiveSession();
-                  void toggleListening();
+                  if (listening) {
+                    void toggleListening();
+                    return;
+                  }
+                  startHybridListening();
                 }}
                 onToggleLive={() => {
                   unlockAudio(true);
@@ -2686,7 +2708,7 @@ export default function App() {
             } else if (VOICE_LIVE_ONLY) {
               void startLive("live");
             } else {
-              void toggleListening();
+              startHybridListening();
             }
           }}
           type="button"
