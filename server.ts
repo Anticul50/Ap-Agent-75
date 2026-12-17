@@ -7,6 +7,7 @@ import {
   Modality,
   ThinkingLevel,
   Type,
+  StartSensitivity,
 } from "@google/genai";
 import crypto from "crypto";
 import fs from "fs/promises";
@@ -237,7 +238,7 @@ const ROUTER_JSON_FORMAT = `
 
 Răspunde DOAR cu un obiect JSON valid, fără alt text: {"reply": "...", "actions": [...]}.
 - "reply": răspunsul tău în română, după regulile de mai sus.
-- "actions": listă (de obicei goală). Tipuri permise: add_task {title, category, priority, dueDate}, complete_task {title}, add_reminder {title, remindAt "YYYY-MM-DDTHH:mm" ora locală, repeat once|daily|weekdays}, add_routine {title, triggerTime "HH:mm", days, prompt}, save_memory {key, value, memoryType}, delete_memory {key}, request_device_access {resource contacts|location|clipboard|files}, hunter_save_company {title, cui}, hunter_update_prospect {title sau cui, stage identificat|calificat|contactat|discuție|ofertă|negociere|câștigat|pierdut, nextStep, nextDate "YYYY-MM-DD", note}, module_note {title modulul, note}, module_add_step {title modulul, nextStep, nextDate}, module_complete_step {title modulul, nextStep}, open_module {title modulul, value \"admin\" opțional}.
+- "actions": listă (de obicei goală). Tipuri permise: add_task {title, category, priority, dueDate}, complete_task {title}, add_reminder {title, remindAt "YYYY-MM-DDTHH:mm" ora locală, repeat once|daily|weekdays}, add_routine {title, triggerTime "HH:mm", days, prompt}, save_memory {key, value, memoryType}, delete_memory {key}, request_device_access {resource contacts|location|clipboard|files}, hunter_save_company {title, cui}, hunter_update_prospect {title sau cui, stage identificat|calificat|contactat|discuție|ofertă|negociere|câștigat|pierdut, nextStep, nextDate "YYYY-MM-DD", note}, module_note {title modulul, note}, module_add_step {title modulul, nextStep, nextDate}, module_complete_step {title modulul, nextStep}, open_module {title modulul, value \"admin\" opțional}, clear_chat {}, restore_chat {}.
 - Propune acțiuni doar când utilizatorul le cere sau sunt clar utile. Nu inventa alte tipuri.
 - Tu nu ai căutare web în acest pas, dar sistemul are. Dacă răspunsul cere informații de pe internet, actuale sau verificate online, NU spune că nu poți naviga: răspunde exact {"reply": "__NEED_WEB__", "actions": []}.`;
 
@@ -272,7 +273,7 @@ const AGENT_RESPONSE_SCHEMA = {
         properties: {
           type: {
             type: Type.STRING,
-            description: "Una dintre: add_task, complete_task, add_reminder, add_routine, save_memory, delete_memory, request_device_access, hunter_save_company (adaugă o firmă în lista de prospecți Hunter: title = numele, cui opțional), hunter_update_prospect (actualizează o firmă din Hunter: title sau cui, stage, nextStep, nextDate, note), module_note (title = modulul AP, note), module_add_step (title = modulul, nextStep, nextDate opțional), module_complete_step (title = modulul, nextStep = pasul de bifat), open_module (title = modulul; value = admin pentru redacție/administrare; deschide adresa salvată în dosar)",
+            description: "Una dintre: add_task, complete_task, add_reminder, add_routine, save_memory, delete_memory, request_device_access, hunter_save_company (adaugă o firmă în lista de prospecți Hunter: title = numele, cui opțional), hunter_update_prospect (actualizează o firmă din Hunter: title sau cui, stage, nextStep, nextDate, note), module_note (title = modulul AP, note), module_add_step (title = modulul, nextStep, nextDate opțional), module_complete_step (title = modulul, nextStep = pasul de bifat), open_module (title = modulul; value = admin pentru redacție/administrare; deschide adresa salvată în dosar), clear_chat (golește conversația/caseta de transcriere de pe ecran), restore_chat (o readuce)",
           },
           title: {
             type: Type.STRING,
@@ -432,6 +433,8 @@ async function tryResolveLibraryOrLawQuery(
   rawMessage: string
 ): Promise<{ reply: string; actions: any[] } | null> {
   const norm = plain(rawMessage);
+  // Textele lungi (documente lipite, liste de legi) merg la model: răspunsul local e doar pentru întrebări scurte.
+  if (rawMessage.length > 280 || (rawMessage.match(/https?:\/\//g) || []).length > 1) return null;
   const isActionCommand = /\b(adauga|task|memento|aminteste|rutina|memoreaza|sterge)\b/i.test(norm);
   const isAnalyticalOrAudit = /\b(audit|auditeaz|scrap|strategi|swot|concurent|oportunitat|compar|recomand|critica|combate)\b/i.test(norm);
 
@@ -448,10 +451,8 @@ async function tryResolveLibraryOrLawQuery(
         actions: [],
       };
     }
-    return {
-      reply: `${res.error || `Nu am putut extrage articolul ${lawCmd.article} din ${res.baseLaw.short}.`} Sursă oficială: ${res.sourceUrl}`,
-      actions: [],
-    };
+    // Portalul nu a răspuns sau articolul nu s-a găsit: lăsăm modelul (cu căutare) să răspundă, fără erori tehnice brute.
+    return null;
   }
 
   const apsCmd = parseLibraryCommand(rawMessage);
@@ -504,10 +505,7 @@ async function tryResolveLibraryOrLawQuery(
         actions: [],
       };
     }
-    return {
-      reply: `${res.law.title} — ${res.law.about}\n${res.error || ""} Sursă oficială: ${res.sourceUrl}`,
-      actions: [],
-    };
+    return null; // fără text oficial disponibil: răspunde modelul, cu sursa oficială
   }
 
   if (
@@ -781,7 +779,7 @@ const delegateToAgencyToolDecl: FunctionDeclaration = {
 const performAppActionsToolDecl: FunctionDeclaration = {
   name: "perform_app_actions",
   description:
-    "Execută acțiuni operaționale în aplicație (add_task, complete_task, add_reminder, add_routine, save_memory, delete_memory, request_device_access, hunter_save_company, hunter_update_prospect, module_note, module_add_step, module_complete_step, open_module) și oferă răspunsul vocal.",
+    "Execută acțiuni operaționale în aplicație (add_task, complete_task, add_reminder, add_routine, save_memory, delete_memory, request_device_access, hunter_save_company, hunter_update_prospect, module_note, module_add_step, module_complete_step, open_module, clear_chat, restore_chat) și oferă răspunsul vocal.",
   parameters: {
     type: Type.OBJECT,
     properties: {
@@ -3178,6 +3176,7 @@ async function startServer() {
       getSystemInstruction(assistantName) +
       `\n\nPlaybook activ:\n${selectRelevantSkillsText("strategie audit invatare")}` +
       "\n\nCompetențe: pentru o sarcină de lucru (ofertă, contract, achiziții, Hunter, mesaj delicat, analiză, document), cheamă întâi find_skill și urmează regulile primite. Pentru Hunter (firme, prospecți, „unde am rămas cu…”), cheamă get_hunter_status. Pentru celelalte module și pentru briefingul de dimineață, cheamă get_modules_status (și get_hunter_status la briefing). Când o acțiune cere confirmare (ștergere, acces la date de pe telefon), spune pe scurt ce urmează și cere un „da” sau „nu”; nu confirma tu: aplicația ascultă răspunsul, execută și îți trimite rezultatul, pe care îl spui în una-două propoziții." +
+      "\n\nOnestitate despre ce poți face: nu spune că ai făcut, integrat sau activat ceva dacă nu ai chemat efectiv o unealtă care a reușit (nu există „integrat la nivel conceptual”). Dacă aplicația nu are o funcție, spune clar „asta nu pot face încă” și ce poate face utilizatorul. Mesajele scrise de utilizator în chat în timpul sesiunii îți ajung ca text de la utilizator: tratează-le ca atare. Nu nega mesaje sau texte pe care utilizatorul spune că le vede pe ecran; spune ce ai primit tu și că poate fi o problemă a aplicației. Folosește acțiunile module_* și open_module doar pentru modulele Access Power reale, nu pentru prompturi sau documente. Răspunde în română, dacă utilizatorul nu cere altă limbă." +
       (mode === "translate"
         ? ""
         : renderStyleForPrompt(
@@ -3261,7 +3260,7 @@ async function startServer() {
           }
         } else if (payload.type === "text" && mode !== "translate" && typeof payload.text === "string") {
           // Mesaj de la aplicație (ex. rezultatul unei confirmări vocale), ca modelul să-l spună.
-          const safe = guardUntrustedContent(payload.text.slice(0, 2000), "ws_context", 2000).safeText;
+          const safe = guardUntrustedContent(payload.text.slice(0, 8000), "ws_context", 8000).safeText;
           try {
             liveSession?.sendClientContent({ turns: [{ role: "user", parts: [{ text: safe }] }], turnComplete: true });
           } catch (e) {
@@ -3351,6 +3350,15 @@ async function startServer() {
             },
             systemInstruction: baseSystemInstruction,
             tools: [{ functionDeclarations: LIVE_NON_BLOCKING_TOOLS }],
+            // Pe difuzorul telefonului, ecoul vocii agentului îl întrerupea la jumătatea frazei:
+            // începutul vorbirii se detectează mai greu, iar o pauză scurtă nu mai taie fraza.
+            realtimeInputConfig: {
+              automaticActivityDetection: {
+                startOfSpeechSensitivity: StartSensitivity.START_SENSITIVITY_LOW,
+                prefixPaddingMs: 200,
+                silenceDurationMs: 700,
+              },
+            },
           },
           callbacks: {
             onmessage: (message: any) => {
@@ -3365,7 +3373,9 @@ async function startServer() {
                     "gemini-live-session"
                   );
                 }
-                if (part.text) {
+                // Sesiunea e doar audio: cuvintele rostite vin prin outputTranscription. Textul din „parts”
+                // e gândirea internă a modelului (uneori în altă limbă) și nu se arată utilizatorului.
+                if (part.text && false) {
                   clientWs.send(JSON.stringify({ text: part.text }));
                   trackAi(
                     mode === "translate" ? "gemini-4-live-translate" : "gemini-4-live",

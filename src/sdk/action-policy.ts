@@ -20,6 +20,8 @@ const SAFE: ReadonlySet<string> = new Set([
   "module_add_step",
   "module_complete_step",
   "open_module", // deschide adresa salvată a modulului, nimic altceva
+  "clear_chat", // golește conversația de pe ecran; se poate readuce cu restore_chat
+  "restore_chat",
 ]);
 
 /** Acțiuni care cer confirmarea explicită a utilizatorului. */
@@ -61,6 +63,10 @@ export function describeAction(action: AgentAction): string {
       return `adaug în Hunter firma „${action.title || action.cui}”`;
     case "hunter_update_prospect":
       return `actualizez în Hunter firma „${action.title || action.cui}”${action.stage ? ` (etapa: ${action.stage})` : ""}`;
+    case "clear_chat":
+      return "golesc conversația de pe ecran";
+    case "restore_chat":
+      return "readuc conversația golită";
     case "open_module":
       return `deschid ${action.title}${action.value === "admin" ? " (administrarea)" : ""}`;
     case "module_note":

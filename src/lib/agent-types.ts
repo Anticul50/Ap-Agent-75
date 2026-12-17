@@ -100,6 +100,8 @@ export interface AgentAction {
     | "module_add_step"
     | "module_complete_step"
     | "open_module"
+    | "clear_chat"
+    | "restore_chat"
     | "request_device_access";
   title?: string;
   category?: "Muncă" | "Personal" | "Sănătate" | "Sistem";

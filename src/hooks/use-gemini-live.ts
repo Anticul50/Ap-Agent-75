@@ -649,7 +649,7 @@ export function useGeminiLive({
   const sendLiveText = useCallback((text: string) => {
     try {
       if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN && text.trim()) {
-        wsRef.current.send(JSON.stringify({ type: "text", text: text.slice(0, 2000) }));
+        wsRef.current.send(JSON.stringify({ type: "text", text: text.slice(0, 8000) }));
         return true;
       }
     } catch {}

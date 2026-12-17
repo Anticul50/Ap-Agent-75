@@ -466,6 +466,8 @@ export default function App() {
   const liveConfirmTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const sendLiveTextRef = useRef<((t: string) => boolean) | null>(null);
   const [bargeIn, setBargeIn] = useState(() => bargeInEnabled());
+  const messagesRef = useRef<ChatMessage[]>([]);
+  messagesRef.current = messages;
   const [pendingOpen, setPendingOpen] = useState<{ name: string; url: string } | null>(null);
   const runActionsNow = (actions: AgentAction[]): string[] => {
     if (!Array.isArray(actions) || actions.length === 0) return [];
@@ -571,6 +573,22 @@ export default function App() {
         memChanged = true;
         summaries.push(`✓ Șters din memorie: ${act.key}${removedIds.size > 1 ? ` (${removedIds.size} intrări)` : ""}`);
         appendJournal("voice_delete_memory", act.key);
+      } else if (act.type === "clear_chat") {
+        try {
+          localStorage.setItem("ap_chat_archive_v1", JSON.stringify(messagesRef.current.slice(-200)));
+        } catch {}
+        setTimeout(() => setMessages([]), 1500); // după ce se vede confirmarea
+        summaries.push("✓ Golesc conversația de pe ecran (o pot readuce: „readu conversația”)");
+      } else if (act.type === "restore_chat") {
+        try {
+          const saved = JSON.parse(localStorage.getItem("ap_chat_archive_v1") || "[]");
+          if (Array.isArray(saved) && saved.length) {
+            setMessages(saved);
+            summaries.push("✓ Am readus conversația");
+          } else summaries.push("✗ Nu am o conversație golită de readus");
+        } catch {
+          summaries.push("✗ Nu am putut readuce conversația");
+        }
       } else if (act.type === "open_module") {
         const mod = findModule(String(act.title || ""));
         const target = act.value === "admin" ? "admin" : "app";
@@ -1467,6 +1485,13 @@ export default function App() {
     };
     if (isOffline()) {
       queueOffline();
+      return;
+    }
+
+    // În timpul unei sesiuni Gemini Live, ce scrii merge chiar în sesiune, ca Live să vadă mesajul.
+    if (liveActive && activeAttachments.length === 0 && sendLiveTextRef.current?.(cleanText)) {
+      // Mesajul tău e deja în conversație; răspunsul vine prin voce și transcrierea Live.
+      appendJournal("live_text", cleanText.slice(0, 120));
       return;
     }
 
