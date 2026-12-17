@@ -638,12 +638,13 @@ export function useAgentVoice({
   };
 
   /**
-   * Ascultă cât timp agentul vorbește (doar în conversația continuă). Dacă utilizatorul vorbește
+   * Ascultă cât timp agentul vorbește. Dacă utilizatorul vorbește
    * peste agent mai mult de BARGE_IN_MIN_SPEECH_MS, redarea se oprește. Pragul se calibrează
    * în primele 400 ms pe ecoul rămas după anularea ecoului din browser.
    */
   const startBargeMonitor = async () => {
-    if (!continuousConversationRef.current || bargeStreamRef.current || externalMicBusyRef.current) return;
+    // Întreruperea prin voce: în conversația continuă mereu; altfel, dacă e pornită în Setări → Voce (implicit da).
+    if ((!continuousConversationRef.current && !bargeInEnabled()) || bargeStreamRef.current || externalMicBusyRef.current) return;
     if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) return;
     const runAtStart = speechRunIdRef.current;
     let stream: MediaStream;
@@ -1791,4 +1792,19 @@ export function useAgentVoice({
     toggleSpeaking,
     stopSpeaking,
   };
+}
+
+/** „Mă poți întrerupe vorbind” (Setări → Voce). Implicit pornit; se oprește dacă agentul se întrerupe singur din ecoul difuzorului. */
+export function bargeInEnabled(): boolean {
+  try {
+    return localStorage.getItem("ap_barge_in_v1") !== "0";
+  } catch {
+    return true;
+  }
+}
+
+export function setBargeInEnabled(on: boolean): void {
+  try {
+    localStorage.setItem("ap_barge_in_v1", on ? "1" : "0");
+  } catch {}
 }

@@ -1,5 +1,7 @@
 import React from "react";
 import { FeedbackBox } from "./FeedbackBox";
+import { RuleSuggestion } from "./RuleSuggestion";
+import { looksLikeStandingRule, ruleTextFrom } from "../sdk/correction-detect";
 import { Check, ExternalLink, FileText, Film, Image as ImageIcon, Mic, Radio, Send, Shield, Volume2, VolumeX } from "lucide-react";
 
 export interface ChatMessage {
@@ -15,6 +17,8 @@ export interface ChatMessage {
   skillsUsed?: string[];
   /** Transparența motorului (Constituția, Art. 48): cine a răspuns, refuzuri, reluări. */
   engineNote?: string;
+  /** Regulă de durată propusă din mesajul utilizatorului („de acum…”, „nu mai…”). */
+  ruleSuggestion?: string;
   attachments?: Array<{ id: string; name: string; kind: string; detectedFormat: string }>;
 }
 
@@ -195,6 +199,14 @@ export function AgentChat({
               {m.skillsUsed && m.skillsUsed.length > 0 && (
                 <p className="text-[11px] text-purple-300/70 mt-1">Competențe folosite: {m.skillsUsed.join(", ")}</p>
               )}
+              {m.role === "model" &&
+                (() => {
+                  // Și pentru voce: dacă mesajul tău de dinainte era o regulă de durată, propunem s-o reținem.
+                  const prev = mi > 0 ? messages[mi - 1] : undefined;
+                  const suggestion =
+                    m.ruleSuggestion || (prev?.role === "user" && looksLikeStandingRule(prev.text) ? ruleTextFrom(prev.text) : "");
+                  return suggestion && mi === messages.length - 1 ? <RuleSuggestion initial={suggestion} /> : null;
+                })()}
               {m.role === "model" && mi > 0 && (
                 <FeedbackBox
                   request={[...messages.slice(0, mi)].reverse().find((x) => x.role === "user")?.text || ""}

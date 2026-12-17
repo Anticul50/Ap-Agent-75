@@ -15,6 +15,7 @@ import { startAutoSync } from "./lib/state-sync";
 import { OFFLINE_CAPABILITIES, drainQueue, enqueueRequest, isNetworkError, isOffline, loadQueue } from "./lib/offline-queue";
 import { LearningSettings } from "./components/LearningSettings";
 import { ConstitutionSettings } from "./components/ConstitutionSettings";
+import { looksLikeStandingRule, ruleTextFrom } from "./sdk/correction-detect";
 import { getAmendments, logRefusalIfAny } from "./sdk/constitution-prefs";
 import { ModulesView } from "./components/ModulesView";
 import { VOICE_LIVE_ONLY } from "./voice-hybrid/voice-mode";
@@ -29,7 +30,7 @@ import {
   AlertCircle, Menu, X, Cpu, Globe, BookMarked, Share2,
   MessageSquare, CheckSquare, Mail, Bell, Smartphone, Languages, Play
 } from "lucide-react";
-import { useAgentVoice } from "./hooks/use-agent-voice";
+import { useAgentVoice, bargeInEnabled, setBargeInEnabled } from "./hooks/use-agent-voice";
 import { useGeminiLive } from "./hooks/use-gemini-live";
 import { AgentChat, type ChatMessage } from "./components/AgentChat";
 import { requestPhoneResourceAccess, type DeviceResourceType } from "./lib/device-bridge";
@@ -463,6 +464,7 @@ export default function App() {
   const liveUserBufRef = useRef("");
   const liveConfirmTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const sendLiveTextRef = useRef<((t: string) => boolean) | null>(null);
+  const [bargeIn, setBargeIn] = useState(() => bargeInEnabled());
   const [pendingOpen, setPendingOpen] = useState<{ name: string; url: string } | null>(null);
   const runActionsNow = (actions: AgentAction[]): string[] => {
     if (!Array.isArray(actions) || actions.length === 0) return [];
@@ -1490,6 +1492,7 @@ export default function App() {
 
       logRefusalIfAny(cleanText, data.notes, data.provider);
       const modelMsg: ChatMessage = {
+        ruleSuggestion: looksLikeStandingRule(cleanText) ? ruleTextFrom(cleanText) : undefined,
         id: (Date.now() + 1).toString(),
         role: "model",
         text: reply,
@@ -3191,6 +3194,25 @@ export default function App() {
                 <div className="flex items-center justify-between pt-2 border-t border-purple-900/40">
                   <span className="text-sm font-medium">Răspuns vocal automat (TTS)</span>
                   <input type="checkbox" aria-label="Răspuns vocal automat (TTS)" checked={autoSpeak} onChange={(e) => setAutoSpeak(e.target.checked)} className="accent-purple-600 w-5 h-5" />
+                </div>
+              )}
+
+              {!VOICE_LIVE_ONLY && settingsSection === "voice" && (
+                <div className="flex items-center justify-between pt-2 border-t border-purple-900/40">
+                  <div>
+                    <span className="text-sm font-medium">Mă poți întrerupe vorbind</span>
+                    <p className="text-xs text-purple-300/60">Când începi să vorbești peste agent, se oprește și te ascultă. Dacă se întrerupe singur din cauza difuzorului, oprește opțiunea sau folosește căști.</p>
+                  </div>
+                  <input
+                    type="checkbox"
+                    aria-label="Mă poți întrerupe vorbind"
+                    checked={bargeIn}
+                    onChange={(e) => {
+                      setBargeInEnabled(e.target.checked);
+                      setBargeIn(e.target.checked);
+                    }}
+                    className="accent-purple-600 w-5 h-5"
+                  />
                 </div>
               )}
 
