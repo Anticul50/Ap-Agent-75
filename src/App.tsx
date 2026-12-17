@@ -18,6 +18,8 @@ import { ConstitutionSettings } from "./components/ConstitutionSettings";
 import { AccessKeySettings } from "./components/AccessKeySettings";
 import { grantsSummary, isGranted, recordGrant } from "./lib/device-grants";
 import { VoiceDiagnostics } from "./components/VoiceDiagnostics";
+import { WorkPanel } from "./components/WorkPanel";
+import { startWork } from "./lib/work-client";
 import { DeviceGrantsSettings } from "./components/DeviceGrantsSettings";
 import { looksLikeStandingRule, ruleTextFrom } from "./sdk/correction-detect";
 import { getAmendments, logRefusalIfAny } from "./sdk/constitution-prefs";
@@ -576,6 +578,16 @@ export default function App() {
         memChanged = true;
         summaries.push(`✓ Șters din memorie: ${act.key}${removedIds.size > 1 ? ` (${removedIds.size} intrări)` : ""}`);
         appendJournal("voice_delete_memory", act.key);
+      } else if (act.type === "start_work") {
+        const goal = String(act.value || act.title || "").trim();
+        if (goal.length < 5) {
+          summaries.push("✗ Nu e clar ce trebuie lucrat");
+        } else {
+          summaries.push(`✓ Mă ocup în fundal: ${act.title || goal.slice(0, 60)} (vezi „Lucru în fundal” pe Acasă)`);
+          void startWork(goal, act.title).then((r) => {
+            if (!r.ok) setVoiceError(`Nu am putut porni lucrul: ${r.error}`);
+          });
+        }
       } else if (act.type === "clear_chat") {
         try {
           localStorage.setItem("ap_chat_archive_v1", JSON.stringify(messagesRef.current.slice(-200)));
@@ -2607,6 +2619,26 @@ export default function App() {
                 </section>
               )}
             </div>
+
+            <WorkPanel
+              onDone={(job) => {
+                setMessages((prev) => [
+                  ...prev,
+                  {
+                    id: `${Date.now()}-work`,
+                    role: "model",
+                    text:
+                      job.state === "done"
+                        ? `Gata: ${job.title}\n\n${job.result || ""}${
+                            job.sources.length ? `\n\nSurse:\n${job.sources.map((s, i) => `[${i + 1}] ${s.title} — ${s.url}`).join("\n")}` : ""
+                          }`
+                        : `Nu am putut termina „${job.title}”: ${job.error || "eroare necunoscută"}`,
+                    engineNote: job.state === "done" ? `Lucru în fundal · ${job.verification || ""}` : "Lucru în fundal",
+                    timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+                  },
+                ]);
+              }}
+            />
 
             {pendingOpen && (
               <a

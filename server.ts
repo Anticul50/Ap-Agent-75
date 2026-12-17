@@ -37,6 +37,8 @@ import { SKILL_CATALOG, publicCatalog, registerFileSkills, renderSkillsForPrompt
 import { loadSkillsFromDir } from "./src/sdk/skills-loader.server";
 import { renderPreferencesForPrompt } from "./src/sdk/preferences-profile";
 import { renderAmendmentsForPrompt } from "./src/sdk/constitution-prefs";
+import { newJob, runJob, type LlmOptions, type WorkJob, type WorkSource } from "./src/sdk/deep-work";
+import { safeFetchPage } from "./src/lib/safe-fetch.server";
 import { renderStyleForPrompt, resolveStyle } from "./src/sdk/response-styles";
 import { accessGuard, accessKeyConfigured, keyMatches } from "./src/lib/access-guard.server";
 import {
@@ -238,7 +240,7 @@ const ROUTER_JSON_FORMAT = `
 
 Răspunde DOAR cu un obiect JSON valid, fără alt text: {"reply": "...", "actions": [...]}.
 - "reply": răspunsul tău în română, după regulile de mai sus.
-- "actions": listă (de obicei goală). Tipuri permise: add_task {title, category, priority, dueDate}, complete_task {title}, add_reminder {title, remindAt "YYYY-MM-DDTHH:mm" ora locală, repeat once|daily|weekdays}, add_routine {title, triggerTime "HH:mm", days, prompt}, save_memory {key, value, memoryType}, delete_memory {key}, request_device_access {resource contacts|location|clipboard|files}, hunter_save_company {title, cui}, hunter_update_prospect {title sau cui, stage identificat|calificat|contactat|discuție|ofertă|negociere|câștigat|pierdut, nextStep, nextDate "YYYY-MM-DD", note}, module_note {title modulul, note}, module_add_step {title modulul, nextStep, nextDate}, module_complete_step {title modulul, nextStep}, open_module {title modulul, value \"admin\" opțional}, clear_chat {}, restore_chat {}.
+- "actions": listă (de obicei goală). Tipuri permise: add_task {title, category, priority, dueDate}, complete_task {title}, add_reminder {title, remindAt "YYYY-MM-DDTHH:mm" ora locală, repeat once|daily|weekdays}, add_routine {title, triggerTime "HH:mm", days, prompt}, save_memory {key, value, memoryType}, delete_memory {key}, request_device_access {resource contacts|location|clipboard|files}, hunter_save_company {title, cui}, hunter_update_prospect {title sau cui, stage identificat|calificat|contactat|discuție|ofertă|negociere|câștigat|pierdut, nextStep, nextDate "YYYY-MM-DD", note}, module_note {title modulul, note}, module_add_step {title modulul, nextStep, nextDate}, module_complete_step {title modulul, nextStep}, open_module {title modulul, value \"admin\" opțional}, start_work {title, value obiectivul complet}, clear_chat {}, restore_chat {}.
 - Propune acțiuni doar când utilizatorul le cere sau sunt clar utile. Nu inventa alte tipuri.
 - Tu nu ai căutare web în acest pas, dar sistemul are. Dacă răspunsul cere informații de pe internet, actuale sau verificate online, NU spune că nu poți naviga: răspunde exact {"reply": "__NEED_WEB__", "actions": []}.`;
 
@@ -256,7 +258,7 @@ Cum ești:
 - Nu transformi dialogul în rapoarte. Redactezi documente doar când ți se cer.
 - Nu inventezi date ca să umpli golurile: spui ce știi, ce presupui și ce trebuie verificat.
 
-${CONSTITUTION_KERNEL}`;
+${CONSTITUTION_KERNEL}\n\nSarcini mari (raport, analiză cu surse, comparație, plan detaliat, document lung, cercetare pe mai multe surse, citirea unor linkuri date): nu răspunde din prima, superficial. Folosește acțiunea start_work cu obiectivul complet (tot contextul și linkurile din mesaj) și spune într-o propoziție că te ocupi și că anunți când e gata. Întrebările scurte și conversația le rezolvi direct.`;
 
 const AGENT_RESPONSE_SCHEMA = {
   type: Type.OBJECT,
@@ -273,7 +275,7 @@ const AGENT_RESPONSE_SCHEMA = {
         properties: {
           type: {
             type: Type.STRING,
-            description: "Una dintre: add_task, complete_task, add_reminder, add_routine, save_memory, delete_memory, request_device_access, hunter_save_company (adaugă o firmă în lista de prospecți Hunter: title = numele, cui opțional), hunter_update_prospect (actualizează o firmă din Hunter: title sau cui, stage, nextStep, nextDate, note), module_note (title = modulul AP, note), module_add_step (title = modulul, nextStep, nextDate opțional), module_complete_step (title = modulul, nextStep = pasul de bifat), open_module (title = modulul; value = admin pentru redacție/administrare; deschide adresa salvată în dosar), clear_chat (golește conversația/caseta de transcriere de pe ecran), restore_chat (o readuce)",
+            description: "Una dintre: add_task, complete_task, add_reminder, add_routine, save_memory, delete_memory, request_device_access, hunter_save_company (adaugă o firmă în lista de prospecți Hunter: title = numele, cui opțional), hunter_update_prospect (actualizează o firmă din Hunter: title sau cui, stage, nextStep, nextDate, note), module_note (title = modulul AP, note), module_add_step (title = modulul, nextStep, nextDate opțional), module_complete_step (title = modulul, nextStep = pasul de bifat), open_module (title = modulul; value = admin pentru redacție/administrare; deschide adresa salvată în dosar), start_work (lucru atent în fundal pentru sarcini mari: title = scurt, value = obiectivul complet, cu tot contextul și linkurile), clear_chat (golește conversația/caseta de transcriere de pe ecran), restore_chat (o readuce)",
           },
           title: {
             type: Type.STRING,
@@ -779,7 +781,7 @@ const delegateToAgencyToolDecl: FunctionDeclaration = {
 const performAppActionsToolDecl: FunctionDeclaration = {
   name: "perform_app_actions",
   description:
-    "Execută acțiuni operaționale în aplicație (add_task, complete_task, add_reminder, add_routine, save_memory, delete_memory, request_device_access, hunter_save_company, hunter_update_prospect, module_note, module_add_step, module_complete_step, open_module, clear_chat, restore_chat) și oferă răspunsul vocal.",
+    "Execută acțiuni operaționale în aplicație (add_task, complete_task, add_reminder, add_routine, save_memory, delete_memory, request_device_access, hunter_save_company, hunter_update_prospect, module_note, module_add_step, module_complete_step, open_module, start_work, clear_chat, restore_chat) și oferă răspunsul vocal.",
   parameters: {
     type: Type.OBJECT,
     properties: {
@@ -1840,6 +1842,142 @@ app.post("/api/media/ingest", (req, res) => {
   const added = registerFileSkills(fileSkills);
   console.log(`[competențe] ${added} din dosarul skills/` + (skillErrors.length ? `; ignorate: ${skillErrors.join("; ")}` : ""));
 }
+
+// ── Lucru în fundal („creierul lent”): sarcini mari, în pași, cu verificare ──
+const WORK_FILE = path.join(process.cwd(), ".ap-agent-data", "work-jobs.json");
+const workJobs = new Map<string, WorkJob>();
+let workSaveTimer: ReturnType<typeof setTimeout> | null = null;
+void (async () => {
+  try {
+    const list = JSON.parse(await fs.readFile(WORK_FILE, "utf8"));
+    for (const j of Array.isArray(list) ? list : []) {
+      // O sarcină rămasă „în lucru” la repornirea serverului nu mai continuă.
+      if (j.state === "running") Object.assign(j, { state: "failed", error: "Serverul a repornit în timpul lucrului. Pornește sarcina din nou.", phase: "Oprit" });
+      workJobs.set(j.id, j);
+    }
+  } catch {
+    /* prima pornire */
+  }
+})();
+function saveWorkJobs() {
+  if (workSaveTimer) clearTimeout(workSaveTimer);
+  workSaveTimer = setTimeout(async () => {
+    try {
+      const list = Array.from(workJobs.values()).sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1)).slice(0, 30);
+      await fs.mkdir(path.dirname(WORK_FILE), { recursive: true });
+      await fs.writeFile(WORK_FILE, JSON.stringify(list));
+    } catch (e) {
+      console.warn("[lucru] nu pot salva sarcinile:", e);
+    }
+  }, 500);
+}
+
+/** Modelul pentru lucrul atent: același Gemini, dar cu gândire profundă și timp mai lung. */
+async function deepLlm(prompt: string, opts: LlmOptions = {}): Promise<{ text: string; sources?: WorkSource[] }> {
+  if (!process.env.GEMINI_API_KEY) throw new Error("Lipsește GEMINI_API_KEY.");
+  const guard = defaultBudgetGuard.canSpend(0.05);
+  if (!guard.allowed) throw new Error("S-a atins limita de cost stabilită.");
+  const config: Record<string, any> = {};
+  if (opts.system) config.systemInstruction = opts.system;
+  if (opts.json) config.responseMimeType = "application/json";
+  if (opts.search) config.tools = [{ googleSearch: {} }];
+  let lastErr: any = null;
+  for (const model of ["gemini-4-hydrogen", "gemini-3.5-flash-lite"]) {
+    const cfg = { ...config, ...(model.startsWith("gemini-4-") ? { thinkingConfig: { thinkingLevel: ThinkingLevel.HIGH } } : {}) };
+    try {
+      const resp: any = await withTimeout(ai.models.generateContent({ model, contents: prompt, config: cfg }), opts.timeoutMs || 90000, `deep-${model}`);
+      trackAi(model, geminiUsage(resp), "text");
+      const sources: WorkSource[] = [];
+      for (const ch of resp.candidates?.[0]?.groundingMetadata?.groundingChunks || []) {
+        if (ch?.web?.uri) sources.push({ title: ch.web.title || ch.web.uri, url: ch.web.uri });
+      }
+      const text = String(resp.text || "").trim();
+      if (!text) throw new Error("Răspuns gol.");
+      return { text, sources };
+    } catch (e) {
+      lastErr = e;
+    }
+  }
+  throw lastErr || new Error("Niciun model nu a răspuns.");
+}
+
+async function deepReadUrl(url: string): Promise<{ title: string; text: string }> {
+  const page = await safeFetchPage(url);
+  if (page.pdf) {
+    const resp: any = await withTimeout(
+      ai.models.generateContent({
+        model: "gemini-3.5-flash-lite",
+        contents: [
+          {
+            role: "user",
+            parts: [
+              { inlineData: { mimeType: "application/pdf", data: page.pdf.toString("base64") } },
+              { text: "Extrage textul acestui PDF (fără comentarii), păstrând titlurile, articolele și numerotarea." },
+            ],
+          },
+        ],
+      }),
+      90000,
+      "deep-pdf"
+    );
+    trackAi("gemini-3.5-flash-lite", geminiUsage(resp), "text");
+    return { title: page.title, text: String(resp.text || "") };
+  }
+  return { title: page.title, text: page.text || "" };
+}
+
+async function startWorkJob(input: { goal: string; title?: string; preferences?: unknown; constitutionAmendments?: unknown; disabledSkills?: string[]; enabledSkills?: string[] }): Promise<WorkJob> {
+  const goal = sanitizeForAi(String(input.goal || "")).sanitizedText.slice(0, 6000);
+  const job = newJob(goal, input.title);
+  workJobs.set(job.id, job);
+  saveWorkJobs();
+  const skills = await selectSkillsForTurn(goal, {
+    disabled: input.disabledSkills || [],
+    enabled: input.enabledSkills || [],
+    limit: 3,
+    rank: (q, texts) => rankTextsBySense(q, texts, (t) => embedTextCached(t, "skills-sense")),
+  }).catch(() => []);
+  const baseSystem =
+    `Ești AP Agent în modul de lucru atent: lucrezi o sarcină mare pentru proprietarul tău, în română, cu rigoare.\n${CONSTITUTION_KERNEL}` +
+    renderAmendmentsForPrompt(input.constitutionAmendments) +
+    renderPreferencesForPrompt(input.preferences) +
+    (skills.length ? `\n\nCompetențe pentru această sarcină:\n${renderSkillsForPrompt(skills)}` : "");
+  void runJob(job, {
+    llm: deepLlm,
+    readUrl: deepReadUrl,
+    baseSystem,
+    onUpdate: () => saveWorkJobs(),
+  }).then(() => saveWorkJobs());
+  return job;
+}
+
+app.post("/api/work", async (req, res) => {
+  const goal = typeof req.body?.goal === "string" ? req.body.goal.trim() : "";
+  if (goal.length < 5) return res.status(400).json({ error: "Spune ce trebuie lucrat." });
+  if (Array.from(workJobs.values()).filter((j) => j.state === "running").length >= 3) {
+    return res.status(429).json({ error: "Lucrez deja la 3 sarcini; așteaptă să se termine una." });
+  }
+  const job = await startWorkJob({
+    goal,
+    title: typeof req.body?.title === "string" ? req.body.title : undefined,
+    preferences: req.body?.preferences,
+    constitutionAmendments: req.body?.constitutionAmendments,
+    disabledSkills: Array.isArray(req.body?.disabledSkills) ? req.body.disabledSkills.map(String) : [],
+    enabledSkills: Array.isArray(req.body?.enabledSkills) ? req.body.enabledSkills.map(String) : [],
+  });
+  res.json({ job });
+});
+
+app.get("/api/work", (_req, res) => {
+  const list = Array.from(workJobs.values()).sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1)).slice(0, 20);
+  res.json({ jobs: list });
+});
+
+app.delete("/api/work/:id", (req, res) => {
+  workJobs.delete(req.params.id);
+  saveWorkJobs();
+  res.json({ ok: true });
+});
 
 // Constituția (pentru Setări → Constituția): textul complet și rezumatul operativ folosit la fiecare cerere.
 app.get("/api/constitution", async (_req, res) => {
@@ -2964,6 +3102,20 @@ const findSkillToolDecl: FunctionDeclaration = {
   },
 };
 
+const startWorkToolDecl: FunctionDeclaration = {
+  name: "start_work",
+  description:
+    "Pornește lucrul atent în fundal pentru o sarcină mare (raport, analiză cu surse, comparație, plan detaliat, citirea unor linkuri). Lucrează în pași, verifică și pune rezultatul în aplicație când e gata. Spune utilizatorului pe scurt că te ocupi.",
+  parameters: {
+    type: Type.OBJECT,
+    properties: {
+      title: { type: Type.STRING, description: "Titlu scurt, în română." },
+      goal: { type: Type.STRING, description: "Obiectivul complet, cu tot contextul și linkurile spuse sau scrise de utilizator." },
+    },
+    required: ["goal"],
+  },
+};
+
 const getModulesStatusToolDecl: FunctionDeclaration = {
   name: "get_modules_status",
   description:
@@ -2992,6 +3144,7 @@ const LIVE_NON_BLOCKING_TOOLS: FunctionDeclaration[] = [
   findSkillToolDecl,
   getHunterStatusToolDecl,
   getModulesStatusToolDecl,
+  startWorkToolDecl,
 ].map((decl) => ({
   ...decl,
   behavior: Behavior.NON_BLOCKING,
@@ -3057,6 +3210,19 @@ async function executeLiveToolCalls(functionCalls: any[], clientWs: WebSocket, d
               ? { skills: renderSkillsForPrompt(skills) }
               : { skills: "", note: "Nicio competență anume: răspunde normal." },
           };
+        }
+        if (fc.name === "start_work") {
+          try {
+            const job = await startWorkJob({
+              goal: String(args.goal || ""),
+              title: typeof args.title === "string" ? args.title : undefined,
+              disabledSkills: device?.disabledSkills,
+              enabledSkills: device?.enabledSkills,
+            });
+            return { id: fc.id, name: fc.name, response: { started: true, title: job.title, note: "Lucrez în fundal; rezultatul apare în aplicație, la „Lucru în fundal”." } };
+          } catch (e: any) {
+            return { id: fc.id, name: fc.name, response: { started: false, error: String(e?.message || e) } };
+          }
         }
         if (fc.name === "get_modules_status") {
           const text = (device?.modulesContext || "").slice(0, 3000);
@@ -3175,7 +3341,7 @@ async function startServer() {
     const baseSystemInstruction =
       getSystemInstruction(assistantName) +
       `\n\nPlaybook activ:\n${selectRelevantSkillsText("strategie audit invatare")}` +
-      "\n\nCompetențe: pentru o sarcină de lucru (ofertă, contract, achiziții, Hunter, mesaj delicat, analiză, document), cheamă întâi find_skill și urmează regulile primite. Pentru Hunter (firme, prospecți, „unde am rămas cu…”), cheamă get_hunter_status. Pentru celelalte module și pentru briefingul de dimineață, cheamă get_modules_status (și get_hunter_status la briefing). Când o acțiune cere confirmare (ștergere, acces la date de pe telefon), spune pe scurt ce urmează și cere un „da” sau „nu”; nu confirma tu: aplicația ascultă răspunsul, execută și îți trimite rezultatul, pe care îl spui în una-două propoziții." +
+      "\n\nCompetențe: pentru o sarcină de lucru (ofertă, contract, achiziții, Hunter, mesaj delicat, analiză, document), cheamă întâi find_skill și urmează regulile primite. Pentru Hunter (firme, prospecți, „unde am rămas cu…”), cheamă get_hunter_status. Pentru celelalte module și pentru briefingul de dimineață, cheamă get_modules_status (și get_hunter_status la briefing). Pentru sarcini mari (raport, analiză cu surse, prompt elaborat, plan detaliat, citirea unor linkuri) cheamă start_work cu obiectivul complet, în loc să improvizezi un răspuns scurt. Când o acțiune cere confirmare (ștergere, acces la date de pe telefon), spune pe scurt ce urmează și cere un „da” sau „nu”; nu confirma tu: aplicația ascultă răspunsul, execută și îți trimite rezultatul, pe care îl spui în una-două propoziții." +
       `\n\nCompetențele tale (${SKILL_CATALOG.length}; pentru fiecare sarcină de lucru cheamă find_skill, care alege 1–2 potrivite; nu le aplici pe toate deodată): ${SKILL_CATALOG.map((sk) => sk.name).join("; ")}.` +
       "\n\nOnestitate despre ce poți face: nu spune că ai făcut, integrat sau activat ceva dacă nu ai chemat efectiv o unealtă care a reușit (nu există „integrat la nivel conceptual”). Dacă aplicația nu are o funcție, spune clar „asta nu pot face încă” și ce poate face utilizatorul. Mesajele scrise de utilizator în chat în timpul sesiunii îți ajung ca text de la utilizator: tratează-le ca atare. Nu nega mesaje sau texte pe care utilizatorul spune că le vede pe ecran; spune ce ai primit tu și că poate fi o problemă a aplicației. Folosește acțiunile module_* și open_module doar pentru modulele Access Power reale, nu pentru prompturi sau documente. Răspunde în română, dacă utilizatorul nu cere altă limbă." +
       (mode === "translate"

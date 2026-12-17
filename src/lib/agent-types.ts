@@ -100,6 +100,7 @@ export interface AgentAction {
     | "module_add_step"
     | "module_complete_step"
     | "open_module"
+    | "start_work"
     | "clear_chat"
     | "restore_chat"
     | "request_device_access";
