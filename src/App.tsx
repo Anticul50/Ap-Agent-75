@@ -3117,6 +3117,7 @@ export default function App() {
                   ["assistant", "Asistent"],
                   ["style", "Stil"],
                   ["skills", "Competențe"],
+                  ["constitution", "Constituția"],
                 ] as const
               ).map(([id, label]) => (
                 <button
