@@ -4,6 +4,7 @@
  */
 
 import React, { useState, useEffect, useRef, useMemo } from "react";
+import { getDisabledSkills, setDisabledSkills } from "./sdk/skills-prefs";
 import { VOICE_LIVE_ONLY } from "./voice-hybrid/voice-mode";
 import { currentPlatform, inQuietHours, nativeOpenBatterySettings, nativeSetSpeaking, nativeStartListening, nativeStopListening, onNativeEvent } from "./platform/native-bridge";
 import { WebWakeListener } from "./voice-hybrid/background-wake-web";
@@ -108,7 +109,24 @@ export default function App() {
   const [autoSpeak, setAutoSpeak] = useState(true);
   const [isLoading, setIsLoading] = useState(false);
   const [showKeyboard, setShowKeyboard] = useState(false);
-  const [settingsSection, setSettingsSection] = useState<"assistant" | "voice" | "privacy">("voice");
+  const [settingsSection, setSettingsSection] = useState<"assistant" | "voice" | "privacy" | "skills">("voice");
+  // Competențe: catalogul vine de pe server; ce oprești rămâne pe dispozitiv.
+  const [skillCatalog, setSkillCatalog] = useState<Array<{ id: string; name: string; l0: string; l1: string; body: string; source: string }>>([]);
+  const [disabledSkills, setDisabledSkillsState] = useState<string[]>(() => getDisabledSkills());
+  useEffect(() => {
+    if (activeView !== "settings" || settingsSection !== "skills" || skillCatalog.length > 0) return;
+    fetch("/api/skills")
+      .then((r) => r.json())
+      .then((d) => setSkillCatalog(Array.isArray(d?.skills) ? d.skills : []))
+      .catch(() => {});
+  }, [activeView, settingsSection, skillCatalog.length]);
+  const toggleSkill = (id: string) => {
+    setDisabledSkillsState((prev) => {
+      const next = prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id];
+      setDisabledSkills(next);
+      return next;
+    });
+  };
   const [voiceSpeed, setVoiceSpeed] = useState(1);
   const [voiceNotice, setVoiceNotice] = useState("");
   // Acțiuni propuse de agent care așteaptă confirmarea utilizatorului (ștergeri, date de pe telefon…).
@@ -989,6 +1007,7 @@ export default function App() {
           routines,
           assistantName,
           includeAudio: autoSpeak,
+          disabledSkills,
           voiceName,
           clientTime: new Date().toISOString(),
           timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
@@ -1005,6 +1024,7 @@ export default function App() {
         audioBase64: data.audioBase64 || null,
         executedActions,
         sources: Array.isArray(data.sources) ? data.sources : [],
+        skillsUsed: Array.isArray(data.skills) ? data.skills : [],
         timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
       };
 
@@ -1080,6 +1100,7 @@ export default function App() {
           routines,
           history: messages.slice(-10).map((m) => ({ role: m.role, text: m.text })),
           includeAudio: autoSpeak,
+          disabledSkills,
         }),
       });
       const data = await res.json();
@@ -1484,6 +1505,7 @@ export default function App() {
                         { section: "voice", label: "Voce", Icon: Volume2 },
                         { section: "privacy", label: "Confidențialitate", Icon: Shield },
                         { section: "assistant", label: "Asistent", Icon: Settings },
+                        { section: "skills", label: "Competențe", Icon: Sparkles },
                       ] as const
                     ).map(({ section, label, Icon }) => {
                       const current = activeView === "settings" && settingsSection === section;
@@ -2344,13 +2366,15 @@ export default function App() {
             <div className="flex items-center justify-between border-b border-purple-900/30 pb-3">
               <div>
                 <h2 className="text-xl font-bold text-white">
-                  {settingsSection === "voice" ? "Setări: voce" : settingsSection === "privacy" ? "Setări: confidențialitate" : "Setări: asistent"}
+                  {settingsSection === "voice" ? "Setări: voce" : settingsSection === "privacy" ? "Setări: confidențialitate" : settingsSection === "skills" ? "Setări: competențe" : "Setări: asistent"}
                 </h2>
                 <p className="text-xs text-purple-300/70">
                   {settingsSection === "voice"
                     ? "Vocea, viteza, răspunsul vocal automat și conversația continuă"
                     : settingsSection === "privacy"
                     ? "Ce se maschează înainte să plece spre AI"
+                    : settingsSection === "skills"
+                    ? "Ce știe să facă AP Agent. La fiecare cerere alege 1–3 potrivite; restul nu costă nimic."
                     : "Nume, funcționare în fundal, gesturi și accesul la telefon"}
                 </p>
               </div>
@@ -2363,6 +2387,7 @@ export default function App() {
                   ["voice", "Voce"],
                   ["privacy", "Confidențialitate"],
                   ["assistant", "Asistent"],
+                  ["skills", "Competențe"],
                 ] as const
               ).map(([id, label]) => (
                 <button
@@ -2378,7 +2403,7 @@ export default function App() {
               ))}
             </div>
 
-            <div className={`bg-[#120f24] border border-purple-900/40 p-6 rounded-2xl flex flex-col gap-5 [&>*:first-child]:border-t-0 [&>*:first-child]:pt-0 ${settingsSection === "privacy" ? "hidden" : ""}`}>
+            <div className={`bg-[#120f24] border border-purple-900/40 p-6 rounded-2xl flex flex-col gap-5 [&>*:first-child]:border-t-0 [&>*:first-child]:pt-0 ${settingsSection === "privacy" || settingsSection === "skills" ? "hidden" : ""}`}>
               {settingsSection === "assistant" && (
                 <div className="flex flex-col gap-1.5">
                   <label className="text-xs font-semibold text-purple-200">Nume asistent în interfață</label>
@@ -2574,6 +2599,44 @@ export default function App() {
                 </div>
               )}
             </div>
+
+            {settingsSection === "skills" && (
+              <section aria-label="Competențe" className="bg-[#120f24] border border-purple-900/40 p-4 rounded-2xl flex flex-col gap-3">
+                <p className="text-xs text-purple-300/70">
+                  {skillCatalog.length === 0
+                    ? "Încarc lista..."
+                    : `${skillCatalog.length - disabledSkills.filter((id) => skillCatalog.some((s) => s.id === id)).length} din ${skillCatalog.length} pornite.`}
+                </p>
+                <ul className="flex flex-col gap-2">
+                  {skillCatalog.map((sk) => {
+                    const on = !disabledSkills.includes(sk.id);
+                    return (
+                      <li key={sk.id} className="border border-purple-900/40 rounded-xl p-3 flex flex-col gap-1">
+                        <label className="flex items-start justify-between gap-3 min-h-[44px]">
+                          <span>
+                            <span className="text-sm font-semibold text-white block">{sk.name}</span>
+                            <span className="text-xs text-purple-200/80 block">{sk.l0}</span>
+                          </span>
+                          <input
+                            type="checkbox"
+                            aria-label={`${sk.name}: ${on ? "pornită" : "oprită"}`}
+                            checked={on}
+                            onChange={() => toggleSkill(sk.id)}
+                            className="accent-purple-600 w-5 h-5 shrink-0 mt-1"
+                          />
+                        </label>
+                        <details>
+                          <summary className="cursor-pointer min-h-[44px] flex items-center text-xs text-purple-300">Când și cum o folosește</summary>
+                          <p className="text-xs text-purple-200/80 mb-1">{sk.l1}</p>
+                          <pre className="text-xs text-slate-200 whitespace-pre-wrap font-sans">{sk.body}</pre>
+                          <p className="text-[11px] text-slate-400 mt-1">{sk.source === "adaptat-ultron" ? "Adaptată după rolurile folosite de Ultron (agency-agents)." : "Competență proprie AP Agent."}</p>
+                        </details>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            )}
 
             {/* Privacy Filter Panel */}
             {settingsSection === "privacy" && (

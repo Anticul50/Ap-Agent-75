@@ -180,3 +180,22 @@ export async function selectMemoryBySense<T extends MemoryLike>(
   state.lastLatencyMs = Date.now() - t0;
   return { items: chosen, provider };
 }
+
+
+/**
+ * Asemănarea după sens dintre o cerere și o listă de texte (0..1 aprox.).
+ * Model local -> Gemini; null dacă niciunul nu e disponibil.
+ */
+export async function rankTextsBySense(
+  query: string,
+  texts: string[],
+  geminiEmbed?: (text: string) => Promise<number[]>
+): Promise<number[] | null> {
+  const q = query.trim();
+  if (!q || texts.length === 0) return null;
+  let vecs = await withTimeout(embedLocal([q, ...texts]), SEMANTIC_TIMEOUT_MS);
+  if (!vecs && geminiEmbed) vecs = await withTimeout(embedWith(geminiEmbed, [q, ...texts]), SEMANTIC_TIMEOUT_MS);
+  if (!vecs) return null;
+  const [qv, ...iv] = vecs;
+  return iv.map((v) => cosine(qv!, v));
+}

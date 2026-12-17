@@ -30,7 +30,8 @@ import { registerVoiceHybridRoutes, makeSttProviders, makeTtsProviders, type Gem
 import { hybridSpeak, hybridTranscribe } from "./src/voice-hybrid/server/hybrid";
 import { buildConversationGuidance, type ClientClock } from "./src/sdk/conversation-guidance";
 import { createDefaultProviders } from "./src/sdk/providers.config";
-import { selectMemoryBySense, semanticMemoryStatus, warmUpSemanticMemory } from "./src/sdk/semantic-memory";
+import { rankTextsBySense, selectMemoryBySense, semanticMemoryStatus, warmUpSemanticMemory } from "./src/sdk/semantic-memory";
+import { publicCatalog, renderSkillsForPrompt, selectSkillsForTurn } from "./src/sdk/skills-catalog";
 import {
   fetchWeatherLive,
   fetchWebPageText,
@@ -967,6 +968,8 @@ async function runAgentTurn({
   fastVoice = false,
   clock = {},
   forceWeb = false,
+  disabledSkills = [],
+  skillsSink,
 }: {
   message: string;
   history?: any[];
@@ -980,12 +983,15 @@ async function runAgentTurn({
   fastVoice?: boolean;
   clock?: ClientClock;
   forceWeb?: boolean;
+  disabledSkills?: string[];
+  skillsSink?: string[];
 }): Promise<{ reply: string; actions: any[]; sources?: Array<{ title: string; url: string }>; provider?: string }> {
-  const result = await runAgentTurnOnce({ message, history, memory, memoryEdges, tasks, reminders, routines, assistantName, attachments, fastVoice, clock, forceWeb });
+  const sink: string[] = skillsSink ?? [];
+  const result = await runAgentTurnOnce({ message, history, memory, memoryEdges, tasks, reminders, routines, assistantName, attachments, fastVoice, clock, forceWeb, disabledSkills, skillsSink: sink });
   // Dacă modelul a spus că nu poate căuta pe internet, reluăm o singură dată cu căutare web.
   if (!forceWeb && process.env.GEMINI_API_KEY && claimsNoWeb(result.reply || "")) {
     console.log("[agent] Răspuns fără web detectat; reiau cu căutare web.");
-    return runAgentTurnOnce({ message, history, memory, memoryEdges, tasks, reminders, routines, assistantName, attachments, fastVoice: false, clock, forceWeb: true });
+    return runAgentTurnOnce({ message, history, memory, memoryEdges, tasks, reminders, routines, assistantName, attachments, fastVoice: false, clock, forceWeb: true, disabledSkills, skillsSink: sink });
   }
   return result;
 }
@@ -1003,6 +1009,8 @@ async function runAgentTurnOnce({
   fastVoice = false,
   clock = {},
   forceWeb = false,
+  disabledSkills = [],
+  skillsSink,
 }: {
   message: string;
   history?: any[];
@@ -1016,6 +1024,8 @@ async function runAgentTurnOnce({
   fastVoice?: boolean;
   clock?: ClientClock;
   forceWeb?: boolean;
+  disabledSkills?: string[];
+  skillsSink?: string[];
 }): Promise<{ reply: string; actions: any[]; sources?: Array<{ title: string; url: string }>; provider?: string }> {
   if (attachments.length === 0) {
     const deterministic = await tryResolveLibraryOrLawQuery(message);
@@ -1036,7 +1046,16 @@ async function runAgentTurnOnce({
           )
           .join("\n\n")
       : "";
-  const relevantSkills = selectRelevantSkillsText(sanitizedMessage);
+  // Competențele: 0–3 alese pentru cerere (cuvinte-cheie + sens); doar ele intră complet în context.
+  const chosenSkills = await selectSkillsForTurn(sanitizedMessage, {
+    disabled: Array.isArray(disabledSkills) ? disabledSkills.map(String) : [],
+    rank: (q, texts) => rankTextsBySense(q, texts, (t) => embedTextCached(t, "skills-sense")),
+  });
+  if (skillsSink) {
+    skillsSink.length = 0;
+    skillsSink.push(...chosenSkills.map((s) => s.name));
+  }
+  const relevantSkills = renderSkillsForPrompt(chosenSkills) || "— (conversație obișnuită: nicio competență)";
   // Memoria după sens: dintre candidații trimiși de aplicație, cele mai relevante după înțeles
   // (model local -> Gemini -> selecția pe cuvinte de până acum).
   const bySense = await selectMemoryBySense(
@@ -1048,7 +1067,7 @@ async function runAgentTurnOnce({
   const memoryForTurn = bySense ? bySense.items : Array.isArray(memory) ? memory.slice(0, 14) : [];
   const dynamicInstruction =
     getSystemInstruction(assistantName) +
-    `\n\nPlaybook-uri și skill-uri active pentru această solicitare:\n${relevantSkills}` +
+    `\n\nCompetențe active pentru această solicitare (aplică-le doar dacă se potrivesc):\n${relevantSkills}` +
     buildOperationalContext({
       memory: memoryForTurn,
       memoryEdges,
@@ -1703,6 +1722,11 @@ app.post("/api/media/ingest", (req, res) => {
   });
 });
 
+// Catalogul de competențe (pentru Setări → Competențe).
+app.get("/api/skills", (_req, res) => {
+  res.json({ skills: publicCatalog() });
+});
+
 // API endpoint for chat / voice assistant interaction (Hybrid, Model-Independent & Multimodal)
 app.post("/api/chat", async (req, res) => {
   try {
@@ -1721,6 +1745,7 @@ app.post("/api/chat", async (req, res) => {
       fastVoice = false,
       clientTime,
       timeZone,
+      disabledSkills = [],
     } = req.body;
 
     const resolvedAttachments: ServerAttachmentRecord[] = Array.isArray(attachmentIds)
@@ -1740,6 +1765,7 @@ app.post("/api/chat", async (req, res) => {
       return res.status(400).json({ error: "Mesajul sau un atașament este obligatoriu." });
     }
 
+    const skillsUsed: string[] = [];
     const { reply, actions, sources, provider } = await runAgentTurn({
       message: effectiveMessage,
       history,
@@ -1752,6 +1778,8 @@ app.post("/api/chat", async (req, res) => {
       attachments: resolvedAttachments,
       fastVoice: Boolean(fastVoice),
       clock: { clientTime, timeZone },
+      disabledSkills: Array.isArray(disabledSkills) ? disabledSkills : [],
+      skillsSink: skillsUsed,
     });
     // Voce hibridă: Piper Mihai local pe server -> Gemini TTS -> vocea browserului.
     const tts = includeAudio
@@ -1763,6 +1791,7 @@ app.post("/api/chat", async (req, res) => {
       actions,
       sources: sources || [],
       provider: provider || "gemini",
+      skills: skillsUsed,
       audioBase64: tts.audioBase64,
       ttsUnavailable: tts.ttsUnavailable,
       ttsProvider: tts.provider,

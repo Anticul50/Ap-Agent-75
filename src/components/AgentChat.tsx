@@ -10,6 +10,8 @@ export interface ChatMessage {
   executedActions?: string[];
   privacyNotice?: string;
   sources?: Array<{ title: string; url: string }>;
+  /** Competențele folosite pentru acest răspuns (Setări → Competențe). */
+  skillsUsed?: string[];
   attachments?: Array<{ id: string; name: string; kind: string; detectedFormat: string }>;
 }
 
@@ -184,6 +186,9 @@ export function AgentChat({
                 </div>
               )}
 
+              {m.skillsUsed && m.skillsUsed.length > 0 && (
+                <p className="text-[11px] text-purple-300/70 mt-1">Competențe folosite: {m.skillsUsed.join(", ")}</p>
+              )}
               {m.sources && m.sources.length > 0 && (
                 <div className="flex flex-wrap gap-1.5">
                   {m.sources
