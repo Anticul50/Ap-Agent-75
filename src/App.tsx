@@ -29,6 +29,9 @@ import { MemoryCloudNotice } from "./components/MemoryCloudNotice";
 import { TeamPanel } from "./components/TeamPanel";
 import { TEAM, runAgent, runDueAgents, teamSnapshot } from "./sdk/agent-team";
 import { addFinance, financeSnapshot, fmtLei, markInvoicePaid } from "./lib/finance";
+import { getLocalMode, localAgentTurn, localReady } from "./lib/local-llm";
+import { LocalModelSettings } from "./components/LocalModelSettings";
+import { phoneNotificationsSnapshot } from "./lib/phone-notifications";
 import { tendersSnapshot } from "./lib/tenders";
 import { startWork } from "./lib/work-client";
 import { DeviceGrantsSettings } from "./components/DeviceGrantsSettings";
@@ -168,6 +171,13 @@ export default function App() {
       .then((d) => setSkillCatalog(Array.isArray(d?.skills) ? d.skills : []))
       .catch(() => {});
   }, [activeView, settingsSection, skillCatalog.length]);
+  // Modelul de pe telefon: îl încărcăm din timp doar dacă e ales „Mereu pe telefon” (altfel ar ocupa memorie degeaba).
+  useEffect(() => {
+    try {
+      if (getLocalMode() === "always" && localReady()) window.APNative?.localModelWarmUp?.();
+    } catch {}
+  }, []);
+
   // Echipa AP Agent: verifică la fiecare minut ce agenți au de lucru; rapoartele vin în chat (+ notificare dacă aplicația e în fundal).
   const postTeamReport = (name: string, text: string) => {
     setMessages((prev) => [...prev, { id: `${Date.now()}-team-${Math.random().toString(36).slice(2, 6)}`, role: "model", text: `**${name}:** ${text}` } as any]);
@@ -1887,10 +1897,49 @@ export default function App() {
       ]);
       appendJournal("offline_queued", cleanText.slice(0, 120));
     };
+    // Modelul de pe telefon (Gemma 4 / Qwen3 în aplicația Android): fără internet, fără chei.
+    const localUsable = () => getLocalMode() !== "off" && activeAttachments.length === 0 && localReady();
+    const runLocal = async (why: string): Promise<boolean> => {
+      if (!localUsable()) return false;
+      setIsLoading(true);
+      try {
+        const r = await localAgentTurn({
+          message: cleanText,
+          history: currentHistory.slice(-8).map((m) => ({ role: m.role, text: m.text })),
+          memory: retrieveContextForTurn(memoryItems, cleanText, "AP Agent", 25).map((m) => ({ key: m.key, value: m.value })),
+          tasks,
+          assistantName,
+          extraContext: [financeSnapshot(), phoneNotificationsSnapshot()].filter(Boolean).join("\n"),
+        });
+        const executedActions = executeAgentActions(r.actions || []);
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: (Date.now() + 1).toString(),
+            role: "model",
+            text: r.reply,
+            executedActions,
+            engineNote: `Răspuns de: ${r.provider} · ${why}`,
+            timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+          } as ChatMessage,
+        ]);
+        appendJournal("local_llm", `${why}: ${cleanText.slice(0, 80)}`);
+        if (autoSpeak) void speakText(r.reply, null, true);
+        return true;
+      } catch (e: any) {
+        setVoiceError(`Modelul de pe telefon: ${e?.message || e}`);
+        return false;
+      } finally {
+        setIsLoading(false);
+      }
+    };
+
     if (isOffline()) {
+      if (await runLocal("fără internet")) return;
       queueOffline();
       return;
     }
+    if (getLocalMode() === "always" && (await runLocal("ales: mereu pe telefon"))) return;
 
     // În timpul unei sesiuni Gemini Live, ce scrii merge chiar în sesiune, ca Live să vadă mesajul.
     if (liveActive && activeAttachments.length === 0 && sendLiveTextRef.current?.(cleanText)) {
@@ -1922,7 +1971,7 @@ export default function App() {
           preferences: [...grantsLines(), ...preferencesForTurn()].filter(Boolean),
           hunterContext: hunterSnapshot(),
           modulesContext: modulesSnapshot(),
-          googleContext: [googleSnapshot(), whatsappSnapshot(), tendersSnapshot(), financeSnapshot(), teamSnapshot()].filter(Boolean).join("\n\n"),
+          googleContext: [googleSnapshot(), whatsappSnapshot(), tendersSnapshot(), financeSnapshot(), teamSnapshot(), phoneNotificationsSnapshot()].filter(Boolean).join("\n\n"),
           constitutionAmendments: getAmendments(),
           responseStyle: getActiveStylePayload(),
           voiceName,
@@ -1931,6 +1980,11 @@ export default function App() {
         }),
       });
       const data = await res.json();
+      // Serverul nu a ajuns la niciun model (fără chei, limită de cost, furnizori căzuți): răspunde telefonul.
+      if (/ap-local-rules|deterministic/i.test(String(data.provider || "")) && localUsable()) {
+        setIsLoading(false);
+        if (await runLocal("niciun model în cloud")) return;
+      }
       const reply = data.reply || data.error || "Sistemul a procesat cererea.";
       const executedActions = executeAgentActions(data.actions || []);
 
@@ -1988,7 +2042,9 @@ export default function App() {
         void speakText(reply, data.audioBase64, Boolean(data.ttsUnavailable));
       }
     } catch (err: any) {
-      if (isNetworkError(err)) queueOffline();
+      if (isNetworkError(err)) {
+        if (!(await runLocal("serverul nu răspunde"))) queueOffline();
+      }
       else setVoiceError("Eroare la comunicarea cu serverul: " + (err?.message || "necunoscută"));
     } finally {
       setIsLoading(false);
@@ -3740,6 +3796,7 @@ export default function App() {
                 </div>
               )}
 
+              {settingsSection === "assistant" && <LocalModelSettings />}
               {settingsSection === "assistant" && <LearningSettings />}
 
               {settingsSection === "assistant" && (

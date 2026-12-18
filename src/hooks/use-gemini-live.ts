@@ -8,6 +8,7 @@ import { whatsappSnapshot } from "../lib/whatsapp";
 import { tendersSnapshot } from "../lib/tenders";
 import { financeSnapshot } from "../lib/finance";
 import { teamSnapshot } from "../sdk/agent-team";
+import { phoneNotificationsSnapshot } from "../lib/phone-notifications";
 import { grantsLines, grantsSummary } from "../lib/device-grants";
 import { hunterSnapshot } from "../lib/hunter-prospects";
 import { useRef, useState, useEffect, useCallback } from "react";
@@ -223,7 +224,7 @@ export function useGeminiLive({
           recentConversation: (contextRef.current as any)?.getRecentConversation?.() || [],
           hunterContext: hunterSnapshot(),
           modulesContext: modulesSnapshot(),
-          googleContext: [googleSnapshot(), whatsappSnapshot(), tendersSnapshot(), financeSnapshot(), teamSnapshot()].filter(Boolean).join("\n\n"),
+          googleContext: [googleSnapshot(), whatsappSnapshot(), tendersSnapshot(), financeSnapshot(), teamSnapshot(), phoneNotificationsSnapshot()].filter(Boolean).join("\n\n"),
           constitutionAmendments: getAmendments(),
         })
       );
@@ -362,7 +363,7 @@ export function useGeminiLive({
                   recentConversation: (contextRef.current as any)?.getRecentConversation?.() || [],
                   hunterContext: hunterSnapshot(),
                   modulesContext: modulesSnapshot(),
-                  googleContext: [googleSnapshot(), whatsappSnapshot(), tendersSnapshot(), financeSnapshot(), teamSnapshot()].filter(Boolean).join("\n\n"),
+                  googleContext: [googleSnapshot(), whatsappSnapshot(), tendersSnapshot(), financeSnapshot(), teamSnapshot(), phoneNotificationsSnapshot()].filter(Boolean).join("\n\n"),
                   constitutionAmendments: getAmendments(),
                 })
               );

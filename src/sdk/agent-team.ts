@@ -12,6 +12,7 @@ import { readWaInbox } from "../lib/whatsapp";
 import { loadProspects } from "../lib/hunter-prospects";
 import { financeTotals, fiscalReminders, fmtLei } from "../lib/finance";
 import { startWork } from "../lib/work-client";
+import { recentPhoneNotifications, summarizeNotifications } from "../lib/phone-notifications";
 
 export type Department = "Vânzări" | "Suport" | "Operațiuni" | "Financiar PFA" | "Marketing";
 
@@ -136,6 +137,20 @@ export const TEAM: AgentDef[] = [
         .slice(-6)
         .map((m) => `- ${m.name || m.phone}: „${m.text.slice(0, 80)}”`)
         .join("\n")}`;
+    },
+  },
+  {
+    id: "telefon",
+    department: "Suport",
+    name: "Recepția telefonului",
+    role: "Din notificări: cine ți-a scris pe WhatsApp, SMS și în alte aplicații (doar în aplicația Android, cu acces la notificări).",
+    schedule: { kind: "interval", hours: 2 },
+    defaultOn: true,
+    mode: "local",
+    run: async () => {
+      const items = recentPhoneNotifications(2 * 3600_000).filter((n) => /whatsapp|messag|mesaj|sms|telegram|signal|gmail|mail|outlook|messenger/i.test(`${n.pkg} ${n.app}`));
+      if (!items.length) return "";
+      return `În ultimele 2 ore ți-au scris:\n${summarizeNotifications(items, 4).map((l) => `- ${l}`).join("\n")}`;
     },
   },
   // ───────── Operațiuni ─────────

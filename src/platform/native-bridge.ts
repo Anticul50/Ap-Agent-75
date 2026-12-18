@@ -23,7 +23,19 @@ export type NativeEvent =
   | { type: "wake"; rest: string }
   | { type: "command"; text: string }
   | { type: "talk" } // butonul „Vorbește” din notificare
-  | { type: "error"; message: string };
+  | { type: "error"; message: string }
+  | { type: "llm"; id: string; ok: boolean; text?: string; error?: string; model?: string; backend?: string; ms?: number }
+  | { type: "notification"; item: PhoneNotification };
+
+export interface PhoneNotification {
+  key: string;
+  pkg: string;
+  app: string;
+  title: string;
+  text: string;
+  category: string;
+  at: number;
+}
 
 interface APNativeApi {
   platform(): string;
@@ -35,6 +47,19 @@ interface APNativeApi {
   scheduleReminders?(remindersJson: string): void;
   openExactAlarmSettings?(): void;
   canScheduleExactAlarms?(): boolean;
+  // Modelul AI de pe telefon (LiteRT-LM)
+  localModelStatus?(): string;
+  localModelDownload?(modelId: string, allowMobileData: boolean): string;
+  localModelCancel?(modelId: string): void;
+  localModelDelete?(modelId: string): void;
+  localModelSetActive?(modelId: string): void;
+  localModelWarmUp?(): void;
+  localModelGenerate?(requestId: string, system: string, prompt: string, temperature: number): void;
+  // Notificările de pe telefon
+  notificationAccessGranted?(): boolean;
+  openNotificationAccessSettings?(): void;
+  recentNotifications?(sinceMs: number): string;
+  clearNotifications?(): void;
 }
 
 interface APDesktopApi {
