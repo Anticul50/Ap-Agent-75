@@ -80,7 +80,12 @@ jobs:
           npm ci --no-audit --no-fund --legacy-peer-deps
           npm i --no-save --no-audit --no-fund --legacy-peer-deps @firebase/rules-unit-testing@4 firebase-tools@14
       - name: Regulile Firestore (emulator)
-        run: npx firebase-tools emulators:exec --only firestore --project demo-ap "node --test tests-rules/"
+        run: |
+          set -o pipefail
+          npx firebase-tools emulators:exec --only firestore --project demo-ap "node --test tests-rules/" 2>&1 | tee rules.log
+      - name: Erorile regulilor (adnotare)
+        if: failure()
+        run: echo "::error title=Regulile Firestore::$(grep -vE '^\s*$' rules.log | tail -45 | sed 's/%/%25/g' | tr '\n' '\r' | sed 's/\r/%0A/g' | cut -c1-6000)"
 
   desktop:
     runs-on: ubuntu-latest
