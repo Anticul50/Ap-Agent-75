@@ -96,6 +96,7 @@ jobs:
         with:
           name: ap-agent-debug-apk
           path: apps/android/app/build/outputs/apk/debug/*.apk
+          retention-days: 7
       # Link direct, fără cont GitHub și fără arhivă:
       # https://github.com/Anticul50/Ap-Agent-75/releases/latest/download/ap-agent.apk
       - name: Pregătește APK-ul pentru descărcare directă

@@ -25,3 +25,4 @@ jobs:
         with:
           name: ap-agent-windows-installer
           path: apps/desktop/dist/*.exe
+          retention-days: 7
