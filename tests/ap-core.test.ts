@@ -297,3 +297,17 @@ test("WhatsApp Business: verificare webhook, semnătură, regula de 24 h", async
     process.chdir(cwd);
   }
 });
+
+// ─────────────── Cost Guard: evidența readusă după repornire ───────────────
+test("Cost Guard: importul evidenței păstrează costul mai mare și ignoră altă lună", async () => {
+  const { CostBudgetGuard } = await import("../src/sdk/security-cost-guard");
+  const g = new CostBudgetGuard({ monthlyCeilingEur: 6, ledgerFilePath: null } as any);
+  const cur = g.exportLedger();
+  g.importLedger({ monthKey: cur.monthKey, monthlySpentEur: 5.9, dateKey: cur.dateKey, dailySpentEur: 0.05 });
+  assert.equal(g.exportLedger().monthlySpentEur, 5.9, "costul lunii nu se pierde la repornire");
+  g.importLedger({ monthKey: "1999-01", monthlySpentEur: 100 });
+  assert.equal(g.exportLedger().monthlySpentEur, 5.9, "altă lună e ignorată");
+  g.importLedger({ monthKey: cur.monthKey, monthlySpentEur: 1 });
+  assert.equal(g.exportLedger().monthlySpentEur, 5.9, "nu scade niciodată");
+  assert.equal(g.canSpend(0.5).allowed, false, "aproape de limită: apelul mare e refuzat");
+});

@@ -213,7 +213,7 @@ export interface UnknownCostCall {
   audioOutSeconds: number;
 }
 
-interface PersistedBudgetLedger {
+export interface PersistedBudgetLedger {
   monthKey: string;
   dateKey: string;
   monthlySpentEur: number;
@@ -404,6 +404,40 @@ export class CostBudgetGuard {
         { monthKey: this.monthKey, monthlySpentEur: this.monthlySpentEur, updatedAt: new Date().toISOString() },
         { merge: true }
       ).catch(() => {});
+    }
+  }
+
+  /** Starea de persistat (lună + zi), pentru stocări externe (ex. Firestore prin firebase-admin pe server). */
+  public exportLedger(): PersistedBudgetLedger {
+    return {
+      monthKey: this.monthKey,
+      dateKey: this.dateKey,
+      monthlySpentEur: this.monthlySpentEur,
+      dailySpentEur: this.dailySpentEur,
+      dailyLiveVoiceSeconds: this.dailyLiveVoiceSeconds,
+      totalCalls: this.totalCalls,
+      totalTokensIn: this.totalTokensIn,
+      totalTokensOut: this.totalTokensOut,
+      totalAudioInSeconds: this.totalAudioInSeconds,
+      totalAudioOutSeconds: this.totalAudioOutSeconds,
+      blockedCalls: this.blockedCalls,
+      unknownCalls: this.unknownCalls,
+      perAgentDailySpend: Object.fromEntries(this.perAgentDailySpend.entries()),
+    };
+  }
+
+  /**
+   * Readuce cheltuielile salvate (după repornire). Păstrează valoarea mai mare: nu „uită” niciodată costuri.
+   * Ignoră datele altei luni/zile.
+   */
+  public importLedger(p: Partial<PersistedBudgetLedger> | null | undefined): void {
+    if (!p) return;
+    if (p.monthKey === this.monthKey) this.monthlySpentEur = Math.max(this.monthlySpentEur, Number(p.monthlySpentEur || 0));
+    if (p.dateKey === this.dateKey) {
+      this.dailySpentEur = Math.max(this.dailySpentEur, Number(p.dailySpentEur || 0));
+      this.dailyLiveVoiceSeconds = Math.max(this.dailyLiveVoiceSeconds, Number(p.dailyLiveVoiceSeconds || 0));
+      this.totalCalls = Math.max(this.totalCalls, Number(p.totalCalls || 0));
+      this.blockedCalls = Math.max(this.blockedCalls, Number(p.blockedCalls || 0));
     }
   }
 

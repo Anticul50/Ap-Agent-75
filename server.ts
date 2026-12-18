@@ -43,6 +43,8 @@ import { renderStyleForPrompt, resolveStyle } from "./src/sdk/response-styles";
 import { accessGuard, accessKeyConfigured, keyMatches } from "./src/lib/access-guard.server";
 import { waConfigured, waInbox, waIngest, waSend, waSignatureOk, waVerify } from "./src/lib/whatsapp-cloud.server";
 import { runTenders, setTenderKeywords, startTenderSchedule, tendersStatus } from "./src/lib/tenders.server";
+import { restoreLedger, scheduleLedgerSave } from "./src/lib/cost-ledger-admin.server";
+import firebaseAppletConfig from "./firebase-applet-config.json";
 import {
   fetchWeatherLive,
   fetchWebPageText,
@@ -184,6 +186,10 @@ app.post("/api/tenders/run", async (_req, res) => {
 });
 app.put("/api/tenders/keywords", (req, res) => res.json({ keywords: setTenderKeywords(req.body?.keywords) }));
 startTenderSchedule();
+// AP Cost Guard: readucem cheltuielile lunii din Firestore (pe Cloud Run), ca limita să nu se reseteze la repornire.
+void restoreLedger(defaultBudgetGuard, (firebaseAppletConfig as any).projectId, (firebaseAppletConfig as any).firestoreDatabaseId).then(
+  (ok) => ok && console.log("[Cost Guard] evidența lunii readusă din Firestore.")
+);
 app.post("/api/whatsapp/send", async (req, res) => {
   const r = await waSend(String(req.body?.to || ""), String(req.body?.text || ""));
   res.status(r.ok ? 200 : 400).json(r);
@@ -948,6 +954,7 @@ function trackAi(
 ): void {
   try {
     defaultBudgetGuard.recordUsage({ model, ...usage, taskId, agentId: "AP Agent" });
+    scheduleLedgerSave(defaultBudgetGuard, (firebaseAppletConfig as any).projectId, (firebaseAppletConfig as any).firestoreDatabaseId);
   } catch {
     // contorizarea nu are voie să oprească răspunsul
   }
