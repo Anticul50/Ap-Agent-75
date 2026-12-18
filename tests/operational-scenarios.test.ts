@@ -23,7 +23,6 @@ import {
   guardUntrustedContent,
   runDeterministicCritique,
 } from "../src/sdk/index";
-import { HUNTER_MODE_PROFILES, HUNTER_MODES } from "../src/sdk/hunter-intelligence.server";
 import { createCalendarEventReal, createGmailDraftReal } from "../src/sdk/workspace-execution";
 import { isSafePublicHttpUrl } from "../src/lib/web-search.server";
 import { migrateLegacyMemories } from "../src/lib/agent-memory";
@@ -153,10 +152,7 @@ test("Scenario 5: Cognitive engine detects logical contradictions, evaluates qua
   assert.ok(evalGood.overallScore >= 0.8);
 });
 
-test("Scenario 6: All 14 Hunter modes have distinct scoring profiles & Proactive signals deduplicate", () => {
-  assert.equal(HUNTER_MODES.length, 14);
-  const queryFocusSet = new Set(Object.values(HUNTER_MODE_PROFILES).map((p) => p.queryFocus));
-  assert.equal(queryFocusSet.size, 14);
+test("Scenario 6: Proactive signals deduplicate", () => {
 
   const s1 = evaluateProactiveSignals({
     tasks: [{ id: "t1", title: "Depunere ofertă UPA", category: "Muncă", priority: "ridicată", status: "Blocată", completed: false }],
@@ -276,7 +272,6 @@ test("Scenario 12 & Security: SSRF URL filter, hardened injection quarantine, pe
 
   // SDK Manifest self-contained check
   assert.equal(AP_INTELLIGENCE_SDK_MANIFEST.name, "ap-intelligence-sdk");
-  assert.equal(HUNTER_MODES.length, 14);
 });
 
 test("Gemini Decision 1 & Live Translate contract validation", () => {

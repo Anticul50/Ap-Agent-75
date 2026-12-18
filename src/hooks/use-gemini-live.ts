@@ -12,7 +12,6 @@ import { teamSnapshot } from "../sdk/agent-team";
 import { phoneNotificationsSnapshot } from "../lib/phone-notifications";
 import { strategiesSnapshot } from "../lib/strategies";
 import { grantsLines, grantsSummary } from "../lib/device-grants";
-import { hunterSnapshot } from "../lib/hunter-prospects";
 import { useRef, useState, useEffect, useCallback } from "react";
 import { getActiveStylePayload } from "../sdk/response-style-prefs";
 import type { AgentAction } from "../lib/agent-types";
@@ -224,7 +223,6 @@ export function useGeminiLive({
           enabledSkills: getEnabledSkills(),
           preferences: [...grantsLines(), ...preferencesForTurn()].filter(Boolean),
           recentConversation: (contextRef.current as any)?.getRecentConversation?.() || [],
-          hunterContext: hunterSnapshot(),
           modulesContext: modulesSnapshot(),
           googleContext: [googleSnapshot(), whatsappSnapshot(), tendersSnapshot(), financeSnapshot(), teamSnapshot(), phoneNotificationsSnapshot(), strategiesSnapshot()].filter(Boolean).join("\n\n"),
           constitutionAmendments: getAmendments(),
@@ -362,7 +360,6 @@ export function useGeminiLive({
                   enabledSkills: getEnabledSkills(),
                   preferences: [...grantsLines(), ...preferencesForTurn()].filter(Boolean),
                   recentConversation: (contextRef.current as any)?.getRecentConversation?.() || [],
-                  hunterContext: hunterSnapshot(),
                   modulesContext: modulesSnapshot(),
                   googleContext: [googleSnapshot(), whatsappSnapshot(), tendersSnapshot(), financeSnapshot(), teamSnapshot(), phoneNotificationsSnapshot(), strategiesSnapshot()].filter(Boolean).join("\n\n"),
                   constitutionAmendments: getAmendments(),
