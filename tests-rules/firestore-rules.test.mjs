@@ -1,6 +1,6 @@
 /**
  * Regulile Firestore, testate cu emulatorul oficial (rulează în CI):
- *   npx firebase-tools emulators:exec --only firestore --project demo-ap "node --test tests-rules/"
+ *   npx firebase-tools emulators:exec --only firestore --project demo-ap "node --test tests-rules/firestore-rules.test.mjs"
  * Verifică: doar proprietarul își citește/scrie datele; alți utilizatori și vizitatorii nu; evidența costurilor e închisă.
  */
 import test, { before, after } from "node:test";

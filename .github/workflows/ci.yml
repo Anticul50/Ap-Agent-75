@@ -82,7 +82,7 @@ jobs:
       - name: Regulile Firestore (emulator)
         run: |
           set -o pipefail
-          npx firebase-tools emulators:exec --only firestore --project demo-ap "node --test tests-rules/" 2>&1 | tee rules.log
+          npx firebase-tools emulators:exec --only firestore --project demo-ap "node --test tests-rules/firestore-rules.test.mjs" 2>&1 | tee rules.log
       - name: Erorile regulilor (adnotare)
         if: failure()
         run: echo "::error title=Regulile Firestore::$(grep -vE '^\s*$' rules.log | tail -45 | sed 's/%/%25/g' | tr '\n' '\r' | sed 's/\r/%0A/g' | cut -c1-6000)"
