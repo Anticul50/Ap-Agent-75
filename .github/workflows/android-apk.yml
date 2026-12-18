@@ -33,8 +33,8 @@ jobs:
           node-version: "22"
       - name: Construiește interfața web
         run: |
-          npm install --no-audit --no-fund
-          npx vite build
+          set -o pipefail
+          (npm install --no-audit --no-fund --legacy-peer-deps && npx vite build) 2>&1 | tee web.log
           mkdir -p apps/android/app/src/main/assets
           cp -r dist/. apps/android/app/src/main/assets/
           rm -f apps/android/app/src/main/assets/sw.js apps/android/app/src/main/assets/workbox-*.js
@@ -56,6 +56,10 @@ jobs:
         if: failure()
         run: |
           # Primele erori, comprimate într-o adnotare (se citesc și fără autentificare prin API).
+          touch build.log web.log
+          if [ -s web.log ] && [ ! -s build.log ]; then
+            echo "::error title=Interfața web::$(tail -40 web.log | sed 's/%/%25/g' | tr '\n' '\r' | sed 's/\r/%0A/g' | cut -c1-6000)"
+          fi
           ERR=$(grep -E "^e: |error:|What went wrong|Could not |FAILURE|> [A-Z]|Execution failed|cannot find symbol|Unresolved reference" build.log | head -40 | sed 's/%/%25/g' | tr '\n' '\r' | sed 's/\r/%0A/g')
           echo "::error title=Construire eșuată::${ERR}"
           tail -60 build.log | sed 's/%/%25/g' > tail.txt
