@@ -3708,6 +3708,8 @@ async function startServer() {
             inputAudioTranscription: {},
             outputAudioTranscription: {},
             speechConfig: {
+              // Gemini 4 Live: codul de limbă condiționează vocea și accentul (fără el, accentul tinde spre engleză).
+              languageCode: "ro-RO",
               voiceConfig: { prebuiltVoiceConfig: { voiceName } },
             },
             systemInstruction: baseSystemInstruction,
