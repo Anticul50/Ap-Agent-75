@@ -8,8 +8,6 @@
  *   utilizatorului (vezi action-policy).
  * - Conținutul e-mailurilor e tratat ca date, nu ca instrucțiuni (vezi googleSnapshot).
  */
-import { GoogleAuthProvider, signInWithPopup } from "firebase/auth";
-import { auth } from "./firebase-client";
 
 const SCOPES = [
   "https://www.googleapis.com/auth/gmail.readonly",
@@ -56,6 +54,8 @@ export function googleConnected(): { connected: boolean; email?: string; minutes
 /** Deschide fereastra Google; utilizatorul alege contul și aprobă accesul. */
 export async function connectGoogle(): Promise<{ ok: true; email?: string } | { ok: false; error: string }> {
   try {
+    // Firebase se încarcă abia aici (pornire mai rapidă pe telefon).
+    const [{ GoogleAuthProvider, signInWithPopup }, { auth }] = await Promise.all([import("firebase/auth"), import("./firebase-client")]);
     const provider = new GoogleAuthProvider();
     SCOPES.forEach((s) => provider.addScope(s));
     provider.setCustomParameters({ prompt: "consent select_account" });

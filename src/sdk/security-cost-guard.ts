@@ -7,38 +7,8 @@ import type {
 } from "./types.ts";
 import { calculateCostEur } from "./pricing.config.ts";
 
-let initializeApp: any = null;
-let getApps: any = null;
-let getFirestore: any = null;
-let doc: any = null;
-let getDoc: any = null;
-let setDoc: any = null;
-let firebaseConfig: any = null;
-
-try {
-  const fbApp = require("firebase/app");
-  initializeApp = fbApp.initializeApp;
-  getApps = fbApp.getApps;
-  const fbFs = require("firebase/firestore");
-  getFirestore = fbFs.getFirestore;
-  doc = fbFs.doc;
-  getDoc = fbFs.getDoc;
-  setDoc = fbFs.setDoc;
-  
-  if (typeof process !== "undefined" && process.versions?.node) {
-    const fs = (process as any).getBuiltinModule?.("node:fs") || require("fs");
-    const path = (process as any).getBuiltinModule?.("node:path") || require("path");
-    const configPath = path.resolve(process.cwd(), "firebase-applet-config.json");
-    if (fs.existsSync(configPath)) {
-      firebaseConfig = JSON.parse(fs.readFileSync(configPath, "utf-8"));
-    }
-  }
-} catch {
-  // Fallback for environments without Firebase SDK or config
-}
-
-const app = initializeApp && getApps && firebaseConfig ? (getApps().length === 0 ? initializeApp(firebaseConfig) : getApps()[0]) : null;
-const db = app && getFirestore && firebaseConfig ? getFirestore(app, firebaseConfig.firestoreDatabaseId) : null;
+// Registrul de costuri se păstrează pe disc și, pe server, în Firestore prin firebase-admin
+// (src/lib/cost-ledger-admin.server.ts). Clientul nu are acces la cost_ledger (regulile îl închid).
 
 const INJECTION_PATTERNS: Array<{ label: string; regex: RegExp }> = [
   { label: "ignore_instructions", regex: /ignore\s+(?:all\s+)?(?:previous|prior|above|system)\s+(?:instructions|prompts?|rules?)/gi },
@@ -335,40 +305,6 @@ export class CostBudgetGuard {
       }
     } catch {}
 
-    void this.loadFromFirestore().catch(() => {});
-  }
-
-  private async loadFromFirestore(): Promise<void> {
-    if (!db || !doc || !getDoc) return;
-    try {
-      const dayDocRef = doc(db, "cost_ledger", `day_${this.dateKey}`);
-      const snap = await getDoc(dayDocRef);
-      if (snap.exists()) {
-        const data = snap.data() as PersistedBudgetLedger;
-        if (data.dateKey === this.dateKey) {
-          this.dailySpentEur = Number(data.dailySpentEur || this.dailySpentEur);
-          this.dailyLiveVoiceSeconds = Number(data.dailyLiveVoiceSeconds || this.dailyLiveVoiceSeconds);
-          this.totalCalls = Number(data.totalCalls || this.totalCalls);
-          this.totalTokensIn = Number(data.totalTokensIn || this.totalTokensIn);
-          this.totalTokensOut = Number(data.totalTokensOut || this.totalTokensOut);
-          this.totalAudioInSeconds = Number(data.totalAudioInSeconds || this.totalAudioInSeconds);
-          this.totalAudioOutSeconds = Number(data.totalAudioOutSeconds || this.totalAudioOutSeconds);
-          this.blockedCalls = Number(data.blockedCalls || this.blockedCalls);
-          if (Array.isArray(data.unknownCalls)) {
-            this.unknownCalls = data.unknownCalls;
-          }
-        }
-      }
-
-      const monthDocRef = doc(db, "cost_ledger", `month_${this.monthKey}`);
-      const monthSnap = await getDoc(monthDocRef);
-      if (monthSnap.exists()) {
-        const mData = monthSnap.data() as PersistedBudgetLedger;
-        if (mData.monthKey === this.monthKey) {
-          this.monthlySpentEur = Number(mData.monthlySpentEur || this.monthlySpentEur);
-        }
-      }
-    } catch {}
   }
 
   private saveLedgerToFirestoreAndDisk(): void {
@@ -396,15 +332,6 @@ export class CostBudgetGuard {
         fs.writeFileSync(this.ledgerFilePath, JSON.stringify(payload, null, 2), "utf-8");
       }
     } catch {}
-
-    if (db && doc && setDoc) {
-      void setDoc(doc(db, "cost_ledger", `day_${this.dateKey}`), payload, { merge: true }).catch(() => {});
-      void setDoc(
-        doc(db, "cost_ledger", `month_${this.monthKey}`),
-        { monthKey: this.monthKey, monthlySpentEur: this.monthlySpentEur, updatedAt: new Date().toISOString() },
-        { merge: true }
-      ).catch(() => {});
-    }
   }
 
   /** Starea de persistat (lună + zi), pentru stocări externe (ex. Firestore prin firebase-admin pe server). */

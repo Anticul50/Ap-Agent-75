@@ -11,7 +11,6 @@ import { getActiveStylePayload } from "./sdk/response-style-prefs";
 import { ResponseStyleSettings } from "./components/ResponseStyleSettings";
 import { preferencesForTurn } from "./sdk/preferences-profile";
 import { hunterSnapshot, upsertProspect } from "./lib/hunter-prospects";
-import { startAutoSync } from "./lib/state-sync";
 import { OFFLINE_CAPABILITIES, drainQueue, enqueueRequest, isNetworkError, isOffline, loadQueue } from "./lib/offline-queue";
 import { LearningSettings } from "./components/LearningSettings";
 import { ConstitutionSettings } from "./components/ConstitutionSettings";
@@ -248,7 +247,12 @@ export default function App() {
   // Sincronizarea între dispozitive: pornește o dată; după fiecare sincronizare recitim ce s-a schimbat.
   useEffect(() => {
     const p = currentPlatform();
-    const stop = startAutoSync(p === "android" ? "Android" : p === "desktop" ? "Desktop Windows" : "Web");
+    // Firebase se încarcă după prima afișare (pornire mai rapidă pe telefon).
+    let stop: (() => void) | undefined;
+    let alive = true;
+    void import("./lib/state-sync").then(({ startAutoSync }) => {
+      if (alive) stop = startAutoSync(p === "android" ? "Android" : p === "desktop" ? "Desktop Windows" : "Web");
+    });
     const onSynced = () => {
       setDisabledSkillsState(getDisabledSkills());
       setEnabledSkillsState(getEnabledSkills());
@@ -259,7 +263,8 @@ export default function App() {
     };
     window.addEventListener("ap-state-synced", onSynced);
     return () => {
-      stop();
+      alive = false;
+      stop?.();
       window.removeEventListener("ap-state-synced", onSynced);
     };
   }, []);

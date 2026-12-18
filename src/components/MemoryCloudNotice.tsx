@@ -1,6 +1,4 @@
 import { useEffect, useState } from "react";
-import { auth, signInWithGoogle } from "../lib/firebase-client";
-import { syncNow } from "../lib/state-sync";
 
 /**
  * Pe Acasă, doar când nu ești conectat: memoria și permisiunile stau atunci numai în acest browser/telefon
@@ -12,7 +10,18 @@ export function MemoryCloudNotice() {
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => auth.onAuthStateChanged((u) => setSignedIn(Boolean(u))), []);
+  useEffect(() => {
+    // Firebase se încarcă după afișarea interfeței (pornire mai rapidă pe telefon).
+    let stop: (() => void) | undefined;
+    let alive = true;
+    void import("../lib/firebase-client").then(({ auth }) => {
+      if (alive) stop = auth.onAuthStateChanged((u) => setSignedIn(Boolean(u)));
+    });
+    return () => {
+      alive = false;
+      stop?.();
+    };
+  }, []);
 
   if (signedIn !== false) return null;
 
@@ -29,6 +38,7 @@ export function MemoryCloudNotice() {
           setBusy(true);
           setMsg("");
           try {
+            const [{ signInWithGoogle }, { syncNow }] = await Promise.all([import("../lib/firebase-client"), import("../lib/state-sync")]);
             await signInWithGoogle();
             const r = await syncNow("AP Agent");
             setMsg(r ? "Gata: memoria se păstrează și se sincronizează singură." : "Conectat.");
