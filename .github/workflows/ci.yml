@@ -61,7 +61,6 @@ jobs:
             a11y-report.json
             server.log
           if-no-files-found: ignore
-          retention-days: 3
 
   firestore-rules:
     runs-on: ubuntu-latest
