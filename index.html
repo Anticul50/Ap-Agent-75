@@ -19,6 +19,65 @@
   </head>
   <body>
     <div id="root"></div>
+    <script>
+      // Detector de pornire: în loc de ecran alb, arată eroarea (vizibilă și pe telefon).
+      // Memorie locală blocată (unele previzualizări/iframe-uri): o înlocuim cu una temporară ÎNAINTE de orice modul.
+      (function () {
+        ["localStorage", "sessionStorage"].forEach(function (name) {
+          try {
+            var st = window[name];
+            st.setItem("__ap_probe__", "1");
+            st.removeItem("__ap_probe__");
+          } catch (e) {
+            var m = {};
+            var mem = {
+              getItem: function (k) { return Object.prototype.hasOwnProperty.call(m, k) ? m[k] : null; },
+              setItem: function (k, v) { m[k] = String(v); },
+              removeItem: function (k) { delete m[k]; },
+              clear: function () { m = {}; },
+              key: function (i) { return Object.keys(m)[i] || null; }
+            };
+            Object.defineProperty(mem, "length", { get: function () { return Object.keys(m).length; } });
+            try { Object.defineProperty(window, name, { value: mem, configurable: true }); } catch (e2) {}
+            window.__apStorageFallback = true;
+          }
+        });
+      })();
+      (function () {
+        var shown = false;
+        function show(title, detail) {
+          if (shown) return;
+          var root = document.getElementById("root");
+          if (root && root.children.length > 0 && title.indexOf("nu a pornit") === -1) {
+            // aplicația e afișată: arătăm doar o bandă jos, nu acoperim totul
+          }
+          shown = true;
+          var box = document.createElement("div");
+          box.setAttribute("role", "alert");
+          box.style.cssText = "position:fixed;left:0;right:0;bottom:0;z-index:99999;max-height:70vh;overflow:auto;background:#2a0f14;color:#fff;font:14px/1.45 system-ui,sans-serif;padding:16px;border-top:3px solid #ff6b81;white-space:pre-wrap;word-break:break-word";
+          box.textContent = "AP Agent — " + title + "\n\n" + String(detail || "").slice(0, 3000) + "\n\nFă o captură de ecran și trimite-o lui Claude.";
+          document.body.appendChild(box);
+        }
+        window.addEventListener("error", function (e) {
+          var r = document.getElementById("root");
+          if (r && r.children.length === 0) show("eroare la pornire", (e.message || "") + (e.filename ? "\n" + e.filename + ":" + e.lineno : "") + (e.error && e.error.stack ? "\n" + e.error.stack : ""));
+        });
+        window.addEventListener("unhandledrejection", function (e) {
+          var r = document.getElementById("root");
+          if (r && r.children.length === 0) show("eroare la pornire (promisiune)", e.reason && (e.reason.stack || e.reason.message || e.reason));
+        });
+        window.__apShowStartupError = show;
+        setTimeout(function () {
+          var r = document.getElementById("root");
+          if (r && r.children.length > 0) return;
+          var started = Date.now();
+          fetch("/api/health", { cache: "no-store" })
+            .then(function (res) { return res.text().then(function (t) { return res.status + " " + t.slice(0, 300); }); })
+            .then(function (t) { show("aplicația nu a pornit în 20 de secunde", "Serverul răspunde: " + t + "\nProblema e în pagină (cod sau fișiere lipsă). Deschide consola browserului pentru detalii."); })
+            .catch(function (err) { show("aplicația nu a pornit în 20 de secunde", "Serverul NU răspunde (" + (Date.now() - started) + " ms): " + err + "\nServerul s-a oprit sau încă pornește. În AI Studio: repornește serverul / reîncarcă previzualizarea."); });
+        }, 20000);
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
