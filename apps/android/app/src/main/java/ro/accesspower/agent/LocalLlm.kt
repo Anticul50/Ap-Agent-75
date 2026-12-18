@@ -99,7 +99,13 @@ object LocalLlm {
                                 DownloadManager.STATUS_RUNNING -> "descarcă"
                                 DownloadManager.STATUS_PAUSED -> if (reason == DownloadManager.PAUSED_QUEUED_FOR_WIFI || reason == DownloadManager.PAUSED_WAITING_FOR_NETWORK) "așteaptă Wi-Fi" else "în pauză"
                                 DownloadManager.STATUS_SUCCESSFUL -> "gata"
-                                DownloadManager.STATUS_FAILED -> "eșuat ($reason)"
+                                DownloadManager.STATUS_FAILED -> when (reason) {
+                                    401, 403 -> "eșuat: Hugging Face cere autentificare pentru acest model; încearcă modelul mic"
+                                    404 -> "eșuat: fișierul nu mai există la adresa știută"
+                                    DownloadManager.ERROR_INSUFFICIENT_SPACE -> "eșuat: nu e destul spațiu"
+                                    DownloadManager.ERROR_CANNOT_RESUME, DownloadManager.ERROR_HTTP_DATA_ERROR -> "eșuat: conexiunea s-a întrerupt; încearcă din nou"
+                                    else -> "eșuat ($reason)"
+                                }
                                 else -> "necunoscut"
                             })
                             .put("done", done)
