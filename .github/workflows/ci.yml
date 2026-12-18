@@ -17,6 +17,15 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # AI Studio instalează cu bun și bun.lock înghețat: dacă bun.lock rămâne în urma lui package.json, previzualizarea nu mai pornește.
+  bun-lock:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: oven-sh/setup-bun@v2
+      - name: "bun.lock e la zi cu package.json (ca în AI Studio)"
+        run: bun install --frozen-lockfile --ignore-scripts
+
   web:
     runs-on: ubuntu-latest
     timeout-minutes: 30
