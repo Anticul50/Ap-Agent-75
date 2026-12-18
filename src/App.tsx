@@ -31,6 +31,7 @@ import { addFinance, financeSnapshot, fmtLei, markInvoicePaid } from "./lib/fina
 import { strategiesSnapshot, trackStrategy } from "./lib/strategies";
 import { getLocalMode, localAgentTurn, localReady } from "./lib/local-llm";
 import { LocalModelSettings } from "./components/LocalModelSettings";
+import { OfflineVoiceCheck } from "./components/OfflineVoiceCheck";
 import { ServerSettings } from "./components/ServerSettings";
 import { WipeDataSettings } from "./components/WipeDataSettings";
 import { phoneNotificationsSnapshot } from "./lib/phone-notifications";
@@ -3837,6 +3838,7 @@ export default function App() {
 
               {settingsSection === "assistant" && <ServerSettings />}
               {settingsSection === "assistant" && <LocalModelSettings />}
+              {settingsSection === "assistant" && <OfflineVoiceCheck />}
               {settingsSection === "assistant" && <LearningSettings />}
 
               {settingsSection === "assistant" && (

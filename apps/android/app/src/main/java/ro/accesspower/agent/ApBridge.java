@@ -158,6 +158,15 @@ final class ApBridge {
         LocalLlm.generate(requestId, system == null ? "" : system, prompt == null ? "" : prompt, temperature);
     }
 
+    // ───────── Vocea fără internet (verificare) ─────────
+
+    /** Rezultatul vine prin ap-native { type: "voicecheck", report }. download=true pornește descărcarea pachetului românesc, dacă e disponibil. */
+    @JavascriptInterface
+    public void voiceOfflineCheck(boolean download) {
+        if (!trusted()) return;
+        VoiceCheck.run(ctx, download);
+    }
+
     // ───────── Notificările de pe telefon ─────────
 
     @JavascriptInterface

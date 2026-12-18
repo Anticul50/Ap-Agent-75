@@ -26,7 +26,8 @@ export type NativeEvent =
   | { type: "talk" } // butonul „Vorbește” din notificare
   | { type: "error"; message: string }
   | { type: "llm"; id: string; ok: boolean; text?: string; error?: string; model?: string; backend?: string; ms?: number }
-  | { type: "notification"; item: PhoneNotification };
+  | { type: "notification"; item: PhoneNotification }
+  | { type: "voicecheck"; report: Record<string, any> };
 
 export interface PhoneNotification {
   key: string;
@@ -50,6 +51,7 @@ interface APNativeApi {
   canScheduleExactAlarms?(): boolean;
   // Modelul AI de pe telefon (LiteRT-LM)
   localModelStatus?(): string;
+  voiceOfflineCheck?(download: boolean): void;
   localModelDownload?(modelId: string, allowMobileData: boolean): string;
   localModelCancel?(modelId: string): void;
   localModelDelete?(modelId: string): void;
