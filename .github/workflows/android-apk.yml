@@ -26,9 +26,9 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       # Interfața web intră în APK: aplicația pornește fără adresă și fără server.
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: "22"
       - name: Construiește interfața web
@@ -39,7 +39,7 @@ jobs:
           cp -r dist/. apps/android/app/src/main/assets/
           rm -f apps/android/app/src/main/assets/sw.js apps/android/app/src/main/assets/workbox-*.js
           du -sh apps/android/app/src/main/assets
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"
