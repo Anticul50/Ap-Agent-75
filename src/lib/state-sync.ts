@@ -25,6 +25,9 @@ export const SYNC_SPECS: Record<string, ListSpec | ValueSpec> = {
   briefing: { kind: "value", storageKeys: ["ap_briefing_auto_v1"] },
   constitution: { kind: "value", storageKeys: ["ap_constitution_amendments_v1"] },
   style: { kind: "value", storageKeys: ["ap_response_style_v1", "ap_custom_styles_v1"] },
+  // Memoria agentului (faptele reținute) și permisiunile date: aceleași pe telefon, web și calculator.
+  memories: { kind: "list", storageKey: "ap_agent_memory_items", id: (x) => String(x?.id || ""), time: (x) => String(x?.updatedAt || x?.createdAt || ""), max: 3000 },
+  grants: { kind: "value", storageKeys: ["ap_device_grants_v1"] },
 };
 export const SYNC_KEYS = Object.keys(SYNC_SPECS);
 
@@ -182,7 +185,8 @@ export function setSessionPassphrase(p: string): void {
 
 export function isAutoSyncOn(): boolean {
   try {
-    return localStorage.getItem(AUTO_KEY) === "1";
+    // Implicit pornită: memoria și permisiunile trebuie să rămână între sesiuni și dispozitive.
+    return localStorage.getItem(AUTO_KEY) !== "0";
   } catch {
     return false;
   }

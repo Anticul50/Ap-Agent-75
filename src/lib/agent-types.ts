@@ -126,6 +126,8 @@ export interface AgentAction {
     | "whatsapp_send"
     | "gmail_send"
     | "drive_find"
+    | "grant_permission"
+    | "revoke_permission"
     | "request_device_access";
   title?: string;
   category?: "Muncă" | "Personal" | "Sănătate" | "Sistem";

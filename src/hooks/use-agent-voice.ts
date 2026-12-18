@@ -7,7 +7,7 @@ import { preferencesForTurn } from "../sdk/preferences-profile";
 import { googleSnapshot } from "../lib/google-workspace";
 import { whatsappSnapshot } from "../lib/whatsapp";
 import { tendersSnapshot } from "../lib/tenders";
-import { grantsSummary } from "../lib/device-grants";
+import { grantsLines, grantsSummary } from "../lib/device-grants";
 import { hunterSnapshot } from "../lib/hunter-prospects";
 import { BROWSER_VOICE_FALLBACK, VOICE_LIVE_ONLY } from "../voice-hybrid/voice-mode";
 import type { AgentAction, MemoryItem, Reminder, Routine, Task } from "../lib/agent-types";
@@ -524,7 +524,7 @@ export function useAgentVoice({
           fastVoice: true,
           disabledSkills: getDisabledSkills(),
           enabledSkills: getEnabledSkills(),
-          preferences: [...preferencesForTurn(), grantsSummary()].filter(Boolean),
+          preferences: [...grantsLines(), ...preferencesForTurn()].filter(Boolean),
           hunterContext: hunterSnapshot(),
           modulesContext: modulesSnapshot(),
           googleContext: [googleSnapshot(), whatsappSnapshot(), tendersSnapshot()].filter(Boolean).join("\n\n"),
@@ -1369,7 +1369,7 @@ export function useAgentVoice({
                 fastVoice: true,
                 disabledSkills: getDisabledSkills(),
                 enabledSkills: getEnabledSkills(),
-                preferences: [...preferencesForTurn(), grantsSummary()].filter(Boolean),
+                preferences: [...grantsLines(), ...preferencesForTurn()].filter(Boolean),
                 hunterContext: hunterSnapshot(),
                 modulesContext: modulesSnapshot(),
                 googleContext: [googleSnapshot(), whatsappSnapshot(), tendersSnapshot()].filter(Boolean).join("\n\n"),

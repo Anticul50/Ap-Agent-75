@@ -26,7 +26,7 @@ export interface ApprovedPreference {
 const PREFS_KEY = "ap_preferences_v1";
 const PROJECT_KEY = "ap_active_project_v1";
 export const MAX_PREFERENCE_CHARS = 300;
-const MAX_PREFERENCES_IN_PROMPT = 20;
+const MAX_PREFERENCES_IN_PROMPT = 40;
 
 function storage(): Storage | null {
   try {

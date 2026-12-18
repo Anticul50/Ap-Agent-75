@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { loadGrants, revokeGrant } from "../lib/device-grants";
+import { grantLabel, loadGrants, revokeGrant } from "../lib/device-grants";
 
 const LABEL: Record<string, string> = { contacts: "Contacte", location: "Locație", clipboard: "Clipboard", files: "Fișiere" };
 
@@ -11,7 +11,7 @@ export function DeviceGrantsSettings() {
     <section aria-label="Accese acordate" className="bg-[#120f24] border border-purple-900/40 p-4 rounded-2xl flex flex-col gap-2 text-sm text-purple-100 mb-4">
       <h3 className="font-semibold text-white">Accese acordate agentului</h3>
       <p className="text-xs text-purple-300/70">
-        Odată ce ai permis un acces, agentul îl ține minte și nu te mai întreabă de fiecare dată. Telefonul sau browserul pot cere totuși confirmarea lor (de ex. alegerea contactelor).
+        Odată ce ai permis un acces sau i-ai spus „îți permit să…”, agentul îl ține minte, pe toate dispozitivele tale conectate, și nu te mai întreabă. Telefonul sau browserul pot cere totuși confirmarea lor (de ex. alegerea contactelor).
       </p>
       {entries.length === 0 ? (
         <p className="text-xs text-purple-300/60">Niciun acces acordat încă.</p>
@@ -20,7 +20,7 @@ export function DeviceGrantsSettings() {
           {entries.map(([r, at]) => (
             <li key={r} className="flex items-center justify-between gap-2 border border-purple-900/50 rounded-xl px-3 py-2">
               <span>
-                {LABEL[r] || r} <span className="text-xs text-purple-300/70">· din {new Date(at).toLocaleDateString("ro-RO")}</span>
+                {grantLabel(r)} <span className="text-xs text-purple-300/70">· din {new Date(at).toLocaleDateString("ro-RO")}</span>
               </span>
               <button
                 type="button"

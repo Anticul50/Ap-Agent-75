@@ -30,6 +30,8 @@ const SAFE: ReadonlySet<string> = new Set([
   "clear_chat", // golește conversația de pe ecran; se poate readuce cu restore_chat
   "restore_chat",
   "drive_find", // doar citire din Drive
+  "grant_permission", // utilizatorul tocmai a dat permisiunea
+  "revoke_permission",
   "whatsapp_message", // doar deschide WhatsApp cu textul pus; trimiterea o face utilizatorul
 ]);
 

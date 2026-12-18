@@ -21,10 +21,11 @@ import { createDraft, createEvent, findAndReadDrive, googleSnapshot, refreshGoog
 import { GoogleSettings } from "./components/GoogleSettings";
 import { WhatsappSettings } from "./components/WhatsappSettings";
 import { whatsappUrl, normalizePhone, refreshWaInbox, sendWhatsappBusiness, whatsappSnapshot } from "./lib/whatsapp";
-import { grantsSummary, isGranted, recordGrant } from "./lib/device-grants";
+import { grantsLines, grantsSummary, isGranted, recordGrant, recordPermission, revokePermission } from "./lib/device-grants";
 import { VoiceDiagnostics } from "./components/VoiceDiagnostics";
 import { WorkPanel } from "./components/WorkPanel";
 import { TendersPanel } from "./components/TendersPanel";
+import { MemoryCloudNotice } from "./components/MemoryCloudNotice";
 import { tendersSnapshot } from "./lib/tenders";
 import { startWork } from "./lib/work-client";
 import { DeviceGrantsSettings } from "./components/DeviceGrantsSettings";
@@ -182,6 +183,10 @@ export default function App() {
     const onSynced = () => {
       setDisabledSkillsState(getDisabledSkills());
       setEnabledSkillsState(getEnabledSkills());
+      try {
+        const saved = localStorage.getItem("ap_agent_memory_items");
+        if (saved) setMemoryItems(migrateLegacyMemories(JSON.parse(saved)));
+      } catch {}
     };
     window.addEventListener("ap-state-synced", onSynced);
     return () => {
@@ -802,6 +807,13 @@ export default function App() {
             .then(() => appendJournal("gmail_draft", `${act.to || "fără destinatar"}: ${subject}`))
             .catch((e) => setVoiceError(`Nu am putut crea ciorna: ${e?.message || e}`));
         }
+      } else if (act.type === "grant_permission") {
+        const t = recordPermission(String(act.value || act.title || ""));
+        summaries.push(t ? `✓ Rețin permanent permisiunea: ${t}` : "✗ Permisiunea nu e clară");
+        if (t) appendJournal("grant_permission", t);
+      } else if (act.type === "revoke_permission") {
+        const ok = revokePermission(String(act.value || act.title || ""));
+        summaries.push(ok ? `✓ Am retras permisiunea: ${act.value || act.title}` : "✗ Nu am găsit permisiunea de retras");
       } else if (act.type === "drive_find") {
         const q = String(act.value || act.title || "").trim();
         if (!q) {
@@ -1116,7 +1128,7 @@ export default function App() {
   const sanitizedLiveMemory = useMemo(
     () =>
       memoryActive
-        ? retrieveContextForTurn(memoryItems, "", "AP Agent", 14).map((m) => ({
+        ? retrieveContextForTurn(memoryItems, "", "AP Agent", 40).map((m) => ({
             ...m,
             value: sanitizeForAi(m.value, privacyConfig).sanitizedText,
           }))
@@ -1825,7 +1837,7 @@ export default function App() {
           includeAudio: autoSpeak,
           disabledSkills,
           enabledSkills,
-          preferences: [...preferencesForTurn(), grantsSummary()].filter(Boolean),
+          preferences: [...grantsLines(), ...preferencesForTurn()].filter(Boolean),
           hunterContext: hunterSnapshot(),
           modulesContext: modulesSnapshot(),
           googleContext: [googleSnapshot(), whatsappSnapshot(), tendersSnapshot()].filter(Boolean).join("\n\n"),
@@ -2906,6 +2918,8 @@ export default function App() {
                 </section>
               )}
             </div>
+
+            <MemoryCloudNotice />
 
             <TendersPanel />
 
