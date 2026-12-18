@@ -34,6 +34,7 @@ const SAFE: ReadonlySet<string> = new Set([
   "finance_add", // notează ce a spus utilizatorul (se poate șterge din panou)
   "finance_paid",
   "run_team_agent",
+  "start_strategy", // pornește analiza (cost AI sub Cost Guard)
   "revoke_permission",
   "whatsapp_message", // doar deschide WhatsApp cu textul pus; trimiterea o face utilizatorul
 ]);

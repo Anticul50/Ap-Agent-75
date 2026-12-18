@@ -44,6 +44,7 @@ import { accessGuard, accessKeyConfigured, keyMatches } from "./src/lib/access-g
 import { waConfigured, waInbox, waIngest, waSend, waSignatureOk, waVerify } from "./src/lib/whatsapp-cloud.server";
 import { runTenders, setTenderKeywords, startTenderSchedule, tendersStatus } from "./src/lib/tenders.server";
 import { restoreLedger, scheduleLedgerSave } from "./src/lib/cost-ledger-admin.server";
+import { runStrategy } from "./src/sdk/strategy";
 import firebaseAppletConfig from "./firebase-applet-config.json";
 import {
   fetchWeatherLive,
@@ -314,7 +315,7 @@ const ROUTER_JSON_FORMAT = `
 
 Răspunde DOAR cu un obiect JSON valid, fără alt text: {"reply": "...", "actions": [...]}.
 - "reply": răspunsul tău în română, după regulile de mai sus.
-- "actions": listă (de obicei goală). Tipuri permise: add_task {title, category, priority, dueDate}, complete_task {title}, add_reminder {title, remindAt "YYYY-MM-DDTHH:mm" ora locală, repeat once|daily|weekdays}, edit_reminder {query, title, remindAt}, read_reminders {}, create_calendar_event {title, startIso "YYYY-MM-DDTHH:mm", endIso, location, description}, edit_calendar_event {query, title, startIso, endIso, location}, read_calendar_events {}, add_routine {title, triggerTime "HH:mm", days, prompt}, save_memory {key, value, memoryType}, delete_memory {key}, request_device_access {resource contacts|location|clipboard|files}, hunter_save_company {title, cui}, hunter_update_prospect {title sau cui, stage identificat|calificat|contactat|discuție|ofertă|negociere|câștigat|pierdut, nextStep, nextDate "YYYY-MM-DD", note}, module_note {title modulul, note}, module_add_step {title modulul, nextStep, nextDate}, module_complete_step {title modulul, nextStep}, open_module {title modulul, value \"admin\" opțional}, start_work {title, value obiectivul complet}, clear_chat {}, restore_chat {}, calendar_add {title, remindAt, value minute, note}, gmail_draft {to, title subiect, value text}, whatsapp_message {to telefon, title nume, value text}, whatsapp_send {to, title, value}, gmail_send {to, title subiect, value text}, drive_find {value cuvinte}, grant_permission {value permisiunea}, revoke_permission {value}, finance_add {value suma, category incasare|cheltuiala|factura, to cine, note, dueDate}, finance_paid {title client}, run_team_agent {value nume}.
+- "actions": listă (de obicei goală). Tipuri permise: add_task {title, category, priority, dueDate}, complete_task {title}, add_reminder {title, remindAt "YYYY-MM-DDTHH:mm" ora locală, repeat once|daily|weekdays}, edit_reminder {query, title, remindAt}, read_reminders {}, create_calendar_event {title, startIso "YYYY-MM-DDTHH:mm", endIso, location, description}, edit_calendar_event {query, title, startIso, endIso, location}, read_calendar_events {}, add_routine {title, triggerTime "HH:mm", days, prompt}, save_memory {key, value, memoryType}, delete_memory {key}, request_device_access {resource contacts|location|clipboard|files}, hunter_save_company {title, cui}, hunter_update_prospect {title sau cui, stage identificat|calificat|contactat|discuție|ofertă|negociere|câștigat|pierdut, nextStep, nextDate "YYYY-MM-DD", note}, module_note {title modulul, note}, module_add_step {title modulul, nextStep, nextDate}, module_complete_step {title modulul, nextStep}, open_module {title modulul, value \"admin\" opțional}, start_work {title, value obiectivul complet}, clear_chat {}, restore_chat {}, calendar_add {title, remindAt, value minute, note}, gmail_draft {to, title subiect, value text}, whatsapp_message {to telefon, title nume, value text}, whatsapp_send {to, title, value}, gmail_send {to, title subiect, value text}, drive_find {value cuvinte}, grant_permission {value permisiunea}, revoke_permission {value}, finance_add {value suma, category incasare|cheltuiala|factura, to cine, note, dueDate}, finance_paid {title client}, run_team_agent {value nume}, start_strategy {title, value întrebarea completă}.
 - Propune acțiuni doar când utilizatorul le cere sau sunt clar utile. Nu inventa alte tipuri.
 - Tu nu ai căutare web în acest pas, dar sistemul are. Dacă răspunsul cere informații de pe internet, actuale sau verificate online, NU spune că nu poți naviga: răspunde exact {"reply": "__NEED_WEB__", "actions": []}.`;
 
@@ -349,7 +350,7 @@ const AGENT_RESPONSE_SCHEMA = {
         properties: {
           type: {
             type: Type.STRING,
-            description: "Una dintre: add_task, complete_task, add_reminder, edit_reminder, read_reminders, create_calendar_event (calendarul local din aplicație), edit_calendar_event, read_calendar_events, add_routine, save_memory, delete_memory, request_device_access, hunter_save_company (adaugă o firmă în lista de prospecți Hunter: title = numele, cui opțional), hunter_update_prospect (actualizează o firmă din Hunter: title sau cui, stage, nextStep, nextDate, note), module_note (title = modulul AP, note), module_add_step (title = modulul, nextStep, nextDate opțional), module_complete_step (title = modulul, nextStep = pasul de bifat), open_module (title = modulul; value = admin pentru redacție/administrare; deschide adresa salvată în dosar), start_work (lucru atent în fundal pentru sarcini mari: title = scurt, value = obiectivul complet, cu tot contextul și linkurile), clear_chat (golește conversația/caseta de transcriere de pe ecran), restore_chat (o readuce), calendar_add (adaugă în Google Calendar: title, remindAt YYYY-MM-DDTHH:mm sau YYYY-MM-DD pentru toată ziua, value = durata în minute, note opțional), gmail_draft (pregătește o CIORNĂ în Gmail, nu o trimite: to = adresa, title = subiectul, value = textul complet), whatsapp_message (deschide WhatsApp cu mesajul scris, utilizatorul apasă el Trimite: to = numărul de telefon dacă e cunoscut, title = numele persoanei, value = textul mesajului), whatsapp_send (TRIMITE prin WhatsApp Business, doar dacă e legat și persoana a scris în ultimele 24 h: to = numărul, title = numele, value = textul), gmail_send (TRIMITE un e-mail: to = adresa, title = subiectul, value = textul; când utilizatorul cere clar trimiterea, altfel gmail_draft), drive_find (caută în Google Drive și citește cel mai potrivit fișier: value = cuvintele de căutare; după rezultat poți răspunde din conținut), finance_add (notează bani spuși de utilizator: value = suma, category = incasare|cheltuiala|factura, to = clientul sau furnizorul, note, dueDate YYYY-MM-DD pentru facturi), finance_paid (factură încasată: title = clientul), run_team_agent (rulează acum un agent din echipă: value = numele sau departamentul), grant_permission (utilizatorul îți dă o permisiune generală: value = permisiunea, în cuvintele lui; se ține minte permanent), revoke_permission (o retrage: value = câteva cuvinte din ea)",
+            description: "Una dintre: add_task, complete_task, add_reminder, edit_reminder, read_reminders, create_calendar_event (calendarul local din aplicație), edit_calendar_event, read_calendar_events, add_routine, save_memory, delete_memory, request_device_access, hunter_save_company (adaugă o firmă în lista de prospecți Hunter: title = numele, cui opțional), hunter_update_prospect (actualizează o firmă din Hunter: title sau cui, stage, nextStep, nextDate, note), module_note (title = modulul AP, note), module_add_step (title = modulul, nextStep, nextDate opțional), module_complete_step (title = modulul, nextStep = pasul de bifat), open_module (title = modulul; value = admin pentru redacție/administrare; deschide adresa salvată în dosar), start_work (lucru atent în fundal pentru sarcini mari: title = scurt, value = obiectivul complet, cu tot contextul și linkurile), clear_chat (golește conversația/caseta de transcriere de pe ecran), restore_chat (o readuce), calendar_add (adaugă în Google Calendar: title, remindAt YYYY-MM-DDTHH:mm sau YYYY-MM-DD pentru toată ziua, value = durata în minute, note opțional), gmail_draft (pregătește o CIORNĂ în Gmail, nu o trimite: to = adresa, title = subiectul, value = textul complet), whatsapp_message (deschide WhatsApp cu mesajul scris, utilizatorul apasă el Trimite: to = numărul de telefon dacă e cunoscut, title = numele persoanei, value = textul mesajului), whatsapp_send (TRIMITE prin WhatsApp Business, doar dacă e legat și persoana a scris în ultimele 24 h: to = numărul, title = numele, value = textul), gmail_send (TRIMITE un e-mail: to = adresa, title = subiectul, value = textul; când utilizatorul cere clar trimiterea, altfel gmail_draft), drive_find (caută în Google Drive și citește cel mai potrivit fișier: value = cuvintele de căutare; după rezultat poți răspunde din conținut), start_strategy (ANALIZĂ STRATEGICĂ în fundal: cercetare cu surse, ipoteze, scenarii pesimist/realist/optimist calculate, șansa de a atinge ținta, red team, recomandare; pentru „e realist să…”, „merită să…”, „ce șanse am să…”, decizii de business; title = titlu scurt, value = întrebarea completă cu ținta, termenul și cifrele cunoscute), finance_add (notează bani spuși de utilizator: value = suma, category = incasare|cheltuiala|factura, to = clientul sau furnizorul, note, dueDate YYYY-MM-DD pentru facturi), finance_paid (factură încasată: title = clientul), run_team_agent (rulează acum un agent din echipă: value = numele sau departamentul), grant_permission (utilizatorul îți dă o permisiune generală: value = permisiunea, în cuvintele lui; se ține minte permanent), revoke_permission (o retrage: value = câteva cuvinte din ea)",
           },
           title: {
             type: Type.STRING,
@@ -878,7 +879,7 @@ const delegateToAgencyToolDecl: FunctionDeclaration = {
 const performAppActionsToolDecl: FunctionDeclaration = {
   name: "perform_app_actions",
   description:
-    "Execută acțiuni operaționale în aplicație (add_task, complete_task, add_reminder, edit_reminder, read_reminders, create_calendar_event, edit_calendar_event, read_calendar_events, add_routine, save_memory, delete_memory, request_device_access, hunter_save_company, hunter_update_prospect, module_note, module_add_step, module_complete_step, open_module, start_work, clear_chat, restore_chat, calendar_add, gmail_draft, gmail_send, whatsapp_message, whatsapp_send, drive_find, grant_permission, revoke_permission, finance_add, finance_paid, run_team_agent) și oferă răspunsul vocal.",
+    "Execută acțiuni operaționale în aplicație (add_task, complete_task, add_reminder, edit_reminder, read_reminders, create_calendar_event, edit_calendar_event, read_calendar_events, add_routine, save_memory, delete_memory, request_device_access, hunter_save_company, hunter_update_prospect, module_note, module_add_step, module_complete_step, open_module, start_work, clear_chat, restore_chat, calendar_add, gmail_draft, gmail_send, whatsapp_message, whatsapp_send, drive_find, grant_permission, revoke_permission, finance_add, finance_paid, run_team_agent, start_strategy) și oferă răspunsul vocal.",
   parameters: {
     type: Type.OBJECT,
     properties: {
@@ -2066,9 +2067,10 @@ async function deepReadUrl(url: string): Promise<{ title: string; text: string }
   return { title: page.title, text: page.text || "" };
 }
 
-async function startWorkJob(input: { goal: string; title?: string; preferences?: unknown; constitutionAmendments?: unknown; disabledSkills?: string[]; enabledSkills?: string[] }): Promise<WorkJob> {
+async function startWorkJob(input: { goal: string; title?: string; mode?: "work" | "strategy"; preferences?: unknown; constitutionAmendments?: unknown; disabledSkills?: string[]; enabledSkills?: string[] }): Promise<WorkJob> {
   const goal = sanitizeForAi(String(input.goal || "")).sanitizedText.slice(0, 6000);
   const job = newJob(goal, input.title);
+  if (input.mode === "strategy") job.kind = "strategy";
   workJobs.set(job.id, job);
   saveWorkJobs();
   const skills = await selectSkillsForTurn(goal, {
@@ -2082,12 +2084,8 @@ async function startWorkJob(input: { goal: string; title?: string; preferences?:
     renderAmendmentsForPrompt(input.constitutionAmendments) +
     renderPreferencesForPrompt(input.preferences) +
     (skills.length ? `\n\nCompetențe pentru această sarcină:\n${renderSkillsForPrompt(skills)}` : "");
-  void runJob(job, {
-    llm: deepLlm,
-    readUrl: deepReadUrl,
-    baseSystem,
-    onUpdate: () => saveWorkJobs(),
-  }).then(() => saveWorkJobs());
+  const deps = { llm: deepLlm, readUrl: deepReadUrl, baseSystem, onUpdate: () => saveWorkJobs() };
+  void (job.kind === "strategy" ? runStrategy(job, deps) : runJob(job, deps)).then(() => saveWorkJobs());
   return job;
 }
 
@@ -2100,6 +2098,7 @@ app.post("/api/work", async (req, res) => {
   const job = await startWorkJob({
     goal,
     title: typeof req.body?.title === "string" ? req.body.title : undefined,
+    mode: req.body?.mode === "strategy" ? "strategy" : "work",
     preferences: req.body?.preferences,
     constitutionAmendments: req.body?.constitutionAmendments,
     disabledSkills: Array.isArray(req.body?.disabledSkills) ? req.body.disabledSkills.map(String) : [],

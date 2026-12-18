@@ -29,6 +29,7 @@ import { MemoryCloudNotice } from "./components/MemoryCloudNotice";
 import { TeamPanel } from "./components/TeamPanel";
 import { TEAM, runAgent, runDueAgents, teamSnapshot } from "./sdk/agent-team";
 import { addFinance, financeSnapshot, fmtLei, markInvoicePaid } from "./lib/finance";
+import { strategiesSnapshot, trackStrategy } from "./lib/strategies";
 import { getLocalMode, localAgentTurn, localReady } from "./lib/local-llm";
 import { LocalModelSettings } from "./components/LocalModelSettings";
 import { ServerSettings } from "./components/ServerSettings";
@@ -874,6 +875,18 @@ export default function App() {
           summaries.push(`✓ Mă ocup în fundal: ${act.title || goal.slice(0, 60)} (vezi „Lucru în fundal” pe Acasă)`);
           void startWork(goal, act.title).then((r) => {
             if (!r.ok) setVoiceError(`Nu am putut porni lucrul: ${r.error}`);
+          });
+        }
+      } else if (act.type === "start_strategy") {
+        const question = String(act.value || act.title || "").trim();
+        if (question.length < 10) {
+          summaries.push("✗ Spune-mi întrebarea strategică (ce vrei să atingi, până când, ce cifre știi)");
+        } else {
+          const title = String(act.title || question).slice(0, 80);
+          summaries.push(`✓ Pornesc analiza strategică: ${title} (cercetare, scenarii, red team; o vezi în „Lucru în fundal”)`);
+          void startWork(question, `Analiză: ${title}`, "strategy").then((r) => {
+            if (!r.ok) setVoiceError(`Nu am putut porni analiza: ${r.error}`);
+            else trackStrategy(question, title, r.job?.id);
           });
         }
       } else if (act.type === "calendar_add") {
@@ -1989,7 +2002,7 @@ export default function App() {
           preferences: [...grantsLines(), ...preferencesForTurn()].filter(Boolean),
           hunterContext: hunterSnapshot(),
           modulesContext: modulesSnapshot(),
-          googleContext: [googleSnapshot(), whatsappSnapshot(), tendersSnapshot(), financeSnapshot(), teamSnapshot(), phoneNotificationsSnapshot()].filter(Boolean).join("\n\n"),
+          googleContext: [googleSnapshot(), whatsappSnapshot(), tendersSnapshot(), financeSnapshot(), teamSnapshot(), phoneNotificationsSnapshot(), strategiesSnapshot()].filter(Boolean).join("\n\n"),
           constitutionAmendments: getAmendments(),
           responseStyle: getActiveStylePayload(),
           voiceName,

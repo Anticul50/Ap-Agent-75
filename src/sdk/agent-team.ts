@@ -13,6 +13,7 @@ import { loadProspects } from "../lib/hunter-prospects";
 import { financeTotals, fiscalReminders, fmtLei } from "../lib/finance";
 import { startWork } from "../lib/work-client";
 import { recentPhoneNotifications, summarizeNotifications } from "../lib/phone-notifications";
+import { loadStrategies, reevaluationGoal, trackStrategy } from "../lib/strategies";
 
 export type Department = "Vânzări" | "Suport" | "Operațiuni" | "Financiar PFA" | "Marketing";
 
@@ -258,6 +259,28 @@ export const TEAM: AgentDef[] = [
     defaultOn: true,
     mode: "local",
     run: async () => fiscalReminders().join("\n"),
+  },
+  {
+    id: "strategie",
+    department: "Operațiuni",
+    name: "Analistul strategic",
+    role: "Luni reevaluează analizele strategice urmărite cu informațiile noi și îți spune ce s-a schimbat (șansa țintei, scenarii).",
+    schedule: { kind: "weekly", day: 1, time: "11:30" },
+    defaultOn: true,
+    mode: "lucru",
+    run: async () => {
+      const active = loadStrategies().filter((s) => s.active).slice(0, 2);
+      if (!active.length) return "";
+      const started: string[] = [];
+      for (const s of active) {
+        const r = await startWork(reevaluationGoal(s), `Reevaluare: ${s.title}`, "strategy");
+        if (r.ok) {
+          trackStrategy(s.question, s.title, r.job?.id);
+          started.push(s.title);
+        }
+      }
+      return started.length ? `Reevaluez: ${started.join("; ")}. Primești rezultatul aici, cu ce s-a schimbat.` : "";
+    },
   },
   // ───────── Marketing ─────────
   {

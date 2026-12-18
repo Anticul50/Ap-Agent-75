@@ -34,6 +34,10 @@ export interface WorkJob {
   sources: WorkSource[];
   verification?: string;
   error?: string;
+  /** „work” = lucru în fundal obișnuit; „strategy” = analiză strategică (vezi strategy.ts). */
+  kind?: "work" | "strategy";
+  /** Rezultatul structurat al analizei strategice (model, scenarii, dovezi, red team). */
+  strategy?: any;
 }
 
 export interface LlmOptions {

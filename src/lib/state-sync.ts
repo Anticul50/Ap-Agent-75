@@ -30,6 +30,7 @@ export const SYNC_SPECS: Record<string, ListSpec | ValueSpec> = {
   grants: { kind: "value", storageKeys: ["ap_device_grants_v1"] },
   finance: { kind: "list", storageKey: "ap_finance_v1", id: (x) => String(x?.id || ""), time: (x) => String(x?.updatedAt || ""), max: 5000 },
   team: { kind: "value", storageKeys: ["ap_team_v1"] },
+  strategies: { kind: "list", storageKey: "ap_strategies_v1", id: (x) => String(x?.id || ""), time: (x) => String(x?.updatedAt || ""), max: 30 },
 };
 export const SYNC_KEYS = Object.keys(SYNC_SPECS);
 

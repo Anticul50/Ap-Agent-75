@@ -4,7 +4,7 @@ import { getAmendments } from "../sdk/constitution-prefs";
 import { getDisabledSkills, getEnabledSkills } from "../sdk/skills-prefs";
 import type { WorkJob } from "../sdk/deep-work";
 
-export async function startWork(goal: string, title?: string): Promise<{ ok: boolean; job?: WorkJob; error?: string }> {
+export async function startWork(goal: string, title?: string, mode: "work" | "strategy" = "work"): Promise<{ ok: boolean; job?: WorkJob; error?: string }> {
   try {
     const res = await fetch("/api/work", {
       method: "POST",
@@ -12,6 +12,7 @@ export async function startWork(goal: string, title?: string): Promise<{ ok: boo
       body: JSON.stringify({
         goal,
         title,
+        mode,
         preferences: preferencesForTurn(),
         constitutionAmendments: getAmendments(),
         disabledSkills: getDisabledSkills(),

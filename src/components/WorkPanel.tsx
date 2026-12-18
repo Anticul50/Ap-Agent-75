@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { CheckCircle2, Circle, Loader2, Trash2, XCircle } from "lucide-react";
 import type { WorkJob } from "../sdk/deep-work";
 import { deleteWork, listWork, markWorkSeen, seenWork } from "../lib/work-client";
+import { recordStrategyResult } from "../lib/strategies";
 import { ExportButtons } from "./ExportButtons";
 
 /**
@@ -22,6 +23,7 @@ export function WorkPanel({ onDone }: { onDone: (job: WorkJob) => void }) {
       for (const j of list) {
         if ((j.state === "done" || j.state === "failed") && !seen.has(j.id)) {
           markWorkSeen(j.id);
+          recordStrategyResult(j);
           onDoneRef.current(j);
           try {
             if (document.visibilityState === "hidden" && "Notification" in window && Notification.permission === "granted") {

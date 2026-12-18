@@ -130,6 +130,7 @@ export interface AgentAction {
     | "finance_add"
     | "finance_paid"
     | "run_team_agent"
+    | "start_strategy"
     | "revoke_permission"
     | "request_device_access";
   title?: string;
