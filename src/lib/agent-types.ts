@@ -117,8 +117,15 @@ export interface AgentAction {
     | "module_add_step"
     | "module_complete_step"
     | "open_module"
+    | "start_work"
     | "clear_chat"
     | "restore_chat"
+    | "calendar_add"
+    | "gmail_draft"
+    | "whatsapp_message"
+    | "whatsapp_send"
+    | "gmail_send"
+    | "drive_find"
     | "request_device_access";
   title?: string;
   category?: "Muncă" | "Personal" | "Sănătate" | "Sistem";
@@ -142,6 +149,8 @@ export interface AgentAction {
   nextStep?: string;
   nextDate?: string;
   note?: string;
+  /** gmail_draft: adresa destinatarului; whatsapp_message: numărul de telefon. */
+  to?: string;
   /** Calendar & reminder query parameters */
   startIso?: string;
   endIso?: string;

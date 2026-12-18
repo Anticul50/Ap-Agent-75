@@ -26,14 +26,21 @@ const SAFE: ReadonlySet<string> = new Set([
   "module_add_step",
   "module_complete_step",
   "open_module", // deschide adresa salvată a modulului, nimic altceva
+  "start_work", // lucru în fundal: caută, citește, scrie, verifică; nu trimite nimic nimănui
   "clear_chat", // golește conversația de pe ecran; se poate readuce cu restore_chat
   "restore_chat",
+  "drive_find", // doar citire din Drive
+  "whatsapp_message", // doar deschide WhatsApp cu textul pus; trimiterea o face utilizatorul
 ]);
 
 /** Acțiuni care cer confirmarea explicită a utilizatorului. */
 const CONFIRM: ReadonlySet<string> = new Set([
   "delete_memory", // ștergere ireversibilă
   "request_device_access", // contacte, locație, clipboard, fișiere de pe telefon
+  "calendar_add", // scrie în calendarul Google real al utilizatorului
+  "gmail_draft", // ciornă în Gmail (nu se trimite niciodată automat)
+  "gmail_send", // trimite un e-mail în numele utilizatorului
+  "whatsapp_send", // trimite pe WhatsApp Business în numele utilizatorului
 ]);
 
 export function classifyAction(action: AgentAction): ActionRisk {
@@ -81,6 +88,8 @@ export function describeAction(action: AgentAction): string {
       return `adaug în Hunter firma „${action.title || action.cui}”`;
     case "hunter_update_prospect":
       return `actualizez în Hunter firma „${action.title || action.cui}”${action.stage ? ` (etapa: ${action.stage})` : ""}`;
+    case "start_work":
+      return `mă apuc de lucru: ${action.title || "sarcina"}`;
     case "clear_chat":
       return "golesc conversația de pe ecran";
     case "restore_chat":
@@ -93,6 +102,16 @@ export function describeAction(action: AgentAction): string {
       return `adaug la modulul ${action.title} pasul „${action.nextStep}”`;
     case "module_complete_step":
       return `bifez la modulul ${action.title} pasul „${action.nextStep}”`;
+    case "calendar_add":
+      return `adaug în Google Calendar „${action.title}”${action.remindAt ? ` (${String(action.remindAt).replace("T", ", ora ")})` : ""}`;
+    case "gmail_draft":
+      return `pregătesc în Gmail o ciornă${action.to ? ` către ${action.to}` : ""}${action.title ? ` cu subiectul „${action.title}”` : ""} (nu o trimit)`;
+    case "gmail_send":
+      return `TRIMIT e-mailul către ${action.to}${action.title ? `, subiect „${action.title}”` : ""}: „${String(action.value || "").slice(0, 160)}”`;
+    case "whatsapp_send":
+      return `TRIMIT pe WhatsApp către ${action.title || action.to}: „${String(action.value || "").slice(0, 160)}”`;
+    case "whatsapp_message":
+      return `deschid WhatsApp cu mesajul pentru ${action.title || action.to || "contactul ales"} (îl trimiți tu)`;
     case "request_device_access":
       return `citesc de pe telefon ${RESOURCE_LABEL[String(action.resource)] || "date"}`;
     case "open_hunter":
