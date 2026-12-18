@@ -16,7 +16,7 @@ android {
         applicationId = "ro.accesspower.agent"
         minSdk = 29
         targetSdk = 35
-        versionCode = 3
+        versionCode = 4
         versionName = "0.3.1"
         // Doar telefoane moderne (ARM 64): APK-ul e mult mai mic (motorul AI are ~22 MB per arhitectură).
         ndk { abiFilters += listOf("arm64-v8a") }
