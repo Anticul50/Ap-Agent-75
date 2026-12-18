@@ -100,4 +100,84 @@ final class ApBridge {
             ctx.startActivity(i);
         }
     }
+
+    // ───────── Modelul AI de pe telefon (LiteRT-LM) ─────────
+
+    @JavascriptInterface
+    public String localModelStatus() {
+        if (!trusted()) return "{}";
+        try {
+            return LocalLlm.statusJson();
+        } catch (Exception e) {
+            return "{\"error\":" + JSONObject.quote(String.valueOf(e.getMessage())) + "}";
+        }
+    }
+
+    @JavascriptInterface
+    public String localModelDownload(String modelId, boolean allowMobileData) {
+        if (!trusted()) return "";
+        try {
+            return LocalLlm.download(modelId, allowMobileData);
+        } catch (Exception e) {
+            return "Descărcarea nu a pornit: " + e.getMessage();
+        }
+    }
+
+    @JavascriptInterface
+    public void localModelCancel(String modelId) {
+        if (!trusted()) return;
+        LocalLlm.cancelDownload(modelId);
+    }
+
+    @JavascriptInterface
+    public void localModelDelete(String modelId) {
+        if (!trusted()) return;
+        LocalLlm.deleteModel(modelId);
+    }
+
+    @JavascriptInterface
+    public void localModelSetActive(String modelId) {
+        if (!trusted()) return;
+        LocalLlm.setActive(modelId);
+    }
+
+    @JavascriptInterface
+    public void localModelWarmUp() {
+        if (!trusted()) return;
+        LocalLlm.warmUp();
+    }
+
+    /** Răspunsul vine prin evenimentul ap-native { type: "llm", id, ok, text | error }. */
+    @JavascriptInterface
+    public void localModelGenerate(String requestId, String system, String prompt, double temperature) {
+        if (!trusted()) return;
+        LocalLlm.generate(requestId, system == null ? "" : system, prompt == null ? "" : prompt, temperature);
+    }
+
+    // ───────── Notificările de pe telefon ─────────
+
+    @JavascriptInterface
+    public boolean notificationAccessGranted() {
+        return ApNotificationListener.granted(ctx);
+    }
+
+    @JavascriptInterface
+    public void openNotificationAccessSettings() {
+        if (!trusted()) return;
+        Intent i = new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS);
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        ctx.startActivity(i);
+    }
+
+    @JavascriptInterface
+    public String recentNotifications(double sinceMs) {
+        if (!trusted() || !ApNotificationListener.granted(ctx)) return "[]";
+        return ApNotificationListener.recent(ctx, (long) sinceMs);
+    }
+
+    @JavascriptInterface
+    public void clearNotifications() {
+        if (!trusted()) return;
+        ApNotificationListener.clear(ctx);
+    }
 }

@@ -33,6 +33,21 @@
             android:name=".WakeListenerService"
             android:exported="false"
             android:foregroundServiceType="microphone" />
+        <!-- Modelul AI pe telefon: accesul la placa video (opțional; fără ele merge pe procesor). -->
+        <uses-native-library android:name="libvndksupport.so" android:required="false" />
+        <uses-native-library android:name="libOpenCL.so" android:required="false" />
+
+        <!-- Citirea notificărilor (doar după ce utilizatorul permite „Acces la notificări”). -->
+        <service
+            android:name=".ApNotificationListener"
+            android:exported="true"
+            android:label="AP Agent: cine ți-a scris"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
         <receiver android:name=".ReminderReceiver" android:exported="false" />
         <receiver android:name=".BootReceiver" android:exported="false">
             <intent-filter>

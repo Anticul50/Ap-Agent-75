@@ -52,6 +52,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        LocalLlm.init(this);
         talkPending = isTalkIntent(getIntent());
         askRuntimePermissions();
         String url = serverUrl();

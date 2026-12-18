@@ -1,20 +1,23 @@
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+
 plugins {
     id("com.android.application")
+    id("org.jetbrains.kotlin.android")
 }
 
-// Fără biblioteci externe: doar Android (WebView, AudioRecord, serviciu în prim-plan).
+// Android (WebView, AudioRecord, serviciu în prim-plan) + LiteRT-LM (modelul Gemma rulat pe telefon).
 val apAgentUrl: String = (project.findProperty("apAgentUrl") as String?)?.trim() ?: ""
 
 android {
     namespace = "ro.accesspower.agent"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "ro.accesspower.agent"
         minSdk = 29
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
         buildConfigField("String", "AP_AGENT_URL", "\"$apAgentUrl\"")
     }
 
@@ -30,4 +33,13 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+}
+
+kotlin {
+    compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }
+}
+
+dependencies {
+    // Motorul Google pentru modele de limbaj pe dispozitiv (Gemma 4, Qwen3). Modelul NU e în APK: se descarcă din aplicație.
+    implementation("com.google.ai.edge.litertlm:litertlm-android:0.18.0")
 }
