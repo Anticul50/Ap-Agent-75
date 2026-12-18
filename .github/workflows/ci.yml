@@ -90,7 +90,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Aplicația desktop (Electron): verificarea codului
+      - name: "Aplicația desktop (Electron): verificarea codului"
         working-directory: apps/desktop
         run: |
           node --check main.cjs
