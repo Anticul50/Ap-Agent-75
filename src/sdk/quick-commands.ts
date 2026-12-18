@@ -10,6 +10,7 @@
 import type { AgentAction, Reminder, Routine, Task } from "../lib/agent-types";
 import type { CustomVoiceCommand } from "../lib/custom-voice-commands";
 import { findMatchingCustomVoiceCommand } from "./custom-voice-matcher";
+import { tryCalc, tryDate } from "./reflex-math";
 
 export interface QuickResult {
   reply: string;
@@ -237,6 +238,12 @@ export function tryQuickCommand(
       command: "data",
     };
   }
+
+  // Calcule și date, exacte, fără model
+  const dateReply = tryDate(t, now);
+  if (dateReply) return { reply: dateReply, actions: [], command: "dată" };
+  const calc = tryCalc(t);
+  if (calc) return { reply: calc.reply, actions: [], command: "calcul" };
 
   // 1. Citește calendarul / Evenimente viitoare
   if (

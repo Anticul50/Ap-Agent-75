@@ -10,6 +10,7 @@ import { tendersSnapshot } from "../lib/tenders";
 import { financeSnapshot } from "../lib/finance";
 import { teamSnapshot } from "../sdk/agent-team";
 import { phoneNotificationsSnapshot } from "../lib/phone-notifications";
+import { recordAnswer } from "../lib/reflex-stats";
 import { strategiesSnapshot } from "../lib/strategies";
 import { grantsLines, grantsSummary } from "../lib/device-grants";
 import { hunterSnapshot } from "../lib/hunter-prospects";
@@ -553,6 +554,7 @@ export function useAgentVoice({
         callbacks.current.onError(data.error || `Eroare server (${res.status}).`);
         return;
       }
+      recordAnswer(/ap-local-rules|deterministic/i.test(String(data.provider || "")) ? "gratuit" : "cloud");
       engineRef.current?.markConversationActive(150_000);
       if (data.reply && callbacks.current.onAudioResult) {
         callbacks.current.onAudioResult(
@@ -1398,6 +1400,7 @@ export function useAgentVoice({
               callbacks.current.onError(chatData.error || `Eroare server (${chatRes.status}).`);
               return;
             }
+            recordAnswer(/ap-local-rules|deterministic/i.test(String(chatData.provider || "")) ? "gratuit" : "cloud");
             if (chatData.reply && callbacks.current.onAudioResult) {
               callbacks.current.onAudioResult(
                 combined,

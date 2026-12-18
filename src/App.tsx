@@ -32,6 +32,8 @@ import { strategiesSnapshot, trackStrategy } from "./lib/strategies";
 import { getLocalMode, localAgentTurn, localReady } from "./lib/local-llm";
 import { LocalModelSettings } from "./components/LocalModelSettings";
 import { OfflineVoiceCheck } from "./components/OfflineVoiceCheck";
+import { ReflexStats } from "./components/ReflexStats";
+import { recordAnswer } from "./lib/reflex-stats";
 import { ServerSettings } from "./components/ServerSettings";
 import { WipeDataSettings } from "./components/WipeDataSettings";
 import { phoneNotificationsSnapshot } from "./lib/phone-notifications";
@@ -1487,6 +1489,7 @@ export default function App() {
           },
         ]);
         appendJournal("quick_command_voice", quick.command);
+        recordAnswer("gratuit");
         if (quick.dispatchedPrompt) {
           setTimeout(() => {
             void handleSendMessageRef.current?.(quick.dispatchedPrompt);
@@ -1862,6 +1865,7 @@ export default function App() {
         },
       ]);
       appendJournal("quick_command", quick.command);
+      recordAnswer("gratuit");
       if (autoSpeak) void speakText(quick.reply);
       if (quick.dispatchedPrompt && quick.dispatchedPrompt !== cleanText) {
         setTimeout(() => {
@@ -1903,6 +1907,7 @@ export default function App() {
           "nlp_compound_command",
           `${nlp.segmentsCount} intenții executate (${nlp.suggestedActions.length} acțiuni)`
         );
+        recordAnswer("gratuit");
         if (autoSpeak) void speakText(nlp.naturalSpokenResponse);
 
         const convIntent = nlp.intents.find((i) => i.type === "GENERAL_CONVERSATION");
@@ -1961,6 +1966,7 @@ export default function App() {
           } as ChatMessage,
         ]);
         appendJournal("local_llm", `${why}: ${cleanText.slice(0, 80)}`);
+        recordAnswer("local");
         if (autoSpeak) void speakText(r.reply, null, true);
         return true;
       } catch (e: any) {
@@ -2023,6 +2029,7 @@ export default function App() {
         if (await runLocal("niciun model în cloud")) return;
       }
       const reply = data.reply || data.error || "Sistemul a procesat cererea.";
+      if (res.ok && !data.error) recordAnswer(/ap-local-rules|deterministic/i.test(String(data.provider || "")) ? "gratuit" : "cloud");
       const executedActions = executeAgentActions(data.actions || []);
 
       logRefusalIfAny(cleanText, data.notes, data.provider);
@@ -3838,6 +3845,7 @@ export default function App() {
 
               {settingsSection === "assistant" && <ServerSettings />}
               {settingsSection === "assistant" && <LocalModelSettings />}
+              {settingsSection === "assistant" && <ReflexStats />}
               {settingsSection === "assistant" && <OfflineVoiceCheck />}
               {settingsSection === "assistant" && <LearningSettings />}
 
