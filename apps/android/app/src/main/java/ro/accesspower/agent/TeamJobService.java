@@ -72,7 +72,9 @@ public class TeamJobService extends JobService {
                 WebSettings s = web.getSettings();
                 s.setJavaScriptEnabled(true);
                 s.setDomStorageEnabled(true);
-                s.setUserAgentString(s.getUserAgentString() + " APAgentAndroid/0.2 APHeadless");
+                s.setAllowFileAccess(false); // implicit „true” pe Android 10: fără acces la fișierele telefonului
+                s.setAllowContentAccess(false);
+                s.setUserAgentString(s.getUserAgentString() + " APAgentAndroid/0.3 APHeadless");
                 final ApBridge bridge = new ApBridge(this, origin);
                 web.addJavascriptInterface(bridge, "APNative");
                 web.addJavascriptInterface(new HeadlessApi(this, origin, bridge), "APHeadless");

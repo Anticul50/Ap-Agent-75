@@ -32,6 +32,7 @@ import { addFinance, financeSnapshot, fmtLei, markInvoicePaid } from "./lib/fina
 import { getLocalMode, localAgentTurn, localReady } from "./lib/local-llm";
 import { LocalModelSettings } from "./components/LocalModelSettings";
 import { ServerSettings } from "./components/ServerSettings";
+import { WipeDataSettings } from "./components/WipeDataSettings";
 import { phoneNotificationsSnapshot } from "./lib/phone-notifications";
 import { tendersSnapshot } from "./lib/tenders";
 import { startWork } from "./lib/work-client";
@@ -3966,6 +3967,7 @@ export default function App() {
             {/* Privacy Filter Panel */}
             {settingsSection === "privacy" && <AccessKeySettings />}
             {settingsSection === "privacy" && <DeviceGrantsSettings />}
+            {settingsSection === "privacy" && <WipeDataSettings />}
 
             {settingsSection === "privacy" && (
               <div className="bg-[#120f24] border border-purple-900/40 p-6 rounded-2xl flex flex-col gap-4">

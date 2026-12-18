@@ -25,7 +25,23 @@ android {
 
     buildFeatures { buildConfig = true }
 
+    // Semnare stabilă din CI (dacă există cheia în GitHub Secrets); altfel cheia de test temporară.
+    val ksPath = System.getenv("AP_KEYSTORE_PATH")
+    signingConfigs {
+        if (!ksPath.isNullOrBlank()) {
+            create("stable") {
+                storeFile = file(ksPath)
+                storePassword = System.getenv("AP_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("AP_KEY_ALIAS")
+                keyPassword = System.getenv("AP_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
+        getByName("debug") {
+            if (!ksPath.isNullOrBlank()) signingConfig = signingConfigs.getByName("stable")
+        }
         release {
             isMinifyEnabled = false
         }

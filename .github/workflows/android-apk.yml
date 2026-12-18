@@ -11,7 +11,7 @@ on:
         required: false
         default: ""
   push:
-    branches: [android-build]
+    branches: [android-build, audit]
     paths:
       - "apps/android/**"
       - "src/**"
@@ -34,7 +34,7 @@ jobs:
       - name: Construiește interfața web
         run: |
           set -o pipefail
-          (npm install --no-audit --no-fund --legacy-peer-deps && npx vite build) 2>&1 | tee web.log
+          (npm ci --no-audit --no-fund --legacy-peer-deps && npx vite build) 2>&1 | tee web.log
           mkdir -p apps/android/app/src/main/assets
           cp -r dist/. apps/android/app/src/main/assets/
           rm -f apps/android/app/src/main/assets/sw.js apps/android/app/src/main/assets/workbox-*.js
@@ -46,9 +46,25 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.11.1"
+      # Semnare stabilă (opțional): aceeași cheie la fiecare versiune → actualizare fără dezinstalare.
+      # Secrete: ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD (vezi docs/RELEASE.md).
+      - name: Cheia de semnare (dacă există)
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/ap-agent.keystore"
+            echo "AP_KEYSTORE_PATH=$RUNNER_TEMP/ap-agent.keystore" >> "$GITHUB_ENV"
+            echo "Semnare stabilă: DA"
+          else
+            echo "Semnare stabilă: NU (cheie de test temporară)"
+          fi
       - name: Construiește APK (debug)
         env:
           AP_URL: ${{ inputs.apAgentUrl }}
+          AP_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          AP_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          AP_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -o pipefail
           gradle -p apps/android assembleDebug -PapAgentUrl="$AP_URL" --stacktrace 2>&1 | tee build.log
@@ -72,10 +88,10 @@ jobs:
       # Link direct, fără cont GitHub și fără arhivă:
       # https://github.com/Anticul50/Ap-Agent-75/releases/latest/download/ap-agent.apk
       - name: Pregătește APK-ul pentru descărcare directă
-        if: success()
+        if: success() && github.ref != 'refs/heads/audit'
         run: cp "$(ls apps/android/app/build/outputs/apk/debug/*.apk | head -1)" ap-agent.apk
       - name: Publică APK-ul (ultima versiune)
-        if: success()
+        if: success() && github.ref != 'refs/heads/audit'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: android-latest
