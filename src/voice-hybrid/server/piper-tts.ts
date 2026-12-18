@@ -80,18 +80,7 @@ async function sha256File(file: string): Promise<string> {
   return hash.digest("hex");
 }
 
-function hasBzip2(): Promise<boolean> {
-  return new Promise((resolve) => {
-    const child = spawn("sh", ["-c", "command -v bzip2 >/dev/null 2>&1"], { stdio: "ignore" });
-    child.on("error", () => resolve(false));
-    child.on("close", (code) => resolve(code === 0));
-  });
-}
-
 async function downloadModel(): Promise<void> {
-  if (!(await hasBzip2())) {
-    throw new Error("bzip2 lipsește pe server; folosesc direct vocea Gemini.");
-  }
   const root = modelsRoot();
   mkdirSync(root, { recursive: true });
   const archive = path.join(root, `${PIPER_MODEL_NAME}.tar.bz2.part`);

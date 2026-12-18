@@ -13,6 +13,7 @@ import { phoneNotificationsSnapshot } from "../lib/phone-notifications";
 import { recordAnswer } from "../lib/reflex-stats";
 import { strategiesSnapshot } from "../lib/strategies";
 import { grantsLines, grantsSummary } from "../lib/device-grants";
+import { hunterSnapshot } from "../lib/hunter-prospects";
 import { BROWSER_VOICE_FALLBACK, VOICE_LIVE_ONLY } from "../voice-hybrid/voice-mode";
 import type { AgentAction, MemoryItem, Reminder, Routine, Task } from "../lib/agent-types";
 import { EnergyVadEngine, type VadMetrics } from "../lib/energy-vad";
@@ -537,6 +538,7 @@ export function useAgentVoice({
           disabledSkills: getDisabledSkills(),
           enabledSkills: getEnabledSkills(),
           preferences: [...grantsLines(), ...preferencesForTurn()].filter(Boolean),
+          hunterContext: hunterSnapshot(),
           modulesContext: modulesSnapshot(),
           googleContext: [googleSnapshot(), whatsappSnapshot(), tendersSnapshot(), financeSnapshot(), teamSnapshot(), phoneNotificationsSnapshot(), strategiesSnapshot()].filter(Boolean).join("\n\n"),
           constitutionAmendments: getAmendments(),
@@ -1382,6 +1384,7 @@ export function useAgentVoice({
                 disabledSkills: getDisabledSkills(),
                 enabledSkills: getEnabledSkills(),
                 preferences: [...grantsLines(), ...preferencesForTurn()].filter(Boolean),
+                hunterContext: hunterSnapshot(),
                 modulesContext: modulesSnapshot(),
                 googleContext: [googleSnapshot(), whatsappSnapshot(), tendersSnapshot(), financeSnapshot(), teamSnapshot(), phoneNotificationsSnapshot(), strategiesSnapshot()].filter(Boolean).join("\n\n"),
                 constitutionAmendments: getAmendments(),

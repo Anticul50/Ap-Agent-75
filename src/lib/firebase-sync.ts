@@ -18,6 +18,7 @@ import {
   type AeadEncryptedEnvelope,
 } from "./aead-crypto";
 import type { MemoryItem, MemoryType, Task } from "./agent-types";
+import type { CompanyProfile } from "./company-search";
 
 // Validation Synchronicity helpers matching firebase-blueprint.json & firestore.rules
 function sanitizeId(raw: string, fallbackPrefix: string): string {
@@ -291,12 +292,7 @@ export async function pullTasksFromCloud(): Promise<Task[]> {
 }
 
 export async function saveHunterCompanyToCloud(
-  company: {
-    cui?: string;
-    name?: string;
-    county?: string;
-    balances?: Array<{ employees?: number | null; turnover?: number | null }>;
-  },
+  company: CompanyProfile,
   maxUpaAnnualSpend = 0,
   notes = ""
 ): Promise<void> {

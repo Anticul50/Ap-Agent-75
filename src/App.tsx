@@ -10,7 +10,7 @@ import { getDisabledSkills, getEnabledSkills, setDisabledSkills, setEnabledSkill
 import { getActiveStylePayload } from "./sdk/response-style-prefs";
 import { ResponseStyleSettings } from "./components/ResponseStyleSettings";
 import { preferencesForTurn } from "./sdk/preferences-profile";
-import { startAutoSync } from "./lib/state-sync";
+import { hunterSnapshot, upsertProspect } from "./lib/hunter-prospects";
 import { OFFLINE_CAPABILITIES, drainQueue, enqueueRequest, isNetworkError, isOffline, loadQueue } from "./lib/offline-queue";
 import { LearningSettings } from "./components/LearningSettings";
 import { ConstitutionSettings } from "./components/ConstitutionSettings";
@@ -31,6 +31,9 @@ import { addFinance, financeSnapshot, fmtLei, markInvoicePaid } from "./lib/fina
 import { strategiesSnapshot, trackStrategy } from "./lib/strategies";
 import { getLocalMode, localAgentTurn, localReady } from "./lib/local-llm";
 import { LocalModelSettings } from "./components/LocalModelSettings";
+import { OfflineVoiceCheck } from "./components/OfflineVoiceCheck";
+import { ReflexStats } from "./components/ReflexStats";
+import { recordAnswer } from "./lib/reflex-stats";
 import { ServerSettings } from "./components/ServerSettings";
 import { WipeDataSettings } from "./components/WipeDataSettings";
 import { phoneNotificationsSnapshot } from "./lib/phone-notifications";
@@ -73,12 +76,14 @@ import { OfflineIndicator, PWAInstallButton } from "./components/PwaControls";
 import { ComposerBox, type UploadedAttachmentMeta } from "./components/ComposerBox";
 import type { GestureEvent } from "./lib/vision-local";
 import { OPEN_LIBRARY_EVENT } from "./lib/library-search";
+import type { CompanyProfile } from "./lib/company-search";
 import { lazyView } from "./lib/lazy-view";
 // Ecranele mari se încarcă doar când le deschizi.
 const AgentLibrary = lazyView<typeof import("./components/AgentLibrary").AgentLibrary>(() => import("./components/AgentLibrary"), "AgentLibrary");
 const AgentMemoryEngine = lazyView<typeof import("./components/AgentMemoryEngine").AgentMemoryEngine>(() => import("./components/AgentMemoryEngine"), "AgentMemoryEngine");
 const RoutinesRemindersView = lazyView<typeof import("./components/RoutinesRemindersView").RoutinesRemindersView>(() => import("./components/RoutinesRemindersView"), "RoutinesRemindersView");
 const CustomVoiceCommandsView = lazyView<typeof import("./components/CustomVoiceCommandsView").CustomVoiceCommandsView>(() => import("./components/CustomVoiceCommandsView"), "CustomVoiceCommandsView");
+const AgentHunter = lazyView<typeof import("./components/AgentHunter").AgentHunter>(() => import("./components/AgentHunter"), "AgentHunter");
 const VoiceNlpInspectorView = lazyView<typeof import("./components/VoiceNlpInspectorView").VoiceNlpInspectorView>(() => import("./components/VoiceNlpInspectorView"), "VoiceNlpInspectorView");
 const AdkKotlinView = lazyView<typeof import("./components/AdkKotlinView").AdkKotlinView>(() => import("./components/AdkKotlinView"), "AdkKotlinView");
 const FirebaseSyncPanel = lazyView<typeof import("./components/FirebaseSyncPanel").FirebaseSyncPanel>(() => import("./components/FirebaseSyncPanel"), "FirebaseSyncPanel");
@@ -115,6 +120,7 @@ export default function App() {
     | "chat"
     | "tasks"
     | "routines"
+    | "hunter"
     | "modules"
     | "integrations"
     | "history"
@@ -126,6 +132,8 @@ export default function App() {
     | "custom_commands"
     | "voice_nlp"
   >("home");
+  const [hunterCompany, setHunterCompany] = useState<CompanyProfile | null>(null);
+  const [pendingHunterCui, setPendingHunterCui] = useState<string | null>(null);
 
   const safeGetStorage = (key: string, fallback = ""): string => {
     try {
@@ -242,7 +250,12 @@ export default function App() {
   // Sincronizarea între dispozitive: pornește o dată; după fiecare sincronizare recitim ce s-a schimbat.
   useEffect(() => {
     const p = currentPlatform();
-    const stop = startAutoSync(p === "android" ? "Android" : p === "desktop" ? "Desktop Windows" : "Web");
+    // Firebase se încarcă după prima afișare (pornire mai rapidă pe telefon).
+    let stop: (() => void) | undefined;
+    let alive = true;
+    void import("./lib/state-sync").then(({ startAutoSync }) => {
+      if (alive) stop = startAutoSync(p === "android" ? "Android" : p === "desktop" ? "Desktop Windows" : "Web");
+    });
     const onSynced = () => {
       setDisabledSkillsState(getDisabledSkills());
       setEnabledSkillsState(getEnabledSkills());
@@ -253,7 +266,8 @@ export default function App() {
     };
     window.addEventListener("ap-state-synced", onSynced);
     return () => {
-      stop();
+      alive = false;
+      stop?.();
       window.removeEventListener("ap-state-synced", onSynced);
     };
   }, []);
@@ -1043,8 +1057,47 @@ export default function App() {
           summaries.push(r.ok ? `✓ ${mod.name}: bifat „${r.step.text}”` : `✗ ${mod.name}: ${r.reason}`);
         }
         appendJournal("module_dossier", `${mod.name}: ${act.type}`);
-      } else if (act.type === "hunter_save_company" || act.type === "hunter_update_prospect" || act.type === "open_hunter") {
-        summaries.push("ℹ Modulul Hunter a fost mutat în AP Agent separat.");
+      } else if ((act.type === "hunter_save_company" || act.type === "hunter_update_prospect") && (act.title || act.cui)) {
+        const r = upsertProspect({
+          name: act.title,
+          cui: act.cui,
+          stage: act.stage,
+          nextStep: act.nextStep,
+          nextDate: act.nextDate,
+          note: act.note,
+          createIfMissing: act.type === "hunter_save_company",
+        });
+        if (r.ok) {
+          const p = r.prospect;
+          summaries.push(
+            `✓ Hunter: ${p.name} ${r.created ? "adăugată" : "actualizată"} (${p.stage}${p.nextStep ? `, urmează: ${p.nextStep}${p.nextDate ? ` pe ${p.nextDate}` : ""}` : ""})`
+          );
+          appendJournal("hunter_prospect", `${p.name}: ${p.stage}`);
+        } else {
+          summaries.push(`✗ Hunter: ${r.reason}`);
+        }
+      } else if (act.type === "open_hunter" && act.company) {
+        const comp = act.company as CompanyProfile;
+        setHunterCompany(comp);
+        if (comp.cui) {
+          const b = comp.balances?.[0];
+          const summaryVal = b
+            ? `CUI ${comp.cui}, ${comp.county || "RO"}, ${b.employees ?? "?"} salariați, CA ${b.turnover ?? 0} RON`
+            : `CUI ${comp.cui}, ${comp.county || "RO"}`;
+          const outcome = upsertMemory(nextMem, nextEdges, {
+            key: `Companie ${comp.name}`,
+            value: summaryVal,
+            memoryType: "relationala",
+            source: "AP Hunter (ANAF)",
+            sharedWith: ["AP Agent", "AP Hunter"],
+            relation: { relation: "identificat_CUI", toLabel: comp.cui },
+          });
+          nextMem = outcome.items;
+          nextEdges = outcome.edges;
+          memChanged = true;
+        }
+        summaries.push(`✓ Fișă Hunter încărcată: ${comp.name || act.title || "Companie"}`);
+        appendJournal("hunter_company_lookup", comp.name || comp.cui || "Companie");
       } else if (act.type === "request_device_access") {
         const resType: DeviceResourceType = act.resource || "contacts";
         summaries.push(`✓ Cerere de acces trimisă telefonului: ${resType} (rezultatul apare separat)`);
@@ -1436,6 +1489,7 @@ export default function App() {
           },
         ]);
         appendJournal("quick_command_voice", quick.command);
+        recordAnswer("gratuit");
         if (quick.dispatchedPrompt) {
           setTimeout(() => {
             void handleSendMessageRef.current?.(quick.dispatchedPrompt);
@@ -1811,6 +1865,7 @@ export default function App() {
         },
       ]);
       appendJournal("quick_command", quick.command);
+      recordAnswer("gratuit");
       if (autoSpeak) void speakText(quick.reply);
       if (quick.dispatchedPrompt && quick.dispatchedPrompt !== cleanText) {
         setTimeout(() => {
@@ -1852,6 +1907,7 @@ export default function App() {
           "nlp_compound_command",
           `${nlp.segmentsCount} intenții executate (${nlp.suggestedActions.length} acțiuni)`
         );
+        recordAnswer("gratuit");
         if (autoSpeak) void speakText(nlp.naturalSpokenResponse);
 
         const convIntent = nlp.intents.find((i) => i.type === "GENERAL_CONVERSATION");
@@ -1910,6 +1966,7 @@ export default function App() {
           } as ChatMessage,
         ]);
         appendJournal("local_llm", `${why}: ${cleanText.slice(0, 80)}`);
+        recordAnswer("local");
         if (autoSpeak) void speakText(r.reply, null, true);
         return true;
       } catch (e: any) {
@@ -1955,6 +2012,7 @@ export default function App() {
           disabledSkills,
           enabledSkills,
           preferences: [...grantsLines(), ...preferencesForTurn()].filter(Boolean),
+          hunterContext: hunterSnapshot(),
           modulesContext: modulesSnapshot(),
           googleContext: [googleSnapshot(), whatsappSnapshot(), tendersSnapshot(), financeSnapshot(), teamSnapshot(), phoneNotificationsSnapshot(), strategiesSnapshot()].filter(Boolean).join("\n\n"),
           constitutionAmendments: getAmendments(),
@@ -1971,6 +2029,7 @@ export default function App() {
         if (await runLocal("niciun model în cloud")) return;
       }
       const reply = data.reply || data.error || "Sistemul a procesat cererea.";
+      if (res.ok && !data.error) recordAnswer(/ap-local-rules|deterministic/i.test(String(data.provider || "")) ? "gratuit" : "cloud");
       const executedActions = executeAgentActions(data.actions || []);
 
       logRefusalIfAny(cleanText, data.notes, data.provider);
@@ -2459,7 +2518,7 @@ export default function App() {
         "home",
         "tasks",
         "routines",
-        "modules",
+        "hunter",
         "memory",
       ];
       const idx = cycleOrder.indexOf(activeView);
@@ -2522,7 +2581,7 @@ export default function App() {
                     { view: "routines", label: "Rutine și memento-uri", Icon: Bell },
                     { view: "custom_commands", label: "Comenzi vocale proprii", Icon: Mic },
                     { view: "voice_nlp", label: "Recunoaștere Vocală & NLP", Icon: Cpu },
-                    { view: "modules", label: "Module AP", Icon: Layers },
+                    { view: "modules", label: "Module AP (Hunter și celelalte)", Icon: Layers },
                     { view: "memory", label: "Memorie", Icon: Sparkles },
                     { view: "library", label: "Bibliotecă", Icon: BookOpen },
                     { view: "history", label: "Istoric", Icon: Clock },
@@ -2531,9 +2590,9 @@ export default function App() {
                   <button
                     key={view}
                     type="button"
-                    aria-current={activeView === view ? "page" : undefined}
+                    aria-current={activeView === view || (view === "modules" && activeView === "hunter") ? "page" : undefined}
                     onClick={() => { setActiveView(view); setSidebarOpen(false); }}
-                    className={`min-h-[44px] flex items-center gap-3 px-4 py-3 rounded-2xl text-left transition-all ${activeView === view ? "bg-gradient-to-r from-purple-600 to-indigo-600 text-white font-semibold shadow-lg shadow-purple-600/20" : "text-purple-200/80 hover:bg-purple-950/40"}`}
+                    className={`min-h-[44px] flex items-center gap-3 px-4 py-3 rounded-2xl text-left transition-all ${activeView === view || (view === "modules" && activeView === "hunter") ? "bg-gradient-to-r from-purple-600 to-indigo-600 text-white font-semibold shadow-lg shadow-purple-600/20" : "text-purple-200/80 hover:bg-purple-950/40"}`}
                   >
                     <Icon aria-hidden="true" className="w-4 h-4 shrink-0" />
                     <span>{label}</span>
@@ -3087,8 +3146,7 @@ export default function App() {
               type="button"
               onClick={() => {
                 unlockAudio(true);
-                setActiveView("chat");
-                void handleSendMessage("Briefingul de dimineață");
+                void runTextTurnRef.current("Briefingul de dimineață");
               }}
               className="min-h-[44px] px-4 rounded-2xl border border-purple-700/50 text-sm text-purple-200 hover:text-white hover:border-purple-400"
             >
@@ -3107,7 +3165,6 @@ export default function App() {
                   setPendingAttachments((prev) => prev.filter((a) => a.id !== id))
                 }
                 onSubmit={(text) => {
-                  setActiveView("chat");
                   void handleSendMessage(text);
                 }}
                 onAudioFileUpload={handleAudioFileUpload}
@@ -3407,8 +3464,21 @@ export default function App() {
           />
         )}
 
+        {activeView === "hunter" && (
+          <AgentHunter
+            onBackHome={() => setActiveView("modules")}
+            initialCompany={hunterCompany}
+            autoSearchCui={pendingHunterCui}
+            onAutoSearchConsumed={() => setPendingHunterCui(null)}
+            onSpeak={(txt) => {
+              unlockAudio();
+              void speakText(txt);
+            }}
+          />
+        )}
+
         {activeView === "modules" && (
-          <ModulesView onOpenHunter={() => setActiveView("modules")} onBack={() => setActiveView("home")} />
+          <ModulesView onOpenHunter={() => setActiveView("hunter")} onBack={() => setActiveView("home")} />
         )}
 
         {activeView === "integrations" && (
@@ -3426,6 +3496,10 @@ export default function App() {
               tasks={tasks}
               onMergeMemories={mergeCloudMemories}
               onMergeTasks={mergeCloudTasks}
+              onOpenCuiInHunter={(cui) => {
+                setPendingHunterCui(cui);
+                setActiveView("hunter");
+              }}
               onLogJournal={appendJournal}
             />
 
@@ -3588,6 +3662,10 @@ export default function App() {
         {activeView === "library" && (
           <AgentLibrary
             onBackHome={() => setActiveView("home")}
+            onOpenInHunter={(cui) => {
+              setPendingHunterCui(cui);
+              setActiveView("hunter");
+            }}
             onSpeak={(txt) => {
               unlockAudio();
               void speakText(txt);
@@ -3767,6 +3845,8 @@ export default function App() {
 
               {settingsSection === "assistant" && <ServerSettings />}
               {settingsSection === "assistant" && <LocalModelSettings />}
+              {settingsSection === "assistant" && <ReflexStats />}
+              {settingsSection === "assistant" && <OfflineVoiceCheck />}
               {settingsSection === "assistant" && <LearningSettings />}
 
               {settingsSection === "assistant" && (
