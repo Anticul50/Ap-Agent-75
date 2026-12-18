@@ -127,6 +127,9 @@ export interface AgentAction {
     | "gmail_send"
     | "drive_find"
     | "grant_permission"
+    | "finance_add"
+    | "finance_paid"
+    | "run_team_agent"
     | "revoke_permission"
     | "request_device_access";
   title?: string;

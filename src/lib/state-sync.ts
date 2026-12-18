@@ -28,6 +28,8 @@ export const SYNC_SPECS: Record<string, ListSpec | ValueSpec> = {
   // Memoria agentului (faptele reținute) și permisiunile date: aceleași pe telefon, web și calculator.
   memories: { kind: "list", storageKey: "ap_agent_memory_items", id: (x) => String(x?.id || ""), time: (x) => String(x?.updatedAt || x?.createdAt || ""), max: 3000 },
   grants: { kind: "value", storageKeys: ["ap_device_grants_v1"] },
+  finance: { kind: "list", storageKey: "ap_finance_v1", id: (x) => String(x?.id || ""), time: (x) => String(x?.updatedAt || ""), max: 5000 },
+  team: { kind: "value", storageKeys: ["ap_team_v1"] },
 };
 export const SYNC_KEYS = Object.keys(SYNC_SPECS);
 

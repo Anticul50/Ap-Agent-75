@@ -31,6 +31,9 @@ const SAFE: ReadonlySet<string> = new Set([
   "restore_chat",
   "drive_find", // doar citire din Drive
   "grant_permission", // utilizatorul tocmai a dat permisiunea
+  "finance_add", // notează ce a spus utilizatorul (se poate șterge din panou)
+  "finance_paid",
+  "run_team_agent",
   "revoke_permission",
   "whatsapp_message", // doar deschide WhatsApp cu textul pus; trimiterea o face utilizatorul
 ]);

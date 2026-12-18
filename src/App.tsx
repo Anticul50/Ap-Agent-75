@@ -26,6 +26,9 @@ import { VoiceDiagnostics } from "./components/VoiceDiagnostics";
 import { WorkPanel } from "./components/WorkPanel";
 import { TendersPanel } from "./components/TendersPanel";
 import { MemoryCloudNotice } from "./components/MemoryCloudNotice";
+import { TeamPanel } from "./components/TeamPanel";
+import { TEAM, runAgent, runDueAgents, teamSnapshot } from "./sdk/agent-team";
+import { addFinance, financeSnapshot, fmtLei, markInvoicePaid } from "./lib/finance";
 import { tendersSnapshot } from "./lib/tenders";
 import { startWork } from "./lib/work-client";
 import { DeviceGrantsSettings } from "./components/DeviceGrantsSettings";
@@ -165,6 +168,35 @@ export default function App() {
       .then((d) => setSkillCatalog(Array.isArray(d?.skills) ? d.skills : []))
       .catch(() => {});
   }, [activeView, settingsSection, skillCatalog.length]);
+  // Echipa AP Agent: verifică la fiecare minut ce agenți au de lucru; rapoartele vin în chat (+ notificare dacă aplicația e în fundal).
+  const postTeamReport = (name: string, text: string) => {
+    setMessages((prev) => [...prev, { id: `${Date.now()}-team-${Math.random().toString(36).slice(2, 6)}`, role: "model", text: `**${name}:** ${text}` } as any]);
+    try {
+      if (document.visibilityState === "hidden" && "Notification" in window && Notification.permission === "granted") {
+        new Notification(`AP Agent · ${name}`, { body: text.slice(0, 160) });
+      }
+    } catch {}
+  };
+  const postTeamReportRef = useRef(postTeamReport);
+  postTeamReportRef.current = postTeamReport;
+  useEffect(() => {
+    let alive = true;
+    const tick = async () => {
+      try {
+        const reports = await runDueAgents();
+        if (alive) reports.forEach((r) => postTeamReportRef.current(r.agent.name, r.text));
+      } catch (e) {
+        console.warn("Echipa:", e);
+      }
+    };
+    const first = window.setTimeout(tick, 20_000); // după ce s-au adus licitațiile, Gmail, WhatsApp
+    const t = window.setInterval(tick, 60_000);
+    return () => {
+      alive = false;
+      window.clearTimeout(first);
+      window.clearInterval(t);
+    };
+  }, []);
   // Gmail + Calendar: reîmprospătare la pornire, la revenirea în aplicație și la 10 minute (doar dacă e conectat).
   useEffect(() => {
     void refreshGoogle();
@@ -837,6 +869,25 @@ export default function App() {
           void createDraft({ to: act.to, subject, body })
             .then(() => appendJournal("gmail_draft", `${act.to || "fără destinatar"}: ${subject}`))
             .catch((e) => setVoiceError(`Nu am putut crea ciorna: ${e?.message || e}`));
+        }
+      } else if (act.type === "finance_add") {
+        const e = addFinance({ kind: act.category || act.title, amount: act.value, party: act.to || act.title, note: act.note, dueDate: act.dueDate });
+        summaries.push(
+          e
+            ? `✓ Notat: ${e.kind === "incasare" ? "încasare" : e.kind === "cheltuiala" ? "cheltuială" : "factură de încasat"} ${fmtLei(e.amount)} — ${e.party}`
+            : "✗ Nu am înțeles suma"
+        );
+      } else if (act.type === "finance_paid") {
+        const e = markInvoicePaid(String(act.title || act.value || ""));
+        summaries.push(e ? `✓ Factura ${e.party} (${fmtLei(e.amount)}) e marcată încasată` : "✗ Nu am găsit factura neîncasată");
+      } else if (act.type === "run_team_agent") {
+        const q = String(act.value || act.title || "").toLowerCase();
+        const a = TEAM.find((x) => x.name.toLowerCase().includes(q) || x.id === q || x.department.toLowerCase() === q);
+        if (!a) {
+          summaries.push("✗ Nu găsesc agentul în echipă");
+        } else {
+          summaries.push(`✓ ${a.name} lucrează`);
+          void runAgent(a).then((text) => postTeamReportRef.current(a.name, text || "Nimic de raportat acum."));
         }
       } else if (act.type === "grant_permission") {
         const t = recordPermission(String(act.value || act.title || ""));
@@ -1871,7 +1922,7 @@ export default function App() {
           preferences: [...grantsLines(), ...preferencesForTurn()].filter(Boolean),
           hunterContext: hunterSnapshot(),
           modulesContext: modulesSnapshot(),
-          googleContext: [googleSnapshot(), whatsappSnapshot(), tendersSnapshot()].filter(Boolean).join("\n\n"),
+          googleContext: [googleSnapshot(), whatsappSnapshot(), tendersSnapshot(), financeSnapshot(), teamSnapshot()].filter(Boolean).join("\n\n"),
           constitutionAmendments: getAmendments(),
           responseStyle: getActiveStylePayload(),
           voiceName,
@@ -2951,6 +3002,8 @@ export default function App() {
             </div>
 
             <MemoryCloudNotice />
+
+            <TeamPanel onReport={(name, text) => postTeamReport(name, text)} />
 
             <TendersPanel />
 
