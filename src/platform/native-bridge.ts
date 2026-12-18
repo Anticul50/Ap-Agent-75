@@ -1,4 +1,5 @@
 import { getAccessKey } from "../lib/access-key";
+import { apiOrigin } from "../lib/server-base";
 /**
  * Stratul de platformă: același cod de interfață rulează în browser, în aplicația Android și pe desktop.
  *
@@ -62,6 +63,9 @@ interface APNativeApi {
   clearNotifications?(): void;
   // Echipa cu aplicația închisă
   setTeamBackground?(on: boolean): void;
+  // Serverul ales (aplicația cu interfața inclusă)
+  getServerBase?(): string;
+  setServerBase?(url: string): void;
   teamNotify?(title: string, body: string): void;
 }
 
@@ -116,7 +120,7 @@ export function onNativeEvent(handler: (ev: NativeEvent) => void): () => void {
 export function nativeStartListening(opts: BackgroundListenOptions): boolean {
   if (!window.APNative) return false;
   window.APNative.startBackgroundListening(
-    JSON.stringify({ serverUrl: window.location.origin, accessKey: getAccessKey(), ...opts })
+    JSON.stringify({ serverUrl: apiOrigin(), accessKey: getAccessKey(), ...opts })
   );
   return true;
 }

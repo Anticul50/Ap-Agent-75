@@ -200,4 +200,22 @@ final class ApBridge {
         if (!trusted()) return;
         TeamJobService.notifyReport(ctx, title == null ? "AP Agent" : title, body == null ? "" : body);
     }
+
+    // ───────── Serverul opțional (interfața inclusă în APK) ─────────
+
+    @JavascriptInterface
+    public String getServerBase() {
+        if (!trusted()) return "";
+        String saved = ctx.getSharedPreferences("ap_agent", Context.MODE_PRIVATE).getString("server_url", "");
+        if (saved == null || saved.isEmpty()) saved = BuildConfig.AP_AGENT_URL == null ? "" : BuildConfig.AP_AGENT_URL.trim();
+        return saved;
+    }
+
+    @JavascriptInterface
+    public void setServerBase(String url) {
+        if (!trusted()) return;
+        String u = url == null ? "" : url.trim();
+        if (!u.isEmpty() && !u.startsWith("https://")) return;
+        ctx.getSharedPreferences("ap_agent", Context.MODE_PRIVATE).edit().putString("server_url", u).apply();
+    }
 }

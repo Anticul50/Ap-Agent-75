@@ -13,3 +13,6 @@ coverage/
 *.gguf
 # Date de rulare (contorul de costuri etc.), nu cod
 .ap-agent-data/
+
+# interfața web copiată în APK la construire (CI)
+apps/android/app/src/main/assets/

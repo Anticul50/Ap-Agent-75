@@ -1,3 +1,4 @@
+import { getServerBase, isBundledApp } from "./server-base";
 /**
  * Cheia de acces AP Agent (AP_ACCESS_KEY în AI Studio → Secrets).
  * Cu ea setată pe server, doar dispozitivele care o știu pot folosi agentul (chat, voce, Live, fișiere).
@@ -46,6 +47,18 @@ export function installAccessKeyFetch(): void {
     try {
       const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
       const u = new URL(url, window.location.href);
+      // Aplicația Android cu interfața inclusă: /api merge la serverul ales; fără server, eșuează imediat
+      // (ca „fără internet”), iar agentul răspunde cu modelul de pe telefon.
+      if (isBundledApp() && u.origin === window.location.origin && u.pathname.startsWith("/api/")) {
+        const base = getServerBase();
+        if (!base) return Promise.reject(new TypeError("Failed to fetch: niciun server ales (Setări → Asistent → Server)"));
+        const target = base + u.pathname + u.search;
+        const headers = new Headers(init?.headers || (input instanceof Request ? input.headers : undefined));
+        const key = getAccessKey();
+        if (key && !headers.has(ACCESS_HEADER)) headers.set(ACCESS_HEADER, key);
+        if (input instanceof Request) return original(new Request(target, input), { ...init, headers }).then(notify401);
+        return original(target, { ...init, headers, mode: "cors" }).then(notify401);
+      }
       const key = getAccessKey();
       if (key && u.origin === window.location.origin && u.pathname.startsWith("/api/")) {
         const headers = new Headers(init?.headers || (input instanceof Request ? input.headers : undefined));

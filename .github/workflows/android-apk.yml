@@ -14,6 +14,9 @@ on:
     branches: [android-build]
     paths:
       - "apps/android/**"
+      - "src/**"
+      - "index.html"
+      - "package.json"
       - ".github/workflows/android-apk.yml"
 
 permissions:
@@ -24,6 +27,18 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      # Interfața web intră în APK: aplicația pornește fără adresă și fără server.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Construiește interfața web
+        run: |
+          npm install --no-audit --no-fund
+          npx vite build
+          mkdir -p apps/android/app/src/main/assets
+          cp -r dist/. apps/android/app/src/main/assets/
+          rm -f apps/android/app/src/main/assets/sw.js apps/android/app/src/main/assets/workbox-*.js
+          du -sh apps/android/app/src/main/assets
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

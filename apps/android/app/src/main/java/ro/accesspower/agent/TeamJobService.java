@@ -54,9 +54,16 @@ public class TeamJobService extends JobService {
 
     @Override
     public boolean onStartJob(JobParameters params) {
-        String url = getSharedPreferences("ap_agent", MODE_PRIVATE).getString("server_url", "");
-        if (url == null || url.isEmpty()) url = BuildConfig.AP_AGENT_URL == null ? "" : BuildConfig.AP_AGENT_URL.trim();
-        if (url.isEmpty() || !url.startsWith("https://")) return false;
+        final boolean bundled = BundledUi.present(this);
+        String url;
+        if (bundled) {
+            url = BundledUi.INDEX;
+        } else {
+            url = getSharedPreferences("ap_agent", MODE_PRIVATE).getString("server_url", "");
+            if (url == null || url.isEmpty()) url = BuildConfig.AP_AGENT_URL == null ? "" : BuildConfig.AP_AGENT_URL.trim();
+            if (url.isEmpty() || !url.startsWith("https://")) return false;
+        }
+        final androidx.webkit.WebViewAssetLoader assets = bundled ? BundledUi.loader(this) : null;
         final String target = url + (url.contains("?") ? "&" : "?") + "apHeadless=team";
         final String origin = MainActivity.originOf(url);
         main.post(() -> {
@@ -70,6 +77,15 @@ public class TeamJobService extends JobService {
                 web.addJavascriptInterface(bridge, "APNative");
                 web.addJavascriptInterface(new HeadlessApi(this, origin, bridge), "APHeadless");
                 web.setWebViewClient(new WebViewClient() {
+                    @Override
+                    public android.webkit.WebResourceResponse shouldInterceptRequest(WebView view, android.webkit.WebResourceRequest request) {
+                        if (assets != null) {
+                            android.webkit.WebResourceResponse r = BundledUi.intercept(assets, request.getUrl());
+                            if (r != null) return r;
+                        }
+                        return super.shouldInterceptRequest(view, request);
+                    }
+
                     @Override
                     public void onPageStarted(WebView view, String pageUrl, android.graphics.Bitmap favicon) {
                         bridge.setCurrentOrigin(MainActivity.originOf(pageUrl));

@@ -42,4 +42,6 @@ kotlin {
 dependencies {
     // Motorul Google pentru modele de limbaj pe dispozitiv (Gemma 4, Qwen3). Modelul NU e în APK: se descarcă din aplicație.
     implementation("com.google.ai.edge.litertlm:litertlm-android:0.18.0")
+    // Interfața web inclusă în APK, servită de la https://appassets.androidplatform.net
+    implementation("androidx.webkit:webkit:1.12.1")
 }

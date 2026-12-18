@@ -1,3 +1,4 @@
+import { apiOrigin } from "../lib/server-base";
 import { useEffect, useState } from "react";
 import { readWaInbox, refreshWaInbox, type WaInbox } from "../lib/whatsapp";
 
@@ -10,7 +11,7 @@ export function WhatsappSettings() {
     window.addEventListener("ap-wa-updated", on);
     return () => window.removeEventListener("ap-wa-updated", on);
   }, []);
-  const origin = typeof window !== "undefined" ? window.location.origin : "";
+  const origin = typeof window !== "undefined" ? apiOrigin() : "";
   return (
     <section aria-label="WhatsApp Business" className="bg-[#120f24] border border-purple-900/40 p-5 rounded-2xl flex flex-col gap-3">
       <h3 className="text-base font-bold text-white">WhatsApp Business</h3>

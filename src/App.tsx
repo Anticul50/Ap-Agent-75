@@ -31,6 +31,7 @@ import { TEAM, runAgent, runDueAgents, teamSnapshot } from "./sdk/agent-team";
 import { addFinance, financeSnapshot, fmtLei, markInvoicePaid } from "./lib/finance";
 import { getLocalMode, localAgentTurn, localReady } from "./lib/local-llm";
 import { LocalModelSettings } from "./components/LocalModelSettings";
+import { ServerSettings } from "./components/ServerSettings";
 import { phoneNotificationsSnapshot } from "./lib/phone-notifications";
 import { tendersSnapshot } from "./lib/tenders";
 import { startWork } from "./lib/work-client";
@@ -3803,6 +3804,7 @@ export default function App() {
                 </div>
               )}
 
+              {settingsSection === "assistant" && <ServerSettings />}
               {settingsSection === "assistant" && <LocalModelSettings />}
               {settingsSection === "assistant" && <LearningSettings />}
 

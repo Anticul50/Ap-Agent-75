@@ -1,3 +1,4 @@
+import { wsUrl as liveWsBase } from "../lib/server-base";
 import { accessKeyQuery } from "../lib/access-key";
 import { getAmendments } from "../sdk/constitution-prefs";
 import { modulesSnapshot } from "../lib/ap-modules";
@@ -323,7 +324,6 @@ export function useGeminiLive({
         if (inCtx.state === "suspended") await inCtx.resume().catch(() => {});
         if (outCtx.state === "suspended") await outCtx.resume().catch(() => {});
 
-        const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
         // Stilul de răspuns ales în Setări → Stil (presetările merg doar cu id-ul).
         const style = getActiveStylePayload() as { id?: string; name?: string; instructions?: string };
         const styleQs =
@@ -331,7 +331,7 @@ export function useGeminiLive({
           (style.instructions
             ? `&styleName=${encodeURIComponent(String(style.name || ""))}&styleText=${encodeURIComponent(String(style.instructions))}`
             : "");
-        const wsUrl = `${proto}//${window.location.host}/ws/live?voice=${encodeURIComponent(voiceName)}&assistant=${encodeURIComponent(assistantName)}&mode=${encodeURIComponent(chosenMode)}&target=${encodeURIComponent(chosenLang)}${styleQs}${accessKeyQuery()}`;
+        const wsUrl = `${liveWsBase("/ws/live")}?voice=${encodeURIComponent(voiceName)}&assistant=${encodeURIComponent(assistantName)}&mode=${encodeURIComponent(chosenMode)}&target=${encodeURIComponent(chosenLang)}${styleQs}${accessKeyQuery()}`;
         logDiagnostic("WebSocket /ws/live", "Conexiune inițiată la " + wsUrl.replace(/&k=[^&]*/, "&k=***"));
 
         const ws = new WebSocket(wsUrl);

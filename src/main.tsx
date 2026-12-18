@@ -88,7 +88,10 @@ if (typeof window !== 'undefined') {
   window.setTimeout(() => {
     try {
       if (import.meta.env.PROD) {
-        registerSW({immediate: true});
+        // Fără Service Worker în aplicația Android (interfața e deja pe telefon) și în previzualizări (iframe).
+        let inFrame = false;
+        try { inFrame = window.self !== window.top; } catch { inFrame = true; }
+        if (!(window as any).APNative && !inFrame) registerSW({immediate: true});
       } else {
         // Unregister any stale dev Service Workers safely after initial render.
         try {

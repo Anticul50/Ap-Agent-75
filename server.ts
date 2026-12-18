@@ -119,6 +119,20 @@ const __dirname = path.dirname(__filename);
 
 const app = express();
 // Cheia de acces (AP_ACCESS_KEY): înaintea oricărei rute /api.
+// Aplicația Android cu interfața inclusă (https://appassets.androidplatform.net) cheamă /api de pe alt domeniu:
+// permitem doar originea ei (CORS), înainte de verificarea cheii (preflight-ul OPTIONS nu poartă cheia).
+const BUNDLED_APP_ORIGIN = "https://appassets.androidplatform.net";
+app.use((req, res, next) => {
+  if (req.headers.origin === BUNDLED_APP_ORIGIN && req.path.startsWith("/api/")) {
+    res.setHeader("Access-Control-Allow-Origin", BUNDLED_APP_ORIGIN);
+    res.setHeader("Vary", "Origin");
+    res.setHeader("Access-Control-Allow-Headers", "content-type, x-ap-key");
+    res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
+    res.setHeader("Access-Control-Max-Age", "600");
+    if (req.method === "OPTIONS") return res.sendStatus(204);
+  }
+  next();
+});
 app.use(accessGuard);
 app.get("/api/access/status", (_req, res) => res.json({ required: accessKeyConfigured() }));
 app.use(express.json({ limit: "35mb", verify: (req: any, _res, buf) => { if (req.url?.startsWith("/api/whatsapp/webhook")) req.rawBody = buf; } }));

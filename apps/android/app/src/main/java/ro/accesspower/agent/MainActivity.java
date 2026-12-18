@@ -56,6 +56,11 @@ public class MainActivity extends Activity {
         if (getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean("team_bg", true)) TeamJobService.schedule(this);
         talkPending = isTalkIntent(getIntent());
         askRuntimePermissions();
+        // Interfața e în APK: pornește direct, fără adresă. Serverul (opțional) se alege din Setări.
+        if (BundledUi.present(this)) {
+            openApp(BundledUi.INDEX);
+            return;
+        }
         String url = serverUrl();
         if (url.isEmpty()) showSetup(null);
         else openApp(url);
@@ -149,6 +154,8 @@ public class MainActivity extends Activity {
 
     private void openApp(String url) {
         origin = originOf(url);
+        final boolean bundled = BundledUi.ORIGIN.equals(origin);
+        final androidx.webkit.WebViewAssetLoader assets = bundled ? BundledUi.loader(this) : null;
         bridge = new ApBridge(this, origin);
         web = new WebView(this);
         web.setBackgroundColor(Color.parseColor("#0B0818"));
@@ -161,6 +168,15 @@ public class MainActivity extends Activity {
         s.setUserAgentString(s.getUserAgentString() + " APAgentAndroid/0.1");
         web.addJavascriptInterface(bridge, "APNative");
         web.setWebViewClient(new WebViewClient() {
+            @Override
+            public android.webkit.WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                if (assets != null) {
+                    android.webkit.WebResourceResponse r = BundledUi.intercept(assets, request.getUrl());
+                    if (r != null) return r;
+                }
+                return super.shouldInterceptRequest(view, request);
+            }
+
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 String target = request.getUrl().toString();
@@ -186,7 +202,7 @@ public class MainActivity extends Activity {
 
             @Override
             public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
-                if (request.isForMainFrame()) {
+                if (request.isForMainFrame() && !bundled) {
                     showSetup("Nu pot deschide aplicația (" + error.getDescription() + "). Verifică internetul sau adresa.");
                 }
             }
