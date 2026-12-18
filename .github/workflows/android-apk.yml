@@ -17,7 +17,7 @@ on:
       - ".github/workflows/android-apk.yml"
 
 permissions:
-  contents: read
+  contents: write # pentru publicarea APK-ului ca „release” (link direct de descărcare)
 
 jobs:
   build:
@@ -50,3 +50,20 @@ jobs:
         with:
           name: ap-agent-debug-apk
           path: apps/android/app/build/outputs/apk/debug/*.apk
+      # Link direct, fără cont GitHub și fără arhivă:
+      # https://github.com/Anticul50/Ap-Agent-75/releases/latest/download/ap-agent.apk
+      - name: Pregătește APK-ul pentru descărcare directă
+        if: success()
+        run: cp "$(ls apps/android/app/build/outputs/apk/debug/*.apk | head -1)" ap-agent.apk
+      - name: Publică APK-ul (ultima versiune)
+        if: success()
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: android-latest
+          name: AP Agent pentru Android (ultima versiune)
+          body: |
+            Descarcă ap-agent.apk de pe telefon și instalează-l.
+            Construit din ${{ github.sha }} pe ${{ github.ref_name }}.
+          files: ap-agent.apk
+          make_latest: true
+          prerelease: false
