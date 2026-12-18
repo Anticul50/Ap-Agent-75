@@ -163,6 +163,7 @@ app.post("/api/extract-file", async (req, res) => {
     const { mimeType, data } = req.body || {};
     if (mimeType !== "application/pdf" || typeof data !== "string" || !data) return res.status(400).json({ error: "Trimite un PDF." });
     if (!process.env.GEMINI_API_KEY) return res.status(503).json({ error: "Lipsește GEMINI_API_KEY." });
+    assertAiBudget(0.02, "extract-file");
     const resp: any = await withTimeout(
       ai.models.generateContent({
         model: "gemini-3.5-flash-lite",
@@ -924,6 +925,21 @@ async function withTimeout<T>(promise: Promise<T>, ms: number, label: string): P
   }
 }
 
+/**
+ * AP Cost Guard, verificarea ÎNAINTE de apel: orice apel AI plătit trece pe aici.
+ * La limita lunară aruncă o eroare clară; apelanții cad pe modelul local / vocea locală / rezerva gratuită.
+ */
+class BudgetExceededError extends Error {
+  budgetBlocked = true;
+  constructor(reason?: string) {
+    super(reason || "S-a atins limita de cost stabilită (AP Cost Guard). Folosesc variantele locale sau gratuite.");
+  }
+}
+function assertAiBudget(estimatedEur: number, taskId: string): void {
+  const check = defaultBudgetGuard.canSpend(estimatedEur, taskId);
+  if (!check.allowed) throw new BudgetExceededError(check.reason);
+}
+
 /** Contorizare costuri: fiecare apel AI se înregistrează cu modelul și consumul real (sau estimat). */
 function trackAi(
   model: string,
@@ -956,6 +972,7 @@ async function embedTextCached(text: string, taskId: string): Promise<number[]> 
   const key = crypto.createHash("sha256").update(text).digest("hex");
   const hit = embeddingCache.get(key);
   if (hit) return hit;
+  assertAiBudget(0.0005, taskId);
   const res = await ai.models.embedContent({ model: "gemini-embedding-2", contents: [text] });
   const values: number[] = (res as any).embedding?.values || (res as any).embeddings?.[0]?.values || [];
   trackAi("gemini-embedding-2", { tokensIn: estimateTokens(text) }, taskId);
@@ -973,6 +990,7 @@ async function generateWithTextFallback({
   contents: any;
   config?: Record<string, any>;
 }) {
+  assertAiBudget(0.01, "text"); // AP Cost Guard: apelantul cade pe rezervă/local la limită
   const models = ["gemini-4-hydrogen", "gemini-3.5-flash-lite"];
   const now = Date.now();
   let lastError: any = null;
@@ -1773,6 +1791,7 @@ const ttsModelCooldownUntil = new Map<string, number>();
 
 /** Furnizorii Gemini existenți, expuși motorului vocal hibrid ca rezervă. */
 async function geminiTranscribe(audioBase64: string, mimeType: string): Promise<string | null> {
+  if (!defaultBudgetGuard.canSpend(0.005, "transcribe").allowed) return null; // la limită: recunoașterea locală
   if (!process.env.GEMINI_API_KEY) return null;
   const resp = await withTimeout(
     v1betaAi.interactions.create({
@@ -1832,6 +1851,8 @@ async function synthesizeSpeechWav(
   const now = Date.now();
 
   const runSynthesis = async (): Promise<{ audioBase64: string | null; ttsUnavailable: boolean }> => {
+    // la limita de cost: vocea locală (Piper „Mihai” / vocea telefonului)
+    if (!defaultBudgetGuard.canSpend(0.005, "tts").allowed) return { audioBase64: null, ttsUnavailable: true };
     for (const model of models) {
       const cooldownUntil = ttsModelCooldownUntil.get(model) ?? 0;
       if (cooldownUntil > now) continue;
@@ -2015,6 +2036,7 @@ async function deepLlm(prompt: string, opts: LlmOptions = {}): Promise<{ text: s
 async function deepReadUrl(url: string): Promise<{ title: string; text: string }> {
   const page = await safeFetchPage(url);
   if (page.pdf) {
+    assertAiBudget(0.02, "work-read-pdf");
     const resp: any = await withTimeout(
       ai.models.generateContent({
         model: "gemini-3.5-flash-lite",
@@ -2799,6 +2821,7 @@ app.post("/api/embeddings/embed", async (req, res) => {
       contents.push({ inlineData: { data: inlineData.data, mimeType: inlineData.mimeType } });
     }
 
+    assertAiBudget(0.001, "embed");
     const result = await ai.models.embedContent({
       model: "gemini-embedding-2",
       contents,
@@ -2930,6 +2953,7 @@ app.post("/api/decisions/evaluate", async (req, res) => {
       return res.status(503).json({ error: "GEMINI_API_KEY lipsește pentru evaluarea decizională." });
     }
 
+    assertAiBudget(0.005, "decision");
     const result = await v1betaAi.decisions.create({
       model: "gemini-decision-1",
       input,
@@ -3098,6 +3122,7 @@ app.post("/api/scan-document", async (req, res) => {
     // Normalize ANY image format (PNG, JPEG, WEBP, GIF, BMP, TIFF, SVG, AVIF, HEIC, HEIF, ICO)
     const normalized = await normalizeImageForVision(rawBuf, "scan-document", mimeType);
 
+    assertAiBudget(0.03, "ocr");
     const response = await ai.models.generateContent({
       model: "gemini-4-hydrogen",
       contents: {

@@ -84,7 +84,12 @@ export async function testConnection(): Promise<void> {
   }
 }
 
-void testConnection();
+// Verificarea conexiunii doar în dezvoltare și cu internet (nu la fiecare import: teste, aplicația fără internet).
+try {
+  if (typeof window !== "undefined" && (import.meta as any).env?.DEV && (typeof navigator === "undefined" || navigator.onLine !== false)) {
+    void testConnection();
+  }
+} catch {}
 
 export async function signInWithGoogle(): Promise<User> {
   const result = await signInWithPopup(auth, googleProvider);
