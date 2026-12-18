@@ -39,6 +39,7 @@ import { looksLikeStandingRule, ruleTextFrom } from "./sdk/correction-detect";
 import { getAmendments, logRefusalIfAny } from "./sdk/constitution-prefs";
 import { ModulesView } from "./components/ModulesView";
 import { VOICE_LIVE_ONLY } from "./voice-hybrid/voice-mode";
+import { isHeadless } from "./platform/native-bridge";
 import { currentPlatform, inQuietHours, nativeOpenBatterySettings, nativeScheduleReminders, nativeSetSpeaking, nativeStartListening, nativeStopListening, onNativeEvent } from "./platform/native-bridge";
 import { WebWakeListener } from "./voice-hybrid/background-wake-web";
 import { applyFeedback, EMPTY_FEEDBACK, evaluateAnticipations, pruneActivity, type ActivityEntry, type AnticipationFeedback, type Suggestion } from "./sdk/anticipation";
@@ -182,7 +183,11 @@ export default function App() {
   const postTeamReport = (name: string, text: string) => {
     setMessages((prev) => [...prev, { id: `${Date.now()}-team-${Math.random().toString(36).slice(2, 6)}`, role: "model", text: `**${name}:** ${text}` } as any]);
     try {
-      if (document.visibilityState === "hidden" && "Notification" in window && Notification.permission === "granted") {
+      if (isHeadless() && window.APHeadless) {
+        window.APHeadless.report(`AP Agent · ${name}`, text); // aplicația e închisă: notificare de la Android
+      } else if (document.visibilityState === "hidden" && window.APNative?.teamNotify) {
+        window.APNative.teamNotify(`AP Agent · ${name}`, text);
+      } else if (document.visibilityState === "hidden" && "Notification" in window && Notification.permission === "granted") {
         new Notification(`AP Agent · ${name}`, { body: text.slice(0, 160) });
       }
     } catch {}
@@ -199,7 +204,8 @@ export default function App() {
         console.warn("Echipa:", e);
       }
     };
-    const first = window.setTimeout(tick, 20_000); // după ce s-au adus licitațiile, Gmail, WhatsApp
+    // după ce s-au adus licitațiile, Gmail, WhatsApp (în rularea ascunsă, Android ne dă ~90 s în total)
+    const first = window.setTimeout(tick, isHeadless() ? 25_000 : 20_000);
     const t = window.setInterval(tick, 60_000);
     return () => {
       alive = false;
@@ -2249,7 +2255,7 @@ export default function App() {
   useEffect(() => {
     const maybeBrief = () => {
       try {
-        if (localStorage.getItem("ap_briefing_auto_v1") !== "1") return;
+        if (isHeadless() || localStorage.getItem("ap_briefing_auto_v1") !== "1") return;
         const now = new Date();
         const pad = (n: number) => String(n).padStart(2, "0");
         const today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
@@ -2404,6 +2410,7 @@ export default function App() {
   }, [platform]);
 
   useEffect(() => {
+    if (isHeadless()) return; // rularea ascunsă a echipei nu pornește ascultarea
     const { enabled, quietFrom, quietTo } = bgListen;
     if (platform === "android") {
       if (enabled) nativeStartListening({ quietFrom, quietTo });

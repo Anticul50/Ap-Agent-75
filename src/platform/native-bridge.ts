@@ -60,6 +60,14 @@ interface APNativeApi {
   openNotificationAccessSettings?(): void;
   recentNotifications?(sinceMs: number): string;
   clearNotifications?(): void;
+  // Echipa cu aplicația închisă
+  setTeamBackground?(on: boolean): void;
+  teamNotify?(title: string, body: string): void;
+}
+
+interface APHeadlessApi {
+  isHeadless(): boolean;
+  report(title: string, body: string): void;
 }
 
 interface APDesktopApi {
@@ -71,6 +79,7 @@ declare global {
   interface Window {
     APNative?: APNativeApi;
     APDesktop?: APDesktopApi;
+    APHeadless?: APHeadlessApi;
   }
 }
 
@@ -83,6 +92,15 @@ export function currentPlatform(): Platform {
 
 export const isAndroidApp = () => currentPlatform() === "android";
 export const isDesktopApp = () => currentPlatform() === "desktop";
+
+/** Rulare ascunsă (fără ecran) pornită de Android ca echipa să lucreze cu aplicația închisă. */
+export const isHeadless = (): boolean => {
+  try {
+    return Boolean(window.APHeadless) || /[?&]apHeadless=/.test(window.location.search);
+  } catch {
+    return false;
+  }
+};
 
 /** Abonare la evenimentele aplicației native. Întoarce funcția de dezabonare. */
 export function onNativeEvent(handler: (ev: NativeEvent) => void): () => void {

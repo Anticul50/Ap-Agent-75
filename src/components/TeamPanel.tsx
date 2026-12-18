@@ -12,6 +12,13 @@ export function TeamPanel({ onReport }: { onReport: (agentName: string, text: st
   const [fin, setFin] = useState<FinanceEntry[]>(loadFinance());
   const [form, setForm] = useState({ kind: "incasare", amount: "", party: "", dueDate: "" });
   const [finMsg, setFinMsg] = useState("");
+  const [bg, setBg] = useState(() => {
+    try {
+      return localStorage.getItem("ap_team_bg_v1") !== "0";
+    } catch {
+      return true;
+    }
+  });
 
   useEffect(() => {
     const a = () => setState(loadTeamState());
@@ -42,8 +49,25 @@ export function TeamPanel({ onReport }: { onReport: (agentName: string, text: st
       {open && (
         <div className="flex flex-col gap-5">
           <p className="text-xs text-purple-300/80">
-            Lucrează singuri la orele de mai jos cât timp aplicația e deschisă (sau când o deschizi) și îți scriu în chat. Nu trimit nimic fără „da”-ul tău.
+            Lucrează singuri la orele de mai jos și îți scriu în chat (și ca notificare). Nu trimit nimic fără „da”-ul tău.
           </p>
+          {typeof window !== "undefined" && window.APNative?.setTeamBackground && (
+            <label className="flex items-center gap-2 min-h-[44px] text-sm text-purple-100">
+              <input
+                type="checkbox"
+                checked={bg}
+                onChange={(e) => {
+                  setBg(e.target.checked);
+                  try {
+                    localStorage.setItem("ap_team_bg_v1", e.target.checked ? "1" : "0");
+                  } catch {}
+                  window.APNative?.setTeamBackground?.(e.target.checked);
+                }}
+                className="w-5 h-5"
+              />
+              Lucrează și cu aplicația închisă (o dată pe oră, când Android permite)
+            </label>
+          )}
           {DEPTS.map((d) => (
             <div key={d} className="flex flex-col gap-2">
               <h3 className="text-sm font-bold text-white">{d}</h3>

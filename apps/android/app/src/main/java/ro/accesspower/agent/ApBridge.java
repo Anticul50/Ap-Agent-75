@@ -30,6 +30,10 @@ final class ApBridge {
         return allowedOrigin.equals(currentOrigin);
     }
 
+    boolean isTrusted() {
+        return trusted();
+    }
+
     @JavascriptInterface
     public String platform() {
         return "android";
@@ -179,5 +183,21 @@ final class ApBridge {
     public void clearNotifications() {
         if (!trusted()) return;
         ApNotificationListener.clear(ctx);
+    }
+
+    // ───────── Echipa AP Agent cu aplicația închisă ─────────
+
+    @JavascriptInterface
+    public void setTeamBackground(boolean on) {
+        if (!trusted()) return;
+        ctx.getSharedPreferences("ap_agent", Context.MODE_PRIVATE).edit().putBoolean("team_bg", on).apply();
+        if (on) TeamJobService.schedule(ctx);
+        else TeamJobService.cancel(ctx);
+    }
+
+    @JavascriptInterface
+    public void teamNotify(String title, String body) {
+        if (!trusted()) return;
+        TeamJobService.notifyReport(ctx, title == null ? "AP Agent" : title, body == null ? "" : body);
     }
 }

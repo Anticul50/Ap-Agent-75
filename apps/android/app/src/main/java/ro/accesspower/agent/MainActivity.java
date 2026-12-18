@@ -53,6 +53,7 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         LocalLlm.init(this);
+        if (getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean("team_bg", true)) TeamJobService.schedule(this);
         talkPending = isTalkIntent(getIntent());
         askRuntimePermissions();
         String url = serverUrl();
