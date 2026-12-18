@@ -13,7 +13,11 @@
 
 ### Semnare stabilă (actualizare fără dezinstalare)
 Fără cheie stabilă, fiecare construcție are altă semnătură și Android cere dezinstalarea versiunii vechi (se pierd datele locale).
-O singură dată, pe un calculator cu Java (sau în Android Studio → Build → Generate Signed Bundle/APK → Create new):
+**Varianta simplă (de pe telefon, recomandată):** GitHub → repo → Settings → Secrets and variables → Actions → New repository secret:
+`ANDROID_KEY_SEED` = o frază lungă, greu de ghicit (6+ cuvinte întâmplătoare). Din ea se derivă de fiecare dată aceeași cheie
+(`scripts/derive-keystore.py`). Păstreaz-o (ex. în managerul de parole): fără ea nu mai poți publica actualizări peste aplicația instalată.
+
+**Varianta clasică:** o singură dată, pe un calculator cu Java (sau în Android Studio → Build → Generate Signed Bundle/APK → Create new):
 
 ```bash
 keytool -genkeypair -v -keystore ap-agent.keystore -alias ap-agent -keyalg RSA -keysize 4096 -validity 10000

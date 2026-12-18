@@ -46,25 +46,36 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.11.1"
-      # Semnare stabilă (opțional): aceeași cheie la fiecare versiune → actualizare fără dezinstalare.
-      # Secrete: ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD (vezi docs/RELEASE.md).
+      # Semnare stabilă: aceeași cheie la fiecare versiune → actualizare fără dezinstalare.
+      # Varianta simplă (de pe telefon): secretul ANDROID_KEY_SEED = o frază lungă; cheia se derivă din ea (scripts/derive-keystore.py).
+      # Varianta clasică: ANDROID_KEYSTORE_BASE64 + ANDROID_KEYSTORE_PASSWORD + ANDROID_KEY_ALIAS + ANDROID_KEY_PASSWORD (docs/RELEASE.md).
       - name: Cheia de semnare (dacă există)
         env:
           KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_KEY_SEED: ${{ secrets.ANDROID_KEY_SEED }}
         run: |
           if [ -n "$KS_B64" ]; then
             echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/ap-agent.keystore"
-            echo "AP_KEYSTORE_PATH=$RUNNER_TEMP/ap-agent.keystore" >> "$GITHUB_ENV"
-            echo "Semnare stabilă: DA"
+            {
+              echo "AP_KEYSTORE_PATH=$RUNNER_TEMP/ap-agent.keystore"
+              echo "AP_KEYSTORE_PASSWORD=$KS_PASSWORD"
+              echo "AP_KEY_ALIAS=$KEY_ALIAS"
+              echo "AP_KEY_PASSWORD=$KEY_PASSWORD"
+            } >> "$GITHUB_ENV"
+            echo "Semnare stabilă: DA (keystore)"
+          elif [ -n "$ANDROID_KEY_SEED" ]; then
+            pip install --quiet pycryptodome cryptography
+            python3 scripts/derive-keystore.py "$RUNNER_TEMP/ap-agent.p12"
+            echo "Semnare stabilă: DA (din fraza ANDROID_KEY_SEED)"
           else
-            echo "Semnare stabilă: NU (cheie de test temporară)"
+            echo "::warning::Semnare stabilă: NU — fiecare APK are altă cheie și Android cere dezinstalarea versiunii vechi. Adaugă secretul ANDROID_KEY_SEED (docs/RELEASE.md)."
           fi
       - name: Construiește APK (debug)
         env:
           AP_URL: ${{ inputs.apAgentUrl }}
-          AP_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          AP_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          AP_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -o pipefail
           gradle -p apps/android assembleDebug -PapAgentUrl="$AP_URL" --stacktrace 2>&1 | tee build.log

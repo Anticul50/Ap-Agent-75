@@ -31,6 +31,7 @@ android {
         if (!ksPath.isNullOrBlank()) {
             create("stable") {
                 storeFile = file(ksPath)
+                System.getenv("AP_KEYSTORE_TYPE")?.takeIf { it.isNotBlank() }?.let { storeType = it }
                 storePassword = System.getenv("AP_KEYSTORE_PASSWORD")
                 keyAlias = System.getenv("AP_KEY_ALIAS")
                 keyPassword = System.getenv("AP_KEY_PASSWORD")
