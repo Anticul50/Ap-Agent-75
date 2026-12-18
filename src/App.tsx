@@ -57,23 +57,33 @@ import { useAgentVoice, bargeInEnabled, setBargeInEnabled } from "./hooks/use-ag
 import { useGeminiLive } from "./hooks/use-gemini-live";
 import { AgentChat, type ChatMessage } from "./components/AgentChat";
 import { requestPhoneResourceAccess, type DeviceResourceType } from "./lib/device-bridge";
-import { RoutinesRemindersView } from "./components/RoutinesRemindersView";
-import { CustomVoiceCommandsView } from "./components/CustomVoiceCommandsView";
-import { VoiceNlpInspectorView } from "./components/VoiceNlpInspectorView";
+
+
+
 import { analyzeComplexVoiceCommand } from "./sdk/voice-nlp-engine";
 import type { CustomVoiceCommand } from "./lib/custom-voice-commands";
 import { DEFAULT_CUSTOM_VOICE_COMMANDS } from "./lib/custom-voice-commands";
-import { AgentLibrary } from "./components/AgentLibrary";
-import { AgentHunter } from "./components/AgentHunter";
-import { AgentMemoryEngine } from "./components/AgentMemoryEngine";
-import { AdkKotlinView } from "./components/AdkKotlinView";
+
+
+
+
 import { AssistiveGestureController } from "./components/AssistiveGestureController";
-import { FirebaseSyncPanel } from "./components/FirebaseSyncPanel";
+
 import { OfflineIndicator, PWAInstallButton } from "./components/PwaControls";
 import { ComposerBox, type UploadedAttachmentMeta } from "./components/ComposerBox";
 import type { GestureEvent } from "./lib/vision-local";
 import { OPEN_LIBRARY_EVENT } from "./lib/library-search";
 import type { CompanyProfile } from "./lib/company-search";
+import { lazyView } from "./lib/lazy-view";
+// Ecranele mari se încarcă doar când le deschizi.
+const AgentLibrary = lazyView<typeof import("./components/AgentLibrary").AgentLibrary>(() => import("./components/AgentLibrary"), "AgentLibrary");
+const AgentMemoryEngine = lazyView<typeof import("./components/AgentMemoryEngine").AgentMemoryEngine>(() => import("./components/AgentMemoryEngine"), "AgentMemoryEngine");
+const RoutinesRemindersView = lazyView<typeof import("./components/RoutinesRemindersView").RoutinesRemindersView>(() => import("./components/RoutinesRemindersView"), "RoutinesRemindersView");
+const CustomVoiceCommandsView = lazyView<typeof import("./components/CustomVoiceCommandsView").CustomVoiceCommandsView>(() => import("./components/CustomVoiceCommandsView"), "CustomVoiceCommandsView");
+const AgentHunter = lazyView<typeof import("./components/AgentHunter").AgentHunter>(() => import("./components/AgentHunter"), "AgentHunter");
+const VoiceNlpInspectorView = lazyView<typeof import("./components/VoiceNlpInspectorView").VoiceNlpInspectorView>(() => import("./components/VoiceNlpInspectorView"), "VoiceNlpInspectorView");
+const AdkKotlinView = lazyView<typeof import("./components/AdkKotlinView").AdkKotlinView>(() => import("./components/AdkKotlinView"), "AdkKotlinView");
+const FirebaseSyncPanel = lazyView<typeof import("./components/FirebaseSyncPanel").FirebaseSyncPanel>(() => import("./components/FirebaseSyncPanel"), "FirebaseSyncPanel");
 import {
   migrateLegacyMemories,
   retrieveContextForTurn,

@@ -61,3 +61,39 @@ jobs:
             a11y-report.json
             server.log
           if-no-files-found: ignore
+
+  firestore-rules:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Dependențe
+        run: |
+          npm ci --no-audit --no-fund --legacy-peer-deps
+          npm i --no-save --no-audit --no-fund --legacy-peer-deps @firebase/rules-unit-testing@4 firebase-tools@14
+      - name: Regulile Firestore (emulator)
+        run: npx firebase-tools emulators:exec --only firestore --project demo-ap "node --test tests-rules/"
+
+  desktop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Aplicația desktop (Electron): verificarea codului
+        working-directory: apps/desktop
+        run: |
+          node --check main.cjs
+          node --check preload.cjs
+          node -e "const p=require('./package.json'); if(!p.main||!p.build||!p.build.appId) process.exit(1); console.log('package.json ok:', p.build.appId)"
+      # Instalatorul Windows (.exe) se construiește separat, pe Windows: workflow-ul „Desktop” (manual).
