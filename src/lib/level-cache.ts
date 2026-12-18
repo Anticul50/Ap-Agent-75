@@ -39,7 +39,11 @@ export class LevelCache<V = any> {
 
   constructor(storageKey = "ap_leveldb_store", autoLoad = true) {
     this.storageKey = storageKey;
-    this.isPersisted = typeof window !== "undefined" && typeof localStorage !== "undefined";
+    try {
+      this.isPersisted = typeof window !== "undefined" && typeof localStorage !== "undefined";
+    } catch {
+      this.isPersisted = false;
+    }
 
     if (autoLoad && this.isPersisted) {
       this.loadFromStorage();

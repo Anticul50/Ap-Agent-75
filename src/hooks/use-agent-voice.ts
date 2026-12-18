@@ -219,10 +219,18 @@ export function useAgentVoice({
   const [micLevel, setMicLevel] = useState(0);
   const [recordingSeconds, setRecordingSeconds] = useState(0);
   const [wakeWordEnabled, setWakeWordEnabled] = useState(() => {
-    return localStorage.getItem("ap_wake_word_enabled") === "true";
+    try {
+      return localStorage.getItem("ap_wake_word_enabled") === "true";
+    } catch {
+      return false;
+    }
   });
   const [continuousConversation, setContinuousConversation] = useState(() => {
-    return localStorage.getItem("ap_continuous_conv") !== "false";
+    try {
+      return localStorage.getItem("ap_continuous_conv") !== "false";
+    } catch {
+      return true;
+    }
   });
   const continuousConversationRef = useRef(true);
   continuousConversationRef.current = continuousConversation;

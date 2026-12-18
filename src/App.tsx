@@ -113,11 +113,19 @@ export default function App() {
   const [hunterCompany, setHunterCompany] = useState<CompanyProfile | null>(null);
   const [pendingHunterCui, setPendingHunterCui] = useState<string | null>(null);
 
+  const safeGetStorage = (key: string, fallback = ""): string => {
+    try {
+      return localStorage.getItem(key) || fallback;
+    } catch {
+      return fallback;
+    }
+  };
+
   const [assistantName, setAssistantName] = useState(
-    () => localStorage.getItem("ap_assistant_name") || "AP Agent"
+    () => safeGetStorage("ap_assistant_name", "AP Agent")
   );
   const [voiceName, setVoiceName] = useState(
-    () => localStorage.getItem("ap_voice_name") || "Charon"
+    () => safeGetStorage("ap_voice_name", "Charon")
   );
   const [backgroundMode, setBackgroundMode] = useState(true);
 
@@ -133,7 +141,7 @@ export default function App() {
       {
         id: "1",
         role: "model",
-        text: `Bună! Sunt ${localStorage.getItem("ap_assistant_name") || "AP Agent"}, partenerul tău. Sunt aici alături de tine — povestește-mi ce ai pe suflet sau ce idee analizăm azi.`,
+        text: `Bună! Sunt ${safeGetStorage("ap_assistant_name", "AP Agent")}, partenerul tău. Sunt aici alături de tine — povestește-mi ce ai pe suflet sau ce idee analizăm azi.`,
         timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
       },
     ];
@@ -220,18 +228,24 @@ export default function App() {
   const [activityLog, setActivityLog] = useState<ActivityEntry[]>(() => {
     try {
       const raw = localStorage.getItem("ap_activity_log_v1");
-      return raw ? (JSON.parse(raw) as ActivityEntry[]) : [];
-    } catch {
-      return [];
-    }
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return parsed as ActivityEntry[];
+      }
+    } catch {}
+    return [];
   });
   const [anticipationFeedback, setAnticipationFeedback] = useState<AnticipationFeedback>(() => {
     try {
       const raw = localStorage.getItem("ap_anticipation_feedback_v1");
-      return raw ? { ...EMPTY_FEEDBACK, ...(JSON.parse(raw) as AnticipationFeedback) } : EMPTY_FEEDBACK;
-    } catch {
-      return EMPTY_FEEDBACK;
-    }
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+          return { ...EMPTY_FEEDBACK, ...(parsed as AnticipationFeedback) };
+        }
+      }
+    } catch {}
+    return EMPTY_FEEDBACK;
   });
   const [anticipationTick, setAnticipationTick] = useState(() => Date.now());
   useEffect(() => {
@@ -291,7 +305,7 @@ export default function App() {
   const [customBlockedInput, setCustomBlockedInput] = useState("");
 
   // Google Workspace State
-  const [googleToken, setGoogleToken] = useState(() => localStorage.getItem("ap_google_token") || "");
+  const [googleToken, setGoogleToken] = useState(() => safeGetStorage("ap_google_token", ""));
   const [calendarEvents, setCalendarEvents] = useState<CalendarEvent[]>(() => {
     try {
       const saved = localStorage.getItem("ap_agent_calendar_events");
@@ -331,7 +345,10 @@ export default function App() {
   const [routines, setRoutines] = useState<Routine[]>(() => {
     try {
       const saved = localStorage.getItem("ap_agent_routines");
-      if (saved) return JSON.parse(saved);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed;
+      }
     } catch {}
     return [
       {
@@ -357,7 +374,10 @@ export default function App() {
   const [reminders, setReminders] = useState<Reminder[]>(() => {
     try {
       const saved = localStorage.getItem("ap_agent_reminders");
-      if (saved) return JSON.parse(saved);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed;
+      }
     } catch {}
     return [];
   });
@@ -378,7 +398,10 @@ export default function App() {
   const [memoryItems, setMemoryItems] = useState<MemoryItem[]>(() => {
     try {
       const saved = localStorage.getItem("ap_agent_memory_items");
-      if (saved) return migrateLegacyMemories(JSON.parse(saved));
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return migrateLegacyMemories(parsed);
+      }
     } catch {}
     return migrateLegacyMemories([
       { id: "m1", key: "Utilizator", value: "CJ, fondator și antreprenor", memoryType: "personala", priority: 1, source: "Sistem" },
@@ -389,7 +412,10 @@ export default function App() {
   const [memoryEdges, setMemoryEdges] = useState<MemoryEdge[]>(() => {
     try {
       const saved = localStorage.getItem("ap_agent_memory_edges");
-      if (saved) return JSON.parse(saved);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed;
+      }
     } catch {}
     return [];
   });
@@ -400,7 +426,10 @@ export default function App() {
   const [journalLogs, setJournalLogs] = useState<JournalEntry[]>(() => {
     try {
       const saved = localStorage.getItem("ap_agent_journal");
-      if (saved) return JSON.parse(saved);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed;
+      }
     } catch {}
     return [
       { id: "j1", actionType: "privacy_filter_active", time: new Date().toLocaleString(), outcome: "Protecție PII activă" },
@@ -466,8 +495,10 @@ export default function App() {
   }, [messages]);
 
   useEffect(() => {
-    if (googleToken) localStorage.setItem("ap_google_token", googleToken);
-    else localStorage.removeItem("ap_google_token");
+    try {
+      if (googleToken) localStorage.setItem("ap_google_token", googleToken);
+      else localStorage.removeItem("ap_google_token");
+    } catch {}
   }, [googleToken]);
 
   useEffect(() => {
