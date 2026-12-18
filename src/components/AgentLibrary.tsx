@@ -506,7 +506,7 @@ export function AgentLibrary({
                   onChange={(e) => setApsQuery(e.target.value)}
                   placeholder="Caută în APS (ex: contrast, tastatură, ARIA, PDF, AP.REQ.KBD.B201)..."
                   aria-label="Caută în AccessPower Standard"
-                  className="w-full bg-[#1a1533] border border-purple-900/60 rounded-xl pl-10 pr-4 py-2.5 text-sm text-white placeholder:text-purple-400/50 focus:outline-hidden focus:border-purple-500"
+                  className="w-full bg-[#1a1533] border border-purple-900/60 rounded-xl pl-10 pr-4 py-2.5 text-sm text-white placeholder:text-purple-300/80 focus:outline-hidden focus:border-purple-500"
                 />
               </div>
 
@@ -689,7 +689,7 @@ export function AgentLibrary({
                     <span className="text-[11px] text-purple-300/75">{law.status}</span>
                   </div>
                   <p className="text-xs text-purple-200/80 line-clamp-2">{law.about}</p>
-                  <p className="text-[11px] text-purple-400/70 truncate">
+                  <p className="text-[11px] text-purple-300/85 truncate">
                     {law.topics.join(" · ")}
                   </p>
                 </button>
@@ -715,7 +715,7 @@ export function AgentLibrary({
                   value={articleInput}
                   onChange={(e) => setArticleInput(e.target.value)}
                   placeholder="Ex: 78 sau 7"
-                  className="bg-[#1a1533] border border-purple-900/60 rounded-xl px-3.5 py-2 text-sm text-white placeholder:text-purple-400/50 focus:outline-hidden focus:border-purple-500"
+                  className="bg-[#1a1533] border border-purple-900/60 rounded-xl px-3.5 py-2 text-sm text-white placeholder:text-purple-300/80 focus:outline-hidden focus:border-purple-500"
                 />
               </div>
               <div className="sm:col-span-2 flex flex-col gap-1">
@@ -727,7 +727,7 @@ export function AgentLibrary({
                   value={lawQueryInput}
                   onChange={(e) => setLawQueryInput(e.target.value)}
                   placeholder="Ex: unitate protejată, sancțiuni, accesibilitate..."
-                  className="bg-[#1a1533] border border-purple-900/60 rounded-xl px-3.5 py-2 text-sm text-white placeholder:text-purple-400/50 focus:outline-hidden focus:border-purple-500"
+                  className="bg-[#1a1533] border border-purple-900/60 rounded-xl px-3.5 py-2 text-sm text-white placeholder:text-purple-300/80 focus:outline-hidden focus:border-purple-500"
                 />
               </div>
             </div>
@@ -900,10 +900,10 @@ export function AgentLibrary({
                   value={topQuery}
                   onChange={(e) => setTopQuery(e.target.value)}
                   placeholder="Caută firmă, CUI, județ sau cod CAEN..."
-                  className="w-full bg-[#1a1533] border border-purple-900/60 rounded-xl pl-10 pr-4 py-2.5 text-sm text-white placeholder:text-purple-400/50 focus:outline-hidden focus:border-purple-500"
+                  className="w-full bg-[#1a1533] border border-purple-900/60 rounded-xl pl-10 pr-4 py-2.5 text-sm text-white placeholder:text-purple-300/80 focus:outline-hidden focus:border-purple-500"
                 />
               </div>
-              <select
+              <select aria-label="Sectorul"
                 value={topSector}
                 onChange={(e) => setTopSector(e.target.value)}
                 className="bg-[#1a1533] border border-purple-900/60 rounded-xl px-4 py-2.5 text-sm text-white"
@@ -1038,11 +1038,11 @@ export function AgentLibrary({
                     setMariPage(0);
                   }}
                   placeholder="Caută denumire, CUI sau nr..."
-                  className="w-full bg-[#1a1533] border border-purple-900/60 rounded-xl pl-10 pr-4 py-2.5 text-sm text-white placeholder:text-purple-400/50 focus:outline-hidden focus:border-purple-500"
+                  className="w-full bg-[#1a1533] border border-purple-900/60 rounded-xl pl-10 pr-4 py-2.5 text-sm text-white placeholder:text-purple-300/80 focus:outline-hidden focus:border-purple-500"
                 />
               </div>
 
-              <select
+              <select aria-label="Județul"
                 value={mariCounty}
                 onChange={(e) => {
                   setMariCounty(e.target.value);
@@ -1058,7 +1058,7 @@ export function AgentLibrary({
                 ))}
               </select>
 
-              <select
+              <select aria-label="Criteriul"
                 value={mariCriterion}
                 onChange={(e) => {
                   setMariCriterion(e.target.value);
@@ -1274,7 +1274,7 @@ export function AgentLibrary({
                         setDgPage(0);
                       }}
                       placeholder="Caută CUI, denumire, județ sau cod CAEN..."
-                      className="w-full bg-[#1a1533] border border-purple-900/60 rounded-xl pl-10 pr-4 py-2.5 text-sm text-white placeholder:text-purple-400/50 focus:outline-hidden focus:border-purple-500"
+                      className="w-full bg-[#1a1533] border border-purple-900/60 rounded-xl pl-10 pr-4 py-2.5 text-sm text-white placeholder:text-purple-300/80 focus:outline-hidden focus:border-purple-500"
                     />
                   </div>
                   <label className="flex items-center gap-2 text-xs text-purple-200 px-2 cursor-pointer">

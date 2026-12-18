@@ -136,7 +136,7 @@ export function TeamPanel({ onReport }: { onReport: (agentName: string, text: st
                     <div className="grid grid-cols-2 gap-2">
                       <label className="text-xs text-purple-100 flex flex-col gap-1">
                         Tip
-                        <select value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value })} className="min-h-[44px] rounded-xl bg-[#0b0818] border border-purple-800 px-2 text-white">
+                        <select aria-label="Tipul intrării financiare" value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value })} className="min-h-[44px] rounded-xl bg-[#0b0818] border border-purple-800 px-2 text-white">
                           <option value="incasare">Încasare</option>
                           <option value="cheltuiala">Cheltuială</option>
                           <option value="factura">Factură de încasat</option>
@@ -157,7 +157,7 @@ export function TeamPanel({ onReport }: { onReport: (agentName: string, text: st
                         <input type="date" value={form.dueDate} onChange={(e) => setForm({ ...form, dueDate: e.target.value })} className="min-h-[44px] rounded-xl bg-[#0b0818] border border-purple-800 px-2 text-white" />
                       </label>
                     )}
-                    <button type="submit" className="min-h-[44px] px-4 rounded-xl bg-emerald-600 text-white text-sm font-semibold self-start">
+                    <button type="submit" className="min-h-[44px] px-4 rounded-xl bg-emerald-700 text-white text-sm font-semibold self-start">
                       Adaugă
                     </button>
                     {finMsg && <p role="status" className="text-xs text-emerald-200">{finMsg}</p>}

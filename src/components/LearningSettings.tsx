@@ -64,13 +64,13 @@ export function LearningSettings() {
         />
         <span>
           <span className="text-sm font-medium block">Briefing automat dimineața</span>
-          <span className="text-xs text-purple-300/60">La prima deschidere după ora 6, o dată pe zi: azi, Hunter și modulele. Îl ceri oricând cu „Briefingul zilei” sau „briefingul de dimineață”.</span>
+          <span className="text-xs text-purple-300/85">La prima deschidere după ora 6, o dată pe zi: azi, Hunter și modulele. Îl ceri oricând cu „Briefingul zilei” sau „briefingul de dimineață”.</span>
         </span>
       </label>
 
       <div>
         <span className="text-sm font-medium block">Ce a învățat agentul</span>
-        <p className="text-xs text-purple-300/60">
+        <p className="text-xs text-purple-300/85">
           Reguli confirmate de tine. Se aplică imediat, prin context; modelul nu se schimbă. Le adaugi și din „Răspuns bun / slab” sub fiecare răspuns.
         </p>
       </div>
@@ -109,7 +109,7 @@ export function LearningSettings() {
       </form>
 
       {prefs.length === 0 ? (
-        <p className="text-xs text-purple-300/60">Nicio regulă încă.</p>
+        <p className="text-xs text-purple-300/85">Nicio regulă încă.</p>
       ) : (
         <ul className="flex flex-col gap-2">
           {prefs.map((p) => (
@@ -128,7 +128,7 @@ export function LearningSettings() {
 
       <div className="flex flex-col gap-2">
         <span className="text-sm font-medium">Exemple păstrate</span>
-        <p className="text-xs text-purple-300/60">
+        <p className="text-xs text-purple-300/85">
           Evaluare: {counts.evaluare} · Antrenare (cu acordul tău): {counts.antrenare}. Stau doar pe acest dispozitiv; nu pleacă nicăieri până nu le exporți tu.
         </p>
         <div className="flex flex-wrap gap-2">

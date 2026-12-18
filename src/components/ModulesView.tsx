@@ -153,7 +153,7 @@ export function ModulesView({ onOpenHunter, onBack }: { onOpenHunter: () => void
 
                   <div className="flex flex-col gap-2">
                     <span className="text-xs font-semibold">Pași</span>
-                    {st.steps.length === 0 && <p className="text-xs text-purple-300/60">Niciun pas.</p>}
+                    {st.steps.length === 0 && <p className="text-xs text-purple-300/85">Niciun pas.</p>}
                     <ul className="flex flex-col gap-1">
                       {st.steps.map((x) => (
                         <li key={x.id} className="flex items-center gap-2">

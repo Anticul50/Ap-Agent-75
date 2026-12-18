@@ -375,7 +375,7 @@ export function CustomVoiceCommandsView({
               {simulationDiagnostics.matchResult ? (
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-emerald-950/30 border border-emerald-500/40 p-3.5 rounded-xl">
                   <div className="flex items-start gap-3">
-                    <div className="w-8 h-8 rounded-lg bg-emerald-600/30 border border-emerald-500/50 flex items-center justify-center shrink-0 text-emerald-300">
+                    <div className="w-8 h-8 rounded-lg bg-emerald-700/30 border border-emerald-500/50 flex items-center justify-center shrink-0 text-emerald-300">
                       <CheckCircle2 className="w-4 h-4" />
                     </div>
                     <div>
@@ -402,7 +402,7 @@ export function CustomVoiceCommandsView({
                   <button
                     type="button"
                     onClick={() => onTestExecute(simulationDiagnostics.matchResult!.command)}
-                    className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold flex items-center gap-1.5 self-end sm:self-center shrink-0 shadow-md transition-colors"
+                    className="px-3.5 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-500 text-white text-xs font-semibold flex items-center gap-1.5 self-end sm:self-center shrink-0 shadow-md transition-colors"
                   >
                     <Play className="w-3.5 h-3.5" />
                     <span>Lansează acum</span>
@@ -542,7 +542,7 @@ export function CustomVoiceCommandsView({
                     </span>
 
                     {cmd.aliases && cmd.aliases.length > 0 && (
-                      <span className="text-purple-400/80 text-[11px] flex items-center gap-1">
+                      <span className="text-purple-300/85 text-[11px] flex items-center gap-1">
                         sau {cmd.aliases.map((a) => `„${a}”`).join(", ")}
                       </span>
                     )}
@@ -654,7 +654,7 @@ export function CustomVoiceCommandsView({
 
                 <div className="flex flex-col gap-1.5">
                   <label className="text-xs font-semibold text-purple-300">Categorie</label>
-                  <select
+                  <select aria-label="Categoria comenzii"
                     value={formData.category}
                     onChange={(e) => setFormData({ ...formData, category: e.target.value as any })}
                     className="bg-[#1a1533] border border-purple-900/60 rounded-xl px-3.5 py-2 text-sm text-white"
@@ -687,7 +687,7 @@ export function CustomVoiceCommandsView({
 
                 <div className="flex flex-col gap-1.5">
                   <label className="text-xs font-semibold text-purple-300">Mod Potrivire</label>
-                  <select
+                  <select aria-label="Tipul potrivirii"
                     value={formData.matchType}
                     onChange={(e) => setFormData({ ...formData, matchType: e.target.value as any })}
                     className="bg-[#1a1533] border border-purple-900/60 rounded-xl px-3 py-2 text-sm text-white"
@@ -703,7 +703,7 @@ export function CustomVoiceCommandsView({
               <div className="flex flex-col gap-1.5">
                 <label className="text-xs font-semibold text-purple-300 flex items-center justify-between">
                   <span>Aliasuri alternative (opțional)</span>
-                  <span className="text-[10px] text-purple-400/80">Separate prin virgulă</span>
+                  <span className="text-[10px] text-purple-300/85">Separate prin virgulă</span>
                 </label>
                 <input
                   type="text"
@@ -776,7 +776,7 @@ export function CustomVoiceCommandsView({
                       <span>Memento automat (minute)</span>
                     </label>
                     <div className="flex items-center gap-2">
-                      <input
+                      <input aria-label="Peste câte minute"
                         type="number"
                         min={1}
                         max={1440}
@@ -800,7 +800,7 @@ export function CustomVoiceCommandsView({
                   <label className="text-xs font-semibold text-purple-300">
                     Navigare pe ecran (opțional)
                   </label>
-                  <select
+                  <select aria-label="Ecranul care se deschide"
                     value={formData.targetView}
                     onChange={(e) => setFormData({ ...formData, targetView: e.target.value })}
                     className="bg-[#120f24] border border-purple-900/60 rounded-xl px-3 py-1.5 text-xs text-white"

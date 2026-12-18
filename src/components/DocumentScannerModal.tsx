@@ -235,7 +235,7 @@ export function DocumentScannerModal({
               </>
             ) : (
               <div className="p-6 text-center flex flex-col items-center gap-3">
-                <ScanLine className="w-12 h-12 text-purple-400/50" />
+                <ScanLine className="w-12 h-12 text-purple-300/80" />
                 {cameraError ? (
                   <p className="text-xs text-rose-300 max-w-xs">{cameraError}</p>
                 ) : (

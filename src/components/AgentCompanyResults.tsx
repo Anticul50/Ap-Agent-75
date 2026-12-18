@@ -99,12 +99,12 @@ export function AgentCompanyResults({
                 {company.isInactive ? <AlertTriangle className="w-3.5 h-3.5" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
                 {company.isInactive ? "Inactiv fiscal" : "Activ fiscal"}
               </span>
-              <span className="text-purple-400/50" aria-hidden="true">·</span>
-              <span className={company.isVatPayer ? "text-purple-200 font-medium" : "text-purple-400/75"}>
+              <span className="text-purple-300/80" aria-hidden="true">·</span>
+              <span className={company.isVatPayer ? "text-purple-200 font-medium" : "text-purple-300/85"}>
                 {company.isVatPayer ? `Plătitor TVA${company.vatSince ? ` (${company.vatSince})` : ""}` : "Neplătitor TVA"}
               </span>
-              <span className="text-purple-400/50" aria-hidden="true">·</span>
-              <span className={company.isEFactura ? "text-indigo-300 font-medium" : "text-purple-400/75"}>
+              <span className="text-purple-300/80" aria-hidden="true">·</span>
+              <span className={company.isEFactura ? "text-indigo-300 font-medium" : "text-purple-300/85"}>
                 {company.isEFactura ? "RO e-Factura activ" : "RO e-Factura inactiv"}
               </span>
             </div>
@@ -178,11 +178,11 @@ export function AgentCompanyResults({
       {/* Identification Details */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
         <div className="p-3.5 rounded-xl bg-[#1a1533] border border-purple-900/40 flex flex-col gap-1">
-          <span className="text-purple-400/80 font-medium">Sediu social</span>
+          <span className="text-purple-300/85 font-medium">Sediu social</span>
           <span className="text-slate-100">{company.address || "Nespecificat"}</span>
         </div>
         <div className="p-3.5 rounded-xl bg-[#1a1533] border border-purple-900/40 flex flex-col gap-1">
-          <span className="text-purple-400/80 font-medium">Date contact & Administrare</span>
+          <span className="text-purple-300/85 font-medium">Date contact & Administrare</span>
           <span className="text-slate-100">
             {[company.phone ? `Tel: ${company.phone}` : null, company.fiscalAuthority || null]
               .filter(Boolean)
@@ -320,7 +320,7 @@ export function AgentCompanyResults({
       )}
 
       {/* Sources Metadata */}
-      <div className="text-[11px] text-purple-400/70 border-t border-purple-900/30 pt-3 flex flex-wrap items-center justify-between gap-2 tabular-nums">
+      <div className="text-[11px] text-purple-300/85 border-t border-purple-900/30 pt-3 flex flex-wrap items-center justify-between gap-2 tabular-nums">
         <span>Surse: {company.sourcesChecked.join(" · ")}</span>
         <span>Actualizat: {new Date(company.fetchedAt).toLocaleString("ro-RO")}</span>
       </div>

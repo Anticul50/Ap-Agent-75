@@ -14,7 +14,7 @@ export function DeviceGrantsSettings() {
         Odată ce ai permis un acces sau i-ai spus „îți permit să…”, agentul îl ține minte, pe toate dispozitivele tale conectate, și nu te mai întreabă. Telefonul sau browserul pot cere totuși confirmarea lor (de ex. alegerea contactelor).
       </p>
       {entries.length === 0 ? (
-        <p className="text-xs text-purple-300/60">Niciun acces acordat încă.</p>
+        <p className="text-xs text-purple-300/85">Niciun acces acordat încă.</p>
       ) : (
         <ul className="flex flex-col gap-2">
           {entries.map(([r, at]) => (

@@ -364,7 +364,7 @@ export function AgentHunter({
                   value={filters.query}
                   onChange={(e) => setFilters((f) => ({ ...f, query: e.target.value }))}
                   placeholder="Ex: 160796 sau Automobile Dacia"
-                  className="flex-1 min-w-0 bg-[#1a1533] border border-purple-900/60 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder:text-purple-400/50 focus:outline-hidden focus:border-purple-500"
+                  className="flex-1 min-w-0 bg-[#1a1533] border border-purple-900/60 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder:text-purple-300/80 focus:outline-hidden focus:border-purple-500"
                 />
                 <button
                   type="button"
@@ -401,7 +401,7 @@ export function AgentHunter({
               <div className="flex flex-col gap-3 pt-1 border-t border-purple-900/30">
                 <div className="flex flex-col gap-1">
                   <label className="text-xs text-purple-300/80">Județ / Localitate</label>
-                  <select
+                  <select aria-label="Județ"
                     value={filters.judet}
                     onChange={(e) => setFilters((f) => ({ ...f, judet: e.target.value }))}
                     className="bg-[#1a1533] border border-purple-900/60 rounded-xl px-3.5 py-2.5 text-sm text-white"
@@ -416,7 +416,7 @@ export function AgentHunter({
 
                 <div className="flex flex-col gap-1">
                   <label className="text-xs text-purple-300/80">Industrie</label>
-                  <select
+                  <select aria-label="Industrie"
                     value={filters.industrie}
                     onChange={(e) => setFilters((f) => ({ ...f, industrie: e.target.value }))}
                     className="bg-[#1a1533] border border-purple-900/60 rounded-xl px-3.5 py-2.5 text-sm text-white"
@@ -433,7 +433,7 @@ export function AgentHunter({
 
                 <div className="flex flex-col gap-1">
                   <label className="text-xs text-purple-300/80">Număr angajați</label>
-                  <select
+                  <select aria-label="Număr de angajați"
                     value={filters.angajatiRange}
                     onChange={(e) => setFilters((f) => ({ ...f, angajatiRange: e.target.value }))}
                     className="bg-[#1a1533] border border-purple-900/60 rounded-xl px-3.5 py-2.5 text-sm text-white"
@@ -447,7 +447,7 @@ export function AgentHunter({
 
                 <div className="flex flex-col gap-1">
                   <label className="text-xs text-purple-300/80">Angajați cu dizabilități</label>
-                  <select
+                  <select aria-label="Angajați cu dizabilități"
                     value={filters.angajatiDizabilitati}
                     onChange={(e) =>
                       setFilters((f) => ({ ...f, angajatiDizabilitati: e.target.value }))
@@ -462,7 +462,7 @@ export function AgentHunter({
 
                 <div className="flex flex-col gap-1">
                   <label className="text-xs text-purple-300/80">Contracte UPA</label>
-                  <select
+                  <select aria-label="Contracte cu unități protejate"
                     value={filters.contracteUpa}
                     onChange={(e) => setFilters((f) => ({ ...f, contracteUpa: e.target.value }))}
                     className="bg-[#1a1533] border border-purple-900/60 rounded-xl px-3.5 py-2.5 text-sm text-white"
@@ -475,7 +475,7 @@ export function AgentHunter({
 
                 <div className="flex flex-col gap-1">
                   <label className="text-xs text-purple-300/80">Cifră de afaceri</label>
-                  <select
+                  <select aria-label="Cifra de afaceri"
                     value={filters.cifraAfaceriRange}
                     onChange={(e) =>
                       setFilters((f) => ({ ...f, cifraAfaceriRange: e.target.value }))
@@ -491,7 +491,7 @@ export function AgentHunter({
 
                 <div className="flex flex-col gap-1">
                   <label className="text-xs text-purple-300/80">Profit</label>
-                  <select
+                  <select aria-label="Profit"
                     value={filters.profitRange}
                     onChange={(e) => setFilters((f) => ({ ...f, profitRange: e.target.value }))}
                     className="bg-[#1a1533] border border-purple-900/60 rounded-xl px-3.5 py-2.5 text-sm text-white"
@@ -504,7 +504,7 @@ export function AgentHunter({
 
                 <div className="flex flex-col gap-1">
                   <label className="text-xs text-purple-300/80">Cod CAEN</label>
-                  <select
+                  <select aria-label="Cod CAEN"
                     value={filters.codCaen}
                     onChange={(e) => setFilters((f) => ({ ...f, codCaen: e.target.value }))}
                     className="bg-[#1a1533] border border-purple-900/60 rounded-xl px-3.5 py-2.5 text-sm text-white"
@@ -623,7 +623,7 @@ export function AgentHunter({
           <div className="lg:col-span-8 flex flex-col gap-4">
             {filteredResults.length === 0 ? (
               <div className="bg-[#120f24] border border-purple-900/40 rounded-2xl p-8 text-center flex flex-col items-center gap-3">
-                <Building2 className="w-8 h-8 text-purple-400/70" />
+                <Building2 className="w-8 h-8 text-purple-300/85" />
                 <h3 className="text-base font-bold text-white">
                   {results.length === 0
                     ? "Caută o companie după CUI sau nume"
@@ -724,7 +724,7 @@ export function AgentHunter({
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="flex flex-col gap-1">
               <label className="text-xs font-medium text-purple-200">Număr total salariați</label>
-              <input
+              <input aria-label="Număr total de angajați"
                 type="number"
                 min={0}
                 value={calcEmployees}
@@ -734,7 +734,7 @@ export function AgentHunter({
             </div>
             <div className="flex flex-col gap-1">
               <label className="text-xs font-medium text-purple-200">Angajați cu dizabilități</label>
-              <input
+              <input aria-label="Angajați cu dizabilități"
                 type="number"
                 min={0}
                 value={calcDisabled}
@@ -744,7 +744,7 @@ export function AgentHunter({
             </div>
             <div className="flex flex-col gap-1">
               <label className="text-xs font-medium text-purple-200">Salariu minim brut (RON)</label>
-              <input
+              <input aria-label="Salariul minim brut"
                 type="number"
                 min={0}
                 value={calcMinWage}
@@ -760,7 +760,7 @@ export function AgentHunter({
               <p className="text-lg font-bold text-white mt-1">
                 {law448Calc.applicable ? `${law448Calc.requiredQuota} poziții` : "Neaplicabil (< 50)"}
               </p>
-              <span className="text-purple-400/75">
+              <span className="text-purple-300/85">
                 Poziții neacoperite: {law448Calc.uncoveredPositions}
               </span>
             </div>
@@ -769,7 +769,7 @@ export function AgentHunter({
               <p className="text-lg font-bold text-white mt-1">
                 {formatRon(law448Calc.monthlyBudgetContribution)} / lună
               </p>
-              <span className="text-purple-400/75">
+              <span className="text-purple-300/85">
                 {formatRon(law448Calc.annualBudgetContribution)} / an
               </span>
             </div>

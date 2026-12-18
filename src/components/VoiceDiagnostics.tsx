@@ -45,7 +45,7 @@ export function VoiceDiagnostics() {
           <li className="text-xs text-purple-300/70">Ordinea vocilor: {(st.ttsOrder || []).join(" → ") || "—"}; transcriere: {(st.sttOrder || []).join(" → ") || "—"}.</li>
         </ul>
       )}
-      <p className="text-xs text-purple-300/60">Butonul rotund (Gemini Live) are vocea lui, aleasă în Setări → Voce; vocea Mihai e pentru „Mesaj vocal” și microfoane.</p>
+      <p className="text-xs text-purple-300/85">Butonul rotund (Gemini Live) are vocea lui, aleasă în Setări → Voce; vocea Mihai e pentru „Mesaj vocal” și microfoane.</p>
     </section>
   );
 }

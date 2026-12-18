@@ -405,7 +405,7 @@ export function RoutinesRemindersView({
 
           {/* Quick presets for calendar */}
           <div className="flex items-center gap-2 flex-wrap text-xs text-purple-300">
-            <span className="text-purple-400/70 font-medium flex items-center gap-1">
+            <span className="text-purple-300/85 font-medium flex items-center gap-1">
               <Zap className="w-3.5 h-3.5 text-amber-400" />
               Intervale rapide:
             </span>
@@ -456,7 +456,7 @@ export function RoutinesRemindersView({
             <div className="flex flex-col md:flex-row gap-3 items-center">
               <div className="flex items-center gap-2 w-full md:w-auto">
                 <span className="text-xs text-purple-300 shrink-0">De la:</span>
-                <input
+                <input aria-label="Începutul evenimentului"
                   type="datetime-local"
                   value={calStart}
                   onChange={(e) => setCalStart(e.target.value)}
@@ -465,7 +465,7 @@ export function RoutinesRemindersView({
               </div>
               <div className="flex items-center gap-2 w-full md:w-auto">
                 <span className="text-xs text-purple-300 shrink-0">Până la:</span>
-                <input
+                <input aria-label="Sfârșitul evenimentului"
                   type="datetime-local"
                   value={calEnd}
                   onChange={(e) => setCalEnd(e.target.value)}
@@ -485,7 +485,7 @@ export function RoutinesRemindersView({
           {/* Calendar List */}
           <div className="bg-[#120f24] border border-purple-900/40 rounded-2xl overflow-hidden divide-y divide-purple-950 shadow-md">
             {calendarEvents.length === 0 ? (
-              <div className="p-8 text-center text-purple-400/60 text-xs">
+              <div className="p-8 text-center text-purple-300/80 text-xs">
                 Niciun eveniment programat în calendar. Spune vocal „Adaugă în calendar…” sau folosește formularul de mai sus.
               </div>
             ) : (
@@ -503,7 +503,7 @@ export function RoutinesRemindersView({
                           placeholder="Titlu nou"
                         />
                         <div className="flex flex-wrap gap-2 items-center">
-                          <input
+                          <input aria-label="Noul început al evenimentului"
                             type="datetime-local"
                             value={editCalStart}
                             onChange={(e) => setEditCalStart(e.target.value)}
@@ -519,7 +519,7 @@ export function RoutinesRemindersView({
                           <button
                             type="button"
                             onClick={() => saveEditCalendar(ev.id)}
-                            className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-semibold flex items-center gap-1"
+                            className="px-3 py-1.5 bg-emerald-700 hover:bg-emerald-500 text-white rounded-lg text-xs font-semibold flex items-center gap-1"
                           >
                             <Check className="w-3.5 h-3.5" />
                             <span>Salvează</span>
@@ -562,7 +562,7 @@ export function RoutinesRemindersView({
                               )}
                             </div>
                             {ev.description && (
-                              <p className="text-xs text-purple-300/60 mt-1">{ev.description}</p>
+                              <p className="text-xs text-purple-300/85 mt-1">{ev.description}</p>
                             )}
                           </div>
                         </div>
@@ -612,12 +612,12 @@ export function RoutinesRemindersView({
                 Spune vocal: „Amintește-mi să trimit raportul la ora 16:00” sau „Amână mementoul raport cu 15 minute”.
               </p>
             </div>
-            <span className="text-xs text-purple-400/60">Alerte vocale automate</span>
+            <span className="text-xs text-purple-300/80">Alerte vocale automate</span>
           </div>
 
           {/* Quick presets for reminders */}
           <div className="flex items-center gap-2 flex-wrap text-xs text-purple-300">
-            <span className="text-purple-400/70 font-medium flex items-center gap-1">
+            <span className="text-purple-300/85 font-medium flex items-center gap-1">
               <Zap className="w-3.5 h-3.5 text-amber-400" />
               Setare rapidă:
             </span>
@@ -662,13 +662,13 @@ export function RoutinesRemindersView({
               placeholder="Ce să îți amintesc? (ex: Apel partener UPA)"
               className="flex-1 bg-[#1a1533] border border-purple-900/60 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-hidden"
             />
-            <input
+            <input aria-label="Data și ora mementoului"
               type="datetime-local"
               value={remTime}
               onChange={(e) => setRemTime(e.target.value)}
               className="bg-[#1a1533] border border-purple-900/60 rounded-xl px-3 py-2.5 text-sm text-white"
             />
-            <select
+            <select aria-label="Repetarea mementoului"
               value={remRepeat}
               onChange={(e) => setRemRepeat(e.target.value as any)}
               className="bg-[#1a1533] border border-purple-900/60 rounded-xl px-3 py-2.5 text-sm text-white"
@@ -688,7 +688,7 @@ export function RoutinesRemindersView({
 
           <div className="bg-[#120f24] border border-purple-900/40 rounded-2xl overflow-hidden divide-y divide-purple-950 shadow-md">
             {reminders.length === 0 ? (
-              <div className="p-8 text-center text-purple-400/60 text-xs">
+              <div className="p-8 text-center text-purple-300/80 text-xs">
                 Niciun memento programat. Spune vocal „Amintește-mi să...” sau configurează unul mai sus.
               </div>
             ) : (
@@ -704,7 +704,7 @@ export function RoutinesRemindersView({
                           onChange={(e) => setEditRemTitle(e.target.value)}
                           className="flex-1 bg-[#120f24] border border-purple-700/60 rounded-lg px-3 py-1.5 text-sm text-white"
                         />
-                        <input
+                        <input aria-label="Noua dată și oră a mementoului"
                           type="datetime-local"
                           value={editRemTime}
                           onChange={(e) => setEditRemTime(e.target.value)}
@@ -714,7 +714,7 @@ export function RoutinesRemindersView({
                           <button
                             type="button"
                             onClick={() => saveEditReminder(r.id)}
-                            className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-semibold flex items-center gap-1"
+                            className="px-3 py-1.5 bg-emerald-700 hover:bg-emerald-500 text-white rounded-lg text-xs font-semibold flex items-center gap-1"
                           >
                             <Check className="w-3.5 h-3.5" />
                             <span>Salvează</span>
@@ -748,7 +748,7 @@ export function RoutinesRemindersView({
                           <div>
                             <p
                               className={`text-sm font-medium ${
-                                r.fired && r.repeat === "once" ? "text-purple-400/60 line-through" : "text-white"
+                                r.fired && r.repeat === "once" ? "text-purple-300/80 line-through" : "text-white"
                               }`}
                             >
                               {r.title}
@@ -813,7 +813,7 @@ export function RoutinesRemindersView({
                 <Sparkles className="w-4 h-4 text-amber-400" />
                 <span>Șabloane recomandate pentru AP Agent</span>
               </h3>
-              <span className="text-xs text-purple-400/60">Activare instantanee cu 1 click</span>
+              <span className="text-xs text-purple-300/80">Activare instantanee cu 1 click</span>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -898,13 +898,13 @@ export function RoutinesRemindersView({
                   placeholder="Nume rutină (ex: Verificare comenzi B2B)"
                   className="flex-1 bg-[#1a1533] border border-purple-900/60 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-hidden"
                 />
-                <input
+                <input aria-label="Ora rutinei"
                   type="time"
                   value={routineTime}
                   onChange={(e) => setRoutineTime(e.target.value)}
                   className="bg-[#1a1533] border border-purple-900/60 rounded-xl px-3 py-2.5 text-sm text-white"
                 />
-                <select
+                <select aria-label="Zilele rutinei"
                   value={routineDays}
                   onChange={(e) => setRoutineDays(e.target.value)}
                   className="bg-[#1a1533] border border-purple-900/60 rounded-xl px-3 py-2.5 text-sm text-white"
@@ -935,7 +935,7 @@ export function RoutinesRemindersView({
             {/* Existing Routines List */}
             <div className="bg-[#120f24] border border-purple-900/40 rounded-2xl overflow-hidden divide-y divide-purple-950 shadow-md">
               {routines.length === 0 ? (
-                <div className="p-8 text-center text-purple-400/60 text-xs">
+                <div className="p-8 text-center text-purple-300/80 text-xs">
                   Nicio rutină configurată. Alege un șablon de mai sus sau adaugă o rutină personalizată.
                 </div>
               ) : (
@@ -958,13 +958,13 @@ export function RoutinesRemindersView({
                       </button>
                       <div>
                         <div className="flex items-center gap-2 flex-wrap">
-                          <p className={`text-sm font-semibold ${rt.active ? "text-white" : "text-purple-400/60"}`}>
+                          <p className={`text-sm font-semibold ${rt.active ? "text-white" : "text-purple-300/80"}`}>
                             {rt.title}
                           </p>
                           <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-purple-900/40 text-purple-300">
                             {rt.triggerTime}
                           </span>
-                          <span className="text-[10px] text-purple-400/70">{rt.days}</span>
+                          <span className="text-[10px] text-purple-300/85">{rt.days}</span>
                           {rt.lastRun && (
                             <span className="text-[10px] text-emerald-400/90 font-medium">
                               · Rulat recent ({rt.lastRun.replace("T", " ")})

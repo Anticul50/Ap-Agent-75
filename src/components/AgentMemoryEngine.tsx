@@ -502,11 +502,11 @@ export function AgentMemoryEngine({
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Caută după semnificație..."
-                  className="w-full bg-[#1a1533] border border-purple-900/60 rounded-xl pl-10 pr-4 py-2.5 text-sm text-white placeholder:text-purple-400/50 focus:outline-hidden focus:border-purple-500"
+                  className="w-full bg-[#1a1533] border border-purple-900/60 rounded-xl pl-10 pr-4 py-2.5 text-sm text-white placeholder:text-purple-300/80 focus:outline-hidden focus:border-purple-500"
                 />
               </div>
 
-              <select
+              <select aria-label="Filtrează după tipul memoriei"
                 value={filterType}
                 onChange={(e) => setFilterType(e.target.value as MemoryType | "ALL")}
                 className="bg-[#1a1533] border border-purple-900/60 rounded-xl px-3.5 py-2.5 text-sm text-white"
@@ -519,7 +519,7 @@ export function AgentMemoryEngine({
                 ))}
               </select>
 
-              <select
+              <select aria-label="Filtrează după agent"
                 value={filterScope}
                 onChange={(e) => setFilterScope(e.target.value as AgentScope | "ALL")}
                 className="bg-[#1a1533] border border-purple-900/60 rounded-xl px-3.5 py-2.5 text-sm text-white"
@@ -650,7 +650,7 @@ export function AgentMemoryEngine({
                       <p className="text-sm text-slate-100 leading-relaxed">{m.value}</p>
                     )}
 
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-purple-400/75 pt-1">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-purple-300/85 pt-1">
                       <span>MCP autorizat: {m.sharedWith.join(", ")}</span>
                       <span className="tabular-nums">
                         Actualizat: {new Date(m.updatedAt).toLocaleString("ro-RO")}
@@ -694,7 +694,7 @@ export function AgentMemoryEngine({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="flex flex-col gap-1">
                 <label className="text-xs text-purple-200">Tip memorie (01–15)</label>
-                <select
+                <select aria-label="Tipul memoriei"
                   value={newType}
                   onChange={(e) => setNewType(e.target.value as MemoryType)}
                   className="bg-[#1a1533] border border-purple-900/60 rounded-xl px-3 py-2 text-xs text-white"
@@ -709,7 +709,7 @@ export function AgentMemoryEngine({
 
               <div className="flex flex-col gap-1">
                 <label className="text-xs text-purple-200">Prioritate</label>
-                <select
+                <select aria-label="Prioritatea memoriei"
                   value={String(newPriority)}
                   onChange={(e) => setNewPriority(Number(e.target.value) as 1 | 2 | 3)}
                   className="bg-[#1a1533] border border-purple-900/60 rounded-xl px-3 py-2 text-xs text-white"
@@ -809,7 +809,7 @@ export function AgentMemoryEngine({
             </div>
 
             <form onSubmit={handleAddEdge} className="flex flex-col gap-2.5 border-b border-purple-900/30 pb-3">
-              <select
+              <select aria-label="Memoria de la care pleacă legătura"
                 value={edgeFromId}
                 onChange={(e) => setEdgeFromId(e.target.value)}
                 className="bg-[#1a1533] border border-purple-900/60 rounded-xl px-3 py-2 text-xs text-white"
@@ -847,7 +847,7 @@ export function AgentMemoryEngine({
 
             <div className="flex flex-col gap-2 max-h-64 overflow-y-auto text-xs">
               {edges.length === 0 ? (
-                <p className="text-purple-400/60 text-center py-4">
+                <p className="text-purple-300/80 text-center py-4">
                   Încă nu există relații în graf.
                 </p>
               ) : (
@@ -931,7 +931,7 @@ export function AgentMemoryEngine({
                 <button
                   type="button"
                   onClick={() => void handleExportEncrypted()}
-                  className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                  className="px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-500 text-white text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0"
                 >
                   <Download className="w-3.5 h-3.5" />
                   <span>Export criptat</span>
@@ -1022,28 +1022,28 @@ export function AgentMemoryEngine({
             <div className="bg-[#120f24] border border-purple-900/40 rounded-2xl p-4 flex flex-col gap-1">
               <span className="text-[11px] text-purple-300/70 font-mono">Vectori Indexați Local</span>
               <span className="text-xl font-bold font-mono text-white">{vectorIndex.size()} vectori</span>
-              <span className="text-[10px] text-purple-400/60">64 dimensiuni / float32</span>
+              <span className="text-[10px] text-purple-300/80">64 dimensiuni / float32</span>
             </div>
             <div className="bg-[#120f24] border border-purple-900/40 rounded-2xl p-4 flex flex-col gap-1">
               <span className="text-[11px] text-purple-300/70 font-mono">Latență Ultima Interogare</span>
               <span className="text-xl font-bold font-mono text-emerald-400">
                 {vectorSearchResults.latencyMs > 0 ? `${vectorSearchResults.latencyMs} ms` : "< 0.20 ms"}
               </span>
-              <span className="text-[10px] text-purple-400/60">Scanare cosinus exhaustivă</span>
+              <span className="text-[10px] text-purple-300/80">Scanare cosinus exhaustivă</span>
             </div>
             <div className="bg-[#120f24] border border-purple-900/40 rounded-2xl p-4 flex flex-col gap-1">
               <span className="text-[11px] text-purple-300/70 font-mono">Cache Cheie-Valoare</span>
               <span className="text-xl font-bold font-mono text-indigo-300">
                 {memoryLevelCache.size()} chei
               </span>
-              <span className="text-[10px] text-purple-400/60">In-memory O(1) Cache</span>
+              <span className="text-[10px] text-purple-300/80">In-memory O(1) Cache</span>
             </div>
             <div className="bg-[#120f24] border border-purple-900/40 rounded-2xl p-4 flex flex-col gap-1">
               <span className="text-[11px] text-purple-300/70 font-mono">Benchmark Index Local</span>
               <span className="text-xl font-bold font-mono text-purple-200">
                 {benchStats ? `${benchStats.qps.toLocaleString()} QPS` : "Gata de test"}
               </span>
-              <span className="text-[10px] text-purple-400/60">
+              <span className="text-[10px] text-purple-300/80">
                 {benchStats ? `Medie: ${benchStats.avgLatencyMs} ms` : "100 interogări"}
               </span>
             </div>

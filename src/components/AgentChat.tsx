@@ -287,7 +287,7 @@ export function AgentChat({
           placeholder={`Spune sau scrie o comandă pentru ${assistantName}...`}
           className="flex-1 min-w-0 bg-transparent px-2 sm:px-3 py-2 text-sm text-white focus:outline-hidden"
         />
-        <button type="submit" className="p-3 shrink-0 bg-purple-600 hover:bg-purple-500 text-white rounded-xl">
+        <button aria-label="Trimite mesajul" type="submit" className="p-3 shrink-0 bg-purple-600 hover:bg-purple-500 text-white rounded-xl">
           <Send className="w-4 h-4" />
         </button>
       </form>

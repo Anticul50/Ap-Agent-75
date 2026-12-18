@@ -350,7 +350,7 @@ export function AtfAuditPanel({ onSpeak }: AtfAuditPanelProps) {
             />
 
             <div className="flex items-center justify-between">
-              <span className="text-[11px] text-purple-400/60">
+              <span className="text-[11px] text-purple-300/80">
                 Verifică regulile: SpeakableText, TouchTargetSize (48dp), TextContrast, HeadingOrder, FormLabel, ImageAlt.
               </span>
               <button
@@ -562,13 +562,13 @@ export function AtfAuditPanel({ onSpeak }: AtfAuditPanelProps) {
                   Culoare Text (Foreground)
                 </label>
                 <div className="flex items-center gap-2">
-                  <input
+                  <input aria-label="Culoarea textului (selector)"
                     type="color"
                     value={calcFg}
                     onChange={(e) => setCalcFg(e.target.value)}
                     className="w-9 h-9 rounded-lg bg-transparent border border-purple-800/60 cursor-pointer p-0.5"
                   />
-                  <input
+                  <input aria-label="Culoarea textului (cod)"
                     type="text"
                     value={calcFg}
                     onChange={(e) => setCalcFg(e.target.value)}
@@ -583,13 +583,13 @@ export function AtfAuditPanel({ onSpeak }: AtfAuditPanelProps) {
                   Culoare Fundal (Background)
                 </label>
                 <div className="flex items-center gap-2">
-                  <input
+                  <input aria-label="Culoarea fundalului (selector)"
                     type="color"
                     value={calcBg}
                     onChange={(e) => setCalcBg(e.target.value)}
                     className="w-9 h-9 rounded-lg bg-transparent border border-purple-800/60 cursor-pointer p-0.5"
                   />
-                  <input
+                  <input aria-label="Culoarea fundalului (cod)"
                     type="text"
                     value={calcBg}
                     onChange={(e) => setCalcBg(e.target.value)}

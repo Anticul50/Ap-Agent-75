@@ -278,7 +278,7 @@ export function VoiceNlpInspectorView({
             <button
               type="button"
               onClick={handleExecute}
-              className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-2 shrink-0 shadow-md transition-colors"
+              className="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-2 shrink-0 shadow-md transition-colors"
             >
               <Play className="w-4 h-4" />
               <span>Execută Acțiunile Extrase</span>

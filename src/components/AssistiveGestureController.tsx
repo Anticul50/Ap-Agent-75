@@ -233,7 +233,7 @@ export function AssistiveGestureController({
           <div className="flex items-center gap-3 bg-[#181433] border border-purple-900/40 rounded-xl px-3 py-1.5">
             <Sliders className="w-3.5 h-3.5 text-purple-400 shrink-0" />
             <span className="text-[11px] text-purple-200 whitespace-nowrap">Sensibilitate</span>
-            <input
+            <input aria-label="Sensibilitatea gesturilor"
               type="range"
               min="0.5"
               max="2.0"

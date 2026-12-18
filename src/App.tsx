@@ -2654,6 +2654,8 @@ export default function App() {
             <span className="w-2.5 h-2.5 rounded-full bg-purple-500 animate-pulse"></span>
             <span className="text-xs font-bold text-purple-200 tracking-wider uppercase">{assistantName}</span>
           </div>
+          {/* APS: fiecare ecran are un titlu de nivel 1 (Acasă îl are vizibil, în salut). */}
+          {activeView !== "home" && <h1 className="sr-only">{assistantName}: {activeView}</h1>}
         </div>
 
         <div className="flex items-center gap-2.5">
@@ -2688,12 +2690,12 @@ export default function App() {
           <button
             type="button"
             onClick={() => setActiveView("integrations")}
-            aria-label={`Google Workspace: ${googleToken ? "conectat" : "deconectat"}. Deschide integrările`}
             className="min-h-[44px] flex items-center gap-1.5 text-xs text-purple-300 bg-purple-950/40 border border-purple-500/30 px-3 py-1.5 rounded-full hover:bg-purple-900/40 transition-colors"
           >
             <Share2 className="w-3.5 h-3.5 text-purple-400" />
-            <span className="hidden sm:inline">Workspace</span>
+            <span className="hidden sm:inline">Workspace </span>
             <span>{googleToken ? "Conectat" : "Deconectat"}</span>
+            <span className="sr-only">: deschide integrările Google</span>
           </button>
           <div aria-hidden="true" className="w-10 h-10 rounded-full bg-gradient-to-tr from-purple-600 to-indigo-500 flex items-center justify-center text-white font-bold text-sm shadow-lg shadow-purple-500/20 border border-purple-400/30">
             CJ
@@ -2722,7 +2724,7 @@ export default function App() {
                   setDueAlert(null);
                   if (prompt) void handleSendMessage(prompt);
                 }}
-                className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-md transition-colors"
+                className="px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-md transition-colors"
               >
                 <Play className="w-3.5 h-3.5" />
                 <span>{dueAlert.actionLabel || "Execută acum"}</span>
@@ -3337,7 +3339,7 @@ export default function App() {
                 placeholder="Titlu protocol / task nou..."
                 className="flex-1 bg-[#1a1533] border border-purple-900/60 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-hidden"
               />
-              <select
+              <select aria-label="Categoria task-ului"
                 value={newTaskCategory}
                 onChange={(e) => setNewTaskCategory(e.target.value as any)}
                 className="bg-[#1a1533] border border-purple-900/60 rounded-xl px-4 py-2.5 text-sm text-white"
@@ -3347,7 +3349,7 @@ export default function App() {
                 <option value="Sănătate">Sănătate</option>
                 <option value="Sistem">Sistem</option>
               </select>
-              <select
+              <select aria-label="Prioritatea task-ului"
                 value={newTaskPriority}
                 onChange={(e) => setNewTaskPriority(e.target.value as any)}
                 className="bg-[#1a1533] border border-purple-900/60 rounded-xl px-4 py-2.5 text-sm text-white"
@@ -3364,7 +3366,7 @@ export default function App() {
 
             <div className="bg-[#120f24] border border-purple-900/40 rounded-2xl overflow-hidden divide-y divide-purple-950">
               {tasks.length === 0 ? (
-                <div className="p-8 text-center text-purple-400/60 text-sm">Nu există task-uri active în registru.</div>
+                <div className="p-8 text-center text-purple-300/80 text-sm">Nu există task-uri active în registru.</div>
               ) : (
                 tasks.map((t) => (
                   <div key={t.id} className="p-4 flex items-center justify-between gap-4 hover:bg-purple-950/20 transition-colors">
@@ -3524,7 +3526,7 @@ export default function App() {
                 <span>Google Calendar — Evenimente viitoare</span>
               </h3>
               {calendarEvents.length === 0 ? (
-                <div className="p-6 text-center text-purple-400/60 text-xs bg-[#16122d] rounded-xl border border-purple-950">
+                <div className="p-6 text-center text-purple-300/80 text-xs bg-[#16122d] rounded-xl border border-purple-950">
                   {googleToken ? "Nu s-au găsit evenimente sau tokenul necesită reautorizare." : "Conectați Google Workspace pentru a vizualiza evenimentele din calendar."}
                 </div>
               ) : (
@@ -3550,7 +3552,7 @@ export default function App() {
                 <span>Gmail — Mesaje recente</span>
               </h3>
               {gmailMessages.length === 0 ? (
-                <div className="p-6 text-center text-purple-400/60 text-xs bg-[#16122d] rounded-xl border border-purple-950">
+                <div className="p-6 text-center text-purple-300/80 text-xs bg-[#16122d] rounded-xl border border-purple-950">
                   {googleToken ? "Nu s-au găsit mesaje sau tokenul necesită reautorizare." : "Conectați Google Workspace pentru a vizualiza mesajele din Gmail."}
                 </div>
               ) : (
@@ -3584,7 +3586,7 @@ export default function App() {
                 <div key={log.id} className="p-4 bg-[#120f24] border border-purple-900/40 rounded-2xl flex items-center justify-between gap-4">
                   <div>
                     <p className="font-semibold text-white text-sm">{log.actionType}</p>
-                    <p className="text-xs text-purple-400/60">{log.time}</p>
+                    <p className="text-xs text-purple-300/80">{log.time}</p>
                   </div>
                   <span className="text-xs text-purple-300 bg-purple-950/60 border border-purple-800/40 px-3 py-1 rounded-full">{log.outcome}</span>
                 </div>
@@ -3605,7 +3607,7 @@ export default function App() {
             <div className="bg-[#120f24] border border-purple-900/40 p-6 rounded-2xl flex flex-col gap-4">
               <div className="flex flex-col gap-1.5">
                 <label className="text-xs font-semibold text-purple-200">Motor AI Principal</label>
-                <select value={aiProvider} onChange={(e) => setAiProvider(e.target.value)} className="bg-[#1a1533] border border-purple-900/60 rounded-xl px-4 py-2.5 text-sm text-white">
+                <select aria-label="Furnizorul AI" value={aiProvider} onChange={(e) => setAiProvider(e.target.value)} className="bg-[#1a1533] border border-purple-900/60 rounded-xl px-4 py-2.5 text-sm text-white">
                   <option>Gemini 4 Hydrogen (Server-side)</option>
                   <option>Gemini 3.5 Transcribe + Gemini 3.8 TTS</option>
                 </select>
@@ -3710,7 +3712,7 @@ export default function App() {
                     placeholder="Ex: AP Agent, Atlas..."
                     className="bg-[#1a1533] border border-purple-900/60 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-hidden"
                   />
-                  <p className="text-[11px] text-purple-300/60">
+                  <p className="text-[11px] text-purple-300/85">
                     Arhitectura internă rulează în backend; numele introdus aici personalizează interfața și modul de adresare.
                   </p>
                 </div>
@@ -3719,7 +3721,7 @@ export default function App() {
               {settingsSection === "voice" && (
                 <div className="flex flex-col gap-1.5 pt-2 border-t border-purple-900/40">
                   <label className="text-xs font-semibold text-purple-200">Profil voce sinteză (TTS)</label>
-                  <select
+                  <select aria-label="Profil voce sinteză (TTS)"
                     value={voiceName}
                     onChange={(e) => {
                       setVoiceName(e.target.value);
@@ -3740,7 +3742,7 @@ export default function App() {
                 <div className="flex items-center justify-between pt-2 border-t border-purple-900/40">
                   <div>
                     <span className="text-sm font-medium">Nucleu activ în fundal (background)</span>
-                    <p className="text-xs text-purple-300/60">Menține memoria, Live Gemini și protocoalele active în fundal</p>
+                    <p className="text-xs text-purple-300/85">Menține memoria, Live Gemini și protocoalele active în fundal</p>
                   </div>
                   <input type="checkbox" aria-label="Nucleu activ în fundal (background)" checked={backgroundMode} onChange={(e) => setBackgroundMode(e.target.checked)} className="accent-purple-600 w-5 h-5" />
                 </div>
@@ -3759,7 +3761,7 @@ export default function App() {
                 <div className="flex items-center justify-between pt-2 border-t border-purple-900/40">
                   <div>
                     <span className="text-sm font-medium">Mă poți întrerupe vorbind</span>
-                    <p className="text-xs text-purple-300/60">Când începi să vorbești peste agent, se oprește și te ascultă. Dacă se întrerupe singur din cauza difuzorului, oprește opțiunea sau folosește căști.</p>
+                    <p className="text-xs text-purple-300/85">Când începi să vorbești peste agent, se oprește și te ascultă. Dacă se întrerupe singur din cauza difuzorului, oprește opțiunea sau folosește căști.</p>
                   </div>
                   <input
                     type="checkbox"
@@ -3778,7 +3780,7 @@ export default function App() {
                 <div className="flex items-center justify-between pt-2 border-t border-purple-900/40">
                   <div>
                     <span className="text-sm font-medium">Conversație continuă automată</span>
-                    <p className="text-xs text-purple-300/60">Ascultă automat replica următoare după ce asistentul termină de vorbit</p>
+                    <p className="text-xs text-purple-300/85">Ascultă automat replica următoare după ce asistentul termină de vorbit</p>
                   </div>
                   <input type="checkbox" aria-label="Conversație continuă automată" checked={continuousConversation} onChange={() => toggleContinuousConversation()} className="accent-purple-600 w-5 h-5" />
                 </div>
@@ -3788,7 +3790,7 @@ export default function App() {
                 <div className="flex items-center justify-between pt-2 border-t border-purple-900/40">
                   <div>
                     <span className="text-sm font-medium">Activare vocală hands-free</span>
-                    <p className="text-xs text-purple-300/60">Activează ascultarea automată fără să apeși pe ecran</p>
+                    <p className="text-xs text-purple-300/85">Activează ascultarea automată fără să apeși pe ecran</p>
                   </div>
                   <input type="checkbox" aria-label="Activare vocală hands-free" checked={wakeWordEnabled} onChange={() => toggleWakeWord()} className="accent-purple-600 w-5 h-5" />
                 </div>
@@ -3798,7 +3800,7 @@ export default function App() {
                 <div className="flex items-center justify-between pt-2 border-t border-purple-900/40">
                   <div>
                     <span className="text-sm font-medium">Control prin gesturi asistive (MediaPipe Vision)</span>
-                    <p className="text-xs text-purple-300/60">Recunoaștere locală a mișcărilor capului și mâinii prin camera frontală</p>
+                    <p className="text-xs text-purple-300/85">Recunoaștere locală a mișcărilor capului și mâinii prin camera frontală</p>
                   </div>
                   <input type="checkbox" aria-label="Control prin gesturi asistive (MediaPipe Vision)" checked={gesturesEnabled} onChange={(e) => setGesturesEnabled(e.target.checked)} className="accent-indigo-500 w-5 h-5" />
                 </div>
@@ -3811,7 +3813,7 @@ export default function App() {
               {settingsSection === "assistant" && (
                 <div className="flex flex-col gap-2 pt-2 border-t border-purple-900/40">
                   <span className="text-sm font-medium">Permisiuni acces dispozitiv / telefon</span>
-                  <p className="text-xs text-purple-300/60">Oferă acces punctual asistentului la resursele telefonului (doar cu acordul tău)</p>
+                  <p className="text-xs text-purple-300/85">Oferă acces punctual asistentului la resursele telefonului (doar cu acordul tău)</p>
                   <div className="flex flex-wrap gap-2 mt-1">
                     {(["contacts", "location", "clipboard"] as const).map((res) => (
                       <button
@@ -3975,7 +3977,7 @@ export default function App() {
                     </h3>
                     <p className="text-xs text-purple-300/70">Maschează automat datele sensibile înainte de procesarea AI.</p>
                   </div>
-                  <input
+                  <input aria-label="Filtrul de confidențialitate: pornit sau oprit"
                     type="checkbox"
                     checked={privacyConfig.enabled}
                     onChange={(e) => setPrivacyConfig((p) => ({ ...p, enabled: e.target.checked }))}

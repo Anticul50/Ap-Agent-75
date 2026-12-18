@@ -120,7 +120,7 @@ export function AdkKotlinView({ onBackHome, onSpeak }: AdkKotlinViewProps) {
             <span>Hardware Țintă</span>
           </div>
           <span className="text-base font-bold text-white">Galaxy A34 5G</span>
-          <span className="text-[10px] text-purple-400/60 font-mono">Dimensity 1080 · 8GB RAM</span>
+          <span className="text-[10px] text-purple-300/80 font-mono">Dimensity 1080 · 8GB RAM</span>
         </div>
         <div className="bg-[#120f24] border border-purple-900/40 rounded-2xl p-4 flex flex-col gap-1">
           <div className="flex items-center gap-1.5 text-xs text-purple-300/80">
@@ -128,7 +128,7 @@ export function AdkKotlinView({ onBackHome, onSpeak }: AdkKotlinViewProps) {
             <span>Motor Inferență</span>
           </div>
           <span className="text-base font-bold text-indigo-300">Google LiteRT-LM</span>
-          <span className="text-[10px] text-purple-400/60 font-mono">INT4 Quantized On-Device</span>
+          <span className="text-[10px] text-purple-300/80 font-mono">INT4 Quantized On-Device</span>
         </div>
         <div className="bg-[#120f24] border border-purple-900/40 rounded-2xl p-4 flex flex-col gap-1">
           <div className="flex items-center gap-1.5 text-xs text-purple-300/80">
@@ -136,7 +136,7 @@ export function AdkKotlinView({ onBackHome, onSpeak }: AdkKotlinViewProps) {
             <span>Protocol Agenți</span>
           </div>
           <span className="text-base font-bold text-emerald-400">Google ADK A2A</span>
-          <span className="text-[10px] text-purple-400/60 font-mono">Agent2Agent RPC Flow</span>
+          <span className="text-[10px] text-purple-300/80 font-mono">Agent2Agent RPC Flow</span>
         </div>
         <div className="bg-[#120f24] border border-purple-900/40 rounded-2xl p-4 flex flex-col gap-1">
           <div className="flex items-center gap-1.5 text-xs text-purple-300/80">
@@ -144,7 +144,7 @@ export function AdkKotlinView({ onBackHome, onSpeak }: AdkKotlinViewProps) {
             <span>Securitate Date</span>
           </div>
           <span className="text-base font-bold text-purple-200">AEAD AES-256-GCM</span>
-          <span className="text-[10px] text-purple-400/60 font-mono">AES-256-GCM + PBKDF2</span>
+          <span className="text-[10px] text-purple-300/80 font-mono">AES-256-GCM + PBKDF2</span>
         </div>
       </div>
 
@@ -240,7 +240,7 @@ export function AdkKotlinView({ onBackHome, onSpeak }: AdkKotlinViewProps) {
                   </span>
                 </div>
                 <div className="text-[11px] text-purple-300/80 mt-1 font-medium">{agent.role}</div>
-                <p className="text-[11px] text-purple-400/60 mt-1 line-clamp-2">{agent.description}</p>
+                <p className="text-[11px] text-purple-300/80 mt-1 line-clamp-2">{agent.description}</p>
                 <div className="mt-2 text-[10px] font-mono text-emerald-400">
                   {agent.tools.length} unelte înregistrate (@Tool)
                 </div>
@@ -310,7 +310,7 @@ export function AdkKotlinView({ onBackHome, onSpeak }: AdkKotlinViewProps) {
             </div>
 
             <div className="flex flex-col sm:flex-row gap-2">
-              <select
+              <select aria-label="Agentul căruia îi deleg sarcina"
                 value={delegateTarget}
                 onChange={(e) => setDelegateTarget(e.target.value)}
                 className="bg-[#181433] border border-purple-900/60 rounded-xl px-3 py-2 text-xs text-white focus:outline-hidden"

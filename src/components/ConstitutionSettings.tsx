@@ -29,7 +29,7 @@ export function ConstitutionSettings() {
 
       <div className="flex flex-col gap-2">
         <h3 className="text-sm font-semibold text-white">Rezumatul folosit la fiecare cerere</h3>
-        <pre className="text-xs whitespace-pre-wrap font-sans bg-[#0d0a1c] border border-purple-900/50 rounded-xl p-3 max-h-64 overflow-y-auto">
+        <pre tabIndex={0} aria-label="Textul nucleului Constituției (derulabil)" className="text-xs whitespace-pre-wrap font-sans bg-[#0d0a1c] border border-purple-900/50 rounded-xl p-3 max-h-64 overflow-y-auto">
           {data?.kernel || "Se încarcă…"}
         </pre>
       </div>
