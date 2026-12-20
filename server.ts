@@ -32,7 +32,12 @@ import { hybridSpeak, hybridTranscribe } from "./src/voice-hybrid/server/hybrid"
 import { buildConversationGuidance, type ClientClock } from "./src/sdk/conversation-guidance";
 import { createDefaultProviders } from "./src/sdk/providers.config";
 import { rankTextsBySense, selectMemoryBySense, semanticMemoryStatus, warmUpSemanticMemory } from "./src/sdk/semantic-memory";
-import { CONSTITUTION_KERNEL, CONSTITUTION_VERSION, CONSTITUTIONAL_RETRY_NOTE, isGenericRefusal } from "./src/sdk/constitution";
+import { AP_AGENT_OPERATIONAL_PROFILE, CONSTITUTION_KERNEL, CONSTITUTION_VERSION, CONSTITUTIONAL_RETRY_NOTE, isGenericRefusal } from "./src/sdk/constitution";
+import { COGNITIVE_ENGINE_DIRECTIVE, buildAdaptiveCognitiveHint } from "./src/sdk/cognitive-kernel";
+import { CONVERSATION_ENGINE_DIRECTIVE, buildConversationIntelHint } from "./src/sdk/conversation-intelligence";
+import { CONTEXT_ENGINE_DIRECTIVE, buildContextIntelHint } from "./src/sdk/context-intelligence";
+import { MEMORY_ENGINE_DIRECTIVE, buildMemoryIntelHint } from "./src/sdk/memory-intelligence";
+import { KNOWLEDGE_ENGINE_DIRECTIVE, buildKnowledgeIntelHint } from "./src/sdk/knowledge-intelligence";
 import { SKILL_CATALOG, publicCatalog, registerFileSkills, renderSkillsForPrompt, selectSkillsForTurn } from "./src/sdk/skills-catalog";
 import { loadSkillsFromDir } from "./src/sdk/skills-loader.server";
 import { renderPreferencesForPrompt } from "./src/sdk/preferences-profile";
@@ -54,6 +59,19 @@ import {
   searchWebLive,
 } from "./src/lib/web-search.server";
 import { gatherAuditEvidence, scrapeWebDeep, type AuditType } from "./src/lib/audit-engine.server";
+import { searchCompanies } from "./src/lib/company-search.server";
+import { searchScientificSources } from "./src/lib/scientific-knowledge.server";
+import { analyzeSourceFileAst, inspectWorkspaceRepository } from "./src/lib/repository-knowledge.server";
+import {
+  discoverFederatedResearchSources,
+  executeHybridResearchRun,
+  getResearchEngineServerStatus,
+} from "./src/lib/research-runtime.server";
+import {
+  authorizeHybridCreativeOutcome,
+  executeHybridCreativeRun,
+  getCreativeEngineServerStatus,
+} from "./src/lib/creative-runtime.server";
 import {
   OPERATIONAL_GUARDRAILS_SUMMARY,
   selectRelevantSkillsText,
@@ -71,24 +89,8 @@ import {
   apsChapter,
   apsRequirement,
   apsSearch,
-  getKnownCompanyIndex,
-  largeTaxpayers,
   libraryManifest,
-  topCompanies2026,
 } from "./src/lib/library.server";
-import {
-  calculateLaw448Obligation,
-  DEFAULT_HUNTER_FILTERS,
-  formatRon,
-  parseCompanyCommand,
-  type HunterFilters,
-  type ResearchDepth,
-} from "./src/lib/company-search";
-import {
-  discoverCompaniesBatch,
-  searchCompanyPublic,
-} from "./src/lib/company-search.server";
-import { DATAGOV_2025_CSV_URL } from "./src/lib/datagov-balances";
 import {
   AP_INTELLIGENCE_SDK_MANIFEST,
   ApAgencyOrchestrator,
@@ -109,7 +111,6 @@ import {
   type LlmGenerateRequest,
   type LlmProviderAdapter,
 } from "./src/sdk/index";
-import { runHunterIntelligence } from "./src/sdk/hunter-intelligence.server";
 import {
   createCalendarEventReal,
   createGmailDraftReal,
@@ -333,7 +334,19 @@ Cum ești:
 - Nu transformi dialogul în rapoarte. Redactezi documente doar când ți se cer.
 - Nu inventezi date ca să umpli golurile: spui ce știi, ce presupui și ce trebuie verificat.
 
-${CONSTITUTION_KERNEL}\n\nSarcini mari (raport, analiză cu surse, comparație, plan detaliat, document lung, cercetare pe mai multe surse, citirea unor linkuri date): nu răspunde din prima, superficial. Folosește acțiunea start_work cu obiectivul complet (tot contextul și linkurile din mesaj) și spune într-o propoziție că te ocupi și că anunți când e gata. Întrebările scurte și conversația le rezolvi direct. MEMORIE ȘI PERMISIUNI: aplicația AP Agent are memorie permanentă (faptele reținute, permisiunile, preferințele, conversațiile recente), pe care ți-o dă la fiecare mesaj. Nu spune niciodată că «motorul AI nu are memorie între sesiuni» sau că «ai permisiuni limitate» dacă permisiunea apare în listă. Când utilizatorul îți spune ceva durabil (despre el, proiecte, oameni, decizii, preferințe), salvează-l cu save_memory fără să întrebi. Când îți dă o permisiune («îți permit», «ai voie», «poți să… fără să mă mai întrebi»), folosește grant_permission. Dacă o informație nu e în memoria primită, spune simplu că nu o ai încă și cere-o o singură dată, apoi salveaz-o.`;
+${CONSTITUTION_KERNEL}
+
+${AP_AGENT_OPERATIONAL_PROFILE}
+
+${COGNITIVE_ENGINE_DIRECTIVE}
+
+${CONVERSATION_ENGINE_DIRECTIVE}
+
+${CONTEXT_ENGINE_DIRECTIVE}
+
+${MEMORY_ENGINE_DIRECTIVE}
+
+${KNOWLEDGE_ENGINE_DIRECTIVE}\n\nSarcini mari (raport, analiză cu surse, comparație, plan detaliat, document lung, cercetare pe mai multe surse, citirea unor linkuri date): nu răspunde din prima, superficial. Folosește acțiunea start_work cu obiectivul complet (tot contextul și linkurile din mesaj) și spune într-o propoziție că te ocupi și că anunți când e gata. Întrebările scurte și conversația le rezolvi direct. MEMORIE ȘI PERMISIUNI: aplicația AP Agent are memorie permanentă (faptele reținute, permisiunile, preferințele, conversațiile recente), pe care ți-o dă la fiecare mesaj. Nu spune niciodată că «motorul AI nu are memorie între sesiuni» sau că «ai permisiuni limitate» dacă permisiunea apare în listă. Când utilizatorul îți spune ceva durabil (despre el, proiecte, oameni, decizii, preferințe), salvează-l cu save_memory fără să întrebi. Când îți dă o permisiune («îți permit», «ai voie», «poți să… fără să mă mai întrebi»), folosește grant_permission. Dacă o informație nu e în memoria primită, spune simplu că nu o ai încă și cere-o o singură dată, apoi salveaz-o.`;
 
 const AGENT_RESPONSE_SCHEMA = {
   type: Type.OBJECT,
@@ -606,97 +619,6 @@ async function tryResolveLibraryOrLawQuery(
       };
     }
     return null; // fără text oficial disponibil: răspunde modelul, cu sursa oficială
-  }
-
-  if (
-    !isActionCommand &&
-    /\b(topul\s+firmelor|top\s+firme|cele\s+mai\s+mari\s+firme|firmeonline|firme\s+on\s*line)\b/i.test(norm)
-  ) {
-    const sortBy = /\bprofit\b/i.test(norm)
-      ? "profit"
-      : /\b(angajati|salariati)\b/i.test(norm)
-      ? "employees"
-      : "turnover";
-    const data = topCompanies2026({ sort: sortBy });
-    const top5 = data.companies.slice(0, 5);
-    const lines = top5.map(
-      (c, idx) =>
-        `${idx + 1}. ${c.name} (CUI ${c.cui}) — CA: ${formatRon(c.turnover)}, Profit net: ${formatRon(
-          c.netProfit
-        )}, ${c.employees} salariați`
-    );
-    return {
-      reply: `${data.title} (${data.sourceLabel}):\n\n${lines.join(
-        "\n"
-      )}\n\nClasamentul complet este disponibil în Bibliotecă › Top Firme 2026.`,
-      actions: [],
-    };
-  }
-
-  if (
-    !isActionCommand &&
-    /\b(marilor\s+contribuabili|mari\s+contribuabili|opanaf\s*665|anexa\s*2)\b/i.test(norm)
-  ) {
-    const cleaned = rawMessage
-      .replace(/\b(lista|marilor|mari|contribuabili|anaf|din|judetul|opanaf|665)\b/gi, " ")
-      .replace(/\s+/g, " ")
-      .trim();
-    const res = largeTaxpayers({ q: cleaned, limit: 8 });
-    if (res.totalMatched === 0) {
-      return {
-        reply: `Nu am găsit rezultate în Lista Marilor Contribuabili (${res.legalBasis}) pentru „${cleaned || rawMessage}”.`,
-        actions: [],
-      };
-    }
-    const lines = res.entries.map((e) => `${e.nr}. ${e.name} (CUI ${e.cui} · ${e.county})`);
-    return {
-      reply: `${res.title} (${res.legalBasis}) — ${res.totalMatched} rezultate:\n\n${lines.join(
-        "\n"
-      )}\n\nLista completă de ${res.totalDataset} contribuabili este disponibilă în Bibliotecă › Mari Contribuabili.`,
-      actions: [],
-    };
-  }
-
-  const companyCmd = !isActionCommand ? parseCompanyCommand(rawMessage) : null;
-  if (companyCmd) {
-    try {
-      const profile = await searchCompanyPublic(companyCmd.query, companyCmd.depth);
-      const b = profile.balances[0];
-      const parts = [
-        `${profile.name}${profile.cui ? ` (CUI ${profile.cui})` : ""}.`,
-        profile.isInactive ? "Stare: Inactiv fiscal." : "Stare: Activ fiscal.",
-        profile.isVatPayer ? "Plătitor de TVA." : "Neplătitor de TVA.",
-      ];
-      if (b) {
-        parts.push(
-          `Bilanț ${b.year}: cifră de afaceri ${formatRon(b.turnover)}, ${
-            b.netLoss && b.netLoss > 0
-              ? `pierdere netă ${formatRon(b.netLoss)}`
-              : `profit net ${formatRon(b.netProfit)}`
-          }, ${b.employees ?? "N/A"} salariați.`
-        );
-        if (b.employees !== null && b.employees >= 50) {
-          const calc = calculateLaw448Obligation(b.employees);
-          parts.push(
-            `Conform Legii 448/2006 (cotă 4% = ${calc.requiredQuota} poziții), bugetul eligibil UPA este ${formatRon(
-              calc.maxUpaAnnualSpend
-            )} pe an.`
-          );
-        }
-      } else if (profile.wikipedia?.extract) {
-        parts.push(profile.wikipedia.extract.slice(0, 320));
-      }
-      parts.push("Am încărcat fișa completă în Modulul Hunter pentru descărcarea dosarului PDF.");
-      return {
-        reply: parts.join(" "),
-        actions: [{ type: "open_hunter", title: profile.name, company: profile }],
-      };
-    } catch (err: any) {
-      return {
-        reply: err?.message || "Nu am putut găsi compania în sursele publice.",
-        actions: [],
-      };
-    }
   }
 
   return null;
@@ -1326,7 +1248,17 @@ async function runAgentTurnOnce({
     // Firul conversației: stil de interlocutor, ora de pe dispozitiv, corecturile din conversație.
     buildConversationGuidance({ history, message: sanitizedMessage, clock, voice: Boolean(fastVoice) }) +
     // Stilul de răspuns ales în Setări → Stil (doar forma răspunsului).
-    renderStyleForPrompt(resolveStyle(responseStyle), { voice: Boolean(fastVoice) });
+    renderStyleForPrompt(resolveStyle(responseStyle), { voice: Boolean(fastVoice) }) +
+    // Indiciu cognitiv compact (axe active, moduri de raționament, ton prudent).
+    buildAdaptiveCognitiveHint(sanitizedMessage, memoryForTurn.length, Boolean(fastVoice)) +
+    // Indiciu conversațional compact (limbă, schimbare subiect, referințe implicite, consistență, acțiuni).
+    buildConversationIntelHint(sanitizedMessage, history, memoryForTurn, Boolean(fastVoice)) +
+    // Indiciu Context Runtime compact (domeniu personal/profesional/sistem, niveluri active, APS-CTX-v1).
+    buildContextIntelHint(sanitizedMessage, memoryForTurn) +
+    // Indiciu Memory Intelligence compact (APS-MEM-v1, niveluri L0-L11, independent de model).
+    buildMemoryIntelHint(memoryForTurn) +
+    // Indiciu Knowledge Intelligence compact (APS-KNOW-v1, verificare multi-sursă).
+    buildKnowledgeIntelHint(sanitizedMessage);
 
   // Conversația obișnuită merge întâi pe Groq; uneltele (web, documente, vreme) rămân pe Gemini.
   // Routerul încearcă: Groq -> Gemini -> mod degradat. Același drum când Gemini lipsește sau bugetul e atins.
@@ -1705,10 +1637,12 @@ async function runAgentTurnOnce({
           return { tool: "run_audit", evidence };
         }
         if (fc.name === "search_company_intelligence") {
-          const d = args.depth === "quick" || args.depth === "deep" ? args.depth : "full";
-          const profile = await searchCompanyPublic(String(args.query || ""), d);
-          prebuiltActions.push({ type: "open_hunter", title: profile.name, company: profile });
-          return { tool: "search_company_intelligence", profile };
+          const q = String(args.query || "").trim();
+          const data = await searchCompanies(q);
+          for (const r of data.results.slice(0, 3)) {
+            if (r.sourceUrl) addSource(r.sourceName || r.name, r.sourceUrl);
+          }
+          return { tool: "search_company_intelligence", companySearch: data };
         }
         if (fc.name === "lookup_law_or_standard") {
           const q = String(args.query || "");
@@ -1725,15 +1659,7 @@ async function runAgentTurnOnce({
           return { tool: "lookup_law_or_standard", apsResults: apsHits };
         }
         if (fc.name === "run_hunter_research") {
-          const hunterRes = await runHunterIntelligence({
-            mode: (args.mode as any) || "company",
-            query: String(args.query || sanitizedMessage),
-            cui: args.cui ? String(args.cui) : undefined,
-          });
-          for (const f of hunterRes.findings.slice(0, 4)) {
-            if (f.sourceUrl) addSource(f.title, f.sourceUrl);
-          }
-          return { tool: "run_hunter_research", hunterRes };
+          return { tool: "run_hunter_research", error: "Modulul Hunter a fost mutat din această aplicație." };
         }
         if (fc.name === "delegate_to_agency") {
           const agencyRes = await agencyOrchestrator.run({
@@ -2121,12 +2047,64 @@ app.delete("/api/work/:id", (req, res) => {
 // Constituția (pentru Setări → Constituția): textul complet și rezumatul operativ folosit la fiecare cerere.
 app.get("/api/constitution", async (_req, res) => {
   let text = "";
+  let directiveText = "";
   try {
     text = await fs.readFile(path.join(process.cwd(), "docs", "AP_CONSTITUTION.md"), "utf8");
   } catch {
     text = "";
   }
-  res.json({ version: CONSTITUTION_VERSION, kernel: CONSTITUTION_KERNEL, text });
+  try {
+    directiveText = await fs.readFile(path.join(process.cwd(), "docs", "AP_AGENT_DIRECTIVE.md"), "utf8");
+  } catch {
+    directiveText = "";
+  }
+  let cognitiveText = "";
+  try {
+    cognitiveText = await fs.readFile(path.join(process.cwd(), "docs", "AP_COGNITIVE_ENGINE.md"), "utf8");
+  } catch {
+    cognitiveText = "";
+  }
+  let conversationText = "";
+  try {
+    conversationText = await fs.readFile(path.join(process.cwd(), "docs", "AP_CONVERSATION_INTELLIGENCE.md"), "utf8");
+  } catch {
+    conversationText = "";
+  }
+  let contextText = "";
+  try {
+    contextText = await fs.readFile(path.join(process.cwd(), "docs", "AP_CONTEXT_INTELLIGENCE.md"), "utf8");
+  } catch {
+    contextText = "";
+  }
+  let memoryText = "";
+  try {
+    memoryText = await fs.readFile(path.join(process.cwd(), "docs", "AP_MEMORY_INTELLIGENCE.md"), "utf8");
+  } catch {
+    memoryText = "";
+  }
+  let knowledgeText = "";
+  try {
+    knowledgeText = await fs.readFile(path.join(process.cwd(), "docs", "AP_KNOWLEDGE_INTELLIGENCE.md"), "utf8");
+  } catch {
+    knowledgeText = "";
+  }
+  res.json({
+    version: CONSTITUTION_VERSION,
+    kernel: CONSTITUTION_KERNEL,
+    operationalProfile: AP_AGENT_OPERATIONAL_PROFILE,
+    cognitiveEngine: COGNITIVE_ENGINE_DIRECTIVE,
+    conversationEngine: CONVERSATION_ENGINE_DIRECTIVE,
+    contextEngine: CONTEXT_ENGINE_DIRECTIVE,
+    memoryEngine: MEMORY_ENGINE_DIRECTIVE,
+    knowledgeEngine: KNOWLEDGE_ENGINE_DIRECTIVE,
+    text,
+    directiveText,
+    cognitiveText,
+    conversationText,
+    contextText,
+    memoryText,
+    knowledgeText,
+  });
 });
 
 // Catalogul de competențe (pentru Setări → Competențe).
@@ -2572,37 +2550,21 @@ app.post("/api/proactive/evaluate", (req, res) => {
   }
 });
 
-app.post("/api/hunter/research", async (req, res) => {
+app.get("/api/company/search", async (req, res) => {
   try {
-    const mode = req.body?.mode || "company";
-    const query = String(req.body?.query || "").trim();
-    const cui = req.body?.cui ? String(req.body.cui).trim() : undefined;
-    const county = req.body?.county ? String(req.body.county).trim() : undefined;
-    const limit = typeof req.body?.limit === "number" ? req.body.limit : 6;
-    const bypassThrottle = Boolean(req.body?.forceRefresh);
-    if (!bypassThrottle) {
-      const rateCheck = defaultResearchRateLimiter.checkAndRecord(`hunter:${mode}:${query}:${cui || ""}`);
-      if (!rateCheck.allowed) {
-        return res.status(429).json({
-          ok: false,
-          rateLimited: true,
-          retryAfterMs: rateCheck.retryAfterMs,
-          error: rateCheck.reason,
-        });
-      }
+    const q = String(req.query.q || "").trim();
+    if (q.length < 2) {
+      return res.status(400).json({ error: "Introdu numele firmei sau CUI-ul (minim 2 caractere)." });
     }
-    const result = await withRecovery(
-      () => runHunterIntelligence({ mode, query, cui, county, limit }),
-      { circuitName: "hunter_research", maxRetries: 1, timeoutMs: 18_000 }
-    );
-    if (!result.ok) {
-      const report = "report" in result ? result.report : undefined;
-      return res.status(502).json({ ok: false, blockage: report, error: report?.cause });
-    }
-    res.json({ ok: true, ...result.value });
+    const data = await searchCompanies(q);
+    res.json(data);
   } catch (error: any) {
-    res.status(400).json({ ok: false, error: error?.message || "Eroare cercetare Hunter." });
+    res.status(500).json({ error: error?.message || "Eroare la căutarea firmei." });
   }
+});
+
+app.post("/api/hunter/research", (_req, res) => {
+  res.status(410).json({ ok: false, error: "Modulul Hunter extins a fost mutat din această aplicație. Folosește /api/company/search pentru ANAF, GLEIF și Wikipedia." });
 });
 
 app.post("/api/agency/run", async (req, res) => {
@@ -2645,6 +2607,210 @@ app.post("/api/documents/analyze", (req, res) => {
     res.json({ ok: true, document: single });
   } catch (error: any) {
     res.status(400).json({ ok: false, error: error?.message || "Eroare analiză document." });
+  }
+});
+
+// 05.06 Scientific Knowledge Acquisition (arXiv + OpenAlex + Crossref, cost 0 EUR)
+app.get("/api/knowledge/scientific", async (req, res) => {
+  try {
+    const q = typeof req.query.q === "string" ? req.query.q.trim() : "";
+    if (q.length < 2) {
+      return res.status(400).json({ ok: false, error: "Parametrul q (min. 2 caractere) este obligatoriu." });
+    }
+    const limit = typeof req.query.limit === "string" ? Number(req.query.limit) : 3;
+    const result = await searchScientificSources(q, Number.isFinite(limit) ? limit : 3);
+    res.json({ ok: true, ...result });
+  } catch (error: any) {
+    res.status(500).json({ ok: false, error: cleanErrorMessage(error) });
+  }
+});
+
+// 05.05 Repository Knowledge Intelligence (AST TypeScript/JS + workspace inspection cu confinare strictă)
+app.post("/api/knowledge/repository", async (req, res) => {
+  try {
+    const files = Array.isArray(req.body?.files) ? req.body.files : null;
+    if (files && files.length > 0) {
+      const analyzed = [];
+      for (const f of files.slice(0, 20)) {
+        const filePath = String(f?.path || "module.ts").replace(/^\/+/, "").slice(0, 180);
+        const content = String(f?.content || "").slice(0, 120_000);
+        analyzed.push(await analyzeSourceFileAst(filePath, content));
+      }
+      return res.json({ ok: true, rootDir: "uploaded", analyzed, scannedCount: analyzed.length });
+    }
+    const dir = typeof req.body?.dir === "string" ? req.body.dir : "src/sdk";
+    const maxFiles = typeof req.body?.maxFiles === "number" ? Math.max(1, Math.min(25, req.body.maxFiles)) : 12;
+    const result = await inspectWorkspaceRepository(process.cwd(), dir, maxFiles);
+    return res.json({ ok: true, ...result });
+  } catch (error: any) {
+    res.status(400).json({ ok: false, error: error?.message || "Eroare analiză repository." });
+  }
+});
+
+// AP Research Intelligence Engine V2.0 (APS-RES-v2.0) — Local & Hibrid (buget implicit 0 EUR)
+app.get("/api/research/status", (_req, res) => {
+  res.json({ ok: true, ...getResearchEngineServerStatus() });
+});
+
+app.post("/api/research/discover", async (req, res) => {
+  try {
+    const objective = typeof req.body?.objective === "string" ? req.body.objective.trim() : "";
+    if (objective.length < 3) {
+      return res.status(400).json({ ok: false, error: "Obiectivul (min. 3 caractere) este obligatoriu." });
+    }
+    const maxRequests =
+      typeof req.body?.maxRequests === "number" ? Math.max(1, Math.min(30, req.body.maxRequests)) : 10;
+    const recursionDepth =
+      typeof req.body?.recursionDepth === "number" ? Math.max(0, Math.min(3, req.body.recursionDepth)) : 1;
+    const allowExternalCalls = req.body?.allowExternalCalls !== false;
+    const authorizedSources = Array.isArray(req.body?.authorizedSources)
+      ? req.body.authorizedSources.map(String)
+      : undefined;
+
+    const result = await discoverFederatedResearchSources({
+      objective,
+      authorizedSources,
+      maxRequests,
+      recursionDepth,
+      allowExternalCalls,
+      includeWebPageRead: Boolean(req.body?.includeWebPageRead),
+      workspaceDir: typeof req.body?.workspaceDir === "string" ? req.body.workspaceDir : undefined,
+    });
+    res.json({ ok: true, ...result });
+  } catch (error: any) {
+    res.status(400).json({ ok: false, error: cleanErrorMessage(error) });
+  }
+});
+
+app.post("/api/research/run", async (req, res) => {
+  try {
+    const objective = typeof req.body?.objective === "string" ? req.body.objective.trim() : "";
+    if (objective.length < 3) {
+      return res.status(400).json({ ok: false, error: "Obiectivul cercetării (min. 3 caractere) este obligatoriu." });
+    }
+    const rawProfile = String(req.body?.profile || "standard");
+    const profile =
+      rawProfile === "instant" || rawProfile === "standard" || rawProfile === "deep" || rawProfile === "extended"
+        ? rawProfile
+        : "standard";
+    const maximumCostEur = typeof req.body?.maximumCostEur === "number" ? req.body.maximumCostEur : 0;
+    if (!Number.isFinite(maximumCostEur) || maximumCostEur < 0) {
+      return res.status(400).json({ ok: false, error: "Bugetul maxim nu poate fi negativ." });
+    }
+    if (maximumCostEur > 0 && req.body?.userApprovedPaidCalls !== true) {
+      return res.status(403).json({
+        ok: false,
+        error: "Cheltuielile externe (> 0 EUR) necesită aprobare explicită a utilizatorului.",
+      });
+    }
+
+    const result = await executeHybridResearchRun({
+      objective,
+      profile,
+      allowExternalCalls: req.body?.allowExternalCalls !== false,
+      includeWebPageRead: Boolean(req.body?.includeWebPageRead),
+      maximumCostEur,
+      authorizedSources: Array.isArray(req.body?.authorizedSources)
+        ? req.body.authorizedSources.map(String)
+        : undefined,
+      localDocuments: Array.isArray(req.body?.localDocuments)
+        ? req.body.localDocuments.slice(0, 6).map((d: any) => ({
+            name: String(d?.name || "document.txt").slice(0, 120),
+            content: String(d?.content || "").slice(0, 20_000),
+          }))
+        : undefined,
+    });
+    if (!result.ok) {
+      return res.status(result.research?.state === "SECURITY_BLOCKED" ? 403 : 400).json(result);
+    }
+    res.json(result);
+  } catch (error: any) {
+    res.status(500).json({ ok: false, error: cleanErrorMessage(error) });
+  }
+});
+
+// AP Creative Intelligence V2.0 (APS-CRE-v2.0) — Local & Hibrid (implicit L2, 0 EUR)
+app.get("/api/creative/status", (_req, res) => {
+  res.json({ ok: true, ...getCreativeEngineServerStatus() });
+});
+
+app.post("/api/creative/run", async (req, res) => {
+  try {
+    const objective = typeof req.body?.objective === "string" ? req.body.objective.trim() : "";
+    if (objective.length < 3) {
+      return res.status(400).json({ ok: false, error: "Obiectivul creativ (min. 3 caractere) este obligatoriu." });
+    }
+    const externalBudgetEur = typeof req.body?.externalBudgetEur === "number" ? req.body.externalBudgetEur : 0;
+    if (!Number.isFinite(externalBudgetEur) || externalBudgetEur < 0) {
+      return res.status(400).json({ ok: false, error: "Bugetul extern nu poate fi negativ." });
+    }
+    if (externalBudgetEur > 0 && req.body?.userApprovedPaidCalls !== true) {
+      return res.status(403).json({
+        ok: false,
+        error: "H13/H14: Cheltuielile externe (> 0 EUR) necesită aprobare explicită a utilizatorului.",
+      });
+    }
+    const rawLevel = String(req.body?.autonomyLevel || "L2");
+    const autonomyLevel =
+      rawLevel === "L0" || rawLevel === "L1" || rawLevel === "L2" || rawLevel === "L3" || rawLevel === "L4" || rawLevel === "L5"
+        ? rawLevel
+        : "L2";
+    if ((autonomyLevel === "L4" || autonomyLevel === "L5") && req.body?.userApprovedExecution !== true) {
+      return res.status(403).json({
+        ok: false,
+        error: "H14: Nivelurile L4–L5 necesită aprobarea umană explicită înainte de execuția externă.",
+      });
+    }
+
+    const result = await executeHybridCreativeRun({
+      objective,
+      projectId: typeof req.body?.projectId === "string" ? req.body.projectId.slice(0, 64) : undefined,
+      sensitivity:
+        req.body?.sensitivity === "public" ||
+        req.body?.sensitivity === "intern" ||
+        req.body?.sensitivity === "confidential" ||
+        req.body?.sensitivity === "critic"
+          ? req.body.sensitivity
+          : "intern",
+      autonomyLevel,
+      domain: typeof req.body?.domain === "string" ? req.body.domain.slice(0, 80) : undefined,
+      allowExternalCalls: req.body?.allowExternalCalls !== false,
+      externalBudgetEur,
+    });
+    if (!result.ok) {
+      return res.status(result.outcome?.state === "BLOCKED" ? 403 : 400).json(result);
+    }
+    res.json(result);
+  } catch (error: any) {
+    res.status(500).json({ ok: false, error: cleanErrorMessage(error) });
+  }
+});
+
+app.post("/api/creative/authorize", (req, res) => {
+  try {
+    const outcomeId = typeof req.body?.outcomeId === "string" ? req.body.outcomeId.trim() : "";
+    const actionDescription = typeof req.body?.actionDescription === "string" ? req.body.actionDescription.trim() : "";
+    if (!outcomeId || actionDescription.length < 3) {
+      return res.status(400).json({ ok: false, error: "outcomeId și actionDescription sunt obligatorii." });
+    }
+    const rawLevel = String(req.body?.requestedLevel || "L4");
+    const requestedLevel =
+      rawLevel === "L0" || rawLevel === "L1" || rawLevel === "L2" || rawLevel === "L3" || rawLevel === "L4" || rawLevel === "L5"
+        ? rawLevel
+        : "L4";
+
+    const authRes = authorizeHybridCreativeOutcome({
+      outcomeId,
+      requestedLevel,
+      actionDescription,
+      userApproved: req.body?.userApproved === true,
+    });
+    if (!authRes.ok) {
+      return res.status(404).json(authRes);
+    }
+    return res.status(authRes.allowed ? 200 : 403).json(authRes);
+  } catch (error: any) {
+    res.status(500).json({ ok: false, error: cleanErrorMessage(error) });
   }
 });
 
@@ -2708,89 +2874,7 @@ app.get("/api/library/chapter/:n", (req, res) => {
   res.json(data);
 });
 
-app.get("/api/library/top-companies", (req, res) => {
-  const q = typeof req.query.q === "string" ? req.query.q : "";
-  const sector = typeof req.query.sector === "string" ? req.query.sector : "Toate";
-  const rawSort = typeof req.query.sort === "string" ? req.query.sort : "turnover";
-  const sort =
-    rawSort === "profit" || rawSort === "employees" || rawSort === "turnover"
-      ? rawSort
-      : "turnover";
-  res.json(topCompanies2026({ q, sector, sort }));
-});
 
-app.get("/api/library/large-taxpayers", (req, res) => {
-  const q = typeof req.query.q === "string" ? req.query.q : "";
-  const county = typeof req.query.county === "string" ? req.query.county : "Toate";
-  const criterion = typeof req.query.criterion === "string" ? req.query.criterion : "Toate";
-  const offsetRaw = typeof req.query.offset === "string" ? Number(req.query.offset) : 0;
-  const limitRaw = typeof req.query.limit === "string" ? Number(req.query.limit) : 50;
-  res.json(
-    largeTaxpayers({
-      q,
-      county,
-      criterion,
-      offset: Number.isFinite(offsetRaw) ? offsetRaw : 0,
-      limit: Number.isFinite(limitRaw) ? limitRaw : 50,
-    })
-  );
-});
-
-app.get("/api/library/cui-index", (_req, res) => {
-  res.json({ index: getKnownCompanyIndex() });
-});
-
-app.post("/api/library/datagov-sync", async (_req, res) => {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 8500);
-  try {
-    const response = await fetch(DATAGOV_2025_CSV_URL, {
-      signal: controller.signal,
-      headers: {
-        "User-Agent": "Mozilla/5.0 (compatible; AccessPowerAgent/1.0)",
-      },
-    });
-    if (!response.ok || !response.body) {
-      return res.json({
-        ok: false,
-        unreachable: true,
-        downloadUrl: DATAGOV_2025_CSV_URL,
-        message: `Portalul data.gov.ro a răspuns cu HTTP ${response.status}. Descarcă fișierul web_bl_bs_sl_an2025.csv pe dispozitiv și încarcă-l direct aici.`,
-      });
-    }
-
-    // Stream preview up to ~2.5 MB / 5000 lines safely when data.gov.ro is reachable
-    const reader = response.body.getReader();
-    const decoder = new TextDecoder("utf-8");
-    let text = "";
-    let totalBytes = 0;
-    const MAX_PREVIEW_BYTES = 2_500_000;
-    while (totalBytes < MAX_PREVIEW_BYTES) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      totalBytes += value.byteLength;
-      text += decoder.decode(value, { stream: true });
-    }
-    await reader.cancel().catch(() => {});
-
-    return res.json({
-      ok: true,
-      sampleCsvText: text,
-      bytesPreviewed: totalBytes,
-      downloadUrl: DATAGOV_2025_CSV_URL,
-    });
-  } catch {
-    return res.json({
-      ok: false,
-      unreachable: true,
-      downloadUrl: DATAGOV_2025_CSV_URL,
-      message:
-        "Portalul data.gov.ro nu este accesibil din acest mediu de găzduire (timeout proxy). Descarcă fișierul web_bl_bs_sl_an2025.csv din linkul oficial și încarcă-l direct mai jos pentru procesare locală instant.",
-    });
-  } finally {
-    clearTimeout(timer);
-  }
-});
 
 // =========================================================================
 // Smart search & similarity matching via gemini-embedding-2
@@ -2978,60 +3062,7 @@ app.post("/api/decisions/evaluate", async (req, res) => {
   }
 });
 
-// Zona 2: Modulul Hunter (ANAF + Bilant + GLEIF + Wikipedia)
-app.post("/api/company/discover", async (req, res) => {
-  try {
-    const filters: HunterFilters = {
-      ...DEFAULT_HUNTER_FILTERS,
-      ...(req.body?.filters || {}),
-    };
-    const candidateCuis = Array.isArray(req.body?.candidateCuis)
-      ? req.body.candidateCuis.map((c: any) => String(c))
-      : undefined;
-    const limit = typeof req.body?.limit === "number" ? req.body.limit : 5;
 
-    const result = await discoverCompaniesBatch(filters, candidateCuis, limit);
-    res.json(result);
-  } catch (error: any) {
-    res.status(500).json({
-      error: error.message || "Nu am putut rula descoperirea companiilor.",
-    });
-  }
-});
-
-app.post("/api/company/search", async (req, res) => {
-  try {
-    const query = typeof req.body?.query === "string" ? req.body.query.trim() : "";
-    const rawDepth = typeof req.body?.depth === "string" ? req.body.depth.toLowerCase() : "full";
-    const depth: ResearchDepth =
-      rawDepth === "quick" || rawDepth === "full" || rawDepth === "deep" ? rawDepth : "full";
-    const forceRefresh = Boolean(req.body?.refresh);
-
-    if (!query) {
-      return res.status(400).json({ error: "Introdu un CUI sau numele companiei." });
-    }
-
-    const company = await searchCompanyPublic(query, depth, forceRefresh);
-    res.json({ company });
-  } catch (error: any) {
-    res.status(404).json({ error: error.message || "Compania nu a fost găsită." });
-  }
-});
-
-app.get("/api/company/:cui", async (req, res) => {
-  try {
-    const cui = req.params.cui.trim();
-    const rawDepth = typeof req.query.depth === "string" ? req.query.depth.toLowerCase() : "full";
-    const depth: ResearchDepth =
-      rawDepth === "quick" || rawDepth === "full" || rawDepth === "deep" ? rawDepth : "full";
-    const forceRefresh = req.query.refresh === "1";
-
-    const company = await searchCompanyPublic(cui, depth, forceRefresh);
-    res.json({ company });
-  } catch (error: any) {
-    res.status(404).json({ error: error.message || "Compania nu a fost găsită." });
-  }
-});
 
 // Endpoint pentru Crawler / Audit Web la distanță Google ATF (cu protecție strictă anti-SSRF)
 app.post("/api/audit-url", async (req, res) => {
@@ -3410,10 +3441,12 @@ async function executeLiveToolCalls(functionCalls: any[], clientWs: WebSocket, d
           };
         }
         if (fc.name === "search_company_intelligence") {
-          const d = args.depth === "quick" || args.depth === "deep" ? args.depth : "full";
-          const profile = await searchCompanyPublic(String(args.query || ""), d);
-          emittedActions.push({ type: "open_hunter", title: profile.name, company: profile });
-          return { id: fc.id, name: fc.name, response: profile };
+          const q = String(args.query || "").trim();
+          const data = await searchCompanies(q);
+          for (const r of data.results.slice(0, 3)) {
+            if (r.sourceUrl) collectedSources.push({ title: r.sourceName || r.name, url: r.sourceUrl });
+          }
+          return { id: fc.id, name: fc.name, response: data };
         }
         if (fc.name === "lookup_law_or_standard") {
           const q = String(args.query || "");
@@ -3430,15 +3463,7 @@ async function executeLiveToolCalls(functionCalls: any[], clientWs: WebSocket, d
           return { id: fc.id, name: fc.name, response: { apsResults: apsHits } };
         }
         if (fc.name === "run_hunter_research") {
-          const hunterRes = await runHunterIntelligence({
-            mode: (args.mode as any) || "company",
-            query: String(args.query || ""),
-            cui: args.cui ? String(args.cui) : undefined,
-          });
-          for (const f of hunterRes.findings.slice(0, 4)) {
-            if (f.sourceUrl) collectedSources.push({ title: f.title, url: f.sourceUrl });
-          }
-          return { id: fc.id, name: fc.name, response: hunterRes };
+          return { id: fc.id, name: fc.name, response: { error: "Modulul Hunter a fost mutat din această aplicație." } };
         }
         if (fc.name === "delegate_to_agency") {
           const agencyRes = await agencyOrchestrator.run({
@@ -3523,7 +3548,10 @@ async function startServer() {
     let liveSession: any = null;
     let clientClosed = false;
     let pendingContextPayload: any = null;
+    const pendingTextMessages: string[] = [];
     const liveDevice: LiveDeviceContext = { disabledSkills: [], enabledSkills: [], hunterContext: "", modulesContext: "", googleContext: "" };
+    let liveMemoryForHints: any[] = [];
+    let liveHistoryForHints: Array<{ role: "user" | "model"; text: string }> = [];
 
     const applyContextPayload = (payload: any) => {
       if (!liveSession || mode === "translate") return;
@@ -3542,8 +3570,10 @@ async function startServer() {
                 return item;
               })
             : [];
+        const safeMemory = sanitizeList(payload.memory, 40);
+        liveMemoryForHints = safeMemory;
         const ctxBlock = buildOperationalContext({
-          memory: sanitizeList(payload.memory, 40),
+          memory: safeMemory,
           memoryEdges: Array.isArray(payload.memoryEdges) ? payload.memoryEdges.slice(0, 60) : [],
           tasks: sanitizeList(payload.tasks, 20),
           reminders: sanitizeList(payload.reminders, 15),
@@ -3556,22 +3586,35 @@ async function startServer() {
         liveDevice.modulesContext = typeof payload.modulesContext === "string" ? payload.modulesContext.slice(0, 3000) : "";
         liveDevice.googleContext = typeof payload.googleContext === "string" ? payload.googleContext.slice(0, 14000) : "";
         // Continuitate între sesiuni: ultimele mesaje din aplicație (chat + Live), scurtate.
-        const recent = Array.isArray(payload.recentConversation)
-          ? payload.recentConversation
-              .slice(-16)
-              .map((m: any) => `${m?.role === "user" ? "Utilizator" : "AP Agent"}: ${sanitizeForAi(String(m?.text || "").slice(0, 400)).sanitizedText}`)
-              .join("\n")
-          : "";
+        liveHistoryForHints = Array.isArray(payload.recentConversation)
+          ? payload.recentConversation.slice(-16).map((m: any) => ({
+              role: m?.role === "user" ? ("user" as const) : ("model" as const),
+              text: sanitizeForAi(String(m?.text || "").slice(0, 400)).sanitizedText,
+            }))
+          : [];
+        const recent = liveHistoryForHints
+          .map((m) => `${m.role === "user" ? "Utilizator" : "AP Agent"}: ${m.text}`)
+          .join("\n");
         const recentBlock = recent
           ? `\n\nConversația recentă din aplicație (pentru continuitate; ce ai propus sau promis acolo e valabil, nu spune că nu-ți amintești):\n${recent}`
           : "";
+        const lastUserText =
+          [...liveHistoryForHints].reverse().find((m) => m.role === "user")?.text ||
+          "Conversație vocală activă";
+        const engineHints =
+          buildAdaptiveCognitiveHint(lastUserText, safeMemory.length, true) +
+          buildConversationIntelHint(lastUserText, liveHistoryForHints, safeMemory, true) +
+          buildContextIntelHint(lastUserText, safeMemory) +
+          buildMemoryIntelHint(safeMemory) +
+          buildKnowledgeIntelHint(lastUserText);
         liveSession.sendContextUpdate({
           systemInstruction:
             baseSystemInstruction +
             renderAmendmentsForPrompt(payload.constitutionAmendments) +
             renderPreferencesForPrompt(payload.preferences) +
             ctxBlock +
-            recentBlock,
+            recentBlock +
+            engineHints,
         });
       } catch (e) {
         console.warn("Could not send Live context update:", e);
@@ -3609,6 +3652,12 @@ async function startServer() {
           // Text scris de utilizator: atașăm direct competențele potrivite (ca în chat), nu mai depindem de find_skill.
           let withSkills = safe;
           if (!/^\[Aplicația AP Agent\]/.test(safe)) {
+            const turnHints =
+              buildAdaptiveCognitiveHint(safe, liveMemoryForHints.length, true) +
+              buildConversationIntelHint(safe, liveHistoryForHints, liveMemoryForHints, true) +
+              buildContextIntelHint(safe, liveMemoryForHints) +
+              buildMemoryIntelHint(liveMemoryForHints) +
+              buildKnowledgeIntelHint(safe);
             try {
               const chosen = await selectSkillsForTurn(safe, {
                 disabled: liveDevice.disabledSkills,
@@ -3617,14 +3666,20 @@ async function startServer() {
                 rank: (q, texts) => rankTextsBySense(q, texts, (t) => embedTextCached(t, "skills-sense")),
               });
               if (chosen.length) {
-                withSkills = `${safe}\n\n[Competențe aplicate de aplicație pentru acest mesaj; urmează-le:]\n${renderSkillsForPrompt(chosen)}`;
+                withSkills = `${safe}\n\n[Competențe aplicate de aplicație pentru acest mesaj; urmează-le:]\n${renderSkillsForPrompt(chosen)}${turnHints}`;
+              } else if (turnHints) {
+                withSkills = `${safe}${turnHints}`;
               }
             } catch {
-              /* fără competențe: trimitem textul simplu */
+              if (turnHints) withSkills = `${safe}${turnHints}`;
             }
           }
+          if (!liveSession) {
+            pendingTextMessages.push(withSkills);
+            return;
+          }
           try {
-            liveSession?.sendClientContent({ turns: [{ role: "user", parts: [{ text: withSkills }] }], turnComplete: true });
+            liveSession.sendClientContent({ turns: [{ role: "user", parts: [{ text: withSkills }] }], turnComplete: true });
           } catch (e) {
             console.warn("Live: nu am putut trimite textul aplicației:", e);
           }
@@ -3814,6 +3869,14 @@ async function startServer() {
       }
 
       clientWs.send(JSON.stringify({ ready: true, mode }));
+      while (pendingTextMessages.length > 0 && liveSession && !clientClosed) {
+        const queued = pendingTextMessages.shift()!;
+        try {
+          liveSession.sendClientContent({ turns: [{ role: "user", parts: [{ text: queued }] }], turnComplete: true });
+        } catch (e) {
+          console.warn("Live: nu am putut trimite textul din coadă:", e);
+        }
+      }
     } catch (err: any) {
       clearInterval(heartbeat);
       console.error("Could not connect to Gemini Live session:", err);

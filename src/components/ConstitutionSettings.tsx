@@ -6,7 +6,7 @@ import { MAX_AMENDMENTS_CHARS, clearRefusalLog, getAmendments, loadRefusalLog, s
  * completările tale și jurnalul refuzurilor ocolite.
  */
 export function ConstitutionSettings() {
-  const [data, setData] = useState<{ version: string; kernel: string; text: string } | null>(null);
+  const [data, setData] = useState<{ version: string; kernel: string; operationalProfile?: string; text: string; directiveText?: string } | null>(null);
   const [error, setError] = useState("");
   const [amend, setAmend] = useState(getAmendments());
   const [saved, setSaved] = useState("");
@@ -95,6 +95,15 @@ export function ConstitutionSettings() {
           </ul>
         )}
       </div>
+
+      {data?.operationalProfile && (
+        <details>
+          <summary className="cursor-pointer min-h-[44px] flex items-center text-sm font-semibold text-white">Profil operațional AP AGENT (25 de secțiuni)</summary>
+          <pre className="text-xs whitespace-pre-wrap font-sans bg-[#0d0a1c] border border-purple-900/50 rounded-xl p-3 max-h-[60vh] overflow-y-auto mt-2">
+            {data.directiveText || data.operationalProfile}
+          </pre>
+        </details>
+      )}
 
       <details>
         <summary className="cursor-pointer min-h-[44px] flex items-center text-sm font-semibold text-white">Textul complet (65 de articole)</summary>

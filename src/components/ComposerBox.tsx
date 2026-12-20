@@ -27,6 +27,7 @@ export interface UploadedAttachmentMeta {
   parserUsed: string;
   summary: string;
   extractedPreview: string;
+  knowledgeSnippet?: string;
   geminiReady: boolean;
   entities: {
     cuis: string[];

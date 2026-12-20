@@ -23,7 +23,15 @@ export type MemoryType =
   | "documentara"
   | "prospectiva"
   | "corectiva"
-  | "inter_agent";
+  | "inter_agent"
+  | "senzoriala"
+  | "imediata"
+  | "de_lucru"
+  | "contextuala"
+  | "de_proiect"
+  | "a_erorilor"
+  | "a_competentelor"
+  | "termen_lung";
 
 export type AgentScope =
   | "AP Agent"

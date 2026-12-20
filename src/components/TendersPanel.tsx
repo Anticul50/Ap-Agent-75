@@ -2,10 +2,10 @@ import { useEffect, useState } from "react";
 import { fmtRon, markTendersSeen, readTenders, refreshTenders, runTendersNow, saveTenderKeywords, unseenTenders, type TendersState } from "../lib/tenders";
 
 /** Panoul „Licitații”: potrivirile din SEAP/SICAP și TED după cuvintele tale. */
-export function TendersPanel() {
+export function TendersPanel({ defaultOpen = false }: { defaultOpen?: boolean }) {
   const [c, setC] = useState<TendersState | null>(readTenders());
   const [fresh, setFresh] = useState(unseenTenders().length);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
   const [busy, setBusy] = useState(false);
   const [kw, setKw] = useState("");
 
@@ -15,39 +15,71 @@ export function TendersPanel() {
       setFresh(unseenTenders().length);
     };
     window.addEventListener("ap-tenders-updated", on);
+    if (defaultOpen) markTendersSeen();
     void refreshTenders();
     const t = window.setInterval(() => void refreshTenders(), 30 * 60_000);
     return () => {
       window.removeEventListener("ap-tenders-updated", on);
       window.clearInterval(t);
     };
-  }, []);
+  }, [defaultOpen]);
 
   useEffect(() => {
     if (c) setKw(c.keywords.join(", "));
   }, [c?.keywords.join("|")]);
 
-  if (!c) return null;
+  if (!c) {
+    if (!defaultOpen) return null;
+    return (
+      <section aria-label="Licitații" className="bg-[#120f24] border border-purple-900/40 p-4 rounded-2xl flex flex-col gap-3">
+        <p className="text-sm text-purple-200">Se încarcă licitațiile din SEAP/SICAP și TED...</p>
+        <p className="text-xs text-purple-300/80">Dacă nu există rezultate încă, poți porni o căutare manuală după ce se conectează serverul.</p>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true);
+            await runTendersNow().catch(() => null);
+            await refreshTenders();
+            setBusy(false);
+          }}
+          className="min-h-[44px] px-4 rounded-xl bg-purple-600 text-white text-sm font-semibold self-start disabled:opacity-50"
+        >
+          {busy ? "Caut…" : "Caută acum"}
+        </button>
+      </section>
+    );
+  }
   const errs = Object.entries(c.errors || {});
 
   return (
     <section aria-label="Licitații" className="bg-[#120f24] border border-purple-900/40 p-4 rounded-2xl flex flex-col gap-3">
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={() => {
-          setOpen(!open);
-          if (!open) markTendersSeen();
-        }}
-        className="min-h-[44px] flex items-center justify-between text-left"
-      >
-        <span className="text-base font-bold text-white">Licitații</span>
-        <span className="text-sm text-purple-200">
-          {fresh > 0 ? `${fresh} noi` : `${c.items.length} găsite`}
-          {c.lastRun ? ` · verificat ${new Date(c.lastRun).toLocaleTimeString("ro-RO", { hour: "2-digit", minute: "2-digit" })}` : ""}
-        </span>
-      </button>
-      {open && (
+      {defaultOpen ? (
+        <div className="min-h-[36px] flex items-center justify-between text-left border-b border-purple-900/30 pb-2">
+          <span className="text-base font-bold text-white">Licitații</span>
+          <span className="text-sm text-purple-200">
+            {fresh > 0 ? `${fresh} noi` : `${c.items.length} găsite`}
+            {c.lastRun ? ` · verificat ${new Date(c.lastRun).toLocaleTimeString("ro-RO", { hour: "2-digit", minute: "2-digit" })}` : ""}
+          </span>
+        </div>
+      ) : (
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => {
+            setOpen(!open);
+            if (!open) markTendersSeen();
+          }}
+          className="min-h-[44px] flex items-center justify-between text-left"
+        >
+          <span className="text-base font-bold text-white">Licitații</span>
+          <span className="text-sm text-purple-200">
+            {fresh > 0 ? `${fresh} noi` : `${c.items.length} găsite`}
+            {c.lastRun ? ` · verificat ${new Date(c.lastRun).toLocaleTimeString("ro-RO", { hour: "2-digit", minute: "2-digit" })}` : ""}
+          </span>
+        </button>
+      )}
+      {(defaultOpen || open) && (
         <>
           {c.items.length === 0 ? (
             <p className="text-sm text-purple-300/80">Nimic potrivit încă. Verific la fiecare 6 ore.</p>

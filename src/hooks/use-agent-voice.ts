@@ -13,10 +13,10 @@ import { phoneNotificationsSnapshot } from "../lib/phone-notifications";
 import { recordAnswer } from "../lib/reflex-stats";
 import { strategiesSnapshot } from "../lib/strategies";
 import { grantsLines, grantsSummary } from "../lib/device-grants";
-import { hunterSnapshot } from "../lib/hunter-prospects";
 import { BROWSER_VOICE_FALLBACK, VOICE_LIVE_ONLY } from "../voice-hybrid/voice-mode";
 import type { AgentAction, MemoryItem, Reminder, Routine, Task } from "../lib/agent-types";
 import { EnergyVadEngine, type VadMetrics } from "../lib/energy-vad";
+import { createDuplexGateState, evaluateDuplexFrame } from "../sdk/duplex-audio-gate";
 import {
   createVoiceController,
   type VoiceController,
@@ -538,7 +538,6 @@ export function useAgentVoice({
           disabledSkills: getDisabledSkills(),
           enabledSkills: getEnabledSkills(),
           preferences: [...grantsLines(), ...preferencesForTurn()].filter(Boolean),
-          hunterContext: hunterSnapshot(),
           modulesContext: modulesSnapshot(),
           googleContext: [googleSnapshot(), whatsappSnapshot(), tendersSnapshot(), financeSnapshot(), teamSnapshot(), phoneNotificationsSnapshot(), strategiesSnapshot()].filter(Boolean).join("\n\n"),
           constitutionAmendments: getAmendments(),
@@ -689,9 +688,9 @@ export function useAgentVoice({
     analyser.fftSize = 512;
     source.connect(analyser);
     const data = new Uint8Array(analyser.fftSize);
+    const floatFrame = new Float32Array(analyser.fftSize);
+    const gateState = createDuplexGateState();
     const startedAt = Date.now();
-    let noiseFloor = 0.01;
-    let loudSince: number | null = null;
 
     const tick = () => {
       if (bargeStreamRef.current !== stream) {
@@ -701,29 +700,22 @@ export function useAgentVoice({
         return;
       }
       analyser.getByteTimeDomainData(data);
-      let sumSq = 0;
       for (let i = 0; i < data.length; i++) {
-        const v = (data[i]! - 128) / 128;
-        sumSq += v * v;
+        floatFrame[i] = (data[i]! - 128) / 128;
       }
-      const rms = Math.sqrt(sumSq / data.length);
       const now = Date.now();
-      if (now - startedAt < 400) {
-        noiseFloor = Math.max(noiseFloor, rms);
-      } else {
-        const threshold = Math.max(0.035, noiseFloor * 2.5);
-        if (rms > threshold) {
-          if (loudSince === null) loudSince = now;
-          if (now - loudSince >= BARGE_IN_MIN_SPEECH_MS) {
-            try {
-              source.disconnect();
-            } catch {}
-            interruptByUser();
-            return;
-          }
-        } else {
-          loudSince = null;
-        }
+      const evalRes = evaluateDuplexFrame(floatFrame, gateState, {
+        isOutputPlaying: speakingRef.current,
+        nowMs: now,
+        minBargeInRms: 0.038,
+        requiredOnsetFrames: Math.max(2, Math.round(BARGE_IN_MIN_SPEECH_MS / 60)),
+      });
+      if (now - startedAt >= 320 && evalRes.isBargeIn) {
+        try {
+          source.disconnect();
+        } catch {}
+        interruptByUser();
+        return;
       }
       bargeRafRef.current = requestAnimationFrame(tick);
     };
@@ -1384,7 +1376,6 @@ export function useAgentVoice({
                 disabledSkills: getDisabledSkills(),
                 enabledSkills: getEnabledSkills(),
                 preferences: [...grantsLines(), ...preferencesForTurn()].filter(Boolean),
-                hunterContext: hunterSnapshot(),
                 modulesContext: modulesSnapshot(),
                 googleContext: [googleSnapshot(), whatsappSnapshot(), tendersSnapshot(), financeSnapshot(), teamSnapshot(), phoneNotificationsSnapshot(), strategiesSnapshot()].filter(Boolean).join("\n\n"),
                 constitutionAmendments: getAmendments(),

@@ -31,7 +31,52 @@ export const SYNC_SPECS: Record<string, ListSpec | ValueSpec> = {
   finance: { kind: "list", storageKey: "ap_finance_v1", id: (x) => String(x?.id || ""), time: (x) => String(x?.updatedAt || ""), max: 5000 },
   team: { kind: "value", storageKeys: ["ap_team_v1"] },
   strategies: { kind: "list", storageKey: "ap_strategies_v1", id: (x) => String(x?.id || ""), time: (x) => String(x?.updatedAt || ""), max: 30 },
+  // Motoarele 02–05: fire conversaționale, context transversal, memorie universală și bază de cunoaștere.
+  conversationThreads: { kind: "list", storageKey: "ap_conv_threads_v1", id: (x) => String(x?.id || ""), time: (x) => String(x?.updatedAt || x?.createdAt || ""), max: 30 },
+  conversationFeedback: { kind: "list", storageKey: "ap_conv_feedback_v1", id: (x) => String(x?.id || ""), time: (x) => String(x?.createdAt || ""), max: 100 },
+  conversationMeta: { kind: "value", storageKeys: ["ap_conv_recovery_v1", "ap_conv_active_thread_v1"] },
+  contextGraph: { kind: "value", storageKeys: ["ap_context_graph_v1", "ap_context_revoked_modules_v1"] },
+  universalMemories: { kind: "list", storageKey: "ap_memory_intel_v1", id: (x) => String(x?.id || ""), time: (x) => String(x?.updatedAt || x?.createdAt || ""), max: 600 },
+  knowledgeStore: {
+    kind: "list",
+    storageKey: "ap_knowledge_intel_v1",
+    id: (x) => String(x?.id || ""),
+    time: (x) => String(x?.transformationHistory?.at?.(-1)?.at || x?.validatedAt || x?.createdAt || ""),
+    max: 600,
+  },
+  knowledgeDomains: { kind: "value", storageKeys: ["ap_knowledge_domains_v1"] },
+  // Motorul 06: AP Research Intelligence V2.0 (obiecte și registru surse).
+  researchObjects: {
+    kind: "list",
+    storageKey: "ap_research_objects_v2",
+    id: (x) => String(x?.research_id || ""),
+    time: (x) => String(x?.updated_at || x?.created_at || ""),
+    max: 30,
+  },
+  researchSources: {
+    kind: "list",
+    storageKey: "ap_research_sources_v2",
+    id: (x) => String(x?.source_id || ""),
+    time: (x) => String(x?.reliability_history?.at?.(-1)?.at || ""),
+    max: 250,
+  },
+  // Motorul 08: AP Creative Intelligence V2.0 (rezultate creative + memorie partiționată).
+  creativeOutcomes: {
+    kind: "list",
+    storageKey: "ap_creative_outcomes_v2",
+    id: (x) => String(x?.outcome_id || ""),
+    time: (x) => String(x?.updated_at || x?.created_at || ""),
+    max: 30,
+  },
+  creativeMemory: {
+    kind: "list",
+    storageKey: "ap_creative_memory_v2",
+    id: (x) => String(x?.record_id || ""),
+    time: (x) => String(x?.updated_at || x?.created_at || ""),
+    max: 120,
+  },
 };
+
 export const SYNC_KEYS = Object.keys(SYNC_SPECS);
 
 export interface SyncBundle {

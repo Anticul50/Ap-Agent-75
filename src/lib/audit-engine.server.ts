@@ -1,6 +1,4 @@
 import { readWebPage, searchWebLive, type WebSearchResult } from "./web-search.server";
-import { searchCompanyPublic } from "./company-search.server";
-import { calculateLaw448Obligation, formatRon } from "./company-search";
 import { findLaw } from "./laws";
 import { readLaw } from "./laws.server";
 import { apsSearch } from "./library.server";
@@ -184,49 +182,6 @@ export async function gatherAuditEvidence({
   let scrapedOfficialSite: DeepScrapeResult | null = null;
 
   const jobs: Promise<void>[] = [];
-
-  // 1. Company financial/ANAF lookup for company or business audits
-  if (auditType === "company" || auditType === "business") {
-    jobs.push(
-      searchCompanyPublic(target, "deep")
-        .then((profile) => {
-          const b = profile.balances?.[0];
-          const law448 =
-            b?.employees !== null && b?.employees !== undefined && b.employees >= 50
-              ? calculateLaw448Obligation(b.employees)
-              : null;
-          companyProfile = {
-            name: profile.name,
-            cui: profile.cui,
-            county: profile.county,
-            address: profile.address,
-            caen: profile.caenDescription || profile.caenCode,
-            isInactive: profile.isInactive,
-            isVatPayer: profile.isVatPayer,
-            latestBalance: b
-              ? {
-                  year: b.year,
-                  turnoverFormatted: formatRon(b.turnover),
-                  netProfitFormatted: formatRon(b.netProfit),
-                  netLossFormatted: b.netLoss ? formatRon(b.netLoss) : undefined,
-                  employees: b.employees,
-                }
-              : null,
-            law448Obligation: law448
-              ? {
-                  requiredQuota: law448.requiredQuota,
-                  maxUpaAnnualSpendFormatted: formatRon(law448.maxUpaAnnualSpend),
-                }
-              : null,
-            wikipediaExtract: profile.wikipedia?.extract?.slice(0, 450),
-          };
-          if (profile.wikipedia?.url) {
-            addSource(`Wikipedia: ${profile.name}`, profile.wikipedia.url);
-          }
-        })
-        .catch(() => {})
-    );
-  }
 
   // 2. Targeted live web OSINT / industry / institutional query
   const queryByType: Record<AuditType, string> = {

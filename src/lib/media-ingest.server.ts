@@ -25,6 +25,7 @@ export interface PublicAttachmentMeta {
   parserUsed: string;
   summary: string;
   extractedPreview: string;
+  knowledgeSnippet?: string;
   geminiReady: boolean;
   entities: {
     cuis: string[];
@@ -1057,6 +1058,7 @@ export async function ingestUploadedFile({
     parserUsed: record.parserUsed,
     summary: record.summary,
     extractedPreview: record.extractedPreview,
+    ...(record.extractedText ? { knowledgeSnippet: record.extractedText.slice(0, 2400) } : {}),
     geminiReady: record.geminiReady,
     entities: record.entities,
     warnings: record.warnings,

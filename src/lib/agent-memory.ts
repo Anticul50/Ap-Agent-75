@@ -28,6 +28,14 @@ export const MEMORY_TYPES: MemoryTypeMeta[] = [
   { code: "13", id: "prospectiva", label: "Prospectivă", description: "Intenții și obligații viitoare" },
   { code: "14", id: "corectiva", label: "Corectivă", description: "Greșeli și corecții" },
   { code: "15", id: "inter_agent", label: "Inter-agent", description: "Informații între agenți" },
+  { code: "16", id: "senzoriala", label: "Senzorială", description: "Semnale audio, vizuale și senzori" },
+  { code: "17", id: "imediata", label: "Imediată", description: "Date din ultimul pas activ" },
+  { code: "18", id: "de_lucru", label: "De lucru", description: "Contextul sarcinii curente" },
+  { code: "19", id: "contextuala", label: "Contextuală", description: "Situația și mediul curent" },
+  { code: "20", id: "de_proiect", label: "De proiect", description: "Stare, decizii și resurse pe proiect" },
+  { code: "21", id: "a_erorilor", label: "A erorilor", description: "Erori întâlnite și cauze diagnosticabile" },
+  { code: "22", id: "a_competentelor", label: "A competențelor", description: "Abilități și proceduri validate" },
+  { code: "23", id: "termen_lung", label: "Pe termen lung", description: "Cunoștințe consolidate durabile" },
 ];
 
 export const AGENT_SCOPES: AgentScope[] = [
@@ -62,12 +70,18 @@ export function inferMemoryType(key: string, value: string): MemoryType {
   if (/\b(cui|companie|firma|srl|sa|partener|director|persoana|contact|client)\b/.test(hay)) return "relationala";
   if (/\b(decizie|ales|hotarat|justificare|aprobat)\b/.test(hay)) return "decizionala";
   if (/\b(eroare|gresit|corect|rectificat|nu mai|schimbat)\b/.test(hay)) return "corectiva";
+  if (/\b(defect|bug|stack|exception|crash|esuat|timeout|fail)\b/.test(hay)) return "a_erorilor";
+  if (/\b(competenta|abilitate|stiu sa|certificare|skill|specializare)\b/.test(hay)) return "a_competentelor";
+  if (/\b(senzor|audio|captura|ocr|camera|imagine|video|gest)\b/.test(hay)) return "senzoriala";
   if (/\b(urmeaza|viitor|deadline|termen|obligatie|planificat|saptamana viitoare)\b/.test(hay)) return "prospectiva";
   if (/\b(procedura|cum sa|pasi|flux|workflow|metoda)\b/.test(hay)) return "procedurala";
   if (/\b(lege|articol|document|pdf|sursa|anaf|standard|aps)\b/.test(hay)) return "documentara";
   if (/\b(hunter|agency|events|studio|mcp|partajat)\b/.test(hay)) return "inter_agent";
-  if (/\b(proiect|task|sarcina|campanie|operatiun)\b/.test(hay)) return "operationala";
+  if (/\b(proiect|milestone|livrabil)\b/.test(hay)) return "de_proiect";
+  if (/\b(task|sarcina|campanie|operatiun)\b/.test(hay)) return "operationala";
   if (/\b(eveniment|intalnire|ieri|sedinta|experienta)\b/.test(hay)) return "episodica";
+  if (/\b(context|situatie|locatie|mediu)\b/.test(hay)) return "contextuala";
+  if (/\b(termen lung|permanent|fundamental)\b/.test(hay)) return "termen_lung";
   return "semantica";
 }
 

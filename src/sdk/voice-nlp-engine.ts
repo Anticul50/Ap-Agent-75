@@ -18,6 +18,8 @@ export type VoiceIntentType =
   | "QUERY_REMINDERS"
   | "NAVIGATE_VIEW"
   | "SEARCH_HUNTER"
+  | "RESEARCH_CONTROL"
+  | "CREATIVE_CONTROL"
   | "TRIGGER_CUSTOM_COMMAND"
   | "GENERAL_CONVERSATION";
 
@@ -101,6 +103,18 @@ export interface ParsedVoiceIntent {
     query?: string;
     view?: string;
     hunterQuery?: string;
+    researchControl?: {
+      command: "start" | "pause" | "resume" | "cancel" | "status" | "sources" | "set_mode" | "extend_resources";
+      profile?: "instant" | "standard" | "deep" | "extended";
+      objective?: string;
+      requiresConfirmation?: boolean;
+    };
+    creativeControl?: {
+      command: "explore" | "blend" | "pause" | "resume" | "cancel" | "status" | "authorize";
+      objective?: string;
+      autonomyLevel?: "L0" | "L1" | "L2" | "L3" | "L4" | "L5";
+      requiresConfirmation?: boolean;
+    };
   };
 }
 
@@ -338,7 +352,7 @@ export function segmentCompoundSpeech(transcript: string): string[] {
 
   // Match boundary connectors when followed by action indicators, or commas preceding action verbs
   const splitRegex =
-    /(?:,\s*(?:iar|și|si|apoi|după care|dupa care|totodată|totodata|de asemenea)\s+)|(?:\s+(?:și apoi|si apoi|după care|dupa care|totodată|totodata|de asemenea)\s+)|(?:\s*,\s*(?=(?:adaugă|adauga|amintește|aminteste|pune|setează|seteaza|notează|noteaza|adu-mi|fă-mi|fa-mi|deschide|caută|cauta|arată|arata|arată-mi|arata-mi|verifică|verifica|bifează|bifeaza)\b))|(?:\s+(?:și|si)\s+(?=(?:adaugă|adauga|creează|creeaza|pune|setează|seteaza|notează|noteaza|amintește|aminteste|adu-mi|fă-mi|fa-mi|spune-mi|bifează|bifeaza|deschide|scanează|scaneaza|caută|cauta|verifică|verifica|arată|arata|arată-mi|arata-mi)\b))|[;.]\s+/i;
+    /(?:,\s*(?:iar|și|si|apoi|după care|dupa care|totodată|totodata|de asemenea)\s+)|(?:\s+(?:și apoi|si apoi|după care|dupa care|totodată|totodata|de asemenea)\s+)|(?:\s*,\s*(?=(?:adaugă|adauga|amintește|aminteste|pune|setează|seteaza|notează|noteaza|adu-mi|fă-mi|fa-mi|deschide|caută|cauta|arată|arata|arată-mi|arata-mi|verifică|verifica|bifează|bifeaza|cercetează|cerceteaza|investighează|investigheaza|suspendă cercetarea|suspenda cercetarea|oprește cercetarea|opreste cercetarea|reia cercetarea)\b))|(?:\s+(?:și|si)\s+(?=(?:adaugă|adauga|creează|creeaza|pune|setează|seteaza|notează|noteaza|amintește|aminteste|adu-mi|fă-mi|fa-mi|spune-mi|bifează|bifeaza|deschide|scanează|scaneaza|caută|cauta|verifică|verifica|arată|arata|arată-mi|arata-mi|cercetează|cerceteaza|investighează|investigheaza)\b))|[;.]\s+/i;
 
   const parts = raw
     .split(splitRegex)
@@ -646,6 +660,120 @@ export function parseIntentFromSegment(
     };
   }
 
+  // 6b. AP Research Intelligence V2.0 Voice Control (start, mode, progress, sources, pause, resume, cancel, confirmable extension)
+  if (
+    /\b(?:cerceteaza|cercetare|cercetarea|cercetarii|investigheaza|investigatia|instant research|standard research|deep research|extended research)\b/.test(t)
+  ) {
+    const profile: "instant" | "standard" | "deep" | "extended" =
+      /\binstant\b/.test(t)
+        ? "instant"
+        : /\bdeep|aprofundat\b/.test(t)
+          ? "deep"
+          : /\bextended|extins\b/.test(t)
+            ? "extended"
+            : "standard";
+
+    let command: "start" | "pause" | "resume" | "cancel" | "status" | "sources" | "set_mode" | "extend_resources" = "start";
+    let requiresConfirmation = false;
+    let objective = segment
+      .replace(/^(?:.*?\b(?:porneste|incepe|creeaza|deschide|ruleaza)?\s*(?:o\s+)?(?:instant|standard|deep|extended)?\s*(?:research|cercetare|cercetarea|cerceteaza|investigheaza)\b(?:\s*(?:despre|pe|pentru|asupra))?\s*)/i, "")
+      .trim();
+
+    if (/\b(?:anuleaza|opreste|inchide)\s+(?:cercetarea|investigatia)\b/.test(t)) {
+      command = "cancel";
+      objective = "";
+    } else if (/\b(?:suspenda|pune\s+pauza|pauza\s+la)\s+(?:cercetarea|investigatia|cercetare)\b/.test(t)) {
+      command = "pause";
+      objective = "";
+    } else if (/\b(?:reia|continua|reporneste)\s+(?:cercetarea|investigatia)\b/.test(t)) {
+      command = "resume";
+      objective = "";
+    } else if (/\b(?:ce\s+surse|arata\s+sursele|listeaza\s+sursele|sursele\s+cercetarii)\b/.test(t)) {
+      command = "sources";
+      objective = "";
+    } else if (/\b(?:progres|stare|status|ce\s+ai\s+descoperit)\b/.test(t)) {
+      command = "status";
+      objective = "";
+    } else if (/\b(?:extinde|mareste|suplimenteaza)\s+(?:resursele|bugetul|limitele)\b/.test(t)) {
+      command = "extend_resources";
+      requiresConfirmation = true;
+    } else if (/\b(?:selecteaza|seteaza|treci\s+in|foloseste)\s+(?:modul\s+)?(?:instant|standard|deep|extended)\b/.test(t) && objective.length < 4) {
+      command = "set_mode";
+    }
+
+    return {
+      id,
+      type: "RESEARCH_CONTROL",
+      rawSegment: segment,
+      confidence: 0.94,
+      entities: { temporal, priority, category, companyName, cui },
+      actionPayload: {
+        title: objective || `Cercetare (${profile})`,
+        query: objective || undefined,
+        researchControl: {
+          command,
+          profile,
+          objective: objective || undefined,
+          requiresConfirmation,
+        },
+      },
+    };
+  }
+
+  // 6c. AP Creative Intelligence V2.0 Voice Control (explore, blend, pause, resume, cancel, status, authorize)
+  if (
+    /\b(?:exploreaza\s+idei|genereaza\s+(?:idei|solutii\s+creative|concepte)|combina\s+concept(?:e|ele)|creativitat(?:e|ea)|explorarea\s+creativa|sesiunea\s+creativa|modulul\s+creativ|executia\s+creativa)\b/.test(
+      t
+    )
+  ) {
+    let command: "explore" | "blend" | "pause" | "resume" | "cancel" | "status" | "authorize" = "explore";
+    let requiresConfirmation = false;
+    let objective = segment
+      .replace(
+        /^(?:.*?\b(?:exploreaza\s+idei|genereaza\s+(?:idei|solutii\s+creative|concepte)|combina\s+concept(?:e|ele)|creativitate|explorare\s+creativa)\b(?:\s*(?:despre|pentru|la|cu))?\s*)/i,
+        ""
+      )
+      .trim();
+
+    if (/\b(?:anuleaza|opreste|inchide)\s+(?:explorarea\s+creativa|sesiunea\s+creativa|creativitatea)\b/.test(t)) {
+      command = "cancel";
+      objective = "";
+    } else if (/\b(?:pauza|suspenda)\b.*\b(?:creativ(?:a|e|itat)|explorare)\b/.test(t)) {
+      command = "pause";
+      objective = "";
+    } else if (/\b(?:reia|continua)\s+(?:sesiunea\s+creativa|explorarea\s+creativa)\b/.test(t)) {
+      command = "resume";
+      objective = "";
+    } else if (/\b(?:autorizeaza|aproba)\s+(?:executia\s+creativa|l4|l5)\b/.test(t)) {
+      command = "authorize";
+      requiresConfirmation = true;
+      objective = "";
+    } else if (/\b(?:stare|status|progres)\b.*\bcreativ/.test(t)) {
+      command = "status";
+      objective = "";
+    } else if (/\bcombina\s+concept/.test(t)) {
+      command = "blend";
+    }
+
+    return {
+      id,
+      type: "CREATIVE_CONTROL",
+      rawSegment: segment,
+      confidence: 0.93,
+      entities: { temporal, priority, category },
+      actionPayload: {
+        title: objective || "Explorare creativă AP Creative V2.0",
+        query: objective || undefined,
+        creativeControl: {
+          command,
+          objective: objective || undefined,
+          autonomyLevel: command === "authorize" ? "L4" : "L2",
+          requiresConfirmation,
+        },
+      },
+    };
+  }
+
   // 7. Navigation: "deschide sarcini", "mergi la rutine", "arată istoricul", "deschide secțiunea de memento-uri"
   if (/\b(?:deschide|mergi la|arata|arată|navigheaza la|sectiunea de)\s+(?:sectiunea\s+de\s+)?(sarcini|taskuri|rutine|memento(?:-uri)?|mementouri|hunter|chat|istoric|memorie|biblioteca|comenzi|nlp)\b/.test(t)) {
     const viewMatch = /\b(sarcini|taskuri|rutine|memento(?:-uri)?|mementouri|hunter|chat|istoric|memorie|biblioteca|comenzi|nlp)\b/.exec(t);
@@ -794,6 +922,67 @@ export function synthesizeNaturalSpokenResponse(
           `Deschid modulul AP Hunter pentru scanarea companiilor ${intent.entities?.companyName ? `pentru ${intent.entities.companyName}` : "eligibile Legea 448"}.`
         );
         planParts.push(`✓ Deschidere AP Hunter: ${intent.actionPayload.hunterQuery || intent.actionPayload.cui}`);
+        break;
+      }
+      case "RESEARCH_CONTROL": {
+        const rc = intent.actionPayload.researchControl;
+        if (rc?.command === "cancel") {
+          naturalParts.push("Anulez cercetarea activă și salvez ultimul punct de control.");
+          planParts.push("✓ AP Research: anulare cercetare");
+        } else if (rc?.command === "pause") {
+          naturalParts.push("Suspend cercetarea activă cu salvarea stării curente.");
+          planParts.push("✓ AP Research: pauză cu checkpoint");
+        } else if (rc?.command === "resume") {
+          naturalParts.push("Reiau cercetarea din ultimul checkpoint valid.");
+          planParts.push("✓ AP Research: reluare din checkpoint");
+        } else if (rc?.command === "sources") {
+          naturalParts.push("Listez sursele și starea de carantină din cercetarea curentă.");
+          planParts.push("✓ AP Research: interogare surse");
+        } else if (rc?.command === "status") {
+          naturalParts.push("Verific progresul, verdictul și limitele cercetării curente.");
+          planParts.push("✓ AP Research: verificare progres");
+        } else if (rc?.command === "extend_resources") {
+          naturalParts.push("Extinderea resurselor cercetării necesită confirmarea ta explicită în consolă.");
+          planParts.push("⏳ AP Research: extindere resurse (necesită confirmare)");
+        } else if (rc?.command === "set_mode") {
+          naturalParts.push(`Selectez profilul de cercetare ${rc.profile || "standard"} (buget 0 EUR).`);
+          planParts.push(`✓ AP Research: profil ${rc.profile || "standard"}`);
+        } else {
+          naturalParts.push(
+            `Inițiez cercetarea în modul ${rc?.profile || "standard"}${rc?.objective ? ` pentru „${rc.objective}”` : ""} cu contract de obiectiv și buget 0 EUR.`
+          );
+          planParts.push(`✓ AP Research (${rc?.profile || "standard"}): ${rc?.objective || "cercetare nouă"}`);
+        }
+        break;
+      }
+      case "CREATIVE_CONTROL": {
+        const cc = intent.actionPayload.creativeControl;
+        if (cc?.command === "cancel") {
+          naturalParts.push("Anulez explorarea creativă și salvez starea de audit.");
+          planParts.push("✓ AP Creative: anulare sesiune");
+        } else if (cc?.command === "pause") {
+          naturalParts.push("Suspend explorarea creativă cu checkpoint salvat.");
+          planParts.push("✓ AP Creative: pauză cu checkpoint");
+        } else if (cc?.command === "resume") {
+          naturalParts.push("Reiau explorarea creativă din ultimul checkpoint validat.");
+          planParts.push("✓ AP Creative: reluare din checkpoint");
+        } else if (cc?.command === "authorize") {
+          naturalParts.push("Autorizarea execuției externe L4 necesită confirmarea ta explicită prin Gateway-ul Uman.");
+          planParts.push("⏳ AP Creative: autorizare L4 (necesită confirmare umană)");
+        } else if (cc?.command === "status") {
+          naturalParts.push("Verific starea, fezabilitatea și bugetul 0 EUR al ultimei sesiuni creative.");
+          planParts.push("✓ AP Creative: verificare stare");
+        } else if (cc?.command === "blend") {
+          naturalParts.push(
+            `Combin conceptele disponibile${cc?.objective ? ` pentru „${cc.objective}”` : ""} în modul implicit L2 (0 EUR).`
+          );
+          planParts.push("✓ AP Creative: combinare conceptuală");
+        } else {
+          naturalParts.push(
+            `Generez direcții creative diverse${cc?.objective ? ` pentru „${cc.objective}”` : ""} cu verificare independentă și buget 0 EUR.`
+          );
+          planParts.push(`✓ AP Creative (L2, 0 EUR): ${cc?.objective || "explorare nouă"}`);
+        }
         break;
       }
       case "NAVIGATE_VIEW": {

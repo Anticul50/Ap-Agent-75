@@ -9,7 +9,6 @@
 import { readTenders, unseenTenders } from "../lib/tenders";
 import { readGoogleCache } from "../lib/google-workspace";
 import { readWaInbox } from "../lib/whatsapp";
-import { loadProspects } from "../lib/hunter-prospects";
 import { financeTotals, fiscalReminders, fmtLei } from "../lib/finance";
 import { startWork } from "../lib/work-client";
 import { recentPhoneNotifications, summarizeNotifications } from "../lib/phone-notifications";
@@ -84,22 +83,6 @@ export const TEAM: AgentDef[] = [
         .map((m) => `- WhatsApp ${m.name || m.phone}: „${String(m.text).slice(0, 60)}”`);
       const all = [...mail, ...waLines];
       return all.length ? `Aștepți răspuns la ${all.length}:\n${all.slice(0, 8).join("\n")}\nSpune „revino-i lui …” și îți pregătesc mesajul.` : "";
-    },
-  },
-  {
-    id: "prospecti",
-    department: "Vânzări",
-    name: "Paznicul clienților (Hunter)",
-    role: "Îți amintește de firmele din Hunter cu pasul următor scadent sau întârziat.",
-    schedule: { kind: "daily", time: "09:00", weekdaysOnly: true },
-    defaultOn: true,
-    mode: "local",
-    run: async () => {
-      const t = ymd();
-      const due = loadProspects().filter((p) => p.nextDate && p.nextDate <= t && !/câștigat|pierdut/.test(p.stage));
-      return due.length
-        ? `Pași de făcut azi la clienți:\n${due.slice(0, 8).map((p) => `- ${p.name}: ${p.nextStep || "următorul pas"} (${p.nextDate! < t ? "întârziat, " : ""}${p.nextDate})`).join("\n")}`
-        : "";
     },
   },
   // ───────── Suport ─────────
@@ -396,5 +379,5 @@ export async function runDueAgents(now = new Date()): Promise<Array<{ agent: Age
 /** Pentru model: cine e în echipă (ca să poată spune ce face fiecare și să-i pornească). */
 export function teamSnapshot(): string {
   const s = loadTeamState();
-  return `ECHIPA AP AGENT (agenți automați): ${TEAM.map((a) => `${a.name} [${a.department}, ${isOn(a, s) ? scheduleText(a.schedule) : "oprit"}]`).join("; ")}. Utilizatorul îi poate porni/opri din Acasă → Echipa; tu poți rula unul cu acțiunea run_team_agent {value: numele}.`;
+  return `ECHIPA AP AGENT (agenți automați): ${TEAM.map((a) => `${a.name} [${a.department}, ${isOn(a, s) ? scheduleText(a.schedule) : "oprit"}]`).join("; ")}. Utilizatorul îi poate porni/opri din Meniu → Echipă agenți; tu poți rula unul cu acțiunea run_team_agent {value: numele}.`;
 }

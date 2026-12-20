@@ -4,9 +4,9 @@ import { addFinance, financeTotals, fmtLei, loadFinance, markInvoicePaid, remove
 
 const DEPTS: Department[] = ["Vânzări", "Suport", "Operațiuni", "Financiar PFA", "Marketing"];
 
-/** Acasă → „Echipa AP Agent”: agenții pe departamente, pornit/oprit, rulare la cerere, ultimul raport; plus evidența PFA. */
-export function TeamPanel({ onReport }: { onReport: (agentName: string, text: string) => void }) {
-  const [open, setOpen] = useState(false);
+/** „Echipă agenți”: agenții pe departamente, pornit/oprit, rulare la cerere, ultimul raport; plus evidența PFA. */
+export function TeamPanel({ onReport, defaultOpen = false }: { onReport: (agentName: string, text: string) => void; defaultOpen?: boolean }) {
+  const [open, setOpen] = useState(defaultOpen);
   const [state, setState] = useState(loadTeamState());
   const [busy, setBusy] = useState<string>("");
   const [fin, setFin] = useState<FinanceEntry[]>(loadFinance());
@@ -40,13 +40,22 @@ export function TeamPanel({ onReport }: { onReport: (agentName: string, text: st
 
   return (
     <section aria-label="Echipa AP Agent" className="bg-[#120f24] border border-purple-900/40 p-4 rounded-2xl flex flex-col gap-3">
-      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="min-h-[44px] flex items-center justify-between text-left">
-        <span className="text-base font-bold text-white">Echipa AP Agent</span>
-        <span className="text-sm text-purple-200">
-          {onCount} agenți activi din {TEAM.length}
-        </span>
-      </button>
-      {open && (
+      {defaultOpen ? (
+        <div className="min-h-[36px] flex items-center justify-between text-left border-b border-purple-900/30 pb-2">
+          <span className="text-base font-bold text-white">Echipa AP Agent</span>
+          <span className="text-sm text-purple-200">
+            {onCount} agenți activi din {TEAM.length}
+          </span>
+        </div>
+      ) : (
+        <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="min-h-[44px] flex items-center justify-between text-left">
+          <span className="text-base font-bold text-white">Echipa AP Agent</span>
+          <span className="text-sm text-purple-200">
+            {onCount} agenți activi din {TEAM.length}
+          </span>
+        </button>
+      )}
+      {(defaultOpen || open) && (
         <div className="flex flex-col gap-5">
           <p className="text-xs text-purple-300/80">
             Lucrează singuri la orele de mai jos și îți scriu în chat (și ca notificare). Nu trimit nimic fără „da”-ul tău.

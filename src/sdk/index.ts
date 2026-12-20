@@ -12,3 +12,14 @@ export * from "./voice-machine";
 export * from "./device-adapters";
 export * from "./indexeddb-store";
 export * from "./manifest";
+export * from "./ap-agent-core";
+export * from "./cognitive-kernel";
+export * from "./conversation-intelligence";
+export * from "./context-intelligence";
+export * from "./memory-intelligence";
+export * from "./knowledge-intelligence";
+export * from "./duplex-audio-gate";
+export * from "./maintenance-scheduler";
+export * from "./research-intelligence";
+export * from "./creative-intelligence";
+

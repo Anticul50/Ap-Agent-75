@@ -12,9 +12,10 @@ import { teamSnapshot } from "../sdk/agent-team";
 import { phoneNotificationsSnapshot } from "../lib/phone-notifications";
 import { strategiesSnapshot } from "../lib/strategies";
 import { grantsLines, grantsSummary } from "../lib/device-grants";
-import { hunterSnapshot } from "../lib/hunter-prospects";
 import { useRef, useState, useEffect, useCallback } from "react";
 import { getActiveStylePayload } from "../sdk/response-style-prefs";
+import { createDuplexGateState, evaluateDuplexFrame } from "../sdk/duplex-audio-gate";
+import { pushSensorySignal } from "../sdk/memory-intelligence";
 import type { AgentAction } from "../lib/agent-types";
 
 export interface LiveContextPayload {
@@ -91,6 +92,7 @@ export function useGeminiLive({
   const liveActiveRef = useRef(false);
   liveActiveRef.current = liveActive;
   const audioSentLoggedRef = useRef(false);
+  const duplexGateRef = useRef(createDuplexGateState());
 
   const callbacksRef = useRef({
     onText,
@@ -224,7 +226,6 @@ export function useGeminiLive({
           enabledSkills: getEnabledSkills(),
           preferences: [...grantsLines(), ...preferencesForTurn()].filter(Boolean),
           recentConversation: (contextRef.current as any)?.getRecentConversation?.() || [],
-          hunterContext: hunterSnapshot(),
           modulesContext: modulesSnapshot(),
           googleContext: [googleSnapshot(), whatsappSnapshot(), tendersSnapshot(), financeSnapshot(), teamSnapshot(), phoneNotificationsSnapshot(), strategiesSnapshot()].filter(Boolean).join("\n\n"),
           constitutionAmendments: getAmendments(),
@@ -362,7 +363,6 @@ export function useGeminiLive({
                   enabledSkills: getEnabledSkills(),
                   preferences: [...grantsLines(), ...preferencesForTurn()].filter(Boolean),
                   recentConversation: (contextRef.current as any)?.getRecentConversation?.() || [],
-                  hunterContext: hunterSnapshot(),
                   modulesContext: modulesSnapshot(),
                   googleContext: [googleSnapshot(), whatsappSnapshot(), tendersSnapshot(), financeSnapshot(), teamSnapshot(), phoneNotificationsSnapshot(), strategiesSnapshot()].filter(Boolean).join("\n\n"),
                   constitutionAmendments: getAmendments(),
@@ -405,6 +405,7 @@ export function useGeminiLive({
 
             if (typeof data.inputTranscript === "string" && data.inputTranscript.trim()) {
               const chunk = data.inputTranscript.trim();
+              pushSensorySignal({ modality: "voice", label: "Live input", content: chunk, salience: 0.72 });
               if (turnCompleteRef.current) {
                 turnCompleteRef.current = false;
                 setLiveTranscript(chunk);
@@ -594,9 +595,12 @@ export function useGeminiLive({
             pcmSamples = inputData;
           }
 
+          const gate = evaluateDuplexFrame(pcmSamples, duplexGateRef.current, {
+            isOutputPlaying: activeSourcesRef.current.size > 0,
+          });
           const int16 = new Int16Array(pcmSamples.length);
           for (let i = 0; i < pcmSamples.length; i++) {
-            const s = Math.max(-1, Math.min(1, pcmSamples[i]!));
+            const s = Math.max(-1, Math.min(1, pcmSamples[i]! * gate.gain));
             int16[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
           }
 
