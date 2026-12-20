@@ -83,3 +83,26 @@ test("voice-hybrid: Groq alege un model whisper din lista reală și trimite lim
   assert.equal(sentModel, "whisper-large-v3");
   assert.equal(sentLang, "ro");
 });
+
+test("voice-hybrid: fără Groq, auzul trece la Whisper local", async () => {
+  const r = await hybridTranscribe(
+    Buffer.alloc(2000),
+    "audio/wav",
+    { "groq-whisper": async () => { throw new Error("fără cheie"); }, "sherpa-local": async () => "bună ziua" },
+    ["groq-whisper", "sherpa-local"]
+  );
+  assert.equal(r.text, "bună ziua");
+  assert.equal(r.provider, "sherpa-local");
+});
+
+test("voice-hybrid: WAV citit corect pentru Whisper local (16 kHz și 48 kHz)", async () => {
+  const { decodeWav, resampleLinear } = await import("../src/voice-hybrid/server/sherpa-stt");
+  const samples = new Float32Array(4800).map((_, i) => Math.sin(i / 10) * 0.5);
+  const back = decodeWav(encodeWavPcm16(samples, 48000));
+  assert.ok(back);
+  assert.equal(back!.sampleRate, 48000);
+  assert.equal(back!.samples.length, 4800);
+  assert.ok(Math.abs(back!.samples[100]! - samples[100]!) < 0.001);
+  assert.equal(resampleLinear(back!.samples, 48000, 16000).length, 1600);
+  assert.equal(decodeWav(Buffer.from("nu e wav")), null);
+});
