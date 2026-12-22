@@ -149,6 +149,7 @@ app.use((req, res, next) => {
 });
 app.use(compression());
 app.use(accessGuard);
+app.get("/api/health", (_req, res) => res.json({ ok: true }));
 app.get("/api/storage/status", (_req, res) => res.json(durableStatus()));
 app.get("/api/access/status", (_req, res) => res.json({ required: accessKeyConfigured() }));
 app.use(express.json({ limit: "35mb", verify: (req: any, _res, buf) => { if (req.url?.startsWith("/api/whatsapp/webhook") || req.url?.startsWith("/webhooks/whatsapp")) req.rawBody = buf; } }));

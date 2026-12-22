@@ -1,8 +1,8 @@
 {
   "directiveId": "028-P0-GEMINI-LIVE-PROTECTION",
   "baselineStatus": "PROTECTED_BASELINE",
-  "generatedAtIso": "2026-12-22T16:39:23.290Z",
-  "gitRevision": "7a47bec08be6f1dcb5d60f0a20623014d3ce901a",
+  "generatedAtIso": "2026-12-22T17:00:07.334Z",
+  "gitRevision": "28d70e6ebfb3eff78e329e1566ca0140d9a50164",
   "detectedGeminiLiveConfig": {
     "sdkPackage": "@google/genai",
     "apiVersion": "v1beta",
@@ -26,8 +26,8 @@
       "path": "server.ts",
       "role": "Proxy WebSocket Gemini Live (`gemini-4-live` / `gemini-4-live-translate`, ro-RO, tools & sesiuni)",
       "subsystem": "BACKEND_LIVE_SESSION",
-      "sha256": "ec322e583f4d985c15202df48ec98f2706b675c8f9c207aef8228bddac39c2ac",
-      "sizeBytes": 175956
+      "sha256": "cb185f0ba31a315e07eb313b7dc07ec7b072ba229695bcf4b96121a4ca72888c",
+      "sizeBytes": 176019
     },
     {
       "path": "src/hooks/use-gemini-live.ts",

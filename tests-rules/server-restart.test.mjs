@@ -8,21 +8,32 @@ const PORT = 3977;
 const base = `http://127.0.0.1:${PORT}`;
 
 async function start() {
-  const child = spawn("npm", ["start"], { env: { ...process.env, PORT: String(PORT), AP_FIRESTORE_ADMIN: "1" }, stdio: ["ignore", "pipe", "pipe"] });
+  const child = spawn("npm", ["start"], { env: { ...process.env, PORT: String(PORT), AP_FIRESTORE_ADMIN: "1" }, stdio: ["ignore", "pipe", "pipe"], detached: true });
   let log = "";
   for (const s of [child.stdout, child.stderr]) s.on("data", (d) => (log += d));
   for (let i = 0; i < 120; i++) {
     if (await fetch(`${base}/api/health`).then((r) => r.ok, () => false)) return child;
     await new Promise((r) => setTimeout(r, 500));
   }
-  child.kill("SIGKILL");
+  killAll(child);
   throw new Error(`Serverul n-a pornit:\n${log.slice(-3000)}`);
+}
+
+/** Închide și procesele pornite de npm, ca testul să nu rămână agățat. */
+function killAll(child) {
+  try {
+    process.kill(-child.pid, "SIGKILL");
+  } catch {
+    // deja oprit
+  }
 }
 
 async function stop(child) {
   const closed = new Promise((r) => child.on("close", r));
   child.kill("SIGTERM"); // doar procesul principal, ca Cloud Run
-  await closed;
+  const ended = await Promise.race([closed.then(() => true), new Promise((r) => setTimeout(r, 10_000, false))]);
+  killAll(child);
+  assert.ok(ended, "Serverul nu s-a oprit în 10 s după SIGTERM.");
   for (let i = 0; i < 40 && (await fetch(`${base}/api/health`).then(() => true, () => false)); i++) await new Promise((r) => setTimeout(r, 250));
 }
 
@@ -37,6 +48,6 @@ test("datele supraviețuiesc unei republicări", { timeout: 180_000, skip: !proc
     assert.equal((await (await fetch(`${base}/api/storage/status`)).json()).mode, "firebase");
     assert.deepEqual((await (await fetch(`${base}/api/tenders`)).json()).keywords, ["mobilier adaptat"]);
   } finally {
-    await stop(server).catch(() => {});
+    killAll(server);
   }
 });

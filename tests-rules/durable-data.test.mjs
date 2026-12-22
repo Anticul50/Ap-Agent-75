@@ -8,6 +8,7 @@ import { firestoreBackend } from "../src/lib/durable-data.server.ts";
 
 const db = getFirestore(initializeApp({ projectId: "demo-ap" }));
 const cloud = firestoreBackend(db);
+test.after(() => db.terminate());
 
 test("scriere, citire și conflict de revizie", async () => {
   assert.equal(await cloud.read("proba"), null);
