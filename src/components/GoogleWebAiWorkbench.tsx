@@ -544,6 +544,7 @@ export function GoogleWebAiWorkbench() {
             <input
               type="text"
               value={trText}
+              aria-label="Text de tradus"
               onChange={(e) => setTrText(e.target.value)}
               className="flex-1 min-w-0 bg-[#120f24] border border-purple-900/60 rounded-lg px-2 py-1 text-xs text-white"
             />

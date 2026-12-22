@@ -277,7 +277,7 @@ export function InstantPublicApisHub() {
             onClick={() => setTab(id)}
             className={`min-h-[38px] px-3.5 rounded-xl text-xs font-semibold border inline-flex items-center gap-1.5 transition-colors ${
               tab === id
-                ? "bg-emerald-600/90 border-emerald-400 text-white"
+                ? "bg-emerald-700 border-emerald-400 text-white"
                 : "bg-[#16122d] border-purple-900/50 text-purple-200 hover:bg-purple-950/50"
             }`}
           >

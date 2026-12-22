@@ -957,7 +957,7 @@ export function APKnowledgeWorkspace({
 
             <div className="border-t border-purple-900/30 pt-3 flex flex-col gap-1 max-h-[460px] overflow-y-auto">
               {filteredDocs.length === 0 ? (
-                <p className="text-xs text-purple-300/60 py-4 text-center">
+                <p className="text-xs text-purple-300/80 py-4 text-center">
                   Niciun document în acest spațiu. Creează primul document mai sus.
                 </p>
               ) : (
@@ -1094,7 +1094,7 @@ export function APKnowledgeWorkspace({
                   <div className="flex flex-wrap items-center gap-2 text-xs text-purple-300/80">
                     <span>Etichete:</span>
                     {activeDoc.tags.length === 0 ? (
-                      <span className="text-purple-300/50">niciuna</span>
+                      <span className="text-purple-300/80">niciuna</span>
                     ) : (
                       activeDoc.tags.map((tag, idx) => (
                         <span key={tag} className="inline-flex items-center gap-1">
@@ -1148,7 +1148,7 @@ export function APKnowledgeWorkspace({
                       key={block.id}
                       className="group flex items-start gap-2.5 py-2 border-b border-purple-900/20 last:border-b-0"
                     >
-                      <div className="w-24 shrink-0 pt-1.5 text-[11px] text-purple-300/60">
+                      <div className="w-24 shrink-0 pt-1.5 text-[11px] text-purple-300/80">
                         {BLOCK_TYPE_LABELS[block.type]}
                       </div>
 
@@ -1173,7 +1173,7 @@ export function APKnowledgeWorkspace({
                             : block.type === "code"
                             ? "font-mono text-xs text-emerald-200"
                             : block.type === "todo" && block.checked
-                            ? "line-through text-purple-300/50"
+                            ? "line-through text-purple-300/80"
                             : "text-slate-100"
                         }`}
                       />
@@ -1182,7 +1182,7 @@ export function APKnowledgeWorkspace({
                         type="button"
                         onClick={() => handleDeleteBlock(block.id)}
                         aria-label="Șterge blocul"
-                        className="min-h-[36px] min-w-[36px] rounded-lg text-purple-300/55 hover:text-rose-300 hover:bg-rose-950/30 flex items-center justify-center shrink-0"
+                        className="min-h-[36px] min-w-[36px] rounded-lg text-purple-300/80 hover:text-rose-300 hover:bg-rose-950/30 flex items-center justify-center shrink-0"
                       >
                         <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                       </button>
@@ -1264,7 +1264,7 @@ export function APKnowledgeWorkspace({
                       </p>
                       {activeDoc.linkedDocIds.length === 0 &&
                       extractWikilinkTitles(activeDoc.blocks).length === 0 ? (
-                        <p className="text-purple-300/50">
+                        <p className="text-purple-300/80">
                           Nicio legătură încă. Scrie [[Titlu Document]] în text sau alege un document mai sus.
                         </p>
                       ) : (
@@ -1294,7 +1294,7 @@ export function APKnowledgeWorkspace({
                         Backlinks (documente care trimit aici: {activeBacklinks.length})
                       </p>
                       {activeBacklinks.length === 0 ? (
-                        <p className="text-purple-300/50">
+                        <p className="text-purple-300/80">
                           Niciun alt document nu referențiază încă acest titlu.
                         </p>
                       ) : (
@@ -1393,7 +1393,7 @@ export function APKnowledgeWorkspace({
                         type="button"
                         onClick={() => store.deleteProject(proj.id)}
                         aria-label={`Șterge proiectul ${proj.name}`}
-                        className="min-h-[36px] min-w-[36px] rounded-lg text-purple-300/60 hover:text-rose-300 flex items-center justify-center shrink-0"
+                        className="min-h-[36px] min-w-[36px] rounded-lg text-purple-300/80 hover:text-rose-300 flex items-center justify-center shrink-0"
                       >
                         <Trash2 className="w-4 h-4" aria-hidden="true" />
                       </button>
@@ -1482,7 +1482,7 @@ export function APKnowledgeWorkspace({
                           <p
                             className={`text-xs font-medium ${
                               task.status === "finalizat"
-                                ? "line-through text-purple-300/50"
+                                ? "line-through text-purple-300/80"
                                 : "text-white"
                             }`}
                           >
@@ -1508,7 +1508,7 @@ export function APKnowledgeWorkspace({
                         type="button"
                         onClick={() => store.deleteTask(task.id)}
                         aria-label={`Șterge sarcina ${task.title}`}
-                        className="min-h-[36px] min-w-[36px] rounded-lg text-purple-300/60 hover:text-rose-300 flex items-center justify-center shrink-0"
+                        className="min-h-[36px] min-w-[36px] rounded-lg text-purple-300/80 hover:text-rose-300 flex items-center justify-center shrink-0"
                       >
                         <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                       </button>
@@ -1677,7 +1677,7 @@ export function APKnowledgeWorkspace({
                       onPointerDown={(e) => e.stopPropagation()}
                       onClick={() => store.deleteConceptNode(node.id)}
                       aria-label={`Șterge nodul ${node.label}`}
-                      className="text-purple-300/60 hover:text-rose-300 text-xs shrink-0"
+                      className="text-purple-300/80 hover:text-rose-300 text-xs shrink-0"
                     >
                       ×
                     </button>
@@ -1967,7 +1967,7 @@ export function APKnowledgeWorkspace({
 
             <div className="divide-y divide-purple-900/30 max-h-[380px] overflow-y-auto">
               {semanticResults.length === 0 ? (
-                <p className="text-xs text-purple-300/60 py-8 text-center">
+                <p className="text-xs text-purple-300/80 py-8 text-center">
                   Introdu un termen sau un concept pentru a căuta simultan în documente, sarcini și memoria AURA.
                 </p>
               ) : (
@@ -1978,7 +1978,7 @@ export function APKnowledgeWorkspace({
                       <p className="text-xs text-purple-200/75 mt-0.5 line-clamp-2">
                         {match.snippet}
                       </p>
-                      <p className="text-[11px] text-purple-300/60 mt-1 tabular-nums">
+                      <p className="text-[11px] text-purple-300/80 mt-1 tabular-nums">
                         <span>
                           {match.kind === "document"
                             ? "Document"
