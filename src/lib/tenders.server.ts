@@ -6,9 +6,9 @@
  * sursa apare cu eroare în panou, fără să blocheze restul. Rulează la 6 ore și la cerere.
  */
 import fs from "fs";
-import path from "path";
+import { durableFile } from "./durable-data.server";
 
-const FILE = path.join(process.cwd(), ".ap-agent-data", "tenders.json");
+const file = durableFile("tenders.json", { reload: load });
 const UA = "Mozilla/5.0 (AP Agent; urmarire licitatii)";
 
 export type Tender = {
@@ -36,15 +36,17 @@ type State = {
 const DEFAULT_KEYWORDS = ["rezervat", "protejat", "art. 56", "dizabilit"];
 
 let state: State = { keywords: DEFAULT_KEYWORDS, items: [], seen: [], lastRun: 0, lastErrors: {} };
-try {
-  const s = JSON.parse(fs.readFileSync(FILE, "utf8"));
-  if (s && Array.isArray(s.items)) state = { ...state, ...s };
-} catch {}
+load();
+function load() {
+  try {
+    const s = JSON.parse(fs.readFileSync(file.path, "utf8"));
+    if (s && Array.isArray(s.items)) state = { ...state, ...s };
+  } catch {}
+}
 
 function save() {
   try {
-    fs.mkdirSync(path.dirname(FILE), { recursive: true });
-    fs.writeFileSync(FILE, JSON.stringify(state));
+    file.write(JSON.stringify(state));
   } catch {}
 }
 

@@ -13,9 +13,9 @@
  */
 import crypto from "crypto";
 import fs from "fs";
-import path from "path";
+import { durableFile } from "./durable-data.server";
 
-const FILE = path.join(process.cwd(), ".ap-agent-data", "whatsapp.json");
+const file = durableFile("whatsapp.json", { reload: load });
 const MAX = 300;
 const WINDOW_MS = 24 * 3600_000;
 
@@ -23,15 +23,17 @@ export type WaMessage = { id: string; dir: "in" | "out"; phone: string; name?: s
 type Store = { messages: WaMessage[]; lastInbound: Record<string, number>; names: Record<string, string> };
 
 let store: Store = { messages: [], lastInbound: {}, names: {} };
-try {
-  const s = JSON.parse(fs.readFileSync(FILE, "utf8"));
-  if (s && Array.isArray(s.messages)) store = { messages: s.messages, lastInbound: s.lastInbound || {}, names: s.names || {} };
-} catch {}
+load();
+function load() {
+  try {
+    const s = JSON.parse(fs.readFileSync(file.path, "utf8"));
+    if (s && Array.isArray(s.messages)) store = { messages: s.messages, lastInbound: s.lastInbound || {}, names: s.names || {} };
+  } catch {}
+}
 
 function save() {
   try {
-    fs.mkdirSync(path.dirname(FILE), { recursive: true });
-    fs.writeFileSync(FILE, JSON.stringify(store));
+    file.write(JSON.stringify(store));
   } catch (e) {
     console.warn("WhatsApp: nu am putut salva", e);
   }

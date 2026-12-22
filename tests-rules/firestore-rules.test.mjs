@@ -66,6 +66,14 @@ test("Evidența costurilor (cost_ledger) e închisă tuturor clienților", async
   await assertFails(setDoc(doc(cj(), "cost_ledger/month_2026-12"), { monthlySpentEur: 0 }));
 });
 
+test("Datele serverului (server_state) sunt închise tuturor clienților", async () => {
+  for (const p of ["server_state/whatsapp", "server_state/whatsapp/parts/0"]) {
+    await assertFails(getDoc(doc(anon(), p)));
+    await assertFails(getDoc(doc(cj(), p)));
+    await assertFails(setDoc(doc(cj(), p), { rev: 9 }));
+  }
+});
+
 test("Orice altă colecție e închisă implicit", async () => {
   await assertFails(getDoc(doc(cj(), "altceva/x")));
   await assertFails(setDoc(doc(anon(), "altceva/x"), { a: 1 }));

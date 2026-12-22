@@ -19,6 +19,7 @@ import { WebSocketServer, WebSocket } from "ws";
 import { createServer as createViteServer } from "vite";
 import dotenv from "dotenv";
 import multer from "multer";
+import compression from "compression";
 import {
   buildGeminiPartsForAttachments,
   getAttachmentRecord,
@@ -61,6 +62,8 @@ import {
 import { gatherAuditEvidence, scrapeWebDeep, type AuditType } from "./src/lib/audit-engine.server";
 import { searchCompanies } from "./src/lib/company-search.server";
 import { FIRESTORE_DATABASE_ID } from "./src/lib/firestore-database-id";
+import { adminDb } from "./src/lib/firestore-admin.server";
+import { durableFile, durableStatus, firestoreBackend, flushDurableData, startDurableData } from "./src/lib/durable-data.server";
 import { ecosystemIntegrationsRouter } from "./src/server/ecosystem-integrations-router";
 import { searchScientificSources } from "./src/lib/scientific-knowledge.server";
 import { analyzeSourceFileAst, inspectWorkspaceRepository } from "./src/lib/repository-knowledge.server";
@@ -144,7 +147,9 @@ app.use((req, res, next) => {
   }
   next();
 });
+app.use(compression());
 app.use(accessGuard);
+app.get("/api/storage/status", (_req, res) => res.json(durableStatus()));
 app.get("/api/access/status", (_req, res) => res.json({ required: accessKeyConfigured() }));
 app.use(express.json({ limit: "35mb", verify: (req: any, _res, buf) => { if (req.url?.startsWith("/api/whatsapp/webhook") || req.url?.startsWith("/webhooks/whatsapp")) req.rawBody = buf; } }));
 app.use("/api/integrations", ecosystemIntegrationsRouter);
@@ -1967,13 +1972,14 @@ app.post("/api/media/ingest", (req, res) => {
 }
 
 // ── Lucru în fundal („creierul lent”): sarcini mari, în pași, cu verificare ──
-const WORK_FILE = path.join(process.cwd(), ".ap-agent-data", "work-jobs.json");
+const workFile = durableFile("work-jobs.json", { reload: () => void loadWorkJobs() });
 const workJobs = new Map<string, WorkJob>();
 let workSaveTimer: ReturnType<typeof setTimeout> | null = null;
-void (async () => {
+async function loadWorkJobs() {
   try {
-    const list = JSON.parse(await fs.readFile(WORK_FILE, "utf8"));
+    const list = JSON.parse(await fs.readFile(workFile.path, "utf8"));
     for (const j of Array.isArray(list) ? list : []) {
+      if (workJobs.has(j.id)) continue; // varianta din memorie e cea la zi
       // O sarcină rămasă „în lucru” la repornirea serverului nu mai continuă.
       if (j.state === "running") Object.assign(j, { state: "failed", error: "Serverul a repornit în timpul lucrului. Pornește sarcina din nou.", phase: "Oprit" });
       workJobs.set(j.id, j);
@@ -1981,14 +1987,14 @@ void (async () => {
   } catch {
     /* prima pornire */
   }
-})();
+}
+void loadWorkJobs();
 function saveWorkJobs() {
   if (workSaveTimer) clearTimeout(workSaveTimer);
-  workSaveTimer = setTimeout(async () => {
+  workSaveTimer = setTimeout(() => {
     try {
       const list = Array.from(workJobs.values()).sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1)).slice(0, 30);
-      await fs.mkdir(path.dirname(WORK_FILE), { recursive: true });
-      await fs.writeFile(WORK_FILE, JSON.stringify(list));
+      workFile.write(JSON.stringify(list));
     } catch (e) {
       console.warn("[lucru] nu pot salva sarcinile:", e);
     }
@@ -4020,9 +4026,23 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distPath = path.resolve(__dirname, "dist");
+    // Fișierele din assets/ au amprenta conținutului în nume: telefonul le păstrează și nu le mai cere.
+    app.use("/assets", express.static(path.join(distPath, "assets"), { immutable: true, maxAge: "1y" }));
     app.use(express.static(distPath));
     app.get("*", (req, res) => {
       res.sendFile(path.resolve(distPath, "index.html"));
+    });
+  }
+
+  // Datele serverului revin din Firebase înainte de prima cerere (cel mult 8 s; apoi continuă în fundal).
+  const restored = adminDb((firebaseAppletConfig as any).projectId, FIRESTORE_DATABASE_ID).then((db) => startDurableData(db && firestoreBackend(db)));
+  await Promise.race([restored, new Promise((r) => setTimeout(r, 8000))]);
+  console.log(`[date server] ${durableStatus().mode === "firebase" ? "păstrate în Firebase" : durableStatus().mode === "disk" ? "doar pe disc" : `eroare Firebase: ${durableStatus().error}`}`);
+  // Cloud Run anunță oprirea cu SIGTERM și mai lasă 10 s.
+  for (const signal of ["SIGTERM", "SIGINT"] as const) {
+    process.once(signal, () => {
+      setTimeout(() => process.exit(0), 8000).unref();
+      void flushDurableData().finally(() => process.exit(0));
     });
   }
 

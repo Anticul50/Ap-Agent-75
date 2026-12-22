@@ -1,0 +1,245 @@
+/**
+ * Datele serverului (WhatsApp, e-Factura, licitații, automatizări, sarcini, workspace) păstrate în Firebase.
+ *
+ * Modulele scriu în continuare fișiere JSON în .ap-agent-data/, prin durableFile(). De aici, fiecare fișier schimbat
+ * se copiază în Firestore (server_state/<nume>), iar la pornire se readuce de acolo. Pe Cloud Run discul se golește la
+ * fiecare publicare sau repornire; fără asta, datele s-ar pierde.
+ *
+ * Fiecare copie are un număr de revizie. Dacă altă instanță a scris între timp, cele două variante se unesc
+ * (nu se suprascriu). Colecția e închisă tuturor clienților de regula generală din firestore.rules.
+ */
+import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { gunzipSync, gzipSync } from "node:zlib";
+import type { Firestore } from "firebase-admin/firestore";
+
+const SAVE_DELAY_MS = 1500;
+const RETRY_DELAY_MS = 60_000;
+/** Un document Firestore are cel mult 1 MiB. */
+const PART_BYTES = 900_000;
+/** O tranzacție Firestore are cel mult 10 MiB. */
+const MAX_PARTS = 10;
+
+const dataDir = () => path.resolve(process.cwd(), ".ap-agent-data");
+const sideFile = () => path.join(dataDir(), ".sync-state.json");
+const sha = (text: string) => crypto.createHash("sha256").update(text).digest("hex");
+
+export type Remote = { rev: number; text: string };
+export type WriteResult = { ok: true; rev: number } | { ok: false; remote: Remote | null };
+export interface DurableBackend {
+  read(id: string): Promise<Remote | null>;
+  /** Scrie doar dacă revizia din cloud este încă `expectedRev` (0 = nu există). */
+  write(id: string, text: string, expectedRev: number): Promise<WriteResult>;
+}
+
+type Merge = (remote: string, local: string) => string;
+type Entry = { name: string; reload?: () => void; merge: Merge; chain: Promise<void>; timer: NodeJS.Timeout | null; error: string; savedAt: string };
+
+const entries = new Map<string, Entry>();
+let backend: DurableBackend | null = null;
+
+export interface DurableFile {
+  path: string;
+  write(text: string): void;
+}
+
+/** Înregistrează un fișier de date. `reload` recitește fișierul în memorie după ce vine o variantă nouă din cloud. */
+export function durableFile(name: string, opts: { reload?: () => void; merge?: Merge } = {}): DurableFile {
+  const known = entries.get(name);
+  const entry: Entry = known || { name, merge: mergeJson, chain: Promise.resolve(), timer: null, error: "", savedAt: "" };
+  if (opts.reload) entry.reload = opts.reload;
+  if (opts.merge) entry.merge = opts.merge;
+  entries.set(name, entry);
+  const file = path.join(dataDir(), name);
+  return {
+    path: file,
+    write(text) {
+      writeLocal(file, text);
+      schedule(entry, SAVE_DELAY_MS);
+    },
+  };
+}
+
+/** Conectează Firestore și readuce datele. Se așteaptă înainte ca serverul să primească cereri. */
+export async function startDurableData(target: DurableBackend | null): Promise<void> {
+  backend = target;
+  if (!backend) return;
+  await Promise.all([...entries.values()].map(sync));
+}
+
+/** Trimite imediat ce n-a ajuns încă în cloud (la oprirea serverului). */
+export async function flushDurableData(): Promise<void> {
+  await Promise.all([...entries.values()].filter((e) => e.timer).map(sync));
+}
+
+export function durableStatus() {
+  const files = [...entries.values()].map((e) => ({ name: e.name.replace(/\.json$/, ""), savedAt: e.savedAt, pending: Boolean(e.timer), error: e.error }));
+  const error = files.find((f) => f.error)?.error || "";
+  return { mode: !backend ? ("disk" as const) : error ? ("error" as const) : ("firebase" as const), error, files };
+}
+
+function schedule(entry: Entry, delay: number): void {
+  if (!backend || entry.timer) return;
+  entry.timer = setTimeout(() => void sync(entry), delay);
+  entry.timer.unref?.();
+}
+
+function sync(entry: Entry): Promise<void> {
+  if (entry.timer) clearTimeout(entry.timer);
+  entry.timer = null;
+  entry.chain = entry.chain.then(async () => {
+    try {
+      await syncOnce(entry);
+      entry.error = "";
+    } catch (e: any) {
+      entry.error = String(e?.message || e).slice(0, 300);
+      console.warn(`[date server] ${entry.name} n-a ajuns în Firebase; reîncerc.`, entry.error);
+      schedule(entry, RETRY_DELAY_MS);
+    }
+  });
+  return entry.chain;
+}
+
+async function syncOnce(entry: Entry): Promise<void> {
+  const file = path.join(dataDir(), entry.name);
+  const id = entry.name.replace(/\.json$/, "");
+  for (let attempt = 0; attempt < 6; attempt++) {
+    const local = readText(file);
+    const side = readSide()[entry.name];
+    const dirty = local !== null && sha(local) !== side?.sha;
+
+    if (!dirty) {
+      const remote = await backend!.read(id);
+      if (readText(file) !== local) continue; // s-a scris între timp
+      if (!remote) {
+        if (local === null) return;
+        writeSide(entry.name, 0, ""); // lipsește din cloud: îl urcăm la următoarea trecere
+        continue;
+      }
+      if (local === null || remote.rev !== side?.rev) accept(entry, file, remote.text, remote.rev, sha(remote.text));
+      entry.savedAt = new Date().toISOString();
+      return;
+    }
+
+    const res = await backend!.write(id, local, side?.rev ?? 0);
+    if (res.ok) {
+      writeSide(entry.name, res.rev, sha(local));
+      entry.savedAt = new Date().toISOString();
+      if (readText(file) === local) return;
+      continue;
+    }
+    if (!res.remote) {
+      writeSide(entry.name, 0, "");
+      continue;
+    }
+    const merged = entry.merge(res.remote.text, readText(file) ?? local);
+    accept(entry, file, merged, res.remote.rev, merged === res.remote.text ? sha(merged) : "");
+  }
+  throw new Error("Datele se schimbă prea des; salvarea se reia.");
+}
+
+function accept(entry: Entry, file: string, text: string, rev: number, syncedSha: string): void {
+  writeLocal(file, text);
+  writeSide(entry.name, rev, syncedSha);
+  entry.reload?.();
+}
+
+function writeLocal(file: string, text: string): void {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, text, "utf8");
+}
+
+function readText(file: string): string | null {
+  try {
+    return fs.readFileSync(file, "utf8");
+  } catch {
+    return null;
+  }
+}
+
+function readSide(): Record<string, { rev: number; sha: string }> {
+  try {
+    return JSON.parse(fs.readFileSync(sideFile(), "utf8")) || {};
+  } catch {
+    return {};
+  }
+}
+
+function writeSide(name: string, rev: number, syncedSha: string): void {
+  writeLocal(sideFile(), JSON.stringify({ ...readSide(), [name]: { rev, sha: syncedSha } }));
+}
+
+// ── Unirea a două variante ──
+
+const TIME_KEYS = ["at", "timestamp", "createdAt", "startedAt", "receivedAt", "foundAt", "uploadedAt"];
+
+/** Unește două fișiere JSON: listele cu `id` se completează reciproc; unde diferă aceeași valoare, câștigă cea locală. */
+export function mergeJson(remote: string, local: string): string {
+  const [r, l] = [remote, local].map((text) => {
+    try {
+      return JSON.parse(text);
+    } catch {
+      return undefined; // fișier stricat: rămâne cealaltă variantă
+    }
+  });
+  if (l === undefined) return remote;
+  return r === undefined ? local : JSON.stringify(mergeValue(r, l));
+}
+
+function mergeValue(remote: any, local: any): any {
+  if (Array.isArray(remote) && Array.isArray(local)) {
+    const keyOf = (v: any) => (v && typeof v === "object" ? (v.id !== undefined ? `id:${v.id}` : JSON.stringify(v)) : JSON.stringify(v));
+    const have = new Set(local.map(keyOf));
+    const extra = remote.filter((v) => !have.has(keyOf(v)));
+    return extra.length ? sortLike(local.length > 1 ? local : remote, [...local, ...extra]) : local;
+  }
+  if (remote && local && typeof remote === "object" && typeof local === "object" && !Array.isArray(remote) && !Array.isArray(local)) {
+    const out: Record<string, any> = { ...remote };
+    for (const k of Object.keys(local)) out[k] = k in remote ? mergeValue(remote[k], local[k]) : local[k];
+    return out;
+  }
+  return local === undefined ? remote : local;
+}
+
+/** Păstrează ordinea după dată a listei (unele sunt cu cele noi primele, altele la final). */
+function sortLike(model: any[], list: any[]): any[] {
+  const key = TIME_KEYS.find((k) => list.every((v) => v && typeof v === "object" && v[k] !== undefined));
+  if (!key) return list;
+  const t = (v: any) => (typeof v[key] === "number" ? v[key] : Date.parse(v[key]) || 0);
+  const newestFirst = model.length > 1 && t(model[0]) > t(model[model.length - 1]);
+  return [...list].sort((a, b) => (newestFirst ? t(b) - t(a) : t(a) - t(b)));
+}
+
+// ── Firestore ──
+
+export function firestoreBackend(db: Firestore): DurableBackend {
+  const head = (id: string) => db.collection("server_state").doc(id);
+  const part = (id: string, i: number) => head(id).collection("parts").doc(String(i));
+
+  const readIn = async (tx: FirebaseFirestore.Transaction, id: string): Promise<{ remote: Remote | null; parts: number }> => {
+    const h = await tx.get(head(id));
+    if (!h.exists) return { remote: null, parts: 0 };
+    const { rev, parts } = h.data() as { rev: number; parts: number };
+    const docs = await tx.getAll(...Array.from({ length: parts }, (_, i) => part(id, i)));
+    const text = gunzipSync(Buffer.concat(docs.map((d) => d.get("data") as Buffer))).toString("utf8");
+    return { remote: { rev, text }, parts };
+  };
+
+  return {
+    read: (id) => db.runTransaction(async (tx) => (await readIn(tx, id)).remote, { readOnly: true }),
+    write: (id, text, expectedRev) =>
+      db.runTransaction(async (tx): Promise<WriteResult> => {
+        const h = await tx.get(head(id));
+        const currentRev = h.exists ? Number(h.get("rev")) : 0;
+        if (currentRev !== expectedRev) return { ok: false, remote: (await readIn(tx, id)).remote };
+        const packed = gzipSync(text);
+        const count = Math.ceil(packed.length / PART_BYTES);
+        if (count > MAX_PARTS) throw new Error(`${id}: datele depășesc limita de salvare (${Math.round(packed.length / 1e6)} MB).`);
+        for (let i = 0; i < count; i++) tx.set(part(id, i), { data: packed.subarray(i * PART_BYTES, (i + 1) * PART_BYTES) });
+        for (let i = count; i < Number(h.get("parts") || 0); i++) tx.delete(part(id, i));
+        tx.set(head(id), { rev: currentRev + 1, parts: count, updatedAt: new Date().toISOString() });
+        return { ok: true, rev: currentRev + 1 };
+      }),
+  };
+}

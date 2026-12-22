@@ -1,4 +1,3 @@
-import { prebuiltAppConfig } from "@mlc-ai/web-llm";
 import { WEBLLM_CONFIG } from "./webllm-config";
 import type { WebGPUHardwareReport, WebLLMMemorySnapshot } from "./llm-contract";
 
@@ -226,18 +225,10 @@ export async function probeWebGPUAndHardware(options?: {
     ? WEBLLM_CONFIG.modelFP16
     : WEBLLM_CONFIG.modelFP32;
 
-  const modelRecord = prebuiltAppConfig.model_list.find(
-    (record) => record.model_id === selectedModel
-  );
-  if (!modelRecord) {
-    incompatibilities.push(`Modelul ${selectedModel} lipsește din prebuiltAppConfig.`);
-  }
-
-  const estimatedVRAMMB =
-    modelRecord?.vram_required_MB ??
-    (shaderF16
-      ? WEBLLM_CONFIG.estimatedVRAMFP16MB
-      : WEBLLM_CONFIG.estimatedVRAMFP32MB);
+  // Existența modelului o verifică motorul la pornire; aici nu încărcăm biblioteca WebLLM doar pentru atât.
+  const estimatedVRAMMB = shaderF16
+    ? WEBLLM_CONFIG.estimatedVRAMFP16MB
+    : WEBLLM_CONFIG.estimatedVRAMFP32MB;
 
   if (env.deviceMemoryGB !== null) {
     if (env.deviceMemoryGB <= 2) {

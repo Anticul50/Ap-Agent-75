@@ -1,5 +1,5 @@
 import fs from "node:fs";
-import path from "node:path";
+import { durableFile } from "../lib/durable-data.server";
 import dns from "node:dns/promises";
 import net from "node:net";
 import { defaultBudgetGuard } from "../sdk/security-cost-guard";
@@ -66,8 +66,6 @@ interface PersistedConnectorPrefs {
   updatedAt: string;
 }
 
-const PREFS_DIR = path.resolve(process.cwd(), ".ap-agent-data");
-const PREFS_FILE = path.join(PREFS_DIR, "connector-universal-prefs.json");
 const FETCH_TIMEOUT_MS = 10_000;
 const USER_AGENT = "AURA-AP-Connector-Universal/1.0";
 
@@ -289,14 +287,16 @@ class APConnectorUniversalManager {
   private enabledMap: Partial<Record<ConnectorId, boolean>> = {};
   private lastTests = new Map<ConnectorId, ConnectorTestRecord>();
 
+  private readonly file = durableFile("connector-universal-prefs.json", { reload: () => this.loadPrefsSafe() });
+
   constructor() {
     this.loadPrefsSafe();
   }
 
   private loadPrefsSafe(): void {
     try {
-      if (fs.existsSync(PREFS_FILE)) {
-        const raw = JSON.parse(fs.readFileSync(PREFS_FILE, "utf8")) as PersistedConnectorPrefs;
+      if (fs.existsSync(this.file.path)) {
+        const raw = JSON.parse(fs.readFileSync(this.file.path, "utf8")) as PersistedConnectorPrefs;
         if (raw && typeof raw.enabledMap === "object" && raw.enabledMap) {
           this.enabledMap = raw.enabledMap;
         }
@@ -308,12 +308,11 @@ class APConnectorUniversalManager {
 
   private savePrefsSafe(): void {
     try {
-      fs.mkdirSync(PREFS_DIR, { recursive: true });
       const payload: PersistedConnectorPrefs = {
         enabledMap: this.enabledMap,
         updatedAt: new Date().toISOString(),
       };
-      fs.writeFileSync(PREFS_FILE, JSON.stringify(payload, null, 2), "utf8");
+      this.file.write(JSON.stringify(payload, null, 2));
     } catch {
       // Non-fatal: keep in-memory state if disk is read-only
     }

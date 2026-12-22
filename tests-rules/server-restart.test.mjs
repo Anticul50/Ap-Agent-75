@@ -1,0 +1,42 @@
+/** Proba de republicare: serverul pornit cu `npm start` salvează, e oprit ca pe Cloud Run (SIGTERM), discul se golește, repornește. */
+import test from "node:test";
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import fs from "node:fs";
+
+const PORT = 3977;
+const base = `http://127.0.0.1:${PORT}`;
+
+async function start() {
+  const child = spawn("npm", ["start"], { env: { ...process.env, PORT: String(PORT), AP_FIRESTORE_ADMIN: "1" }, stdio: ["ignore", "pipe", "pipe"] });
+  let log = "";
+  for (const s of [child.stdout, child.stderr]) s.on("data", (d) => (log += d));
+  for (let i = 0; i < 120; i++) {
+    if (await fetch(`${base}/api/health`).then((r) => r.ok, () => false)) return child;
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  child.kill("SIGKILL");
+  throw new Error(`Serverul n-a pornit:\n${log.slice(-3000)}`);
+}
+
+async function stop(child) {
+  const closed = new Promise((r) => child.on("close", r));
+  child.kill("SIGTERM"); // doar procesul principal, ca Cloud Run
+  await closed;
+  for (let i = 0; i < 40 && (await fetch(`${base}/api/health`).then(() => true, () => false)); i++) await new Promise((r) => setTimeout(r, 250));
+}
+
+test("datele supraviețuiesc unei republicări", { timeout: 180_000, skip: !process.env.CI && fs.existsSync(".ap-agent-data") ? "există date locale în .ap-agent-data" : false }, async () => {
+  let server = await start();
+  try {
+    const put = await fetch(`${base}/api/tenders/keywords`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ keywords: ["mobilier adaptat"] }) });
+    assert.equal(put.status, 200);
+    await stop(server); // imediat: salvarea trebuie terminată la oprire
+    fs.rmSync(".ap-agent-data", { recursive: true, force: true });
+    server = await start();
+    assert.equal((await (await fetch(`${base}/api/storage/status`)).json()).mode, "firebase");
+    assert.deepEqual((await (await fetch(`${base}/api/tenders`)).json()).keywords, ["mobilier adaptat"]);
+  } finally {
+    await stop(server).catch(() => {});
+  }
+});

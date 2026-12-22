@@ -64,10 +64,22 @@ export default defineConfig(() => {
         workbox: {
           maximumFileSizeToCacheInBytes: 12 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
-          globIgnores: ['**/webllm.worker*.js'],
+          // Bibliotecile grele nu se descarcă în avans pe telefon; intră în cache la prima folosire (mai jos).
+          globIgnores: ['**/webllm.worker*.js', '**/vendor-{webllm,tfjs,transformers,mediapipe,onnx-vad,ocr,docs-pdf}-*.js'],
           navigateFallback: '/index.html',
           navigateFallbackDenylist: [/^\/api\//],
           runtimeCaching: [
+            {
+              urlPattern: /\/assets\/(webllm\.worker|vendor-)[^/]*\.js$/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'ap-biblioteci',
+                expiration: {
+                  maxEntries: 20,
+                  maxAgeSeconds: 60 * 60 * 24 * 90,
+                },
+              },
+            },
             {
               urlPattern: /^\/api\/(library|laws)\/.*/i,
               handler: 'StaleWhileRevalidate',
@@ -116,6 +128,8 @@ export default defineConfig(() => {
       rollupOptions: {
         output: {
           manualChunks(id: string) {
+            // Înlocuitorul gol pentru modulele Node: singur, altfel trage după el TensorFlow (1 MB) la pornire.
+            if (id.includes('__vite-browser-external')) return 'node-stub';
             if (!id.includes('node_modules')) return undefined;
             if (/[\\/]node_modules[\\/](react|react-dom|scheduler)[\\/]/.test(id)) return 'vendor-react';
             if (/[\\/]node_modules[\\/](@firebase|firebase)[\\/]/.test(id)) return 'vendor-firebase';

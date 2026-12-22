@@ -6,29 +6,7 @@
  * Fără asta, la fiecare instanță nouă / publicare, totalul lunar pornea de la zero și limita se putea depăși.
  */
 import type { CostBudgetGuard, PersistedBudgetLedger } from "../sdk/security-cost-guard";
-
-type AdminDb = { doc(path: string): { get(): Promise<any>; set(data: any, opts?: any): Promise<any> } };
-
-let dbPromise: Promise<AdminDb | null> | null = null;
-
-async function adminDb(projectId?: string, databaseId?: string): Promise<AdminDb | null> {
-  if (!dbPromise) {
-    dbPromise = (async () => {
-      try {
-        // fără acreditări (dezvoltare locală, teste): nu încercăm
-        if (!process.env.K_SERVICE && !process.env.GOOGLE_APPLICATION_CREDENTIALS && !process.env.AP_FIRESTORE_ADMIN) return null;
-        const appMod: any = await import("firebase-admin/app");
-        const fsMod: any = await import("firebase-admin/firestore");
-        const app = appMod.getApps().length ? appMod.getApps()[0] : appMod.initializeApp(projectId ? { projectId } : undefined);
-        return (databaseId ? fsMod.getFirestore(app, databaseId) : fsMod.getFirestore(app)) as AdminDb;
-      } catch (e) {
-        console.warn("[Cost Guard] Firestore (admin) indisponibil; rămâne evidența pe disc.", (e as any)?.message || e);
-        return null;
-      }
-    })();
-  }
-  return dbPromise;
-}
+import { adminDb } from "./firestore-admin.server";
 
 export async function restoreLedger(guard: CostBudgetGuard, projectId?: string, databaseId?: string): Promise<boolean> {
   const db = await adminDb(projectId, databaseId);

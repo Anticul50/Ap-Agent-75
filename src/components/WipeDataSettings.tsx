@@ -42,7 +42,7 @@ export function WipeDataSettings() {
       <h3 className="font-semibold text-white">Șterge toate datele de pe acest dispozitiv</h3>
       <p className="text-xs text-purple-300/85">
         Șterge memoria agentului, conversațiile, task-urile, mementourile, financiarul, permisiunile, setările și notificările păstrate.
-        Modelul AI descărcat rămâne (îl ștergi din Setări → Asistent). Datele sincronizate în cloud rămân în contul tău.
+        Modelul AI descărcat rămâne (îl ștergi din Setări → Asistent). Datele sincronizate în cloud și datele serverului (WhatsApp, e-Factura, licitații) rămân.
       </p>
       {step === 0 ? (
         <button type="button" onClick={() => setStep(1)} className="min-h-[44px] px-4 rounded-xl border border-red-500/60 text-red-200 text-xs font-semibold self-start">

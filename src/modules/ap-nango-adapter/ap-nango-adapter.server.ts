@@ -1,7 +1,7 @@
 import fs from "node:fs";
-import path from "node:path";
 import crypto from "node:crypto";
 import { Nango } from "@nangohq/node";
+import { durableFile } from "../../lib/durable-data.server";
 import { defaultBudgetGuard } from "../../sdk/security-cost-guard";
 import {
   AP_NANGO_LICENSE_AUDIT,
@@ -19,8 +19,6 @@ interface PersistedNangoAdapterState {
   updatedAt: string;
 }
 
-const STATE_DIR = path.resolve(process.cwd(), ".ap-agent-data");
-const STATE_FILE = path.join(STATE_DIR, "ap-nango-adapter-state.json");
 const MAX_AUDIT_ENTRIES = 100;
 const DEFAULT_NANGO_HOST = "https://api.nango.dev";
 
@@ -113,14 +111,16 @@ export class APNangoAdapter {
     { state: NangoAdapterHealthState; testedAt: string; detail: string }
   >();
 
+  private readonly file = durableFile("ap-nango-adapter-state.json", { reload: () => this.loadStateSafe() });
+
   constructor() {
     this.loadStateSafe();
   }
 
   private loadStateSafe(): void {
     try {
-      if (fs.existsSync(STATE_FILE)) {
-        const parsed = JSON.parse(fs.readFileSync(STATE_FILE, "utf8")) as PersistedNangoAdapterState;
+      if (fs.existsSync(this.file.path)) {
+        const parsed = JSON.parse(fs.readFileSync(this.file.path, "utf8")) as PersistedNangoAdapterState;
         if (parsed?.permissions && typeof parsed.permissions === "object") {
           this.permissions = parsed.permissions;
         }
@@ -136,13 +136,12 @@ export class APNangoAdapter {
 
   private saveStateSafe(): void {
     try {
-      fs.mkdirSync(STATE_DIR, { recursive: true });
       const payload: PersistedNangoAdapterState = {
         permissions: this.permissions,
         auditLog: this.auditLog.slice(0, MAX_AUDIT_ENTRIES),
         updatedAt: new Date().toISOString(),
       };
-      fs.writeFileSync(STATE_FILE, JSON.stringify(payload, null, 2), "utf8");
+      this.file.write(JSON.stringify(payload, null, 2));
     } catch {
       // Non-fatal on read-only environments
     }

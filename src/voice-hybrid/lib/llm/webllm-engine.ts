@@ -1,11 +1,5 @@
-import {
-  CreateWebWorkerMLCEngine,
-  hasModelInCache,
-  prebuiltAppConfig,
-  type AppConfig,
-  type ChatCompletionMessageParam,
-  type MLCEngineInterface,
-} from "@mlc-ai/web-llm";
+// Doar tipuri: biblioteca (circa 6 MB) se descarcă abia când pornești modelul local.
+import type { AppConfig, ChatCompletionMessageParam, MLCEngineInterface } from "@mlc-ai/web-llm";
 
 import { globalStop } from "../global-stop";
 import { cognitiveEngine } from "../cognitive/cognitive-engine";
@@ -215,7 +209,9 @@ export class WebLLMEngine {
         }
 
         const model = report.selectedModel;
-        const appConfig = this.deps.appConfig ?? prebuiltAppConfig;
+        const webllm = await import("@mlc-ai/web-llm");
+        signal.throwIfAborted();
+        const appConfig = this.deps.appConfig ?? webllm.prebuiltAppConfig;
 
         const available = appConfig.model_list.some(
           (record) => record.model_id === model
@@ -224,7 +220,7 @@ export class WebLLMEngine {
           throw new Error(`Model absent din WebLLM: ${model}`);
         }
 
-        const checkCache = this.deps.hasModelInCache ?? hasModelInCache;
+        const checkCache = this.deps.hasModelInCache ?? webllm.hasModelInCache;
         const cached = await checkCache(model, appConfig);
         signal.throwIfAborted();
 
@@ -245,7 +241,7 @@ export class WebLLMEngine {
         const createEngineFn =
           this.deps.createEngine ??
           ((w, m, cfg, chatOpts) =>
-            CreateWebWorkerMLCEngine(w as Worker, m, cfg, chatOpts));
+            webllm.CreateWebWorkerMLCEngine(w as Worker, m, cfg, chatOpts));
 
         const engine = await createEngineFn(
           worker,

@@ -5,10 +5,9 @@
  */
 import crypto from "crypto";
 import fs from "fs";
-import path from "path";
+import { durableFile } from "./durable-data.server";
 
-const DATA_DIR = path.join(process.cwd(), ".ap-agent-data");
-const DB_FILE = path.join(DATA_DIR, "whatsapp_advanced.json");
+const file = durableFile("whatsapp_advanced.json", { reload: load });
 const WINDOW_MS = 24 * 3600_000;
 
 export interface WaContact {
@@ -42,23 +41,19 @@ interface AdvancedStore {
 }
 
 let store: AdvancedStore = { contacts: {}, messages: [], processedEvents: {} };
-try {
-  if (fs.existsSync(DB_FILE)) {
-    const raw = JSON.parse(fs.readFileSync(DB_FILE, "utf8"));
-    if (raw) {
-      store.contacts = raw.contacts || {};
-      store.messages = raw.messages || [];
-      store.processedEvents = raw.processedEvents || {};
-    }
+load();
+function load() {
+  try {
+    const raw = JSON.parse(fs.readFileSync(file.path, "utf8"));
+    if (raw) store = { contacts: raw.contacts || {}, messages: raw.messages || [], processedEvents: raw.processedEvents || {} };
+  } catch {
+    // prima pornire
   }
-} catch {
-  // fallback
 }
 
 function saveStore() {
   try {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-    fs.writeFileSync(DB_FILE, JSON.stringify(store, null, 2));
+    file.write(JSON.stringify(store, null, 2));
   } catch (e) {
     console.warn("WhatsApp Advanced Store save error:", e);
   }

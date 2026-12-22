@@ -12,19 +12,17 @@
  */
 
 import fs from "node:fs";
-import path from "node:path";
 import { Router } from "express";
 import * as Y from "yjs";
 import { LocalVectorIndex } from "../../lib/vector-index";
 import { sanitizeForAi } from "../../lib/privacy-filter";
 import { defaultBudgetGuard, guardUntrustedContent } from "../../sdk/security-cost-guard";
 import { AP_AFFINE_COMPONENT_AUDIT } from "./contracts";
+import { pkwFile } from "./pkw-file.server";
 import { parseWorkspaceVoiceCommand } from "./voice-command-engine";
 
 export const apKnowledgeWorkspaceRouter = Router();
 
-const DATA_DIR = path.resolve(process.cwd(), ".ap-agent-data");
-const SYNC_FILE = path.join(DATA_DIR, "ap-knowledge-workspace.yjs.json");
 const MAX_SYNC_BASE64_LEN = 2 * 1024 * 1024; // 2 MB defensive cap
 
 interface PersistedCrdtSyncFile {
@@ -36,8 +34,8 @@ interface PersistedCrdtSyncFile {
 
 function readPersistedCrdt(): PersistedCrdtSyncFile | null {
   try {
-    if (!fs.existsSync(SYNC_FILE)) return null;
-    const raw = fs.readFileSync(SYNC_FILE, "utf-8");
+    if (!fs.existsSync(pkwFile.path)) return null;
+    const raw = fs.readFileSync(pkwFile.path, "utf-8");
     const parsed = JSON.parse(raw) as PersistedCrdtSyncFile;
     if (typeof parsed?.stateBase64 !== "string") return null;
     return parsed;
@@ -47,8 +45,7 @@ function readPersistedCrdt(): PersistedCrdtSyncFile | null {
 }
 
 function writePersistedCrdt(record: PersistedCrdtSyncFile): void {
-  fs.mkdirSync(DATA_DIR, { recursive: true });
-  fs.writeFileSync(SYNC_FILE, JSON.stringify(record, null, 2), "utf-8");
+  pkwFile.write(JSON.stringify(record, null, 2));
 }
 
 function getCostGuardSummary() {

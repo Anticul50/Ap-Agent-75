@@ -18,7 +18,6 @@ import { readGoogleCache as readGoogleCacheSafe } from "./lib/google-workspace";
 import { createDraft, createEvent, findAndReadDrive, googleSnapshot, refreshGoogle, sendMail } from "./lib/google-workspace";
 import { GoogleSettings } from "./components/GoogleSettings";
 import { WhatsappSettings } from "./components/WhatsappSettings";
-import { IntegrationsHub } from "./components/IntegrationsHub";
 import { whatsappUrl, normalizePhone, refreshWaInbox, sendWhatsappBusiness, whatsappSnapshot } from "./lib/whatsapp";
 import { grantsLines, grantsSummary, isGranted, recordGrant, recordPermission, revokePermission } from "./lib/device-grants";
 import { VoiceDiagnostics } from "./components/VoiceDiagnostics";
@@ -36,16 +35,13 @@ import { ReflexStats } from "./components/ReflexStats";
 import { recordAnswer } from "./lib/reflex-stats";
 import { ServerSettings } from "./components/ServerSettings";
 import { WipeDataSettings } from "./components/WipeDataSettings";
+import { ServerDataStatus } from "./components/ServerDataStatus";
 import { phoneNotificationsSnapshot } from "./lib/phone-notifications";
 import { tendersSnapshot } from "./lib/tenders";
 import { startWork } from "./lib/work-client";
 import { DeviceGrantsSettings } from "./components/DeviceGrantsSettings";
 import { looksLikeStandingRule, ruleTextFrom } from "./sdk/correction-detect";
 import { getAmendments, logRefusalIfAny } from "./sdk/constitution-prefs";
-import { ModulesView } from "./components/ModulesView";
-import { CompanySearchPanel } from "./components/CompanySearchPanel";
-import { ApExecutiveDashboardView } from "./components/ApExecutiveDashboardView";
-import { ApAgentControlView } from "./components/ApAgentControlView";
 import {
   describeCompanySearch,
   OPEN_COMPANY_RESULTS_EVENT,
@@ -101,6 +97,11 @@ import type { GestureEvent } from "./lib/vision-local";
 import { OPEN_LIBRARY_EVENT } from "./lib/library-search";
 import { lazyView } from "./lib/lazy-view";
 // Ecranele mari se încarcă doar când le deschizi.
+const IntegrationsHub = lazyView<typeof import("./components/IntegrationsHub").IntegrationsHub>(() => import("./components/IntegrationsHub"), "IntegrationsHub");
+const CompanySearchPanel = lazyView<typeof import("./components/CompanySearchPanel").CompanySearchPanel>(() => import("./components/CompanySearchPanel"), "CompanySearchPanel");
+const ApExecutiveDashboardView = lazyView<typeof import("./components/ApExecutiveDashboardView").ApExecutiveDashboardView>(() => import("./components/ApExecutiveDashboardView"), "ApExecutiveDashboardView");
+const ApAgentControlView = lazyView<typeof import("./components/ApAgentControlView").ApAgentControlView>(() => import("./components/ApAgentControlView"), "ApAgentControlView");
+const ModulesView = lazyView<typeof import("./components/ModulesView").ModulesView>(() => import("./components/ModulesView"), "ModulesView");
 const AgentLibrary = lazyView<typeof import("./components/AgentLibrary").AgentLibrary>(() => import("./components/AgentLibrary"), "AgentLibrary");
 const AgentMemoryEngine = lazyView<typeof import("./components/AgentMemoryEngine").AgentMemoryEngine>(() => import("./components/AgentMemoryEngine"), "AgentMemoryEngine");
 const RoutinesRemindersView = lazyView<typeof import("./components/RoutinesRemindersView").RoutinesRemindersView>(() => import("./components/RoutinesRemindersView"), "RoutinesRemindersView");
@@ -4429,6 +4430,7 @@ export default function App() {
             {/* Privacy Filter Panel */}
             {settingsSection === "privacy" && <AccessKeySettings />}
             {settingsSection === "privacy" && <DeviceGrantsSettings />}
+            {settingsSection === "privacy" && <ServerDataStatus />}
             {settingsSection === "privacy" && <WipeDataSettings />}
 
             {settingsSection === "privacy" && (

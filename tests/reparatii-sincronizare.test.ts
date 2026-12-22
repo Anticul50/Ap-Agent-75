@@ -32,7 +32,7 @@ test("arhivele .tar.bz2 se desfac și fără programul bzip2 (ca în AI Studio)"
 test("Cost Guard și interfața folosesc aceeași bază Firestore", () => {
   assert.match(FIRESTORE_DATABASE_ID, /^ai-studio-/);
   const server = fs.readFileSync("server.ts", "utf8");
-  assert.equal(server.match(/projectId, FIRESTORE_DATABASE_ID\)/g)?.length, 2);
+  assert.equal(server.match(/projectId, FIRESTORE_DATABASE_ID\)/g)?.length, 3); // citire costuri, salvare costuri, datele serverului
 });
 
 test("webhook-ul WhatsApp respinge orice mesaj fără semnătură validă", () => {

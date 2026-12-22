@@ -9,12 +9,11 @@ import * as Y from "yjs";
 import { safeConnectorFetch } from "../../server/ap-connector-universal";
 import { defaultBudgetGuard } from "../../sdk/security-cost-guard";
 import type { WorkspaceDocument, WorkspaceTask } from "../ap-knowledge-workspace/contracts";
+import { durableFile } from "../../lib/durable-data.server";
+import { pkwFile } from "../ap-knowledge-workspace/pkw-file.server";
 import type { ParsedEfacturaRecord, VatVerificationResult } from "./contracts";
 import { parseRomanianFinancialText, parseUbl21Xml } from "./ubl-parser";
 
-const DATA_DIR = path.resolve(process.cwd(), ".ap-agent-data");
-const VAULT_FILE = path.join(DATA_DIR, "ap-efactura-vault.json");
-const PKW_YJS_FILE = path.join(DATA_DIR, "ap-knowledge-workspace.yjs.json");
 const MAX_VAULT_RECORDS = 100;
 
 function createId(prefix: string): string {
@@ -145,14 +144,16 @@ export async function extractTextFromPdfBuffer(pdfBuffer: Buffer): Promise<strin
 export class APEfacturaVault {
   private records: ParsedEfacturaRecord[] = [];
 
+  private readonly file = durableFile("ap-efactura-vault.json", { reload: () => this.load() });
+
   constructor() {
     this.load();
   }
 
   private load(): void {
     try {
-      if (fs.existsSync(VAULT_FILE)) {
-        const parsed = JSON.parse(fs.readFileSync(VAULT_FILE, "utf-8"));
+      if (fs.existsSync(this.file.path)) {
+        const parsed = JSON.parse(fs.readFileSync(this.file.path, "utf-8"));
         if (Array.isArray(parsed?.records)) {
           this.records = parsed.records.slice(0, MAX_VAULT_RECORDS);
         }
@@ -164,9 +165,7 @@ export class APEfacturaVault {
 
   private save(): void {
     try {
-      fs.mkdirSync(DATA_DIR, { recursive: true });
-      fs.writeFileSync(
-        VAULT_FILE,
+      this.file.write(
         JSON.stringify(
           {
             schemaVersion: "APS-EFACTURA-v1",
@@ -175,8 +174,7 @@ export class APEfacturaVault {
           },
           null,
           2
-        ),
-        "utf-8"
+        )
       );
     } catch {
       // Non-blocking
@@ -288,8 +286,8 @@ export class APEfacturaVault {
     const ydoc = new Y.Doc();
     let prevRevision = 0;
     try {
-      if (fs.existsSync(PKW_YJS_FILE)) {
-        const existing = JSON.parse(fs.readFileSync(PKW_YJS_FILE, "utf-8"));
+      if (fs.existsSync(pkwFile.path)) {
+        const existing = JSON.parse(fs.readFileSync(pkwFile.path, "utf-8"));
         prevRevision = Number(existing?.revision || 0);
         if (typeof existing?.stateBase64 === "string" && existing.stateBase64.length > 0) {
           Y.applyUpdate(ydoc, new Uint8Array(Buffer.from(existing.stateBase64, "base64")));
@@ -401,9 +399,7 @@ export class APEfacturaVault {
     const stateBase64 = Buffer.from(mergedBytes).toString("base64");
     ydoc.destroy();
 
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-    fs.writeFileSync(
-      PKW_YJS_FILE,
+    pkwFile.write(
       JSON.stringify(
         {
           schemaVersion: "APS-PKW-YJS-v1",
@@ -413,8 +409,7 @@ export class APEfacturaVault {
         },
         null,
         2
-      ),
-      "utf-8"
+      )
     );
 
     record.savedWorkspaceDocId = docId;

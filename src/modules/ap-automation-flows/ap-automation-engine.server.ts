@@ -10,7 +10,6 @@
  */
 
 import fs from "node:fs";
-import path from "node:path";
 import * as Y from "yjs";
 import { apConnectorUniversal, safeConnectorFetch, type ConnectorId } from "../../server/ap-connector-universal";
 import { apNangoAdapter } from "../ap-nango-adapter/ap-nango-adapter.server";
@@ -25,10 +24,9 @@ import type {
   FlowTriggerType,
 } from "./contracts";
 import type { WorkspaceDocument, WorkspaceTask } from "../ap-knowledge-workspace/contracts";
+import { durableFile } from "../../lib/durable-data.server";
+import { pkwFile } from "../ap-knowledge-workspace/pkw-file.server";
 
-const DATA_DIR = path.resolve(process.cwd(), ".ap-agent-data");
-const FLOWS_FILE = path.join(DATA_DIR, "ap-automation-flows.json");
-const PKW_YJS_FILE = path.join(DATA_DIR, "ap-knowledge-workspace.yjs.json");
 const MAX_STEPS_PER_FLOW = 10;
 const MAX_RUN_LOGS = 50;
 
@@ -241,8 +239,8 @@ function mutateSharedWorkspaceYjs(
   let prevRevision = 0;
 
   try {
-    if (fs.existsSync(PKW_YJS_FILE)) {
-      const existing = JSON.parse(fs.readFileSync(PKW_YJS_FILE, "utf-8"));
+    if (fs.existsSync(pkwFile.path)) {
+      const existing = JSON.parse(fs.readFileSync(pkwFile.path, "utf-8"));
       prevRevision = Number(existing?.revision || 0);
       if (typeof existing?.stateBase64 === "string" && existing.stateBase64.length > 0) {
         Y.applyUpdate(ydoc, new Uint8Array(Buffer.from(existing.stateBase64, "base64")));
@@ -265,9 +263,7 @@ function mutateSharedWorkspaceYjs(
   const stateBase64 = Buffer.from(mergedBytes).toString("base64");
   ydoc.destroy();
 
-  fs.mkdirSync(DATA_DIR, { recursive: true });
-  fs.writeFileSync(
-    PKW_YJS_FILE,
+  pkwFile.write(
     JSON.stringify(
       {
         schemaVersion: "APS-PKW-YJS-v1",
@@ -277,8 +273,7 @@ function mutateSharedWorkspaceYjs(
       },
       null,
       2
-    ),
-    "utf-8"
+    )
   );
 
   return createdId;
@@ -289,14 +284,16 @@ export class APAutomationFlowsEngine {
   private runs: AutomationFlowRunLog[] = [];
   private schedulerTimer: NodeJS.Timeout | null = null;
 
+  private readonly file = durableFile("ap-automation-flows.json", { reload: () => this.loadState() });
+
   constructor() {
     this.loadState();
   }
 
   private loadState(): void {
     try {
-      if (fs.existsSync(FLOWS_FILE)) {
-        const parsed = JSON.parse(fs.readFileSync(FLOWS_FILE, "utf-8")) as Partial<PersistedFlowsState>;
+      if (fs.existsSync(this.file.path)) {
+        const parsed = JSON.parse(fs.readFileSync(this.file.path, "utf-8")) as Partial<PersistedFlowsState>;
         if (Array.isArray(parsed.flows) && parsed.flows.length > 0) {
           this.flows = parsed.flows;
           this.runs = Array.isArray(parsed.runs) ? parsed.runs.slice(0, MAX_RUN_LOGS) : [];
@@ -312,13 +309,12 @@ export class APAutomationFlowsEngine {
 
   private saveState(): void {
     try {
-      fs.mkdirSync(DATA_DIR, { recursive: true });
       const payload: PersistedFlowsState = {
         schemaVersion: "APS-FLOWS-v1",
         flows: this.flows,
         runs: this.runs.slice(0, MAX_RUN_LOGS),
       };
-      fs.writeFileSync(FLOWS_FILE, JSON.stringify(payload, null, 2), "utf-8");
+      this.file.write(JSON.stringify(payload, null, 2));
     } catch {
       // Non-blocking persistence failure
     }
