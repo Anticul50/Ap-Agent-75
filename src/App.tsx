@@ -36,6 +36,7 @@ import { recordAnswer } from "./lib/reflex-stats";
 import { ServerSettings } from "./components/ServerSettings";
 import { WipeDataSettings } from "./components/WipeDataSettings";
 import { ServerDataStatus } from "./components/ServerDataStatus";
+import { AiModelsStatus } from "./components/AiModelsStatus";
 import { phoneNotificationsSnapshot } from "./lib/phone-notifications";
 import { tendersSnapshot } from "./lib/tenders";
 import { startWork } from "./lib/work-client";
@@ -561,7 +562,6 @@ export default function App() {
     return [];
   });
   const [memoryActive, setMemoryActive] = useState(true);
-  const [aiProvider, setAiProvider] = useState("Gemini 4 Hydrogen (Server-side)");
 
   // Journal State
   const [journalLogs, setJournalLogs] = useState<JournalEntry[]>(() => {
@@ -3876,26 +3876,12 @@ export default function App() {
           <div className="flex-1 w-full flex flex-col gap-6 py-4 max-w-2xl mx-auto">
             <div className="flex items-center justify-between border-b border-purple-900/30 pb-3">
               <div>
-                <h2 className="text-xl font-bold text-white">Furnizori AI & Matrice Neurală</h2>
-                <p className="text-xs text-purple-300/70">Configurare motoare generative și sinteză vocală</p>
+                <h2 className="text-xl font-bold text-white">Modele AI</h2>
+                <p className="text-xs text-purple-300/70">Ce model răspunde în fiecare situație</p>
               </div>
               <button onClick={() => setActiveView("home")} className="text-xs text-purple-400 hover:text-white">Înapoi</button>
             </div>
-            <div className="bg-[#120f24] border border-purple-900/40 p-6 rounded-2xl flex flex-col gap-4">
-              <div className="flex flex-col gap-1.5">
-                <label className="text-xs font-semibold text-purple-200">Motor AI Principal</label>
-                <select aria-label="Furnizorul AI" value={aiProvider} onChange={(e) => setAiProvider(e.target.value)} className="bg-[#1a1533] border border-purple-900/60 rounded-xl px-4 py-2.5 text-sm text-white">
-                  <option>Gemini 4 Hydrogen (Server-side)</option>
-                  <option>Gemini 3.5 Transcribe + Gemini 3.8 TTS</option>
-                </select>
-              </div>
-              <button
-                onClick={() => setActiveView("home")}
-                className="py-3 bg-gradient-to-r from-purple-600 to-indigo-600 text-white font-semibold rounded-xl shadow-lg"
-              >
-                Salvează setări model
-              </button>
-            </div>
+            <AiModelsStatus />
           </div>
         )}
 

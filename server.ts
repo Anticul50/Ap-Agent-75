@@ -303,9 +303,12 @@ const v1betaAi = new GoogleGenAI({
 });
 const ttsAi = v1betaAi;
 
+/** Singurul model Gemini pentru text: internet, documente și rezervă pentru Groq. Conversația vocală e separat, pe Gemini Live. */
+const GEMINI_TEXT_MODEL = "gemini-3.5-flash-lite";
+
 const geminiRouterAdapter: LlmProviderAdapter = {
   id: "gemini",
-  label: "Google Gemini (Server-side)",
+  label: "Gemini 3.5 Flash-Lite",
   isLocal: false,
   // Costul real se contorizează în generateWithTextFallback (tokeni din usageMetadata × prețul din pricing.config).
   costPer1MTokensEur: 0,
@@ -320,12 +323,12 @@ const geminiRouterAdapter: LlmProviderAdapter = {
     if (req.responseFormat === "json") cfg.responseMimeType = "application/json";
     if (req.jsonSchema) cfg.responseSchema = req.jsonSchema;
 
-    const resp = await generateWithTextFallback({ contents, config: cfg });
+    const resp = await generateWithTextFallback({ contents, config: cfg, timeoutMs: req.timeoutMs });
     const text = (resp.text || "").trim();
     if (!text) throw new Error("Gemini a returnat un răspuns gol.");
     return {
       text,
-      model: "gemini-4-hydrogen",
+      model: GEMINI_TEXT_MODEL,
     };
   },
 };
@@ -902,7 +905,6 @@ function cleanErrorMessage(err: any): string {
   return raw || "Eroare temporară de comunicare.";
 }
 
-const textModelCooldownUntil = new Map<string, number>();
 
 async function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | null = null;
@@ -980,92 +982,38 @@ async function embedTextCached(text: string, taskId: string): Promise<number[]> 
 async function generateWithTextFallback({
   contents,
   config = {},
+  timeoutMs = 18000,
 }: {
   contents: any;
   config?: Record<string, any>;
+  timeoutMs?: number;
 }) {
-  assertAiBudget(0.01, "text"); // AP Cost Guard: apelantul cade pe rezervă/local la limită
-  const models = ["gemini-4-hydrogen", "gemini-3.5-flash-lite"];
-  const now = Date.now();
-  let lastError: any = null;
-
-  const stripGoogleSearch = (cfg: Record<string, any>): Record<string, any> | null => {
-    if (!Array.isArray(cfg.tools)) return null;
-    const filtered = cfg.tools.filter((t: any) => !t?.googleSearch);
-    if (filtered.length === cfg.tools.length) return null;
-    const next: Record<string, any> = { ...cfg };
-    if (filtered.length > 0) next.tools = filtered;
-    else delete next.tools;
-    delete next.toolConfig;
-    return next;
+  // Flash-Lite rămâne pe gândirea lui implicită (minimă): gândirea se plătește ca ieșire.
+  const { thinkingConfig: _ignored, ...finalConfig } = config;
+  const call = async (cfg: Record<string, any>, ms: number) => {
+    assertAiBudget(0.01, "text"); // AP Cost Guard, și la reluare: apelantul cade pe rezervă/local la limită
+    const resp = await withTimeout(ai.models.generateContent({ model: GEMINI_TEXT_MODEL, contents, config: cfg }), ms, GEMINI_TEXT_MODEL);
+    trackAi(GEMINI_TEXT_MODEL, geminiUsage(resp), "text");
+    return resp;
   };
 
-  for (const model of models) {
-    const cooldown = textModelCooldownUntil.get(model) ?? 0;
-    if (cooldown > now) continue;
+  try {
+    return await call(finalConfig, timeoutMs);
+  } catch (err: any) {
+    const msg = String(err?.message || "");
+    console.warn(`Model ${GEMINI_TEXT_MODEL} a întâmpinat o eroare:`, msg);
 
-    const finalConfig: Record<string, any> = { ...config };
-    if (model.startsWith("gemini-4-")) {
-      finalConfig.thinkingConfig = {
-        thinkingLevel: ThinkingLevel.LOW,
-      };
-    } else {
-      delete finalConfig.thinkingConfig;
+    // Cota căutării Google e separată: la 429 reluăm fără căutare.
+    if (err?.status === 429 || msg.includes("429") || msg.includes("RESOURCE_EXHAUSTED")) {
+      const tools = Array.isArray(finalConfig.tools) ? finalConfig.tools : [];
+      const kept = tools.filter((t: any) => !t?.googleSearch);
+      if (kept.length === tools.length) throw err;
+      const { tools: _tools, toolConfig: _toolConfig, ...rest } = finalConfig;
+      return call(kept.length ? { ...rest, tools: kept } : rest, 15000);
     }
-
-    const timeoutMs = model === "gemini-4-hydrogen" ? 8000 : 18000;
-
-    try {
-      const resp = await withTimeout(
-        ai.models.generateContent({
-          model,
-          contents,
-          config: finalConfig,
-        }),
-        timeoutMs,
-        model
-      );
-      trackAi(model, geminiUsage(resp), "text");
-      return resp;
-    } catch (err: any) {
-      lastError = err;
-      const msg = String(err?.message || "");
-      const status = err?.status;
-      console.warn(`Model ${model} a întâmpinat o eroare:`, msg);
-
-      // If Google Search grounding triggered 429 quota error, immediately retry without googleSearch
-      if (status === 429 || msg.includes("429") || msg.includes("RESOURCE_EXHAUSTED")) {
-        const withoutSearch = stripGoogleSearch(finalConfig);
-        if (withoutSearch) {
-          try {
-            const resp = await withTimeout(
-              ai.models.generateContent({
-                model,
-                contents,
-                config: withoutSearch,
-              }),
-              15000,
-              `${model}-no-search`
-            );
-            trackAi(model, geminiUsage(resp), "text");
-            return resp;
-          } catch (retryErr: any) {
-            lastError = retryErr;
-            console.warn(`Retry fără googleSearch pe ${model} eșuat:`, retryErr?.message || retryErr);
-          }
-        }
-      }
-
-      const cooldownMs =
-        status === 503 || msg.includes("503") || msg.includes("timeout")
-          ? 3 * 60 * 1000
-          : 60 * 1000;
-      textModelCooldownUntil.set(model, Date.now() + cooldownMs);
-      console.warn(`Trec de la modelul ${model} la următorul model lingvistic.`);
-    }
+    if (err?.status === 503 || msg.includes("503")) return call(finalConfig, timeoutMs);
+    throw err;
   }
-
-  throw lastError || new Error("Modelele AI nu sunt disponibile momentan.");
 }
 
 function normalizeAuditType(raw?: string): AuditType {
@@ -1585,7 +1533,6 @@ async function runAgentTurnOnce({
         systemInstruction:
           dynamicInstruction +
           "\n\n[Mod Conversație Vocală Directă]: Răspunde ca un partener viu, inteligent, cald și empatic în 1–3 propoziții armonioase pregătite pentru ascultat. Nu cere mecanic comenzi, ordine sau task-uri; conversează fluid și deschis. Dacă utilizatorul cere explicit o acțiune sau împărtășește ceva de reținut, include acțiunea în 'actions'.",
-        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
         responseMimeType: "application/json",
         responseSchema: AGENT_RESPONSE_SCHEMA,
       },
@@ -2003,33 +1950,33 @@ function saveWorkJobs() {
   }, 500);
 }
 
-/** Modelul pentru lucrul atent: același Gemini, dar cu gândire profundă și timp mai lung. */
+/**
+ * Textul fără unelte (sarcini lungi, comenzi, audit): Groq întâi, Flash-Lite doar dacă Groq lipsește sau nu răspunde.
+ * Căutarea pe internet merge direct pe Flash-Lite, fiindcă Groq nu are căutare Google.
+ */
 async function deepLlm(prompt: string, opts: LlmOptions = {}): Promise<{ text: string; sources?: WorkSource[] }> {
-  if (!process.env.GEMINI_API_KEY) throw new Error("Lipsește GEMINI_API_KEY.");
-  const guard = defaultBudgetGuard.canSpend(0.05);
-  if (!guard.allowed) throw new Error("S-a atins limita de cost stabilită.");
-  const config: Record<string, any> = {};
-  if (opts.system) config.systemInstruction = opts.system;
-  if (opts.json) config.responseMimeType = "application/json";
-  if (opts.search) config.tools = [{ googleSearch: {} }];
-  let lastErr: any = null;
-  for (const model of ["gemini-4-hydrogen", "gemini-3.5-flash-lite"]) {
-    const cfg = { ...config, ...(model.startsWith("gemini-4-") ? { thinkingConfig: { thinkingLevel: ThinkingLevel.HIGH } } : {}) };
-    try {
-      const resp: any = await withTimeout(ai.models.generateContent({ model, contents: prompt, config: cfg }), opts.timeoutMs || 90000, `deep-${model}`);
-      trackAi(model, geminiUsage(resp), "text");
-      const sources: WorkSource[] = [];
-      for (const ch of resp.candidates?.[0]?.groundingMetadata?.groundingChunks || []) {
-        if (ch?.web?.uri) sources.push({ title: ch.web.title || ch.web.uri, url: ch.web.uri });
-      }
-      const text = String(resp.text || "").trim();
-      if (!text) throw new Error("Răspuns gol.");
-      return { text, sources };
-    } catch (e) {
-      lastErr = e;
+  if (opts.search) {
+    const config: Record<string, any> = { tools: [{ googleSearch: {} }] };
+    if (opts.system) config.systemInstruction = opts.system;
+    const resp: any = await generateWithTextFallback({ contents: prompt, config, timeoutMs: opts.timeoutMs || 90000 });
+    const sources: WorkSource[] = [];
+    for (const ch of resp.candidates?.[0]?.groundingMetadata?.groundingChunks || []) {
+      if (ch?.web?.uri) sources.push({ title: ch.web.title || ch.web.uri, url: ch.web.uri });
     }
+    const text = String(resp.text || "").trim();
+    if (!text) throw new Error("Răspuns gol.");
+    return { text, sources };
   }
-  throw lastErr || new Error("Niciun model nu a răspuns.");
+  const out = await hybridRouter.generate({
+    messages: [{ role: "user", content: prompt }],
+    systemInstruction: opts.system,
+    responseFormat: opts.json ? "json" : "text",
+    maxTokens: 6000,
+    refuseTruncated: true,
+    timeoutMs: opts.timeoutMs || 90000,
+  });
+  if (out.degraded) throw new Error(out.warnings.join(" ") || "Niciun model nu a răspuns.");
+  return { text: out.text };
 }
 
 async function deepReadUrl(url: string): Promise<{ title: string; text: string }> {
@@ -2309,18 +2256,15 @@ app.post("/api/command", async (req, res) => {
       return res.status(400).json({ error: "Transcripția este lipsă." });
     }
 
-    const response = await generateWithTextFallback({
-      contents: `Analizează următoarea comandă vocală și extrage intenția și datele structurate în format JSON: "${sanitizeForAi(transcript).sanitizedText}"
+    const response = await deepLlm(`Analizează următoarea comandă vocală și extrage intenția și datele structurate în format JSON: "${sanitizeForAi(transcript).sanitizedText}"
       Returnează un obiect JSON cu:
       - action: "add_task" | "add_note" | "search" | "chat" | "reminder" | "weather"
       - title: titlul sau conținutul principal extras
       - category: "Muncă" | "Personal" | "Sănătate" | "General"
       - priority: "ridicată" | "medie" | "scăzută"
       - reply: un răspuns scurt pe care asistentul să îl rostească`,
-      config: {
-        responseMimeType: "application/json",
-      },
-    });
+      { json: true, timeoutMs: 18000 }
+    );
 
     let result = {};
     try {
@@ -3269,7 +3213,7 @@ app.post("/api/scan-document", async (req, res) => {
 
     assertAiBudget(0.03, "ocr");
     const response = await ai.models.generateContent({
-      model: "gemini-4-hydrogen",
+      model: GEMINI_TEXT_MODEL,
       contents: {
         parts: [
           {
@@ -3309,7 +3253,7 @@ Nu inventa date care nu apar în imagine.`,
         },
       },
     });
-    trackAi("gemini-4-hydrogen", geminiUsage(response), "ocr");
+    trackAi(GEMINI_TEXT_MODEL, geminiUsage(response), "ocr");
 
     const parsed = JSON.parse(response.text || "{}");
     const cleanCuiDigits = typeof parsed.cui === "string"
@@ -3348,12 +3292,12 @@ app.post("/api/audit", async (req, res) => {
 
     const evidence = await gatherAuditEvidence({ target, auditType, focus, websiteUrl });
 
-    if (!process.env.GEMINI_API_KEY) {
+    if (!process.env.GEMINI_API_KEY && !groqReady) {
       return res.json({ ok: true, evidence });
     }
 
-    const synth = await generateWithTextFallback({
-      contents: `Ești un Director Operațional și Auditor Executive. Pe baza dovezilor reale de mai jos, întocmește un audit critic și pragmatic de tip "${auditType}" pentru "${target}".
+    const synth = await deepLlm(
+      `Ești un Director Operațional și Auditor Executive. Pe baza dovezilor reale de mai jos, întocmește un audit critic și pragmatic de tip "${auditType}" pentru "${target}".
 Evidențiază:
 1. Fapte verificate vs. zone neacoperite
 2. Riscuri operaționale / financiare / de conformitate
@@ -3361,10 +3305,8 @@ Evidențiază:
 
 Dovezi:
 ${JSON.stringify(evidence).slice(0, 14000)}`,
-      config: {
-        systemInstruction: getSystemInstruction("AP Agent"),
-      },
-    });
+      { system: getSystemInstruction("AP Agent"), timeoutMs: 60000 }
+    );
 
     res.json({
       ok: true,

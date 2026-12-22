@@ -982,7 +982,7 @@ export async function ingestUploadedFile({
     };
 
     // Attach document binary (PDF, DOCX, XLSX, PPTX, etc.) with its standard MIME type
-    // via inlineData (<= 10MB) or Gemini Files API (> 10MB) so gemini-4-hydrogen can summarize key points,
+    // via inlineData (<= 10MB) or Gemini Files API (> 10MB) so Gemini can summarize key points,
     // extract structured tables and fields, and answer grounded questions.
     const standardDocMime =
       STANDARD_DOCUMENT_MIMES[sig.detectedFormat] ||

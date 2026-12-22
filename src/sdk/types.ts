@@ -18,6 +18,9 @@ export interface LlmGenerateRequest {
   systemInstruction?: string;
   temperature?: number;
   maxTokens?: number;
+  /** Un răspuns tăiat la limita de lungime e refuzat, iar cererea trece la următorul model. */
+  refuseTruncated?: boolean;
+  timeoutMs?: number;
   responseFormat?: "text" | "json";
   jsonSchema?: Record<string, unknown>;
   preferLocal?: boolean;

@@ -12,16 +12,11 @@ export interface ModelPricing {
 export const USD_TO_EUR_RATE = 0.92;
 
 export const MODEL_PRICING: Record<string, ModelPricing> = {
-  "gemini-4-hydrogen": {
-    inputTextUsdPer1M: 1.50,
-    outputTextUsdPer1M: 7.50,
-    inputAudioUsdPer1M: null, // DE COMPLETAT
-    outputAudioUsdPer1M: null, // DE COMPLETAT
-  },
+  // Verificat pe 23.12.2026 (intrarea: pagina modelului, deepmind.google; ieșirea: artificialanalysis.ai, după API-ul Google).
   "gemini-3.5-flash-lite": {
-    inputTextUsdPer1M: null, // DE COMPLETAT (prețul nu a fost verificat la sursă)
-    outputTextUsdPer1M: null, // DE COMPLETAT
-    inputAudioUsdPer1M: null, // DE COMPLETAT
+    inputTextUsdPer1M: 0.30,
+    outputTextUsdPer1M: 2.50,
+    inputAudioUsdPer1M: 0.30,
     outputAudioUsdPer1M: null, // DE COMPLETAT
   },
   "gemini-4-live": {

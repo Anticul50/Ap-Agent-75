@@ -117,7 +117,7 @@ test("AP Security & Cost Guard: neutralizes prompt injection, enforces EUR ceili
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "ap-budget-test-"));
   const ledgerPath = path.join(tmpDir, "ledger.json");
   const b1 = new CostBudgetGuard({ ledgerFilePath: ledgerPath });
-  b1.recordUsage({ model: "gemini-4-hydrogen", tokensIn: 500, tokensOut: 500 });
+  b1.recordUsage({ model: "gemini-3.5-flash-lite", tokensIn: 500, tokensOut: 500 });
   const b2 = new CostBudgetGuard({ ledgerFilePath: ledgerPath });
   assert.equal(b2.getSnapshot().totalCalls, 1);
 });

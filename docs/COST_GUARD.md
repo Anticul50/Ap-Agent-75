@@ -11,11 +11,11 @@ Testul `tests/server-guards.test.ts` pică dacă apare un apel nou fără verifi
 
 | Funcție / rută | Model | Verificare înainte | La limită |
 |---|---|---|---|
-| Chat / voce (`runAgentTurn`, `generateWithTextFallback`) | gemini-4-hydrogen → gemini-3.5-flash-lite | da (rută + helper) | Groq/OpenRouter (dacă există) → răspuns local onest / modelul de pe telefon |
-| Lucru în fundal (`deepLlm`) | gemini-4-hydrogen (gândire mare, căutare) | da | eroare clară „limita de cost” |
+| Chat / voce (`runAgentTurn`, `generateWithTextFallback`) | Groq → gemini-3.5-flash-lite (direct Flash-Lite pentru internet și atașamente) | da (rută + helper) | Groq/OpenRouter (dacă există) → răspuns local onest / modelul de pe telefon |
+| Lucru în fundal (`deepLlm`) | Groq → gemini-3.5-flash-lite; căutarea pe gemini-3.5-flash-lite | da | eroare clară „limita de cost” |
 | Citire PDF în lucru (`deepReadUrl`) | gemini-3.5-flash-lite | **da (adăugat în audit)** | pagina e sărită |
 | PDF din Drive (`/api/extract-file`) | gemini-3.5-flash-lite | **da (adăugat)** | eroare clară |
-| OCR (`/api/scan-document`) | gemini-4-hydrogen | **da (adăugat)** | eroare clară |
+| OCR (`/api/scan-document`) | gemini-3.5-flash-lite | **da (adăugat)** | eroare clară |
 | Transcriere (`geminiTranscribe`) | gemini-3.5-transcribe | **da (adăugat)** | recunoașterea locală (telefon / Whisper) |
 | Voce citită (`synthesizeSpeechWav`) | gemini-3.8-(flash-lite-)tts | **da (adăugat)** | vocea locală Piper „Mihai” / vocea telefonului |
 | Embedding (`embedTextCached`, `/api/embeddings/embed`) | gemini-embedding-2 | **da (adăugat)** | memoria după sens locală (MiniLM) |

@@ -151,7 +151,7 @@ export class OpenAiCompatibleAdapter implements LlmProviderAdapter {
       method: "POST",
       headers,
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(this.isLocal ? 20_000 : 18_000),
+      signal: AbortSignal.timeout(req.timeoutMs ?? (this.isLocal ? 20_000 : 18_000)),
     });
 
     if (!res.ok) {
@@ -167,6 +167,9 @@ export class OpenAiCompatibleAdapter implements LlmProviderAdapter {
     const text = String(json?.choices?.[0]?.message?.content || "").trim();
     if (!text) {
       throw new Error(`Provider ${this.label} a returnat un răspuns gol.`);
+    }
+    if (req.refuseTruncated && json?.choices?.[0]?.finish_reason === "length") {
+      throw new Error(`Provider ${this.label} a tăiat răspunsul la limita de lungime.`);
     }
 
     return {
@@ -314,7 +317,7 @@ export class HybridModelRouter {
         {
           circuitName: `provider:${adapter.id}`,
           maxRetries: adapter.id === "local-deterministic" ? 0 : 1,
-          timeoutMs: adapter.isLocal ? 20_000 : 18_000,
+          timeoutMs: req.timeoutMs ?? (adapter.isLocal ? 20_000 : 18_000),
         },
         this.circuits
       );

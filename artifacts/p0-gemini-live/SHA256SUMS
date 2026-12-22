@@ -1,5 +1,5 @@
 0c62ba35e6365af91f8e8679a6d0ea778f6ac137596f75c3180a3125849678da  src/lib/live-client.ts
-bdecb4c96975e3a656589e5687d331c8bea12fe24d7018a74c7acf92a222b364  server.ts
+3329692c553d2524e4a357d24e1530e126af1355277d6d360800dd9fce17bc78  server.ts
 c311f8f6c3351729244abfcd5327ff5dda6da0da093eeb8f3e79d95a8e11bbe2  src/hooks/use-gemini-live.ts
 3c08d51aa316ccb6889b75a820b260fd717161e9d4a7c938daca4627ee023fa3  src/sdk/duplex-audio-gate.ts
 89a17a01aebcdda937b662c397b37bd70a3d2de5500a1775f1350aa0da71eafd  src/components/LiveVoiceModal.tsx
@@ -8,4 +8,4 @@ c311f8f6c3351729244abfcd5327ff5dda6da0da093eeb8f3e79d95a8e11bbe2  src/hooks/use-
 20dc4338abf032691881f118b96638a631b1ef92548126fca4a8a08273baf8ff  src/lib/server-base.ts
 cf17d8144718586c6922837a4c171f099aa498c7d5ac36dd724f0b89e68e482e  src/voice-hybrid/voice-mode.ts
 21503638dc8ffc1d06bfeebd41fa97b8b106a3b2d439197d5650318b243bc48d  src/voice-hybrid/config.ts
-52afa6f20d9aa5f28d6e8cfbf878761c4a6a7aaa1982181e288130f043d8d313  src/App.tsx
+cf96c83659fee43ab0c92d9ad5ee20d86b3ebdb62f27d8d132b594372109ca6a  src/App.tsx
