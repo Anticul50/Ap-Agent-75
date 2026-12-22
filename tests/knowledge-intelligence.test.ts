@@ -201,7 +201,8 @@ describe("AP Knowledge Intelligence Engine (60 subsisteme, APS-KNOW-v1)", () => 
     assert.equal(importKnowledgeJsonLd(jsonld).length, 3);
 
     const vault = await exportEncryptedKnowledgeVault(ks.slice(0, 2), "cheie-know-2026");
-    assert.ok(!vault.includes("448"));
+    // Câmpuri întregi: un număr scurt poate apărea din întâmplare în textul criptat.
+    for (const k of ks.slice(0, 2)) for (const plain of [k.statement, k.concept]) assert.ok(!vault.includes(plain));
     const restored = await importEncryptedKnowledgeVault(vault, "cheie-know-2026");
     assert.equal(restored.length, 2);
 

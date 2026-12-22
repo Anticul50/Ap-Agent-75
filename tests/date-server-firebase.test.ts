@@ -4,6 +4,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import type { AddressInfo } from "node:net";
+import express from "express";
 import * as Y from "yjs";
 
 const home = process.cwd();
@@ -90,6 +92,27 @@ test("când Firebase nu merge, datele rămân pe disc, eroarea se vede, iar salv
   await d.flushDurableData();
   assert.equal(cloud.docs.get("d")?.text, '{"n":1}');
   assert.equal(d.durableStatus().mode, "firebase");
+});
+
+test("răspunsul la o cerere care schimbă date pleacă după ce ele sunt în Firebase", async () => {
+  const d = await load();
+  const cloud = memoryCloud();
+  const file = d.durableFile("e.json");
+  await d.startDurableData(cloud);
+  const app = express();
+  app.use(d.saveBeforeResponse);
+  app.post("/schimba", (_req, res) => {
+    file.write('{"nou":true}');
+    res.json({ ok: true });
+  });
+  const server = app.listen(0);
+  try {
+    const r = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/schimba`, { method: "POST" });
+    assert.deepEqual(await r.json(), { ok: true });
+    assert.equal(cloud.docs.get("e")?.text, '{"nou":true}');
+  } finally {
+    server.close();
+  }
 });
 
 test("un fișier stricat pe disc nu șterge varianta bună din cloud", async () => {

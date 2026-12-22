@@ -63,7 +63,7 @@ import { gatherAuditEvidence, scrapeWebDeep, type AuditType } from "./src/lib/au
 import { searchCompanies } from "./src/lib/company-search.server";
 import { FIRESTORE_DATABASE_ID } from "./src/lib/firestore-database-id";
 import { adminDb } from "./src/lib/firestore-admin.server";
-import { durableFile, durableStatus, firestoreBackend, flushDurableData, startDurableData } from "./src/lib/durable-data.server";
+import { durableFile, durableStatus, firestoreBackend, flushDurableData, saveBeforeResponse, startDurableData } from "./src/lib/durable-data.server";
 import { ecosystemIntegrationsRouter } from "./src/server/ecosystem-integrations-router";
 import { searchScientificSources } from "./src/lib/scientific-knowledge.server";
 import { analyzeSourceFileAst, inspectWorkspaceRepository } from "./src/lib/repository-knowledge.server";
@@ -148,6 +148,7 @@ app.use((req, res, next) => {
   next();
 });
 app.use(compression());
+app.use(saveBeforeResponse);
 app.use(accessGuard);
 app.get("/api/health", (_req, res) => res.json({ ok: true }));
 app.get("/api/storage/status", (_req, res) => res.json(durableStatus()));

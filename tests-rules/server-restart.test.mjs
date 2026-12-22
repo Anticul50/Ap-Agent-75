@@ -1,4 +1,4 @@
-/** Proba de republicare: serverul pornit cu `npm start` salvează, e oprit ca pe Cloud Run (SIGTERM), discul se golește, repornește. */
+/** Proba de republicare: serverul pornit cu `npm start` salvează, se oprește, discul se golește, repornește. */
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -34,6 +34,9 @@ async function stop(child) {
   const ended = await Promise.race([closed.then(() => true), new Promise((r) => setTimeout(r, 10_000, false))]);
   killAll(child);
   assert.ok(ended, "Serverul nu s-a oprit în 10 s după SIGTERM.");
+}
+
+async function gone() {
   for (let i = 0; i < 40 && (await fetch(`${base}/api/health`).then(() => true, () => false)); i++) await new Promise((r) => setTimeout(r, 250));
 }
 
@@ -42,11 +45,13 @@ test("datele supraviețuiesc unei republicări", { timeout: 180_000, skip: !proc
   try {
     const put = await fetch(`${base}/api/tenders/keywords`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ keywords: ["mobilier adaptat"] }) });
     assert.equal(put.status, 200);
-    await stop(server); // imediat: salvarea trebuie terminată la oprire
+    killAll(server); // cădere bruscă imediat după răspuns: datele trebuie să fie deja în Firebase
+    await gone();
     fs.rmSync(".ap-agent-data", { recursive: true, force: true });
     server = await start();
     assert.equal((await (await fetch(`${base}/api/storage/status`)).json()).mode, "firebase");
     assert.deepEqual((await (await fetch(`${base}/api/tenders`)).json()).keywords, ["mobilier adaptat"]);
+    await stop(server); // oprirea obișnuită de pe Cloud Run
   } finally {
     killAll(server);
   }

@@ -12,6 +12,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
+import type { NextFunction, Request, Response } from "express";
 import type { Firestore } from "firebase-admin/firestore";
 
 const SAVE_DELAY_MS = 1500;
@@ -71,6 +72,22 @@ export async function startDurableData(target: DurableBackend | null): Promise<v
 /** Trimite imediat ce n-a ajuns încă în cloud (la oprirea serverului). */
 export async function flushDurableData(): Promise<void> {
   await Promise.all([...entries.values()].filter((e) => e.timer).map(sync));
+}
+
+/**
+ * O cerere care a schimbat date primește răspunsul abia după ce ele au ajuns în Firebase (cel mult 3 s).
+ * După răspuns, Cloud Run poate opri procesorul, iar o salvare amânată s-ar pierde.
+ */
+export function saveBeforeResponse(req: Request, res: Response, next: NextFunction): void {
+  if (!["GET", "HEAD", "OPTIONS"].includes(req.method)) {
+    const end = res.end.bind(res) as (...args: any[]) => Response;
+    res.end = ((...args: any[]) => {
+      if (![...entries.values()].some((e) => e.timer)) return end(...args);
+      void Promise.race([flushDurableData(), new Promise((r) => setTimeout(r, 3000))]).finally(() => end(...args));
+      return res;
+    }) as Response["end"];
+  }
+  next();
 }
 
 export function durableStatus() {
