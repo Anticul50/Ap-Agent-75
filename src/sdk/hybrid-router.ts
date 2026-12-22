@@ -4,6 +4,7 @@ import type {
   LlmProviderAdapter,
   ProviderId,
 } from "./types";
+import { readLines } from "./reply-stream";
 import {
   CircuitRegistry,
   defaultCircuitRegistry,
@@ -143,16 +144,24 @@ export class OpenAiCompatibleAdapter implements LlmProviderAdapter {
       max_tokens: req.maxTokens ?? 1400,
     };
 
-    if (req.responseFormat === "json") {
+    if (req.onText) {
+      // Documentația Groq nu garantează fluxul împreună cu response_format; formatul JSON e cerut și în instrucțiuni.
+      body.stream = true;
+      body.stream_options = { include_usage: true };
+    } else if (req.responseFormat === "json") {
       body.response_format = { type: "json_object" };
     }
+    const maxMs = req.timeoutMs ?? (this.isLocal ? 20_000 : 18_000);
+    // În flux, primul semn trebuie să vină repede, altfel trecem la următorul model.
+    const silent = new AbortController();
+    const silentTimer = setTimeout(() => silent.abort(new Error(`Provider ${this.label} nu a început să răspundă.`)), Math.min(maxMs, 18_000));
 
     const res = await fetch(endpoint, {
       method: "POST",
       headers,
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(req.timeoutMs ?? (this.isLocal ? 20_000 : 18_000)),
-    });
+      signal: AbortSignal.any([AbortSignal.timeout(maxMs), silent.signal]),
+    }).finally(() => clearTimeout(silentTimer));
 
     if (!res.ok) {
       const errText = await res.text().catch(() => "");
@@ -163,7 +172,7 @@ export class OpenAiCompatibleAdapter implements LlmProviderAdapter {
       throw err;
     }
 
-    const json = (await res.json()) as any;
+    const json = req.onText && res.body ? await readOpenAiStream(res.body, req.onText) : ((await res.json()) as any);
     const text = String(json?.choices?.[0]?.message?.content || "").trim();
     if (!text) {
       throw new Error(`Provider ${this.label} a returnat un răspuns gol.`);
@@ -182,6 +191,29 @@ export class OpenAiCompatibleAdapter implements LlmProviderAdapter {
           : undefined,
     };
   }
+}
+
+/** Adună un flux compatibil OpenAI în aceeași formă ca răspunsul obișnuit. */
+async function readOpenAiStream(body: ReadableStream<Uint8Array>, onText: NonNullable<LlmGenerateRequest["onText"]>) {
+  let content = "";
+  let finish_reason: string | undefined;
+  let model: string | undefined;
+  let usage: any;
+  for await (const line of readLines(body)) {
+    if (!line.startsWith("data:")) continue;
+    const data = line.slice(5).trim();
+    if (data === "[DONE]") break;
+    const chunk = JSON.parse(data);
+    if (chunk.error) throw new Error(String(chunk.error.message || "Fluxul s-a întrerupt."));
+    model ??= chunk.model;
+    usage = chunk.usage || chunk.x_groq?.usage || usage;
+    const choice = chunk.choices?.[0];
+    finish_reason = choice?.finish_reason || finish_reason;
+    if (!choice?.delta?.content) continue;
+    content += choice.delta.content;
+    if (onText(content) === false) break;
+  }
+  return { model, usage, choices: [{ finish_reason, message: { content } }] };
 }
 
 export const DEGRADED_FALLBACK_TEXT =
@@ -312,8 +344,13 @@ export class HybridModelRouter {
       }
 
       const t0 = Date.now();
+      // O încercare expirată nu mai are voie să scrie peste cea nouă.
+      let current = 0;
       const outcome = await withRecovery(
-        async () => adapter.generate(req),
+        async () => {
+          const mine = ++current;
+          return adapter.generate(req.onText ? { ...req, onText: (s) => (mine === current ? req.onText!(s) : false) } : req);
+        },
         {
           circuitName: `provider:${adapter.id}`,
           maxRetries: adapter.id === "local-deterministic" ? 0 : 1,
@@ -321,6 +358,7 @@ export class HybridModelRouter {
         },
         this.circuits
       );
+      current++;
 
       if (outcome.ok) {
         const tokensIn = outcome.value.tokensIn ?? estIn;

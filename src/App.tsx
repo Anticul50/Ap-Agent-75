@@ -79,6 +79,7 @@ import {
 import { useAgentVoice, bargeInEnabled, setBargeInEnabled } from "./hooks/use-agent-voice";
 import { useGeminiLive } from "./hooks/use-gemini-live";
 import { AgentChat, type ChatMessage } from "./components/AgentChat";
+import { readChatResponse, ReplyCutError } from "./sdk/reply-stream";
 import { requestPhoneResourceAccess, type DeviceResourceType } from "./lib/device-bridge";
 
 
@@ -209,6 +210,9 @@ export default function App() {
   const [pendingAttachments, setPendingAttachments] = useState<UploadedAttachmentMeta[]>([]);
   const [autoSpeak, setAutoSpeak] = useState(true);
   const [isLoading, setIsLoading] = useState(false);
+  /** Răspunsul care se scrie acum; intră în `messages` abia când e complet. */
+  const [draftReply, setDraftReply] = useState("");
+  const chatAbortRef = useRef<AbortController | null>(null);
   const [showKeyboard, setShowKeyboard] = useState(false);
   const [lastCompanySearch, setLastCompanySearch] = useState<CompanySearchResponse | null>(null);
   const [settingsSection, setSettingsSection] = useState<
@@ -1961,6 +1965,11 @@ export default function App() {
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, isLoading, processingVoice]);
+  // Cât se scrie răspunsul, urmărim finalul doar dacă omul nu a derulat în sus ca să citească.
+  useEffect(() => {
+    const box = chatEndRef.current?.parentElement;
+    if (draftReply && box && box.scrollHeight - box.scrollTop - box.clientHeight < 120) box.scrollTop = box.scrollHeight;
+  }, [draftReply]);
 
   useEffect(() => {
     const onOpenLibrary = () => setActiveView("library");
@@ -2260,10 +2269,13 @@ export default function App() {
     }
 
     setIsLoading(true);
+    const abort = new AbortController();
+    chatAbortRef.current = abort;
 
     try {
       const res = await fetch("/api/chat", {
         method: "POST",
+        signal: abort.signal,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           message: cleanText,
@@ -2276,7 +2288,8 @@ export default function App() {
           routines,
           calendarEvents,
           assistantName,
-          includeAudio: autoSpeak,
+          stream: true,
+          includeAudio: false, // vocea vine după text, propoziție cu propoziție (speakText)
           disabledSkills,
           enabledSkills,
           preferences: [...grantsLines(), ...preferencesForTurn()].filter(Boolean),
@@ -2289,7 +2302,7 @@ export default function App() {
           timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
         }),
       });
-      const data = await res.json();
+      const data = await readChatResponse(res, setDraftReply);
       // Serverul nu a ajuns la niciun model (fără chei, limită de cost, furnizori căzuți): răspunde telefonul.
       if (/ap-local-rules|deterministic/i.test(String(data.provider || "")) && localUsable()) {
         setIsLoading(false);
@@ -2318,6 +2331,7 @@ export default function App() {
         timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
       };
 
+      setDraftReply("");
       setMessages((prev) => [...prev, modelMsg]);
       if (!isConversationPersistenceOptedOut()) {
         clearRecoveryCheckpoint();
@@ -2368,14 +2382,31 @@ export default function App() {
       }
 
       if (autoSpeak) {
-        void speakText(reply, data.audioBase64, Boolean(data.ttsUnavailable));
+        void speakText(reply);
       }
     } catch (err: any) {
-      if (isNetworkError(err)) {
+      if (abort.signal.aborted || err instanceof ReplyCutError) {
+        // Oprit de tine sau conexiune căzută la mijloc: păstrăm ce s-a scris, fără să trimitem cererea din nou.
+        const partial = err instanceof ReplyCutError ? err.partial : "";
+        if (abort.signal.aborted) clearRecoveryCheckpoint();
+        const why = abort.signal.aborted ? "Oprit de tine" : "Răspuns întrerupt: s-a pierdut legătura cu serverul";
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: (Date.now() + 1).toString(),
+            role: "model",
+            text: partial || "M-am oprit.",
+            engineNote: why,
+            timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+          },
+        ]);
+      } else if (isNetworkError(err)) {
         if (!(await runLocal("serverul nu răspunde"))) queueOffline();
       }
       else setVoiceError("Eroare la comunicarea cu serverul: " + (err?.message || "necunoscută"));
     } finally {
+      if (chatAbortRef.current === abort) chatAbortRef.current = null;
+      setDraftReply("");
       setIsLoading(false);
     }
   };
@@ -2546,6 +2577,7 @@ export default function App() {
       return Promise.resolve();
     }
     stopVoiceAll(true);
+    chatAbortRef.current?.abort();
     return startLiveSession(mode as any, lang as any);
   };
 
@@ -3762,6 +3794,11 @@ export default function App() {
             inputMessage={inputMessage}
             setInputMessage={setInputMessage}
             isLoading={isLoading}
+            draftReply={draftReply}
+            onStopReply={() => {
+              chatAbortRef.current?.abort();
+              if (speaking) stopSpeaking();
+            }}
             listening={listening}
             processingVoice={processingVoice}
             speaking={speaking}

@@ -21,6 +21,8 @@ export interface LlmGenerateRequest {
   /** Un răspuns tăiat la limita de lungime e refuzat, iar cererea trece la următorul model. */
   refuseTruncated?: boolean;
   timeoutMs?: number;
+  /** Răspuns în flux: primește tot textul brut scris până acum; `false` oprește scrisul. */
+  onText?: (soFar: string) => boolean | void;
   responseFormat?: "text" | "json";
   jsonSchema?: Record<string, unknown>;
   preferLocal?: boolean;

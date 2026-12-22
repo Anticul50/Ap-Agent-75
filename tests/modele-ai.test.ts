@@ -6,6 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { calculateCostEur } from "../src/sdk/pricing.config";
+import { readChatResponse, ReplyCutError } from "../src/sdk/reply-stream";
 
 /** Un model nou se adaugă aici numai după ce proprietarul l-a cerut. */
 const APPROVED = [
@@ -45,12 +46,26 @@ async function withServer(groq: "ok" | "cade" | "lipsă", run: (calls: () => str
     `import fs from "node:fs";
 const real = globalThis.fetch;
 const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json" } });
+const slow = (events, note) => new Response(new ReadableStream({
+  async pull(c) {
+    if (!events.length) return c.close();
+    await new Promise((r) => setTimeout(r, 25));
+    if (note) fs.appendFileSync(${JSON.stringify(log)}, note + "\\n");
+    c.enqueue(new TextEncoder().encode("data: " + JSON.stringify(events.shift()) + "\\n\\n"));
+  },
+}), { headers: { "content-type": "text/event-stream" } });
 globalThis.fetch = async (input, init) => {
   const url = String(input?.url || input);
   if (url.includes("api.groq.com") && url.endsWith("/models")) return json({ data: [{ id: "openai/gpt-oss-120b" }] });
   if (url.includes("api.groq.com")) {
     fs.appendFileSync(${JSON.stringify(log)}, "groq\\n");
+    if (${groq === "ok"} && JSON.parse(init.body).stream) return slow([...'{"reply":"Unu doi trei patru cinci șase.","actions":[]}'].map((c) => ({ choices: [{ delta: { content: c } }] })), "groq-bucată");
     return ${groq === "cade"} ? json({ error: "cotă" }, 413) : json({ model: "gpt-oss-120b", choices: [{ finish_reason: "stop", message: { content: '{"reply":"de la groq","actions":[],"action":"chat"}' } }] });
+  }
+  const s = url.match(/models\\/([^:]+):streamGenerateContent/);
+  if (s) {
+    fs.appendFileSync(${JSON.stringify(log)}, s[1] + "+flux\\n");
+    return slow(["Unu ", "doi ", "trei."].map((text) => ({ candidates: [{ content: { role: "model", parts: [{ text }] } }], usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 5 } })));
   }
   const m = url.match(/models\\/([^:]+):generateContent/);
   if (m) {
@@ -104,3 +119,37 @@ for (const state of ["cade", "lipsă"] as const)
       assert.match((await post("/api/chat", { message: "Spune-mi o vorbă bună." })).reply, /de la gemini/);
       assert.equal(calls().at(-1), "gemini-3.5-flash-lite");
     }));
+
+/** Trimite un mesaj în flux; `stopAfter` închide conexiunea după atâtea bucăți de text. */
+async function stream(message: string, stopAfter = Infinity) {
+  const abort = new AbortController();
+  const res = await fetch(`${base}/api/chat`, { method: "POST", signal: abort.signal, headers: { "content-type": "application/json", "accept-encoding": "gzip" }, body: JSON.stringify({ message, stream: true, includeAudio: false }) });
+  const seen: Array<{ text: string; at: number }> = [];
+  const data = await readChatResponse(res, (text) => {
+    seen.push({ text, at: Date.now() });
+    if (seen.length >= stopAfter) abort.abort();
+  }).catch((e) => e);
+  return { seen, data, end: Date.now() };
+}
+
+test("chatul în flux: textul ajunge treptat, iar Stop oprește și modelul", { timeout: 60_000 }, () =>
+  withServer("ok", async (calls) => {
+    const { seen, data, end } = await stream("Spune-mi o vorbă bună.");
+    assert.equal(data.reply, "Unu doi trei patru cinci șase.");
+    assert.ok(seen.length >= 5, `doar ${seen.length} bucăți`);
+    assert.ok(end - seen[0]!.at > 300, "textul a venit tot odată, la final");
+
+    const before = calls().length;
+    const stopped = await stream("Spune-mi altă vorbă bună.", 1);
+    assert.ok(stopped.data instanceof ReplyCutError);
+    await new Promise((r) => setTimeout(r, 2000));
+    const pieces = calls().slice(before).filter((c) => c === "groq-bucată").length;
+    assert.ok(pieces < 40, `modelul a scris ${pieces} bucăți după Stop`);
+  }));
+
+test("chatul în flux merge și pe Gemini, când Groq lipsește", { timeout: 60_000 }, () =>
+  withServer("lipsă", async (calls) => {
+    const { data } = await stream("Spune-mi o vorbă bună.");
+    assert.equal(data.reply, "Unu doi trei.");
+    assert.equal(calls().at(-1), "gemini-3.5-flash-lite+flux");
+  }));

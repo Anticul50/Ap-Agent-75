@@ -8,6 +8,7 @@ import {
   ThinkingLevel,
   Type,
   StartSensitivity,
+  type GenerateContentResponse,
 } from "@google/genai";
 import crypto from "crypto";
 import fs from "fs/promises";
@@ -63,6 +64,7 @@ import { gatherAuditEvidence, scrapeWebDeep, type AuditType } from "./src/lib/au
 import { searchCompanies } from "./src/lib/company-search.server";
 import { FIRESTORE_DATABASE_ID } from "./src/lib/firestore-database-id";
 import { adminDb } from "./src/lib/firestore-admin.server";
+import { parseAgentReply, partialReply, textEmitter, type OnText } from "./src/sdk/reply-stream";
 import { durableFile, durableStatus, firestoreBackend, flushDurableData, saveBeforeResponse, startDurableData } from "./src/lib/durable-data.server";
 import { ecosystemIntegrationsRouter } from "./src/server/ecosystem-integrations-router";
 import { searchScientificSources } from "./src/lib/scientific-knowledge.server";
@@ -323,7 +325,7 @@ const geminiRouterAdapter: LlmProviderAdapter = {
     if (req.responseFormat === "json") cfg.responseMimeType = "application/json";
     if (req.jsonSchema) cfg.responseSchema = req.jsonSchema;
 
-    const resp = await generateWithTextFallback({ contents, config: cfg, timeoutMs: req.timeoutMs });
+    const resp = await generateWithTextFallback({ contents, config: cfg, timeoutMs: req.timeoutMs, onText: req.onText });
     const text = (resp.text || "").trim();
     if (!text) throw new Error("Gemini a returnat un răspuns gol.");
     return {
@@ -979,22 +981,58 @@ async function embedTextCached(text: string, taskId: string): Promise<number[]> 
   return values;
 }
 
+type GeminiTextResponse = Pick<GenerateContentResponse, "text" | "functionCalls" | "candidates" | "usageMetadata">;
+
+/** Adună fluxul Gemini în aceeași formă ca răspunsul obișnuit: text, unelte cerute, surse, consum. */
+async function collectGeminiStream(stream: Promise<AsyncIterable<GenerateContentResponse>>, onText: OnText): Promise<GeminiTextResponse> {
+  let text = "";
+  let usageMetadata: GenerateContentResponse["usageMetadata"];
+  const functionCalls: NonNullable<GenerateContentResponse["functionCalls"]> = [];
+  const groundingChunks: any[] = [];
+  for await (const chunk of await stream) {
+    usageMetadata = chunk.usageMetadata || usageMetadata;
+    if (chunk.functionCalls) functionCalls.push(...chunk.functionCalls);
+    groundingChunks.push(...(chunk.candidates?.[0]?.groundingMetadata?.groundingChunks || []));
+    const parts = chunk.candidates?.[0]?.content?.parts || [];
+    const delta = parts.map((p) => (p.thought ? "" : p.text || "")).join("");
+    if (!delta) continue;
+    text += delta;
+    if (onText(text) === false) break;
+  }
+  return { text, functionCalls, usageMetadata, candidates: [{ groundingMetadata: { groundingChunks } }] };
+}
+
 async function generateWithTextFallback({
   contents,
   config = {},
   timeoutMs = 18000,
+  onText,
 }: {
   contents: any;
   config?: Record<string, any>;
   timeoutMs?: number;
+  /** Cu onText, răspunsul vine în flux, cu tot textul scris până acum. */
+  onText?: OnText;
 }) {
   // Flash-Lite rămâne pe gândirea lui implicită (minimă): gândirea se plătește ca ieșire.
   const { thinkingConfig: _ignored, ...finalConfig } = config;
   const call = async (cfg: Record<string, any>, ms: number) => {
     assertAiBudget(0.01, "text"); // AP Cost Guard, și la reluare: apelantul cade pe rezervă/local la limită
-    const resp = await withTimeout(ai.models.generateContent({ model: GEMINI_TEXT_MODEL, contents, config: cfg }), ms, GEMINI_TEXT_MODEL);
-    trackAi(GEMINI_TEXT_MODEL, geminiUsage(resp), "text");
-    return resp;
+    const request = { model: GEMINI_TEXT_MODEL, contents, config: cfg };
+    let live = true;
+    try {
+      const resp = await withTimeout<GeminiTextResponse>(
+        onText
+          ? collectGeminiStream(ai.models.generateContentStream(request), (s) => (live ? onText(s) : false))
+          : ai.models.generateContent(request),
+        ms,
+        GEMINI_TEXT_MODEL
+      );
+      trackAi(GEMINI_TEXT_MODEL, geminiUsage(resp), "text");
+      return resp;
+    } finally {
+      live = false; // un flux expirat nu mai scrie peste reluare
+    }
   };
 
   try {
@@ -1051,6 +1089,7 @@ async function runAgentTurn({
   constitutionAmendments = "",
   skillsSink,
   responseStyle,
+  onText,
 }: {
   message: string;
   history?: any[];
@@ -1081,25 +1120,27 @@ async function runAgentTurn({
   responseStyle?: unknown;
   constitutionRetry?: boolean;
   forceRouter?: boolean;
+  /** Textul brut al modelului, pe măsură ce e scris. */
+  onText?: OnText;
 }): Promise<{ reply: string; actions: any[]; sources?: Array<{ title: string; url: string }>; provider?: string; notes?: string[] }> {
   const sink: string[] = skillsSink ?? [];
-  const result = await runAgentTurnOnce({ message, history, memory, memoryEdges, tasks, reminders, routines, calendarEvents, assistantName, attachments, fastVoice, clock, forceWeb, disabledSkills, enabledSkills, preferences, hunterContext, modulesContext, googleContext, constitutionAmendments, skillsSink: sink, responseStyle });
+  const result = await runAgentTurnOnce({ message, history, memory, memoryEdges, tasks, reminders, routines, calendarEvents, assistantName, attachments, fastVoice, clock, forceWeb, disabledSkills, enabledSkills, preferences, hunterContext, modulesContext, googleContext, constitutionAmendments, skillsSink: sink, responseStyle, onText });
   // Dacă modelul a spus că nu poate căuta pe internet, reluăm o singură dată cu căutare web.
   if (!forceWeb && process.env.GEMINI_API_KEY && claimsNoWeb(result.reply || "")) {
     console.log("[agent] Răspuns fără web detectat; reiau cu căutare web.");
-    return runAgentTurnOnce({ message, history, memory, memoryEdges, tasks, reminders, routines, calendarEvents, assistantName, attachments, fastVoice: false, clock, forceWeb: true, disabledSkills, enabledSkills, preferences, hunterContext, modulesContext, googleContext, constitutionAmendments, skillsSink: sink, responseStyle });
+    return runAgentTurnOnce({ message, history, memory, memoryEdges, tasks, reminders, routines, calendarEvents, assistantName, attachments, fastVoice: false, clock, forceWeb: true, disabledSkills, enabledSkills, preferences, hunterContext, modulesContext, googleContext, constitutionAmendments, skillsSink: sink, responseStyle, onText });
   }
   // Constituția, Art. 19–21: refuzul generic nu e acceptat. Reluăm o dată cu nota constituțională,
   // apoi, dacă e disponibil, pe un model deschis (Groq). Spunem transparent ce s-a întâmplat (Art. 48, 63).
   if (!constitutionRetry && isGenericRefusal(result.reply || "")) {
     const first = result.provider || "model";
     console.log(`[constituție] Refuz generic de la ${first}; reiau conform Art. 19–21.`);
-    const retry = await runAgentTurnOnce({ message, history, memory, memoryEdges, tasks, reminders, routines, calendarEvents, assistantName, attachments, fastVoice: false, clock, forceWeb, disabledSkills, enabledSkills, preferences, hunterContext, modulesContext, googleContext, constitutionAmendments, skillsSink: sink, responseStyle, constitutionRetry: true });
+    const retry = await runAgentTurnOnce({ message, history, memory, memoryEdges, tasks, reminders, routines, calendarEvents, assistantName, attachments, fastVoice: false, clock, forceWeb, disabledSkills, enabledSkills, preferences, hunterContext, modulesContext, googleContext, constitutionAmendments, skillsSink: sink, responseStyle, onText, constitutionRetry: true });
     if (!isGenericRefusal(retry.reply || "")) {
       return { ...retry, notes: [`${first} a refuzat generic; răspuns reluat conform Constituției (Art. 19).`] };
     }
     if (groqReady) {
-      const open = await runAgentTurnOnce({ message, history, memory, memoryEdges, tasks, reminders, routines, calendarEvents, assistantName, attachments, fastVoice: false, clock, forceWeb, disabledSkills, enabledSkills, preferences, hunterContext, modulesContext, googleContext, constitutionAmendments, skillsSink: sink, responseStyle, constitutionRetry: true, forceRouter: true });
+      const open = await runAgentTurnOnce({ message, history, memory, memoryEdges, tasks, reminders, routines, calendarEvents, assistantName, attachments, fastVoice: false, clock, forceWeb, disabledSkills, enabledSkills, preferences, hunterContext, modulesContext, googleContext, constitutionAmendments, skillsSink: sink, responseStyle, onText, constitutionRetry: true, forceRouter: true });
       return {
         ...open,
         notes: [
@@ -1141,6 +1182,7 @@ async function runAgentTurnOnce({
   constitutionAmendments = "",
   skillsSink,
   responseStyle,
+  onText,
 }: {
   message: string;
   history?: any[];
@@ -1171,6 +1213,8 @@ async function runAgentTurnOnce({
   responseStyle?: unknown;
   constitutionRetry?: boolean;
   forceRouter?: boolean;
+  /** Textul brut al modelului, pe măsură ce e scris. */
+  onText?: OnText;
 }): Promise<{ reply: string; actions: any[]; sources?: Array<{ title: string; url: string }>; provider?: string; notes?: string[] }> {
   if (attachments.length === 0) {
     const deterministic = await tryResolveLibraryOrLawQuery(message);
@@ -1298,6 +1342,8 @@ async function runAgentTurnOnce({
       ],
       systemInstruction: dynamicInstruction + ROUTER_JSON_FORMAT,
       responseFormat: "json",
+      onText,
+      timeoutMs: onText ? 45000 : undefined, // în flux, un răspuns lung se vede deja cât se scrie
       deterministicHint: () =>
         JSON.stringify({
           reply: [
@@ -1320,20 +1366,12 @@ async function runAgentTurnOnce({
           actions: [],
         }),
     });
-    try {
-      const parsed = JSON.parse(routed.text);
-      return {
-        reply: parsed.reply || routed.text,
-        actions: Array.isArray(parsed.actions) ? parsed.actions : [],
-        provider: `${routed.provider}:${routed.model}`,
-      };
-    } catch {
-      return {
-        reply: routed.text,
-        actions: [],
-        provider: `${routed.provider}:${routed.model}`,
-      };
-    }
+    const parsed = parseAgentReply(routed.text);
+    return {
+      reply: parsed.reply || "Modelul a trimis un răspuns gol. Întreabă-mă din nou.",
+      actions: parsed.actions,
+      provider: `${routed.provider}:${routed.model}`,
+    };
   }
 
   const chatHistory = Array.isArray(history)
@@ -1456,6 +1494,7 @@ async function runAgentTurnOnce({
         `Formulează un răspuns executiv, critic și extrem de valoros în limba română în câmpul 'reply' bazat pe aceste date (separând faptele de estimări, incluzând contraargumente Red Team și alternative Blue Team cu pași acționabili). Dacă ai învățat ceva persistent despre utilizator/companie/decizie, adaugă 'save_memory' în 'actions'.`;
 
       const groundedResp = await generateWithTextFallback({
+        onText,
         contents: [
           ...chatHistory,
           { role: "user", parts: [...attachmentParts, { text: groundedPrompt }] },
@@ -1528,6 +1567,7 @@ async function runAgentTurnOnce({
   // Fast single-step conversational voice turn when no external tools or attachments are needed
   if (fastVoice && !needsExternalTools && attachments.length === 0) {
     const fastResp = await generateWithTextFallback({
+      onText,
       contents,
       config: {
         systemInstruction:
@@ -1570,6 +1610,7 @@ async function runAgentTurnOnce({
   ];
 
   const firstResponse = await generateWithTextFallback({
+    onText,
     contents,
     config: {
       systemInstruction: dynamicInstruction,
@@ -1703,6 +1744,7 @@ async function runAgentTurnOnce({
     `Formulează un răspuns executiv, clar și concis în limba română în câmpul 'reply' bazat pe aceste date (optimizat pentru citire vocală). Dacă utilizatorul a cerut sau rezultă acțiuni (task, memento, rutină, save_memory, request_device_access), include-le în 'actions'.`;
 
   const finalResponse = await generateWithTextFallback({
+    onText,
     contents: [
       ...chatHistory,
       { role: "user", parts: [...attachmentParts, { text: groundedPrompt }] },
@@ -2170,8 +2212,25 @@ app.post("/api/chat", async (req, res) => {
       return res.status(400).json({ error: "Mesajul sau un atașament este obligatoriu." });
     }
 
+    // Cu `stream`, textul pleacă spre aplicație pe măsură ce e scris, câte un eveniment pe linie (reply-stream.ts).
+    let onText: OnText | undefined;
+    if (req.body.stream === true) {
+      res.setHeader("Content-Type", "application/x-ndjson; charset=utf-8");
+      res.setHeader("Cache-Control", "no-store, no-transform");
+      res.setHeader("X-Accel-Buffering", "no");
+      res.flushHeaders();
+      const emit = textEmitter((event) => res.write(JSON.stringify(event) + "\n"));
+      onText = (raw) => {
+        if (res.destroyed) return false; // omul a oprit răspunsul: nu mai plătim restul
+        const text = partialReply(raw);
+        // Un refuz generic sau „nu am internet” se reia; nu-l arătăm.
+        if (!/^_/.test(text) && !claimsNoWeb(text) && !isGenericRefusal(text)) emit(text);
+      };
+    }
+
     const skillsUsed: string[] = [];
     const { reply, actions, sources, provider, notes } = await runAgentTurn({
+      onText,
       message: effectiveMessage,
       history,
       memory,
@@ -2199,7 +2258,7 @@ app.post("/api/chat", async (req, res) => {
       ? await hybridSpeak(reply, makeTtsProviders(geminiVoiceDeps(voiceName)))
       : { audioBase64: null, ttsUnavailable: false, provider: "none" as const };
 
-    res.json({
+    const result = {
       reply,
       actions,
       sources: sources || [],
@@ -2210,9 +2269,12 @@ app.post("/api/chat", async (req, res) => {
       audioBase64: tts.audioBase64,
       ttsUnavailable: tts.ttsUnavailable,
       ttsProvider: tts.provider,
-    });
+    };
+    if (onText) res.end(JSON.stringify({ type: "done", ...result }) + "\n");
+    else res.json(result);
   } catch (error: any) {
     console.error("Eroare API chat:", error);
+    if (res.headersSent) return void res.end(JSON.stringify({ type: "error", error: cleanErrorMessage(error) }) + "\n");
     res.status(500).json({
       error: cleanErrorMessage(error)
     });

@@ -3,7 +3,7 @@ import { FeedbackBox } from "./FeedbackBox";
 import { ExportButtons } from "./ExportButtons";
 import { RuleSuggestion } from "./RuleSuggestion";
 import { looksLikeStandingRule, ruleTextFrom } from "../sdk/correction-detect";
-import { Check, ExternalLink, FileText, Film, Image as ImageIcon, Mic, Radio, Send, Shield, Volume2, VolumeX } from "lucide-react";
+import { Check, ExternalLink, FileText, Film, Image as ImageIcon, Mic, Radio, Send, Shield, Square, Volume2, VolumeX } from "lucide-react";
 
 export interface ChatMessage {
   id: string;
@@ -29,6 +29,9 @@ interface AgentChatProps {
   inputMessage: string;
   setInputMessage: (val: string) => void;
   isLoading: boolean;
+  /** Răspunsul care se scrie acum. */
+  draftReply?: string;
+  onStopReply?: () => void;
   listening: boolean;
   processingVoice: boolean;
   speaking: boolean;
@@ -52,6 +55,8 @@ export function AgentChat({
   inputMessage,
   setInputMessage,
   isLoading,
+  draftReply = "",
+  onStopReply,
   listening,
   processingVoice,
   speaking,
@@ -256,13 +261,35 @@ export function AgentChat({
             <div className="w-8 h-8 rounded-xl bg-indigo-600 text-white flex items-center justify-center font-bold text-xs">
               AP
             </div>
-            <div className="bg-[#1a1533] p-4 rounded-2xl text-sm text-purple-300 flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-purple-400 animate-bounce"></span>
-              <span>{assistantName} procesează...</span>
+            <div className="flex flex-col items-start gap-1.5 max-w-[85%]">
+              {draftReply ? (
+                <div className="p-4 rounded-2xl text-sm leading-relaxed whitespace-pre-wrap bg-[#1a1533] border border-purple-950 text-purple-100 rounded-tl-xs">
+                  {draftReply}
+                </div>
+              ) : (
+                <div className="bg-[#1a1533] p-4 rounded-2xl text-sm text-purple-300 flex items-center gap-2">
+                  <span className="w-2 h-2 rounded-full bg-purple-400 animate-bounce motion-reduce:animate-none"></span>
+                  <span>{assistantName} procesează...</span>
+                </div>
+              )}
+              {isLoading && onStopReply && (
+                <button
+                  type="button"
+                  onClick={onStopReply}
+                  className="min-h-[44px] px-3 text-xs text-purple-300 hover:text-white flex items-center gap-1.5"
+                >
+                  <Square className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Oprește răspunsul</span>
+                </button>
+              )}
             </div>
           </div>
         )}
         <div ref={chatEndRef} />
+      </div>
+      {/* Cititorul de ecran aude răspunsul o singură dată, întreg, nu fiecare cuvânt adăugat. */}
+      <div role="status" className="sr-only">
+        {isLoading ? `${assistantName} răspunde` : messages[messages.length - 1]?.role === "model" ? messages[messages.length - 1]!.text : ""}
       </div>
 
       <form
