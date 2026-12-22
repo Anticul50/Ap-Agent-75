@@ -2,8 +2,6 @@
  * Documente din răspunsurile agentului: Word (.docx), text Markdown (.md) și PDF (prin tipărire).
  * .docx se construiește direct (jszip), cu diacritice românești corecte; titluri (#), liste (- / 1.) și paragrafe.
  */
-import JSZip from "jszip";
-
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 function runs(text: string): string {
@@ -51,6 +49,7 @@ const STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 </w:styles>`;
 
 export async function markdownToDocx(title: string, markdown: string): Promise<Blob> {
+  const { default: JSZip } = await import("jszip");
   const zip = new JSZip();
   zip.file(
     "[Content_Types].xml",

@@ -18,6 +18,7 @@ import { readGoogleCache as readGoogleCacheSafe } from "./lib/google-workspace";
 import { createDraft, createEvent, findAndReadDrive, googleSnapshot, refreshGoogle, sendMail } from "./lib/google-workspace";
 import { GoogleSettings } from "./components/GoogleSettings";
 import { WhatsappSettings } from "./components/WhatsappSettings";
+import { IntegrationsHub } from "./components/IntegrationsHub";
 import { whatsappUrl, normalizePhone, refreshWaInbox, sendWhatsappBusiness, whatsappSnapshot } from "./lib/whatsapp";
 import { grantsLines, grantsSummary, isGranted, recordGrant, recordPermission, revokePermission } from "./lib/device-grants";
 import { VoiceDiagnostics } from "./components/VoiceDiagnostics";
@@ -43,6 +44,7 @@ import { looksLikeStandingRule, ruleTextFrom } from "./sdk/correction-detect";
 import { getAmendments, logRefusalIfAny } from "./sdk/constitution-prefs";
 import { ModulesView } from "./components/ModulesView";
 import { CompanySearchPanel } from "./components/CompanySearchPanel";
+import { ApExecutiveDashboardView } from "./components/ApExecutiveDashboardView";
 import { ApAgentControlView } from "./components/ApAgentControlView";
 import {
   describeCompanySearch,
@@ -72,10 +74,10 @@ import { pushSensorySignal } from "./sdk/memory-intelligence";
 import { installContinuousMaintenanceLoop } from "./sdk/maintenance-scheduler";
 import {
   Mic, Volume2, VolumeX, Send, Plus, CheckCircle2,
-  Circle, Trash2, Calendar as CalendarIcon, Clock, FileText, Settings,
+  Circle, Trash2, Calendar as CalendarIcon, Clock, FileText, Settings, Activity,
   Sparkles, RefreshCw, Search, Shield, BookOpen, Layers,
   AlertCircle, Menu, X, Cpu, Globe, BookMarked, Share2,
-  MessageSquare, CheckSquare, Mail, Bell, Smartphone, Languages, Play, Users, Briefcase
+  MessageSquare, CheckSquare, Mail, Bell, Smartphone, Languages, Play, Users, Briefcase, Wrench, Folder
 } from "lucide-react";
 import { useAgentVoice, bargeInEnabled, setBargeInEnabled } from "./hooks/use-agent-voice";
 import { useGeminiLive } from "./hooks/use-gemini-live";
@@ -161,6 +163,10 @@ export default function App() {
     | "adk"
     | "custom_commands"
     | "voice_nlp"
+    | "executive_dashboard"
+    | "tools"
+    | "devices"
+    | "projects"
   >("home");
 
   const safeGetStorage = (key: string, fallback = ""): string => {
@@ -203,7 +209,19 @@ export default function App() {
   const [isLoading, setIsLoading] = useState(false);
   const [showKeyboard, setShowKeyboard] = useState(false);
   const [lastCompanySearch, setLastCompanySearch] = useState<CompanySearchResponse | null>(null);
-  const [settingsSection, setSettingsSection] = useState<"assistant" | "voice" | "privacy" | "skills" | "style" | "constitution" | "google">("voice");
+  const [settingsSection, setSettingsSection] = useState<
+    | "assistant"
+    | "voice"
+    | "privacy"
+    | "skills"
+    | "style"
+    | "constitution"
+    | "google"
+    | "executive_dashboard"
+    | "custom_commands"
+    | "voice_nlp"
+    | "memory"
+  >("voice");
   // Competențe: catalogul vine de pe server; ce oprești rămâne pe dispozitiv.
   const [skillCatalog, setSkillCatalog] = useState<Array<{ id: string; name: string; l0: string; l1: string; body: string; source: string; defaultOff?: boolean; origin?: string }>>([]);
   const [disabledSkills, setDisabledSkillsState] = useState<string[]>(() => getDisabledSkills());
@@ -2838,85 +2856,88 @@ export default function App() {
               </div>
 
               <nav aria-label="Secțiuni" className="flex flex-col gap-1.5 text-sm">
+                {/* Meniul principal conform screenshot-ului utilizatorului */}
                 {(
                   [
                     { view: "home", label: "Acasă", Icon: Circle },
-                    { view: "chat", label: "Conversații", Icon: MessageSquare },
-                    { view: "tasks", label: "Sarcini", Icon: CheckSquare },
-                    { view: "routines", label: "Rutine și memento-uri", Icon: Bell },
-                    { view: "custom_commands", label: "Comenzi vocale proprii", Icon: Mic },
-                    { view: "voice_nlp", label: "Recunoaștere Vocală & NLP", Icon: Cpu },
                     { view: "modules", label: "Module AP", Icon: Layers },
-                    { view: "team", label: "Echipă agenți", Icon: Users },
-                    { view: "tenders", label: "Licitații", Icon: Briefcase },
-                    { view: "hunter", label: "Hunter (Firme)", Icon: Search },
-                    { view: "control_center", label: "Centru AP AGENT", Icon: Shield },
-                    { view: "memory", label: "Memorie", Icon: Sparkles },
-                    { view: "library", label: "Bibliotecă", Icon: BookOpen },
+                    { view: "tools", label: "Instrumente", Icon: Wrench, badge: "În curând" },
+                    { view: "integrations", label: "Integrări", Icon: Share2 },
+                    { view: "routines", label: "Rutine", Icon: Bell },
+                    { view: "chat", label: "Conversații", Icon: MessageSquare },
+                    { view: "projects", label: "Proiecte", Icon: Folder },
+                    { view: "team", label: "Echipa AP", Icon: Users },
                     { view: "history", label: "Istoric", Icon: Clock },
-                  ] as const
-                ).map(({ view, label, Icon }) => (
+                    { view: "models", label: "Modele AI", Icon: Cpu },
+                    { view: "control_center", label: "Centru AP AGENT", Icon: Shield },
+                    { view: "library", label: "Bibliotecă", Icon: BookOpen },
+                    { view: "devices", label: "Dispozitive", Icon: Smartphone, badge: "În curând" },
+                  ] as Array<{ view: string; label: string; Icon: any; badge?: string }>
+                ).map(({ view, label, Icon, badge }) => (
                   <button
                     key={view}
                     type="button"
                     aria-current={activeView === view ? "page" : undefined}
-                    onClick={() => { setActiveView(view); setSidebarOpen(false); }}
-                    className={`min-h-[44px] flex items-center gap-3 px-4 py-3 rounded-2xl text-left transition-all ${activeView === view ? "bg-gradient-to-r from-purple-600 to-indigo-600 text-white font-semibold shadow-lg shadow-purple-600/20" : "text-purple-200/80 hover:bg-purple-950/40"}`}
+                    onClick={() => { setActiveView(view as any); setSidebarOpen(false); }}
+                    className={`min-h-[44px] flex items-center justify-between px-4 py-3 rounded-2xl text-left transition-all ${activeView === view ? "bg-gradient-to-r from-purple-600 to-indigo-600 text-white font-semibold shadow-lg shadow-purple-600/20" : "text-purple-200/80 hover:bg-purple-950/40"}`}
                   >
-                    <Icon aria-hidden="true" className="w-4 h-4 shrink-0" />
-                    <span>{label}</span>
+                    <div className="flex items-center gap-3">
+                      <Icon aria-hidden="true" className="w-4 h-4 shrink-0" />
+                      <span>{label}</span>
+                    </div>
+                    {badge && (
+                      <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded-full bg-purple-900/60 text-purple-300 border border-purple-700/40">
+                        {badge}
+                      </span>
+                    )}
                   </button>
                 ))}
 
-                <details
-                  className="mt-2 border-t border-purple-900/30 pt-2"
-                  open={["settings", "integrations", "models", "adk"].includes(activeView)}
+                {/* Setări direct în meniu */}
+                <button
+                  type="button"
+                  aria-current={activeView === "settings" ? "page" : undefined}
+                  onClick={() => { setActiveView("settings"); setSidebarOpen(false); }}
+                  className={`min-h-[44px] flex items-center gap-3 px-4 py-3 rounded-2xl text-left transition-all ${activeView === "settings" ? "bg-gradient-to-r from-purple-600 to-indigo-600 text-white font-semibold shadow-lg shadow-purple-600/20" : "text-purple-200/80 hover:bg-purple-950/40"}`}
                 >
-                  <summary className="min-h-[44px] flex items-center gap-3 px-4 cursor-pointer text-purple-200 font-semibold">
-                    <Settings aria-hidden="true" className="w-4 h-4 shrink-0" />
-                    Setări
+                  <Settings aria-hidden="true" className="w-4 h-4 shrink-0" />
+                  <span>Setări</span>
+                </button>
+
+                {/* Google ADK după Setări */}
+                <button
+                  type="button"
+                  aria-current={activeView === "adk" ? "page" : undefined}
+                  onClick={() => { setActiveView("adk"); setSidebarOpen(false); }}
+                  className={`min-h-[44px] flex items-center gap-3 px-4 py-3 rounded-2xl text-left transition-all ${activeView === "adk" ? "bg-gradient-to-r from-purple-600 to-indigo-600 text-white font-semibold shadow-lg shadow-purple-600/20" : "text-purple-200/80 hover:bg-purple-950/40"}`}
+                >
+                  <Smartphone aria-hidden="true" className="w-4 h-4 shrink-0" />
+                  <span>Google ADK (Android)</span>
+                </button>
+
+                {/* Secțiune secundară: Ecosistem AP Agent & Avansat (păstrează tot ce aveam anterior) */}
+                <details
+                  className="mt-3 border-t border-purple-900/30 pt-3"
+                  open={["tenders"].includes(activeView)}
+                >
+                  <summary className="min-h-[40px] flex items-center gap-3 px-4 cursor-pointer text-purple-300 font-medium text-xs uppercase tracking-wider hover:text-white">
+                    <Shield aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
+                    Ecosistem AP Agent & Avansat
                   </summary>
-                  <div className="flex flex-col gap-1.5 mt-1">
+                  <div className="flex flex-col gap-1.5 mt-2">
                     {(
                       [
-                        { section: "voice", label: "Voce", Icon: Volume2 },
-                        { section: "privacy", label: "Confidențialitate", Icon: Shield },
-                        { section: "assistant", label: "Asistent", Icon: Settings },
-                        { section: "style", label: "Stil de răspuns", Icon: MessageSquare },
-                        { section: "skills", label: "Competențe", Icon: Sparkles },
-                        { section: "constitution", label: "Constituția", Icon: Shield },
-                        { section: "google", label: "Gmail, Calendar, WhatsApp", Icon: Mail },
-                      ] as const
-                    ).map(({ section, label, Icon }) => {
-                      const current = activeView === "settings" && settingsSection === section;
-                      return (
-                        <button
-                          key={section}
-                          type="button"
-                          aria-current={current ? "page" : undefined}
-                          onClick={() => { setSettingsSection(section); setActiveView("settings"); setSidebarOpen(false); }}
-                          className={`min-h-[44px] flex items-center gap-3 px-4 py-3 rounded-2xl text-left transition-all ${current ? "bg-gradient-to-r from-purple-600 to-indigo-600 text-white font-semibold shadow-lg shadow-purple-600/20" : "text-purple-200/80 hover:bg-purple-950/40"}`}
-                        >
-                          <Icon aria-hidden="true" className="w-4 h-4 shrink-0" />
-                          <span>{label}</span>
-                        </button>
-                      );
-                    })}
-                    {(
-                      [
-                        { view: "integrations", label: "Integrări și Google Workspace", Icon: Share2 },
-                        { view: "models", label: "Modele AI", Icon: Cpu },
-                        { view: "adk", label: "Google ADK (Android)", Icon: Smartphone },
+                        { view: "tenders", label: "Licitații", Icon: Briefcase },
                       ] as const
                     ).map(({ view, label, Icon }) => (
                       <button
                         key={view}
                         type="button"
                         aria-current={activeView === view ? "page" : undefined}
-                        onClick={() => { setActiveView(view); setSidebarOpen(false); }}
-                        className={`min-h-[44px] flex items-center gap-3 px-4 py-3 rounded-2xl text-left transition-all ${activeView === view ? "bg-gradient-to-r from-purple-600 to-indigo-600 text-white font-semibold shadow-lg shadow-purple-600/20" : "text-purple-200/80 hover:bg-purple-950/40"}`}
+                        onClick={() => { setActiveView(view as any); setSidebarOpen(false); }}
+                        className={`min-h-[40px] flex items-center gap-3 px-4 py-2.5 rounded-xl text-left text-xs transition-all ${activeView === view ? "bg-gradient-to-r from-purple-600 to-indigo-600 text-white font-semibold shadow-md shadow-purple-600/20" : "text-purple-300/70 hover:bg-purple-950/40 hover:text-white"}`}
                       >
-                        <Icon aria-hidden="true" className="w-4 h-4 shrink-0" />
+                        <Icon aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
                         <span>{label}</span>
                       </button>
                     ))}
@@ -3789,128 +3810,42 @@ export default function App() {
           />
         )}
 
+        {activeView === "executive_dashboard" && (
+          <ApExecutiveDashboardView
+            onNavigateView={(v) => setActiveView(v as any)}
+            onBackHome={() => setActiveView("home")}
+          />
+        )}
+
         {activeView === "integrations" && (
-          <div className="flex-1 w-full flex flex-col gap-6 py-4 max-w-2xl mx-auto">
-            <div className="flex items-center justify-between border-b border-purple-900/30 pb-3">
-              <div>
-                <h2 className="text-xl font-bold text-white">Sincronizare Cloud &amp; Google Workspace</h2>
-                <p className="text-xs text-purple-300/70">Sincronizare securizată între dispozitive (Firebase + Tink) și Google Workspace.</p>
-              </div>
-              <button onClick={() => setActiveView("home")} className="text-xs text-purple-400 hover:text-white">Înapoi</button>
-            </div>
-
-            <FirebaseSyncPanel
-              memories={memoryItems}
-              tasks={tasks}
-              onMergeMemories={mergeCloudMemories}
-              onMergeTasks={mergeCloudTasks}
-              onLogJournal={appendJournal}
-            />
-
-            <div className="bg-[#120f24] border border-purple-900/40 p-6 rounded-2xl flex flex-col gap-4">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-blue-600/20 border border-blue-500/30 flex items-center justify-center text-blue-400">
-                    <CalendarIcon className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <h3 className="font-bold text-white text-sm">Google Calendar & Gmail API</h3>
-                    <p className="text-xs text-purple-300/70">Introduceți tokenul OAuth pentru acces live</p>
-                  </div>
-                </div>
-                <span className={`text-xs px-2.5 py-1 rounded-full ${googleToken ? "bg-emerald-950/60 text-emerald-400 border border-emerald-500/30" : "bg-purple-950/60 text-purple-300 border border-purple-800/30"}`}>
-                  {googleToken ? "Conectat" : "Deconectat"}
-                </span>
-              </div>
-
-              <div className="flex flex-col gap-2">
-                <label className="text-xs font-semibold text-purple-200">OAuth Access Token (Google Workspace)</label>
-                <input
-                  type="password"
-                  value={googleToken}
-                  onChange={(e) => setGoogleToken(e.target.value)}
-                  placeholder="Introduceți tokenul OAuth..."
-                  className="bg-[#1a1533] border border-purple-900/60 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-hidden"
-                />
-              </div>
-
-              <div className="flex items-center justify-between pt-2">
-                <button
-                  onClick={() => fetchGoogleWorkspaceData(googleToken)}
-                  disabled={workspaceLoading}
-                  className="px-5 py-2.5 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-semibold rounded-xl text-sm shadow-lg flex items-center gap-2"
-                >
-                  <RefreshCw className={`w-4 h-4 ${workspaceLoading ? "animate-spin" : ""}`} />
-                  <span>Sincronizează Workspace</span>
-                </button>
-                {googleToken && (
-                  <button
-                    onClick={() => { setGoogleToken(""); setCalendarEvents([]); setGmailMessages([]); }}
-                    className="text-xs text-rose-400 hover:underline"
-                  >
-                    Deconectare
-                  </button>
-                )}
-              </div>
-
-              {workspaceError && (
-                <div className="p-3 rounded-xl bg-rose-950/40 border border-rose-500/30 text-rose-300 text-xs flex items-center gap-2">
-                  <AlertCircle className="w-4 h-4 shrink-0" />
-                  <span>{workspaceError}</span>
-                </div>
-              )}
-            </div>
-
-            <div className="bg-[#120f24] border border-purple-900/40 p-5 rounded-2xl flex flex-col gap-4">
-              <h3 className="font-bold text-white text-sm flex items-center gap-2">
-                <CalendarIcon className="w-4 h-4 text-purple-400" />
-                <span>Google Calendar — Evenimente viitoare</span>
-              </h3>
-              {calendarEvents.length === 0 ? (
-                <div className="p-6 text-center text-purple-300/80 text-xs bg-[#16122d] rounded-xl border border-purple-950">
-                  {googleToken ? "Nu s-au găsit evenimente sau tokenul necesită reautorizare." : "Conectați Google Workspace pentru a vizualiza evenimentele din calendar."}
-                </div>
-              ) : (
-                <div className="flex flex-col gap-2.5">
-                  {calendarEvents.map((ev: any, idx: number) => (
-                    <div key={idx} className="p-3.5 bg-[#16122d] border border-purple-900/40 rounded-xl flex items-center justify-between">
-                      <div>
-                        <p className="font-semibold text-white text-sm">{ev.summary || "Fără titlu"}</p>
-                        <p className="text-xs text-purple-300/70 mt-0.5">
-                          {ev.start?.dateTime ? new Date(ev.start.dateTime).toLocaleString() : "Toată ziua"}
-                        </p>
-                      </div>
-                      <span className="text-[10px] bg-purple-950 text-purple-300 border border-purple-800/40 px-2 py-0.5 rounded-md">Calendar</span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            <div className="bg-[#120f24] border border-purple-900/40 p-5 rounded-2xl flex flex-col gap-4">
-              <h3 className="font-bold text-white text-sm flex items-center gap-2">
-                <Mail className="w-4 h-4 text-purple-400" />
-                <span>Gmail — Mesaje recente</span>
-              </h3>
-              {gmailMessages.length === 0 ? (
-                <div className="p-6 text-center text-purple-300/80 text-xs bg-[#16122d] rounded-xl border border-purple-950">
-                  {googleToken ? "Nu s-au găsit mesaje sau tokenul necesită reautorizare." : "Conectați Google Workspace pentru a vizualiza mesajele din Gmail."}
-                </div>
-              ) : (
-                <div className="flex flex-col gap-2.5">
-                  {gmailMessages.slice(0, 5).map((msg: any, idx: number) => (
-                    <div key={idx} className="p-3.5 bg-[#16122d] border border-purple-900/40 rounded-xl flex items-center justify-between">
-                      <div>
-                        <p className="font-semibold text-white text-sm">ID Mesaj: {msg.id}</p>
-                        <p className="text-xs text-purple-300/70 mt-0.5">Thread: {msg.threadId}</p>
-                      </div>
-                      <span className="text-[10px] bg-blue-950 text-blue-300 border border-blue-800/40 px-2 py-0.5 rounded-md">Gmail</span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
+          <IntegrationsHub
+            firebasePanel={
+              <FirebaseSyncPanel
+                memories={memoryItems}
+                tasks={tasks}
+                onMergeMemories={mergeCloudMemories}
+                onMergeTasks={mergeCloudTasks}
+                onLogJournal={appendJournal}
+              />
+            }
+            googleToken={googleToken}
+            onGoogleTokenChange={setGoogleToken}
+            onSyncWorkspace={fetchGoogleWorkspaceData}
+            onDisconnectManualGoogle={() => {
+              setGoogleToken("");
+              setCalendarEvents([]);
+              setGmailMessages([]);
+            }}
+            workspaceLoading={workspaceLoading}
+            workspaceError={workspaceError}
+            calendarEvents={calendarEvents}
+            gmailMessages={gmailMessages}
+            onNavigateView={(v) => setActiveView(v as any)}
+            onOpenSettingsSection={(sec) => {
+              setSettingsSection(sec as any);
+              setActiveView("settings");
+            }}
+          />
         )}
 
         {activeView === "history" && (
@@ -3973,6 +3908,80 @@ export default function App() {
           />
         )}
 
+        {activeView === "tools" && (
+          <div className="flex-1 w-full flex flex-col gap-4 py-4 max-w-2xl mx-auto">
+            <div className="flex items-center justify-between border-b border-purple-900/30 pb-3">
+              <div>
+                <h2 className="text-xl font-bold text-white">Instrumente</h2>
+                <p className="text-xs text-purple-300/70">Utilitare și unelte avansate de productivitate (În curând)</p>
+              </div>
+              <button onClick={() => setActiveView("chat")} className="text-xs text-purple-400 hover:text-white">Înapoi</button>
+            </div>
+            <div className="p-8 bg-[#120f24] border border-purple-900/40 rounded-3xl flex flex-col items-center justify-center text-center gap-4">
+              <div className="w-16 h-16 rounded-2xl bg-purple-950/80 border border-purple-800/40 flex items-center justify-center text-purple-400 shadow-xl shadow-purple-900/20">
+                <Wrench className="w-8 h-8 animate-pulse" />
+              </div>
+              <h3 className="text-xl font-bold text-white">Modulul Instrumente este în curs de activare</h3>
+              <p className="text-sm text-purple-300/80 max-w-md">Instrumentele dinamice pentru calcul financiar, generare de documente, parsare fișiere și automatizări vor fi integrate în curând.</p>
+            </div>
+          </div>
+        )}
+
+        {activeView === "devices" && (
+          <div className="flex-1 w-full flex flex-col gap-4 py-4 max-w-2xl mx-auto">
+            <div className="flex items-center justify-between border-b border-purple-900/30 pb-3">
+              <div>
+                <h2 className="text-xl font-bold text-white">Dispozitive</h2>
+                <p className="text-xs text-purple-300/70">Managementul dispozitivelor și hardware conectat (În curând)</p>
+              </div>
+              <button onClick={() => setActiveView("chat")} className="text-xs text-purple-400 hover:text-white">Înapoi</button>
+            </div>
+            <div className="p-8 bg-[#120f24] border border-purple-900/40 rounded-3xl flex flex-col items-center justify-center text-center gap-4">
+              <div className="w-16 h-16 rounded-2xl bg-purple-950/80 border border-purple-800/40 flex items-center justify-center text-purple-400 shadow-xl shadow-purple-900/20">
+                <Smartphone className="w-8 h-8 animate-pulse" />
+              </div>
+              <h3 className="text-xl font-bold text-white">Modulul Dispozitive este în curs de activare</h3>
+              <p className="text-sm text-purple-300/80 max-w-md">Sincronizarea multi-dispozitiv avansată, bridge-ul IoT și comenzi hardware dedicate vor fi activate în curând.</p>
+            </div>
+          </div>
+        )}
+
+        {activeView === "projects" && (
+          <div className="flex-1 w-full flex flex-col gap-4 py-4 max-w-3xl mx-auto">
+            <div className="flex items-center justify-between border-b border-purple-900/30 pb-3">
+              <div>
+                <h2 className="text-xl font-bold text-white">Proiecte AP</h2>
+                <p className="text-xs text-purple-300/70">Proiecte active, portofoliu și stadiu de execuție AP Agent</p>
+              </div>
+              <button onClick={() => setActiveView("home")} className="text-xs text-purple-400 hover:text-white">Înapoi</button>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="p-6 bg-[#120f24] border border-purple-900/40 rounded-2xl flex flex-col gap-3">
+                <div className="flex items-center justify-between">
+                  <h3 className="font-bold text-white text-base">AURA V3.5 Operational Release</h3>
+                  <span className="text-xs px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">Active</span>
+                </div>
+                <p className="text-xs text-purple-300/80">Centru vocal nativ web, Piper Mihai local WASM/IndexedDB, 217 teste trecute, protecție P0.</p>
+                <div className="flex items-center gap-2 mt-2">
+                  <button onClick={() => setActiveView("chat")} className="px-3 py-1.5 bg-purple-600 hover:bg-purple-500 text-white rounded-xl text-xs font-semibold">Conversație</button>
+                  <button onClick={() => setActiveView("modules")} className="px-3 py-1.5 bg-purple-950/80 hover:bg-purple-900 text-purple-200 border border-purple-800/40 rounded-xl text-xs">Module AP</button>
+                </div>
+              </div>
+              <div className="p-6 bg-[#120f24] border border-purple-900/40 rounded-2xl flex flex-col gap-3">
+                <div className="flex items-center justify-between">
+                  <h3 className="font-bold text-white text-base">Access Power Ecosystem</h3>
+                  <span className="text-xs px-2.5 py-1 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">Strategic</span>
+                </div>
+                <p className="text-xs text-purple-300/80">Ecosistem integrat 2027-2030, agenți autonomi, memorie persistentă și unelte executive.</p>
+                <div className="flex items-center gap-2 mt-2">
+                  <button onClick={() => setActiveView("team")} className="px-3 py-1.5 bg-purple-600 hover:bg-purple-500 text-white rounded-xl text-xs font-semibold">Echipa AP</button>
+                  <button onClick={() => setActiveView("memory")} className="px-3 py-1.5 bg-purple-950/80 hover:bg-purple-900 text-purple-200 border border-purple-800/40 rounded-xl text-xs">Memorie</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
         {activeView === "adk" && (
           <AdkKotlinView
             onBackHome={() => setActiveView("home")}
@@ -3988,7 +3997,7 @@ export default function App() {
             <div className="flex items-center justify-between border-b border-purple-900/30 pb-3">
               <div>
                 <h2 className="text-xl font-bold text-white">
-                  {settingsSection === "voice" ? "Setări: voce" : settingsSection === "privacy" ? "Setări: confidențialitate" : settingsSection === "skills" ? "Setări: competențe" : settingsSection === "constitution" ? "Setări: Constituția" : settingsSection === "google" ? "Setări: Gmail, Calendar, WhatsApp" : settingsSection === "style" ? "Setări: stil de răspuns" : "Setări: asistent"}
+                  {settingsSection === "voice" ? "Setări: voce" : settingsSection === "privacy" ? "Setări: confidențialitate" : settingsSection === "skills" ? "Setări: competențe" : settingsSection === "constitution" ? "Setări: Constituția" : settingsSection === "google" ? "Setări: Gmail, Calendar, WhatsApp" : settingsSection === "style" ? "Setări: stil de răspuns" : settingsSection === "memory" ? "Setări: memorie" : "Setări: asistent"}
                 </h2>
                 <p className="text-xs text-purple-300/70">
                   {settingsSection === "voice"
@@ -4003,6 +4012,8 @@ export default function App() {
                     ? "Regulile după care lucrează agentul, completările tale și refuzurile ocolite"
                     : settingsSection === "style"
                     ? "Cum sună răspunsurile: concis, explicativ, formal sau stilurile tale"
+                    : settingsSection === "memory"
+                    ? "Ce reține AP Agent, relațiile dintre informații și controlul memoriei persistente"
                     : "Nume, funcționare în fundal, gesturi și accesul la telefon"}
                 </p>
               </div>
@@ -4019,6 +4030,10 @@ export default function App() {
                   ["skills", "Competențe"],
                   ["constitution", "Constituția"],
                   ["google", "Google"],
+                  ["executive_dashboard", "Dashboard Executiv"],
+                  ["custom_commands", "Comenzi vocale"],
+                  ["voice_nlp", "Recunoaștere vocală"],
+                  ["memory", "Memorie"],
                 ] as const
               ).map(([id, label]) => (
                 <button
@@ -4026,7 +4041,7 @@ export default function App() {
                   type="button"
                   role="tab"
                   aria-selected={settingsSection === id}
-                  onClick={() => setSettingsSection(id)}
+                  onClick={() => setSettingsSection(id as any)}
                   className={`min-h-[44px] px-4 rounded-xl text-sm font-semibold border ${settingsSection === id ? "bg-purple-600 border-purple-400 text-white" : "bg-[#120f24] border-purple-900/50 text-purple-200"}`}
                 >
                   {label}
@@ -4034,7 +4049,116 @@ export default function App() {
               ))}
             </div>
 
-            <div className={`bg-[#120f24] border border-purple-900/40 p-6 rounded-2xl flex flex-col gap-5 [&>*:first-child]:border-t-0 [&>*:first-child]:pt-0 ${settingsSection === "privacy" || settingsSection === "skills" || settingsSection === "constitution" || settingsSection === "google" ? "hidden" : ""}`}>
+            {settingsSection === "executive_dashboard" && (
+              <ApExecutiveDashboardView
+                onNavigateView={(v) => setActiveView(v as any)}
+                onBackHome={() => setActiveView("chat")}
+              />
+            )}
+
+            {settingsSection === "custom_commands" && (
+              <CustomVoiceCommandsView
+                commands={customVoiceCommands}
+                onAddCommand={(cmd) => {
+                  const newCmd: CustomVoiceCommand = {
+                    ...cmd,
+                    id: `cvc-${Date.now()}`,
+                    executionCount: 0,
+                    createdAt: new Date().toISOString(),
+                    updatedAt: new Date().toISOString(),
+                  };
+                  setCustomVoiceCommands((prev) => [newCmd, ...prev]);
+                  appendJournal("custom_command_created", cmd.title);
+                }}
+                onUpdateCommand={(cmd) => {
+                  setCustomVoiceCommands((prev) => prev.map((c) => (c.id === cmd.id ? cmd : c)));
+                  appendJournal("custom_command_updated", cmd.title);
+                }}
+                onDeleteCommand={(id) => {
+                  setCustomVoiceCommands((prev) => prev.filter((c) => c.id !== id));
+                  appendJournal("custom_command_deleted", id);
+                }}
+                onToggleCommand={(id) => {
+                  setCustomVoiceCommands((prev) =>
+                    prev.map((c) =>
+                      c.id === id ? { ...c, active: !c.active, updatedAt: new Date().toISOString() } : c
+                    )
+                  );
+                }}
+                onTestExecute={(cmd) => {
+                  handleExecuteCustomCommand(cmd);
+                }}
+                onResetToDefaults={() => {
+                  setCustomVoiceCommands(DEFAULT_CUSTOM_VOICE_COMMANDS);
+                  appendJournal("custom_commands_reset", "presets");
+                }}
+                onBackHome={() => setActiveView("chat")}
+              />
+            )}
+
+            {settingsSection === "voice_nlp" && (
+              <VoiceNlpInspectorView
+                tasks={tasks}
+                reminders={reminders}
+                routines={routines}
+                customCommands={customVoiceCommands}
+                onExecutePlan={(analysis) => {
+                  const executedActions = executeAgentActions(analysis.suggestedActions);
+                  for (const intent of analysis.intents) {
+                    if (intent.actionPayload.view) {
+                      setActiveView(intent.actionPayload.view as any);
+                    }
+                  }
+                  const ts = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+                  setMessages((prev) => [
+                    ...prev,
+                    {
+                      id: `${Date.now()}-nlp-exec-u`,
+                      role: "user",
+                      text: analysis.rawUtterance,
+                      timestamp: ts,
+                    },
+                    {
+                      id: `${Date.now()}-nlp-exec-m`,
+                      role: "model",
+                      text: analysis.naturalSpokenResponse,
+                      executedActions,
+                      engineNote: `NLP Inspector: ${analysis.segmentsCount} segmente executate`,
+                      timestamp: ts,
+                    },
+                  ]);
+                  appendJournal(
+                    "nlp_inspector_execute",
+                    `${analysis.segmentsCount} intenții (${analysis.suggestedActions.length} acțiuni)`
+                  );
+                  if (autoSpeak) {
+                    void speakText(analysis.naturalSpokenResponse);
+                  }
+                }}
+                onSpeakText={(text) => {
+                  void speakText(text);
+                }}
+                onBackHome={() => setActiveView("chat")}
+              />
+            )}
+
+            {settingsSection === "memory" && (
+              <AgentMemoryEngine
+                assistantName={assistantName}
+                memoryActive={memoryActive}
+                onToggleMemoryActive={() => setMemoryActive((v) => !v)}
+                items={memoryItems}
+                edges={memoryEdges}
+                onUpdateStore={(nextItems, nextEdges) => {
+                  setMemoryItems(nextItems);
+                  setMemoryEdges(nextEdges);
+                }}
+                onLogJournal={appendJournal}
+                onBackHome={() => setActiveView("home")}
+              />
+            )}
+
+            <div className={`bg-[#120f24] border border-purple-900/40 p-6 rounded-2xl flex flex-col gap-5 [&>*:first-child]:border-t-0 [&>*:first-child]:pt-0 ${settingsSection === "privacy" || settingsSection === "skills" || settingsSection === "constitution" || settingsSection === "google" || settingsSection === "executive_dashboard" || settingsSection === "custom_commands" || settingsSection === "voice_nlp" || settingsSection === "memory" ? "hidden" : ""}`}>
               {settingsSection === "assistant" && (
                 <div className="flex flex-col gap-1.5">
                   <label className="text-xs font-semibold text-purple-200">Nume asistent în interfață</label>

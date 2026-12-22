@@ -11,11 +11,32 @@
  * Vectorii nu se amestecă între furnizori: o căutare folosește un singur furnizor.
  */
 import { createHash } from "node:crypto";
+import os from "node:os";
 import path from "node:path";
 
 export const LOCAL_EMBED_MODEL = "Xenova/paraphrase-multilingual-MiniLM-L12-v2";
 const RETRY_AFTER_FAILURE_MS = 10 * 60 * 1000;
 const SEMANTIC_TIMEOUT_MS = 6000;
+const LOCAL_EMBED_BATCH_SIZE = 8;
+const MAX_UNCACHED_GEMINI_EMBEDS = 24;
+const MIN_FREE_RAM_MB_FOR_LOCAL_EMBED = 1600;
+const MAX_RSS_MB_FOR_LOCAL_EMBED = 520;
+
+function hasEnoughRamForLocalEmbed(): { ok: boolean; reason?: string } {
+  if (process.env.AP_FORCE_LOCAL_EMBED === "1") return { ok: true };
+  if (process.env.AP_DISABLE_LOCAL_EMBED === "1") {
+    return { ok: false, reason: "dezactivat prin AP_DISABLE_LOCAL_EMBED" };
+  }
+  const freeMb = Math.round(os.freemem() / (1024 * 1024));
+  const rssMb = Math.round(process.memoryUsage().rss / (1024 * 1024));
+  if (freeMb < MIN_FREE_RAM_MB_FOR_LOCAL_EMBED || rssMb > MAX_RSS_MB_FOR_LOCAL_EMBED) {
+    return {
+      ok: false,
+      reason: `protecție OOM (RAM liber ${freeMb} MB, RSS ${rssMb} MB) — se folosește selecția rapidă`,
+    };
+  }
+  return { ok: true };
+}
 
 type Provider = "local" | "gemini";
 
@@ -50,6 +71,14 @@ export function semanticMemoryStatus() {
 async function loadLocal(): Promise<boolean> {
   if (state.local.status === "ready") return true;
   if (state.local.status === "failed" && Date.now() - state.local.failedAt < RETRY_AFTER_FAILURE_MS) return false;
+  const ramCheck = hasEnoughRamForLocalEmbed();
+  if (!ramCheck.ok) {
+    state.local.status = "failed";
+    state.local.failedAt = Date.now();
+    state.local.error = ramCheck.reason || "Memorie insuficientă pentru modelul local.";
+    console.warn(`[memorie] Model local amânat: ${state.local.error}`);
+    return false;
+  }
   if (loadingPromise) return loadingPromise;
   loadingPromise = (async () => {
     try {
@@ -74,19 +103,22 @@ async function loadLocal(): Promise<boolean> {
   return loadingPromise;
 }
 
-/** Pornește descărcarea modelului local în fundal, ca prima căutare să nu aștepte. */
+/** Încărcare la cerere (lazy), fără a bloca pornirea serverului sau a consuma memorie la cold start. */
 export function warmUpSemanticMemory(): void {
-  void loadLocal();
+  // Modelul este încărcat lazy la primul apel direct în embedLocal().
 }
 
 async function embedLocal(texts: string[]): Promise<number[][] | null> {
   if (!(await loadLocal()) || !extractor) return null;
   const missing = texts.filter((t) => !vectorCache.has(cacheKey("local", t)));
   if (missing.length > 0) {
-    const out = await extractor(missing, { pooling: "mean", normalize: true });
-    const rows: number[][] = typeof out?.tolist === "function" ? out.tolist() : [];
-    if (rows.length !== missing.length) return null;
-    missing.forEach((t, i) => remember(cacheKey("local", t), rows[i]!));
+    for (let offset = 0; offset < missing.length; offset += LOCAL_EMBED_BATCH_SIZE) {
+      const batch = missing.slice(offset, offset + LOCAL_EMBED_BATCH_SIZE);
+      const out = await extractor(batch, { pooling: "mean", normalize: true });
+      const rows: number[][] = typeof out?.tolist === "function" ? out.tolist() : [];
+      if (rows.length !== batch.length) return null;
+      batch.forEach((t, i) => remember(cacheKey("local", t), rows[i]!));
+    }
   }
   return texts.map((t) => vectorCache.get(cacheKey("local", t))!);
 }
@@ -95,6 +127,10 @@ async function embedWith(
   embedOne: (text: string) => Promise<number[]>,
   texts: string[]
 ): Promise<number[][] | null> {
+  const uncachedCount = texts.reduce((n, t) => n + (vectorCache.has(cacheKey("gemini", t)) ? 0 : 1), 0);
+  if (uncachedCount > MAX_UNCACHED_GEMINI_EMBEDS) {
+    return null;
+  }
   const vecs: number[][] = [];
   for (const t of texts) {
     const key = cacheKey("gemini", t);

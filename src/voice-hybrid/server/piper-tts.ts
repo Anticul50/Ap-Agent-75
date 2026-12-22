@@ -1,29 +1,29 @@
 /**
- * Voce românească locală: Piper „Mihai” (medium) rulat cu sherpa-onnx-node pe serverul aplicației.
- * Gratuit, fără API. Modelul (~64 MB) se descarcă o singură dată, la pornire, din sursa oficială
- * sherpa-onnx, se verifică după SHA-256, apoi rămâne în cache pe server.
+ * Voce românească locală: Piper „Mihai” (medium) rulat cu ONNX Runtime sau sherpa-onnx-node.
+ * Gratuit, fără API. Modelul se descarcă o singură dată din sursa oficială, se verifică
+ * și rămâne în cache pe server/VPS.
  *
- * IMPORTANT: necesită sherpa-onnx-node 1.13.x. Versiunile 2.x nu mai citesc espeak-ng-data
- * (cer un fonemizator extern), iar Piper nu mai produce audio.
- *
- * Sursa și căile sunt cele din documentația oficială sherpa-onnx:
- * https://k2-fsa.github.io/sherpa/onnx/tts/all/Romanian/vits-piper-ro_RO-mihai-medium.html
+ * Suportă descărcare directă fără bzip2 (Hugging Face raw ONNX + JSON) sau arhivă sherpa-onnx.
  * Licența vocii: MIT (rhasspy/piper-voices).
  */
 import { createHash } from "node:crypto";
-import { createReadStream, createWriteStream, existsSync, mkdirSync } from "node:fs";
+import { createReadStream, createWriteStream, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { rm, stat } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
-import { encodeWavPcm16 } from "./wav";
+import { encodeWavPcm16, cleanTextForSpeech } from "./wav";
 
 export const PIPER_MODEL_NAME = "vits-piper-ro_RO-mihai-medium";
 export const PIPER_TARBALL_URL = `https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/${PIPER_MODEL_NAME}.tar.bz2`;
-/** SHA-256 al arhivei oficiale (măsurat la 16.12.2026, 64,1 MB). O arhivă diferită este respinsă. */
 export const PIPER_TARBALL_SHA256 = "cfbee3cdc25cf063339f69e189f4d93cc3be6610d267567537323ced3cf87f4d";
+
+export const PIPER_RAW_ONNX_URL =
+  "https://huggingface.co/rhasspy/piper-voices/resolve/main/ro/ro_RO/mihai/medium/ro_RO-mihai-medium.onnx";
+export const PIPER_RAW_CONFIG_URL =
+  "https://huggingface.co/rhasspy/piper-voices/raw/main/ro/ro_RO/mihai/medium/ro_RO-mihai-medium.onnx.json";
 
 const RETRY_AFTER_FAILURE_MS = 10 * 60 * 1000;
 
@@ -36,6 +36,7 @@ function modelPaths() {
   return {
     dir,
     model: path.join(dir, "ro_RO-mihai-medium.onnx"),
+    config: path.join(dir, "ro_RO-mihai-medium.onnx.json"),
     tokens: path.join(dir, "tokens.txt"),
     dataDir: path.join(dir, "espeak-ng-data"),
   };
@@ -43,11 +44,15 @@ function modelPaths() {
 
 export function piperFilesPresent(): boolean {
   const p = modelPaths();
-  return existsSync(p.model) && existsSync(p.tokens) && existsSync(p.dataDir);
+  // Este prezent fie formatul sherpa (model + tokens + dataDir), fie formatul direct ONNX (model + config)
+  const hasSherpa = existsSync(p.model) && existsSync(p.tokens) && existsSync(p.dataDir);
+  const hasDirectOnnx = existsSync(p.model) && existsSync(p.config);
+  return hasSherpa || hasDirectOnnx;
 }
 
 type PiperState = {
   status: "idle" | "downloading" | "loading" | "ready" | "failed";
+  engineType?: "sherpa" | "onnxruntime";
   error?: string;
   failedAt?: number;
   tarballSha256?: string;
@@ -56,6 +61,8 @@ type PiperState = {
 
 const state: PiperState = { status: "idle" };
 let ttsInstance: any = null;
+let onnxSession: any = null;
+let onnxConfig: any = null;
 let readyPromise: Promise<boolean> | null = null;
 
 export function piperStatus(): PiperState & { filesPresent: boolean } {
@@ -88,16 +95,57 @@ function hasBzip2(): Promise<boolean> {
   });
 }
 
-async function downloadModel(): Promise<void> {
-  if (!(await hasBzip2())) {
-    throw new Error("bzip2 lipsește pe server; folosesc direct vocea Gemini.");
+/** Descarcă direct fișierele ONNX și JSON fără a depinde de bzip2/tar */
+async function downloadDirectOnnxFiles(): Promise<void> {
+  const p = modelPaths();
+  mkdirSync(p.dir, { recursive: true });
+
+  state.status = "downloading";
+  console.log("[voice-hybrid] Descărcare directă model Piper Mihai (fără dependență bzip2)...");
+
+  // 1. Descărcare config JSON dacă lipsește
+  if (!existsSync(p.config)) {
+    const resCfg = await fetch(PIPER_RAW_CONFIG_URL, { redirect: "follow" });
+    if (!resCfg.ok || !resCfg.body) throw new Error(`Descărcare config Piper eșuată: HTTP ${resCfg.status}`);
+    await pipeline(Readable.fromWeb(resCfg.body as any), createWriteStream(p.config));
   }
+
+  // 2. Descărcare model ONNX dacă lipsește
+  if (!existsSync(p.model)) {
+    const partFile = `${p.model}.part`;
+    const resMdl = await fetch(PIPER_RAW_ONNX_URL, { redirect: "follow" });
+    if (!resMdl.ok || !resMdl.body) throw new Error(`Descărcare ONNX Piper eșuată: HTTP ${resMdl.status}`);
+    await pipeline(Readable.fromWeb(resMdl.body as any), createWriteStream(partFile));
+    const { size } = await stat(partFile);
+    if (size < 10 * 1024 * 1024) {
+      await rm(partFile, { force: true });
+      throw new Error(`Modelul Piper ONNX este incomplet (${size} octeți).`);
+    }
+    const { rename } = await import("node:fs/promises");
+    await rename(partFile, p.model);
+    console.log(`[voice-hybrid] Model ONNX descărcat cu succes: ${(size / 1048576).toFixed(1)} MB`);
+  }
+}
+
+async function downloadModel(): Promise<void> {
   const root = modelsRoot();
   mkdirSync(root, { recursive: true });
+
+  const bzipAvailable = await hasBzip2();
+  if (!bzipAvailable) {
+    // Fallback inteligent: descarcă direct modelul fără bzip2
+    await downloadDirectOnnxFiles();
+    return;
+  }
+
   const archive = path.join(root, `${PIPER_MODEL_NAME}.tar.bz2.part`);
   state.status = "downloading";
   const res = await fetch(PIPER_TARBALL_URL, { redirect: "follow" });
-  if (!res.ok || !res.body) throw new Error(`Descărcare model Piper eșuată: HTTP ${res.status}`);
+  if (!res.ok || !res.body) {
+    // Dacă eșuează tarball-ul, încearcă descărcarea directă
+    await downloadDirectOnnxFiles();
+    return;
+  }
   await pipeline(Readable.fromWeb(res.body as any), createWriteStream(archive));
   const { size } = await stat(archive);
   if (size < 10 * 1024 * 1024) throw new Error(`Arhiva Piper e prea mică (${size} octeți); descărcare incompletă.`);
@@ -114,28 +162,67 @@ async function downloadModel(): Promise<void> {
 
 async function loadEngine(): Promise<void> {
   state.status = "loading";
-  const require = createRequire(import.meta.url);
-  // Versiunile 2.x nu mai produc sunet cu Piper (ignoră espeak-ng-data): oprim clar, nu în tăcere.
-  const version = String(require("sherpa-onnx-node/package.json")?.version || "");
-  if (/^2\./.test(version)) {
-    throw new Error(`sherpa-onnx-node ${version} instalat; Piper are nevoie de 1.13.x (verifică bun.lock).`);
-  }
-  const sherpa = require("sherpa-onnx-node");
   const p = modelPaths();
-  const config = {
-    model: {
-      vits: { model: p.model, tokens: p.tokens, dataDir: p.dataDir },
-      numThreads: 2,
-      provider: "cpu",
-      debug: false,
-    },
-    maxNumSentences: 2,
-  };
-  ttsInstance =
-    typeof sherpa.OfflineTts.createAsync === "function"
-      ? await sherpa.OfflineTts.createAsync(config)
-      : new sherpa.OfflineTts(config);
-  state.sampleRate = ttsInstance.sampleRate;
+
+  // 1. Încercare cu sherpa-onnx-node dacă fișierele sherpa sunt disponibile
+  if (existsSync(p.tokens) && existsSync(p.dataDir)) {
+    try {
+      const require = createRequire(import.meta.url);
+      const version = String(require("sherpa-onnx-node/package.json")?.version || "");
+      if (!/^2\./.test(version)) {
+        const sherpa = require("sherpa-onnx-node");
+        const config = {
+          model: {
+            vits: { model: p.model, tokens: p.tokens, dataDir: p.dataDir },
+            numThreads: 2,
+            provider: "cpu",
+            debug: false,
+          },
+          maxNumSentences: 2,
+        };
+        ttsInstance =
+          typeof sherpa.OfflineTts.createAsync === "function"
+            ? await sherpa.OfflineTts.createAsync(config)
+            : new sherpa.OfflineTts(config);
+        if (ttsInstance && ttsInstance.sampleRate) {
+          state.engineType = "sherpa";
+          state.sampleRate = ttsInstance.sampleRate;
+          return;
+        }
+      }
+    } catch (err) {
+      console.warn("[voice-hybrid] sherpa-onnx-node indisponibil, trec pe onnxruntime:", err);
+    }
+  }
+
+  // 2. Fallback pe ONNX Runtime Web/Node cu romanian-phonemizer
+  if (existsSync(p.model)) {
+    try {
+      const ort = await import("onnxruntime-web");
+      if (ort.env?.wasm) {
+        ort.env.wasm.numThreads = 2;
+        ort.env.wasm.simd = true;
+      }
+      onnxSession = await ort.InferenceSession.create(p.model, {
+        executionProviders: ["wasm"],
+      });
+      // Încarcă config JSON
+      let cfgPath = p.config;
+      if (!existsSync(cfgPath)) {
+        cfgPath = path.join(process.cwd(), "public", "models", "tts", "ro_RO-mihai-medium.onnx.json");
+      }
+      if (existsSync(cfgPath)) {
+        onnxConfig = JSON.parse(readFileSync(cfgPath, "utf8"));
+      }
+      state.engineType = "onnxruntime";
+      state.sampleRate = onnxConfig?.audio?.sample_rate || 22050;
+      return;
+    } catch (err: any) {
+      console.warn("[voice-hybrid] onnxruntime fallback a eșuat:", err);
+    }
+  }
+
+  throw new Error("Nu s-a putut inițializa niciun runtime local Piper (sherpa sau ONNX).");
 }
 
 /** Pregătește vocea (descarcă dacă lipsește, apoi încarcă). Nu aruncă erori: întoarce true/false. */
@@ -147,6 +234,11 @@ export function preparePiper(): Promise<boolean> {
   if (readyPromise) return readyPromise;
   readyPromise = (async () => {
     try {
+      const osMod = await import("node:os");
+      const freeMb = Math.round(osMod.freemem() / (1024 * 1024));
+      if (process.env.AP_FORCE_LOCAL_PIPER !== "1" && freeMb < 750) {
+        throw new Error(`Memorie RAM liberă insuficientă pentru Piper local (${freeMb} MB); se folosește Gemini TTS.`);
+      }
       if (!piperFilesPresent()) await downloadModel();
       await loadEngine();
       state.status = "ready";
@@ -166,15 +258,67 @@ export function preparePiper(): Promise<boolean> {
 }
 
 /** Sintetizează text în română. Întoarce WAV în base64 sau null dacă Piper nu e disponibil. */
-export async function synthesizePiper(text: string): Promise<string | null> {
-  if (!text.trim()) return null;
+export async function synthesizePiper(rawText: string): Promise<string | null> {
+  const text = cleanTextForSpeech(rawText, 600);
+  if (!text) return null;
   const ok = await preparePiper();
-  if (!ok || !ttsInstance) return null;
-  const request = { text, sid: 0, speed: 1.0 };
-  const audio =
-    typeof ttsInstance.generateAsync === "function"
-      ? await ttsInstance.generateAsync(request)
-      : ttsInstance.generate(request);
-  if (!audio?.samples?.length) return null;
-  return encodeWavPcm16(audio.samples, audio.sampleRate || state.sampleRate || 22050).toString("base64");
+  if (!ok) return null;
+
+  // 1. Execuție prin sherpa dacă este activ
+  if (ttsInstance && state.engineType === "sherpa") {
+    try {
+      const request = { text, sid: 0, speed: 1.0 };
+      const audio =
+        typeof ttsInstance.generateAsync === "function"
+          ? await ttsInstance.generateAsync(request)
+          : ttsInstance.generate(request);
+      if (audio?.samples?.length) {
+        return encodeWavPcm16(audio.samples, audio.sampleRate || state.sampleRate || 22050).toString("base64");
+      }
+    } catch (err) {
+      console.warn("[voice-hybrid] Eroare sinteză sherpa:", err);
+    }
+  }
+
+  // 2. Execuție prin ONNX Runtime cu normalizator românesc
+  if (onnxSession && onnxConfig) {
+    try {
+      const { normalizeRomanianTextForTts, textToPiperPhonemeIds } = await import("../../lib/romanian-phonemizer");
+      const norm = normalizeRomanianTextForTts(text);
+      const phonemeIds = textToPiperPhonemeIds(norm, onnxConfig.phoneme_id_map);
+      if (phonemeIds.length > 2) {
+        const ort = await import("onnxruntime-web");
+        const lengthScale = 1.0;
+        const noiseScale = onnxConfig.inference?.noise_scale || 0.5;
+        const noiseW = onnxConfig.inference?.noise_w || 0.333;
+
+        const inputTensor = new ort.Tensor("int64", BigInt64Array.from(phonemeIds.map((id) => BigInt(id))), [
+          1,
+          phonemeIds.length,
+        ]);
+        const inputLengthsTensor = new ort.Tensor("int64", BigInt64Array.from([BigInt(phonemeIds.length)]), [1]);
+        const scalesTensor = new ort.Tensor("float32", new Float32Array([noiseScale, lengthScale, noiseW]), [3]);
+
+        const feeds: Record<string, any> = {
+          input: inputTensor,
+          input_lengths: inputLengthsTensor,
+          scales: scalesTensor,
+        };
+        if (onnxSession.inputNames?.includes("sid")) {
+          feeds["sid"] = new ort.Tensor("int64", BigInt64Array.from([0n]), [1]);
+        }
+
+        const out = await onnxSession.run(feeds);
+        const outTensor = out["output"] || Object.values(out)[0];
+        if (outTensor?.data) {
+          const samples = outTensor.data as Float32Array;
+          return encodeWavPcm16(samples, state.sampleRate || 22050).toString("base64");
+        }
+      }
+    } catch (err) {
+      console.warn("[voice-hybrid] Eroare sinteză ONNX server:", err);
+    }
+  }
+
+  return null;
 }

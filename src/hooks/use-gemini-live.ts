@@ -262,20 +262,31 @@ export function useGeminiLive({
         return;
       }
 
-      let inCtx: AudioContext;
-      let outCtx: AudioContext;
-      try {
-        inCtx = new Ctx({ sampleRate: 16000 });
-      } catch {
-        inCtx = new Ctx();
+      let inCtx: AudioContext =
+        inputAudioCtxRef.current && inputAudioCtxRef.current.state !== "closed"
+          ? inputAudioCtxRef.current
+          : (null as any);
+      let outCtx: AudioContext =
+        outputAudioCtxRef.current && outputAudioCtxRef.current.state !== "closed"
+          ? outputAudioCtxRef.current
+          : (null as any);
+
+      if (!inCtx) {
+        try {
+          inCtx = new Ctx({ sampleRate: 16000 });
+        } catch {
+          inCtx = new Ctx();
+        }
+        inputAudioCtxRef.current = inCtx;
       }
-      try {
-        outCtx = new Ctx({ sampleRate: 24000 });
-      } catch {
-        outCtx = new Ctx();
+      if (!outCtx) {
+        try {
+          outCtx = new Ctx({ sampleRate: 24000 });
+        } catch {
+          outCtx = new Ctx();
+        }
+        outputAudioCtxRef.current = outCtx;
       }
-      inputAudioCtxRef.current = inCtx;
-      outputAudioCtxRef.current = outCtx;
 
       logDiagnostic("AudioContext", `Stare: inCtx=${inCtx.state}, outCtx=${outCtx.state} - OK`);
 
@@ -290,11 +301,13 @@ export function useGeminiLive({
         silentSrc.start(0);
       } catch {}
 
-      callbacksRef.current.onInfo?.(
-        chosenMode === "translate"
-          ? `Se conectează Traducere Live (${chosenLang.toUpperCase()})...`
-          : `Se conectează la ${assistantName} Live...`
-      );
+      if (reconnectAttemptsRef.current === 0) {
+        callbacksRef.current.onInfo?.(
+          chosenMode === "translate"
+            ? `Se conectează Traducere Live (${chosenLang.toUpperCase()})...`
+            : `Se conectează la ${assistantName} Live...`
+        );
+      }
 
       if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
         stopLiveSession(true);
@@ -306,15 +319,26 @@ export function useGeminiLive({
       }
 
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          audio: {
-            echoCancellation: true,
-            noiseSuppression: true,
-            autoGainControl: true,
-          },
-        });
+        let stream: MediaStream;
+        const existingStream = mediaStreamRef.current;
+        const hasLiveTrack =
+          existingStream &&
+          existingStream.active &&
+          existingStream.getAudioTracks().some((t) => t.readyState === "live");
 
-        logDiagnostic("Permisiune microfon", "OK (stream obținut)");
+        if (hasLiveTrack) {
+          stream = existingStream;
+          logDiagnostic("Permisiune microfon", "OK (stream refolosit fără întrerupere)");
+        } else {
+          stream = await navigator.mediaDevices.getUserMedia({
+            audio: {
+              echoCancellation: true,
+              noiseSuppression: true,
+              autoGainControl: true,
+            },
+          });
+          logDiagnostic("Permisiune microfon", "OK (stream nou obținut)");
+        }
 
         // If user cancelled while permission dialog was open
         if (intentionalCloseRef.current) {
@@ -342,12 +366,12 @@ export function useGeminiLive({
         ws.onopen = () => {
           logDiagnostic("WebSocket /ws/live", "Conectat (onopen) - OK");
           connectedOnceRef.current = true;
-          reconnectAttemptsRef.current = 0;
           connectingRef.current = false;
-          setLiveConnecting(false);
-          setLiveActive(true);
-          setLiveTranscript("");
-          setLiveReply("");
+          // backendReadyRef devine true la recepția { ready: true } din backend (VCA-01 fix)
+          if (reconnectAttemptsRef.current === 0) {
+            setLiveTranscript("");
+            setLiveReply("");
+          }
 
           if (chosenMode !== "translate" && contextRef.current) {
             try {
@@ -378,6 +402,9 @@ export function useGeminiLive({
 
             if (data.ready) {
               backendReadyRef.current = true;
+              reconnectAttemptsRef.current = 0;
+              setLiveConnecting(false);
+              setLiveActive(true);
               logDiagnostic("Model Gemini Live", "Pregătit (ready) - OK");
               if (chosenMode === "translate") {
                 callbacksRef.current.onInfo?.(
@@ -508,21 +535,55 @@ export function useGeminiLive({
 
         const handleUnexpectedDrop = () => {
           if (intentionalCloseRef.current) return;
-          const wasReady = backendReadyRef.current;
-          const canRetry = wasReady && reconnectAttemptsRef.current < 2;
-          stopLiveSession(true);
+          const wasReady = backendReadyRef.current || connectedOnceRef.current;
+          const canRetry = wasReady && reconnectAttemptsRef.current < 4;
+
           if (canRetry) {
-            intentionalCloseRef.current = false;
             reconnectAttemptsRef.current += 1;
-            const backoffMs = reconnectAttemptsRef.current === 1 ? 800 : 1800;
-            callbacksRef.current.onInfo?.(
-              `Reconectare automată Live (${reconnectAttemptsRef.current}/2)...`
-            );
+            // Închide doar WebSocket-ul rupt, fără distrugerea microfonului sau AudioContext (VCA-03 & VCA-05)
+            if (wsRef.current) {
+              try {
+                wsRef.current.onopen = null;
+                wsRef.current.onmessage = null;
+                wsRef.current.onclose = null;
+                wsRef.current.onerror = null;
+                wsRef.current.close();
+              } catch {}
+              wsRef.current = null;
+            }
+            try {
+              if (processorRef.current) processorRef.current.onaudioprocess = null;
+              processorRef.current?.disconnect();
+            } catch {}
+            try {
+              sourceNodeRef.current?.disconnect();
+            } catch {}
+            try {
+              analyserRef.current?.disconnect();
+            } catch {}
+            try {
+              silentGainRef.current?.disconnect();
+            } catch {}
+            processorRef.current = null;
+            sourceNodeRef.current = null;
+            analyserRef.current = null;
+            silentGainRef.current = null;
+
+            backendReadyRef.current = false;
+            connectingRef.current = false;
+            setLiveSpeaking(false);
+            setMicLevel(0);
+
+            const backoffMs = Math.min(600 * reconnectAttemptsRef.current, 2500);
+            logDiagnostic("WebSocket /ws/live", `Reconectare transparentă (${reconnectAttemptsRef.current}/4)...`);
+            if (reconnectTimerRef.current !== null) clearTimeout(reconnectTimerRef.current);
             reconnectTimerRef.current = window.setTimeout(() => {
               void startLiveSession(chosenMode, chosenLang);
             }, backoffMs);
             return;
           }
+
+          stopLiveSession(true);
           if (chosenMode !== "translate") {
             callbacksRef.current.onFallbackNeeded?.();
           } else {

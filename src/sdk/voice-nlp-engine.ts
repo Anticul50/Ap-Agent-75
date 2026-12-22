@@ -20,6 +20,7 @@ export type VoiceIntentType =
   | "SEARCH_HUNTER"
   | "RESEARCH_CONTROL"
   | "CREATIVE_CONTROL"
+  | "BROWSER_CONTROL"
   | "TRIGGER_CUSTOM_COMMAND"
   | "GENERAL_CONVERSATION";
 
@@ -421,8 +422,8 @@ export function parseIntentFromSegment(
     }
   }
 
-  // 2a. Read Calendar: "ce am în calendar", "citește calendarul", "arată-mi calendarul", "ce evenimente am"
-  if (/\b(?:ce\s+am\s+in\s+calendar|ce\s+evenimente\s+am|citeste(?:\s*[- ]?mi)?\s+calendarul|arata(?:\s*[- ]?mi)?\s+calendarul|deschide\s+calendarul|orarul\s+meu|intalnirile\s+mele)\b/.test(t)) {
+  // 2a. Read Calendar / Daily Schedule: "ce am în calendar", "citește calendarul", "programul de azi", "ce program am", "ce evenimente am"
+  if (/\b(?:ce\s+am\s+in\s+calendar|ce\s+evenimente\s+am|citeste(?:\s*[- ]?mi)?\s+calendarul|arata(?:\s*[- ]?mi)?\s+calendarul|deschide\s+calendarul|orarul\s+meu|intalnirile\s+mele|programul\s+de\s+azi|ce\s+program\s+am|ce\s+fac\s+astazi|programul\s+zilnic|citeste\s+programul)\b/.test(t)) {
     return {
       id,
       type: "READ_CALENDAR_EVENTS",
@@ -822,6 +823,7 @@ export function synthesizeNaturalSpokenResponse(
     tasks?: Task[];
     reminders?: Reminder[];
     routines?: Routine[];
+    calendarEvents?: any[];
     now?: Date;
     taskCount?: number;
     reminderCount?: number;
@@ -890,7 +892,18 @@ export function synthesizeNaturalSpokenResponse(
         break;
       }
       case "READ_CALENDAR_EVENTS": {
-        naturalParts.push("Consult evenimentele din calendar.");
+        const events = ctx.calendarEvents || [];
+        if (events.length === 0) {
+          naturalParts.push("Nu ai evenimente programate în calendar.");
+        } else {
+          const todayIso = (ctx.now || new Date()).toISOString().slice(0, 10);
+          const todays = events.filter((e: any) => String(e.startIso || e.start || "").startsWith(todayIso));
+          const list = (todays.length > 0 ? todays : events)
+            .slice(0, 4)
+            .map((e: any) => `„${e.title}” la ${String(e.startIso || e.start || "").replace("T", " ") || "fără oră"}`)
+            .join(", ");
+          naturalParts.push(`Programul tău cuprinde: ${list}.`);
+        }
         planParts.push("✓ Evenimente din calendar consultate");
         break;
       }
@@ -902,7 +915,16 @@ export function synthesizeNaturalSpokenResponse(
         break;
       }
       case "READ_REMINDERS": {
-        naturalParts.push("Consult mementourile programate.");
+        const active = (ctx.reminders || []).filter((r) => r.active && !r.fired);
+        if (active.length === 0) {
+          naturalParts.push("Nu ai mementouri active programate.");
+        } else {
+          const list = active
+            .slice(0, 3)
+            .map((r) => `„${r.title}” la ${r.remindAt.replace("T", " ")}`)
+            .join(", ");
+          naturalParts.push(`Ai următoarele mementouri active: ${list}.`);
+        }
         planParts.push("✓ Mementouri consultate");
         break;
       }
@@ -1127,6 +1149,7 @@ export function analyzeComplexVoiceCommand(
     tasks: ctx.tasks || [],
     reminders: ctx.reminders || [],
     routines: ctx.routines || [],
+    calendarEvents: ctx.calendarEvents || [],
     now,
   });
 

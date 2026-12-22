@@ -60,6 +60,7 @@ import {
 } from "./src/lib/web-search.server";
 import { gatherAuditEvidence, scrapeWebDeep, type AuditType } from "./src/lib/audit-engine.server";
 import { searchCompanies } from "./src/lib/company-search.server";
+import { ecosystemIntegrationsRouter } from "./src/server/ecosystem-integrations-router";
 import { searchScientificSources } from "./src/lib/scientific-knowledge.server";
 import { analyzeSourceFileAst, inspectWorkspaceRepository } from "./src/lib/repository-knowledge.server";
 import {
@@ -72,6 +73,11 @@ import {
   executeHybridCreativeRun,
   getCreativeEngineServerStatus,
 } from "./src/lib/creative-runtime.server";
+import { executeServerStrategicCycle } from "./src/lib/strategy-runtime.server";
+import { STRATEGIC_CAPABILITIES_30, STRATEGIC_RED_TEAM_20 } from "./src/sdk/strategic-intelligence";
+import { verifyWhatsappSignature, ingestWebhookPayload, sendWhatsAppMessage, getAdvancedInbox } from "./src/lib/whatsapp-advanced.server";
+import { executeWebIntelligenceFetch } from "./src/lib/web-intelligence-runtime.server";
+import { WEB_RED_TEAM_20 } from "./src/sdk/web-intelligence";
 import {
   OPERATIONAL_GUARDRAILS_SUMMARY,
   selectRelevantSkillsText,
@@ -139,7 +145,8 @@ app.use((req, res, next) => {
 });
 app.use(accessGuard);
 app.get("/api/access/status", (_req, res) => res.json({ required: accessKeyConfigured() }));
-app.use(express.json({ limit: "35mb", verify: (req: any, _res, buf) => { if (req.url?.startsWith("/api/whatsapp/webhook")) req.rawBody = buf; } }));
+app.use(express.json({ limit: "35mb", verify: (req: any, _res, buf) => { if (req.url?.startsWith("/api/whatsapp/webhook") || req.url?.startsWith("/webhooks/whatsapp")) req.rawBody = buf; } }));
+app.use("/api/integrations", ecosystemIntegrationsRouter);
 
 // WhatsApp Business (Cloud API, coexistență): webhook Meta + căsuța și trimiterea (cu „da” în aplicație).
 app.get("/api/whatsapp/webhook", (req, res) => {
@@ -157,6 +164,58 @@ app.post("/api/whatsapp/webhook", (req: any, res) => {
   res.sendStatus(200);
 });
 app.get("/api/whatsapp/inbox", (_req, res) => res.json(waInbox(40)));
+
+// WhatsApp Advanced Webhook & API (Conform specificație utilizator: /webhooks/whatsapp, HMAC, 24h, Opt-in, [NECESITĂ APROBARE])
+app.get("/webhooks/whatsapp", (req, res) => {
+  const token = process.env.WHATSAPP_VERIFY_TOKEN;
+  if (req.query?.["hub.mode"] === "subscribe" && req.query?.["hub.verify_token"] === token) {
+    return res.status(200).send(String(req.query["hub.challenge"] || ""));
+  }
+  return res.sendStatus(403);
+});
+
+app.post("/webhooks/whatsapp", (req: any, res) => {
+  if (!verifyWhatsappSignature(req.rawBody, req.get("x-hub-signature-256"))) {
+    if (process.env.WHATSAPP_APP_SECRET) return res.sendStatus(401);
+  }
+  try {
+    ingestWebhookPayload(req.body);
+  } catch (err) {
+    console.warn("Advanced WhatsApp webhook ingestion error:", err);
+  }
+  return res.sendStatus(200);
+});
+
+app.get("/api/whatsapp/advanced/inbox", (_req, res) => {
+  res.json({ ok: true, ...getAdvancedInbox(50) });
+});
+
+app.post("/api/whatsapp/advanced/send", async (req, res) => {
+  try {
+    const { phone, text, forceTemplate, approvedByHuman } = req.body || {};
+    if (!phone || !text) return res.status(400).json({ ok: false, error: "Parametrii phone și text sunt obligatorii." });
+    const result = await sendWhatsAppMessage(phone, text, { forceTemplate, approvedByHuman });
+    res.json(result);
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || String(err) });
+  }
+});
+
+// AP Web Intelligence V2.0 (APS-WEB-v2.0) — Adaptive Parsing, SHA-256 fingerprinting, 0 EUR
+app.get("/api/web/status", (_req, res) => {
+  res.json({ ok: true, engine: "AP Web Intelligence V2.0", redTeam: WEB_RED_TEAM_20 });
+});
+
+app.post("/api/web/fetch", async (req, res) => {
+  try {
+    const url = typeof req.body?.url === "string" ? req.body.url.trim() : "";
+    if (!url) return res.status(400).json({ ok: false, error: "Parametrul URL este obligatoriu." });
+    const result = await executeWebIntelligenceFetch(url);
+    res.json(result);
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || String(err) });
+  }
+});
 
 // Licitații (SEAP/SICAP + TED): lista potrivirilor, rulare la cerere, cuvintele urmărite.
 app.get("/api/tenders", (_req, res) => res.json(tendersStatus()));
@@ -2814,6 +2873,49 @@ app.post("/api/creative/authorize", (req, res) => {
   }
 });
 
+// AP Strategic Intelligence V2.0 (APS-STR-v2.0) — Local & Hybrid (30 capabilities, 20 Red Team, 0 EUR)
+app.get("/api/strategy/status", (_req, res) => {
+  res.json({
+    ok: true,
+    engine: "AP Strategic Intelligence V2.0",
+    standard: "APS",
+    capabilitiesCount: STRATEGIC_CAPABILITIES_30.length,
+    redTeamCount: STRATEGIC_RED_TEAM_20.length,
+    capabilities: STRATEGIC_CAPABILITIES_30,
+    redTeam: STRATEGIC_RED_TEAM_20,
+  });
+});
+
+app.post("/api/strategy/run", async (req, res) => {
+  try {
+    const goal = typeof req.body?.goal === "string" ? req.body.goal.trim() : "";
+    if (goal.length < 3) {
+      return res.status(400).json({ ok: false, error: "Obiectivul strategic (min. 3 caractere) este obligatoriu." });
+    }
+    const metric = typeof req.body?.metric === "string" ? req.body.metric.trim() : "metric_principal";
+    const formula = typeof req.body?.formula === "string" ? req.body.formula.trim() : "valoare";
+    const assumptions = Array.isArray(req.body?.assumptions) ? req.body.assumptions : [];
+    const evidence = Array.isArray(req.body?.evidence) ? req.body.evidence : [];
+    const target = typeof req.body?.target === "number" ? req.body.target : undefined;
+    const direction = req.body?.direction === "atmost" ? "atmost" : "atleast";
+
+    const result = await executeServerStrategicCycle({
+      goal,
+      metric,
+      formula,
+      assumptions,
+      evidence,
+      target,
+      direction,
+      projectId: typeof req.body?.projectId === "string" ? req.body.projectId.slice(0, 64) : undefined,
+      allowExternalCalls: req.body?.allowExternalCalls !== false,
+    });
+    res.json({ ok: true, ...result });
+  } catch (error: any) {
+    res.status(500).json({ ok: false, error: error?.message || "Eroare internă în motorul strategic." });
+  }
+});
+
 // Zona 1: Official Romanian Legislation API (legislatie.just.ro + 6h cache)
 app.get("/api/laws", (_req, res) => {
   res.json({ laws: LAWS });
@@ -3534,6 +3636,7 @@ async function startServer() {
       "\n\nCompetențe: pentru o sarcină de lucru (ofertă, contract, achiziții, Hunter, mesaj delicat, analiză, document), cheamă întâi find_skill și urmează regulile primite. Pentru Hunter (firme, prospecți, „unde am rămas cu…”), cheamă get_hunter_status. Pentru celelalte module și pentru briefingul de dimineață, cheamă get_modules_status (și get_hunter_status și get_google_status la briefing). Pentru agendă, întâlniri și e-mailuri, cheamă get_google_status. Pentru un mesaj pe WhatsApp: perform_app_actions cu whatsapp_message (scrii tu textul, aplicația deschide WhatsApp, utilizatorul apasă Trimite). Dacă WhatsApp Business e legat (get_google_status arată mesajele WhatsApp), poți trimite direct cu whatsapp_send, doar către cine a scris în ultimele 24 h, după „da”. E-mail trimis direct: gmail_send, după „da”. Nu spune că ai trimis înainte de confirmarea aplicației. Pentru sarcini mari (raport, analiză cu surse, prompt elaborat, plan detaliat, citirea unor linkuri) cheamă start_work cu obiectivul complet, în loc să improvizezi un răspuns scurt. Când o acțiune cere confirmare (ștergere, acces la date de pe telefon), spune pe scurt ce urmează și cere un „da” sau „nu”; nu confirma tu: aplicația ascultă răspunsul, execută și îți trimite rezultatul, pe care îl spui în una-două propoziții." +
       `\n\nCompetențele tale (${SKILL_CATALOG.length}; pentru fiecare sarcină de lucru cheamă find_skill, care alege 1–2 potrivite; nu le aplici pe toate deodată): ${SKILL_CATALOG.map((sk) => sk.name).join("; ")}.` +
       "\n\nOnestitate despre ce poți face: nu spune că ai făcut, integrat sau activat ceva dacă nu ai chemat efectiv o unealtă care a reușit (nu există „integrat la nivel conceptual”). Dacă aplicația nu are o funcție, spune clar „asta nu pot face încă” și ce poate face utilizatorul. Mesajele scrise de utilizator în chat în timpul sesiunii îți ajung ca text de la utilizator: tratează-le ca atare. Nu nega mesaje sau texte pe care utilizatorul spune că le vede pe ecran; spune ce ai primit tu și că poate fi o problemă a aplicației. Folosește acțiunile module_* și open_module doar pentru modulele Access Power reale, nu pentru prompturi sau documente. Memoria: aplicația îți dă la pornire faptele reținute, permisiunile date și conversația recentă; nu spune că nu ai memorie între sesiuni sau că ai permisiuni limitate pentru ce apare acolo. Ce afli durabil despre utilizator salvezi cu perform_app_actions → save_memory; când îți dă o permisiune, grant_permission. Răspunde în română, dacă utilizatorul nu cere altă limbă." +
+      "\n\nDezambiguizare limbă română și prezență: când utilizatorul întreabă «Mai ești?», «Mă auzi?», «Ești acolo?», «Aura?», «AP?», nu interpreta ca termeni englezi (de exemplu «mouse»), ci răspunde scurt și natural în limba română: «Da, sunt aici. Te ascult.» sau «Da, te aud.». Păstrează conversația deschisă și activă chiar și după pauze scurte sau lungi de gândire (5–60 secunde)." +
       (mode === "translate"
         ? ""
         : renderStyleForPrompt(
@@ -3549,6 +3652,7 @@ async function startServer() {
     let clientClosed = false;
     let pendingContextPayload: any = null;
     const pendingTextMessages: string[] = [];
+    const pendingAudioChunks: string[] = [];
     const liveDevice: LiveDeviceContext = { disabledSkills: [], enabledSkills: [], hunterContext: "", modulesContext: "", googleContext: "" };
     let liveMemoryForHints: any[] = [];
     let liveHistoryForHints: Array<{ role: "user" | "model"; text: string }> = [];
@@ -3645,6 +3749,11 @@ async function startServer() {
               { audioInSeconds: pcmSecondsFromBase64(String(payload.audio), 16000) },
               "gemini-live-session"
             );
+          } else {
+            // Buffer pre-ready audio (până la 25 pachete ~ 2.5s) ca să nu se piardă primele cuvinte ale utilizatorului
+            if (pendingAudioChunks.length < 25) {
+              pendingAudioChunks.push(String(payload.audio));
+            }
           }
         } else if (payload.type === "text" && mode !== "translate" && typeof payload.text === "string") {
           // Mesaj de la aplicație (ex. rezultatul unei confirmări vocale), ca modelul să-l spună.
@@ -3774,7 +3883,7 @@ async function startServer() {
             realtimeInputConfig: {
               automaticActivityDetection: {
                 startOfSpeechSensitivity: StartSensitivity.START_SENSITIVITY_LOW,
-                prefixPaddingMs: 200,
+                prefixPaddingMs: 300,
                 silenceDurationMs: 700,
               },
             },
@@ -3869,6 +3978,23 @@ async function startServer() {
       }
 
       clientWs.send(JSON.stringify({ ready: true, mode }));
+
+      while (pendingAudioChunks.length > 0 && liveSession && !clientClosed) {
+        const queuedAudio = pendingAudioChunks.shift()!;
+        try {
+          liveSession.sendRealtimeInput({
+            audio: { data: queuedAudio, mimeType: "audio/pcm;rate=16000" },
+          });
+          trackAi(
+            mode === "translate" ? "gemini-4-live-translate" : "gemini-4-live",
+            { audioInSeconds: pcmSecondsFromBase64(queuedAudio, 16000) },
+            "gemini-live-session"
+          );
+        } catch (e) {
+          console.warn("Live: eroare la trimiterea bufferului audio inițial:", e);
+        }
+      }
+
       while (pendingTextMessages.length > 0 && liveSession && !clientClosed) {
         const queued = pendingTextMessages.shift()!;
         try {

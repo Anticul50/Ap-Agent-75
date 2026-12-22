@@ -15,8 +15,12 @@ import firebaseConfig from "../../firebase-applet-config.json";
 
 const app = initializeApp(firebaseConfig);
 
-// Explicit database ID from firebase-applet-config.json is mandatory for Enterprise Firestore.
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+const firestoreDatabaseId =
+  (firebaseConfig as { firestoreDatabaseId?: string }).firestoreDatabaseId ||
+  "ai-studio-auraasistentpers-2bf88f6c-6225-49af-9cae-592d504cc922";
+
+// Explicit database ID is mandatory for Enterprise Firestore.
+export const db = getFirestore(app, firestoreDatabaseId);
 export const auth = getAuth(app);
 
 const googleProvider = new GoogleAuthProvider();

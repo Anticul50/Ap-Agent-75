@@ -4,6 +4,7 @@ import {registerSW} from 'virtual:pwa-register';
 import App from './App.tsx';
 import {installAccessKeyFetch} from './lib/access-key';
 import {AccessKeyPrompt} from './components/AccessKeyPrompt';
+import {OfflineIndicator, ShareTargetBanner} from './components/PWAInstallControls';
 import './index.css';
 
 class AppErrorBoundary extends React.Component<
@@ -79,9 +80,12 @@ if (rootEl) {
     <AppErrorBoundary>
       <App />
       <AccessKeyPrompt />
+      <OfflineIndicator />
+      <ShareTargetBanner />
     </AppErrorBoundary>
   );
   (window as any).__AP_MOUNTED__ = true;
+  document.getElementById('ap-boot-fallback')?.remove();
 }
 
 if (typeof window !== 'undefined') {

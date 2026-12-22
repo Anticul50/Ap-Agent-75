@@ -724,7 +724,16 @@ export function useAgentVoice({
 
   const speakWithBrowserFallback = (text: string) => {
     // Vocea telefonului e suspendată în modul „doar Gemini Live”.
-    if (VOICE_LIVE_ONLY || !BROWSER_VOICE_FALLBACK) return;
+    if (VOICE_LIVE_ONLY || !BROWSER_VOICE_FALLBACK) {
+      stopBargeMonitor();
+      speakingRef.current = false;
+      setSpeaking(false);
+      voiceCtrlRef.current?.send({ type: "FINISH_SPEAKING" });
+      callbacks.current.onError(
+        "Redarea vocală nu a putut porni (verifică sunetul, permisiunea audio sau apasă „Ascultă” pe mesaj)."
+      );
+      return;
+    }
     if (typeof window === "undefined" || !("speechSynthesis" in window)) {
       setSpeaking(false);
       callbacks.current.onError("Redarea vocală nu este disponibilă în acest browser.");

@@ -1,0 +1,87 @@
+{
+  "version": "2.0.0-hardened",
+  "releaseCandidateBaseline": "1.0.0-RC1",
+  "p0Directive": {
+    "id": "028-P0-GEMINI-LIVE-PROTECTION",
+    "priority": "P0_OVERRIDES_001_TO_028",
+    "motto": "PROTECT FIRST. EXTEND SECOND. VALIDATE CONTINUOUSLY. NEVER BREAK EXISTING FUNCTIONALITY.",
+    "defaultVoiceProvider": "gemini-live-existing",
+    "additiveDevelopmentOnly": true,
+    "allowCleanRoomOrAutoRefactorOnProtectedFiles": false,
+    "allowAutoProviderSwitchOnRegistration": false,
+    "allowAutoPaidMigrationOnQuotaChange": false,
+    "preserveSingleAuraCognitiveCoreAndMemory": true,
+    "baselineManifestPath": "artifacts/p0-gemini-live/protected-baseline-manifest.json",
+    "baselineChecksumsPath": "artifacts/p0-gemini-live/SHA256SUMS"
+  },
+  "releaseGatesCount": 18,
+  "actualApiCostEurInTesting": 0,
+  "components": [
+    {
+      "component": "P0 Gemini Live Protected Baseline (11 files SHA-256 frozen)",
+      "layer": "GOVERNANCE",
+      "maturity": "VERIFIED",
+      "notes": "Amprente SHA-256 verificate; nicio modificare asupra infrastructurii Gemini Live."
+    },
+    {
+      "component": "Universal Capability Contract & Negotiator (TS)",
+      "layer": "CAPABILITY",
+      "maturity": "TESTED",
+      "notes": "Testat unitar și în vertical slice sandbox."
+    },
+    {
+      "component": "Universal Audio Contract & Bounded Queue (TS)",
+      "layer": "RUNTIME",
+      "maturity": "TESTED",
+      "notes": "Backpressure și anulare generație testate unitar."
+    },
+    {
+      "component": "Zero Trust SSRF/TLS Guard & Onboarding Validator (TS)",
+      "layer": "GOVERNANCE",
+      "maturity": "TESTED",
+      "notes": "Blochează SSRF, HTTP necriptat, cod arbitrar și credențiale vocale."
+    },
+    {
+      "component": "Context Firewall & Tool Calling Prompt-Injection Guard (TS)",
+      "layer": "GOVERNANCE",
+      "maturity": "TESTED",
+      "notes": "Filtrare secrete și protecție date externe testate unitar."
+    },
+    {
+      "component": "AP Cost Guard Universal & Billing Integrity (TS)",
+      "layer": "GOVERNANCE",
+      "maturity": "TESTED",
+      "notes": "Buget implicit 0 EUR, cost necunoscut blocat, idempotency testat."
+    },
+    {
+      "component": "Universal Session Machine, Router, Isolator & Vertical Slice (TS)",
+      "layer": "EXECUTION",
+      "maturity": "TESTED",
+      "notes": "13 pași vertical slice executați în sandbox izolat, 0 EUR."
+    },
+    {
+      "component": "Android Kotlin Universal Contracts & Router",
+      "layer": "RUNTIME",
+      "maturity": "IMPLEMENTED",
+      "notes": "Necompilat cu Gradle în containerul Node.js/Linux."
+    },
+    {
+      "component": "Representative External Providers (OpenAI/ElevenLabs/Grok/Moshi/etc.)",
+      "layer": "PROVIDER",
+      "maturity": "DESIGNED",
+      "notes": "Adaptoare opționale și contracte pregătite; zero apeluri live fără chei și autorizare."
+    },
+    {
+      "component": "Real Device Android Execution & Romanian Audio Benchmark",
+      "layer": "EXECUTION",
+      "maturity": "DESIGNED",
+      "notes": "Necesită APK ARM64 compilat în CI/Android Studio și testare pe Samsung Galaxy S26 FE / A34."
+    }
+  ],
+  "realBlockers": [
+    "Containerul Linux/Node.js nu deține Android SDK, NDK, Gradle sau dispozitiv fizic Samsung Galaxy S26 FE / A34.",
+    "Lipsesc binarele sherpa-onnx.aar + SHA256SUMS și modelele ONNX/Whisper/Piper locale.",
+    "Furnizorii comerciali opționali (OpenAI Realtime, ElevenLabs, etc.) nu au fost apelați live (cost 0 EUR, fără chei comerciale autorizate).",
+    "Release Gates 027 rămân fail-closed (`releaseAuthorized: false`) până la compilarea APK-ului și dovezile fizice."
+  ]
+}

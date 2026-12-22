@@ -116,6 +116,15 @@
       "verified": false,
       "notes": "Contracts defined cleanly; requires external Android Studio / JNI build to compile APK.",
       "evidence": "self-reported, neverificat"
+    },
+    {
+      "name": "AP Advanced Parsing Engine V3.0 (APS-PARSE-v3.0)",
+      "module": "src/sdk/advanced-parsing-v3.ts",
+      "grade": "A",
+      "type": "structural-dom-and-romanian-engine",
+      "verified": true,
+      "notes": "Structural DOM cleaning, Romanian legislative patterns, JSON-LD, and lossless chunking tested with 0 EUR cost.",
+      "evidence": "automated test suite passed"
     }
   ]
 }

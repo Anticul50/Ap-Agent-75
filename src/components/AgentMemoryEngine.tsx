@@ -18,7 +18,9 @@ import {
   Zap,
   Database,
   Activity,
+  BookOpen,
 } from "lucide-react";
+import { APKnowledgeWorkspace } from "../modules/ap-knowledge-workspace/APKnowledgeWorkspace";
 import type {
   AgentScope,
   MemoryEdge,
@@ -60,7 +62,7 @@ export function AgentMemoryEngine({
   onLogJournal,
   onBackHome,
 }: AgentMemoryEngineProps) {
-  const [subTab, setSubTab] = useState<"browse" | "add" | "security" | "vector">("browse");
+  const [subTab, setSubTab] = useState<"browse" | "add" | "security" | "vector" | "workspace">("browse");
 
   // Index Vectorial Local & LevelDB Cache & gemini-embedding-2 state
   const [vectorQuery, setVectorQuery] = useState("fondator");
@@ -468,6 +470,18 @@ export function AgentMemoryEngine({
         >
           <Cpu className="w-3.5 h-3.5" />
           <span>Index Vectorial & Cache</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setSubTab("workspace")}
+          className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+            subTab === "workspace"
+              ? "bg-purple-600 text-white"
+              : "text-purple-300/80 hover:text-white"
+          }`}
+        >
+          <BookOpen className="w-3.5 h-3.5" />
+          <span>Knowledge Workspace</span>
         </button>
       </div>
 
@@ -1205,6 +1219,14 @@ export function AgentMemoryEngine({
             </div>
           </div>
         </div>
+      )}
+      {subTab === "workspace" && (
+        <APKnowledgeWorkspace
+          memoryItems={items}
+          memoryEdges={edges}
+          onUpdateMemoryStore={onUpdateStore}
+          onLogJournal={onLogJournal}
+        />
       )}
     </div>
   );

@@ -1,0 +1,427 @@
+{
+  "generatedAtIso": "2026-12-21T12:38:11.479Z",
+  "principlesCount": 20,
+  "layersCount": 7,
+  "ecosystemBoundaries": [
+    {
+      "product": "AP Agent — AURA",
+      "role": "Nucleu cognitiv unic și interfață conversațională"
+    },
+    {
+      "product": "AP Voice",
+      "role": "Furnizor vocal opțional și independent (nu obligatoriu)"
+    },
+    {
+      "product": "AP Studio",
+      "role": "Creare, editare, PDF și procesare media"
+    },
+    {
+      "product": "AP Hunter",
+      "role": "Descoperire, ANAF și dosare companii"
+    },
+    {
+      "product": "AP Orchestrator",
+      "role": "Coordonare fluxuri multi-produs"
+    },
+    {
+      "product": "AP Events",
+      "role": "Evenimente și programări"
+    },
+    {
+      "product": "AP Agency",
+      "role": "Servicii media și publishing"
+    },
+    {
+      "product": "AP Connector",
+      "role": "Protocol interoperabil fără transfer automat neautorizat"
+    }
+  ],
+  "providers": [
+    {
+      "providerId": "gemini-live-existing",
+      "modelId": "gemini-4-live",
+      "modelVersion": "v1beta-existing",
+      "runtime": "CLOUD_API",
+      "protocol": "WEBSOCKET",
+      "endpoint": "protected-existing-server-ws",
+      "authenticationType": "PROTECTED_GEMINI_LIVE_EXISTING",
+      "capabilities": {
+        "contractVersion": "2.0.0",
+        "speechRecognition": true,
+        "speechSynthesis": true,
+        "nativeVoiceConversation": true,
+        "audioProcessing": true,
+        "streaming": true,
+        "fullDuplex": true,
+        "halfDuplex": true,
+        "bargeIn": true,
+        "vad": true,
+        "keywordSpotting": false,
+        "noiseSuppression": true,
+        "acousticEchoCancellation": true,
+        "multimodal": true,
+        "contextManagement": true,
+        "toolCalling": true,
+        "sessionManagement": true,
+        "voiceSelection": true,
+        "languageSelection": true,
+        "interruption": true,
+        "recovery": true,
+        "costReporting": false,
+        "supportedEncodings": [
+          "PCM16"
+        ],
+        "maxReportedLatencyMs": null
+      },
+      "supportedLanguages": [
+        "ro-RO",
+        "en-US"
+      ],
+      "pricing": {
+        "known": true,
+        "estimatedCostPerMinMicroEur": 0,
+        "currency": "EUR",
+        "requiresPaidAuthorization": false
+      },
+      "freeTier": {
+        "available": true,
+        "assumedPermanentOrUnlimited": false,
+        "notes": "Acces gratuit existent protejat de P0."
+      },
+      "license": {
+        "spdxId": "Proprietary-Google-API",
+        "reviewed": true
+      },
+      "hardwareRequirements": {
+        "minRamMB": 128,
+        "requiresArm64Native": false,
+        "requiresGpu": false,
+        "requiresNpu": false
+      },
+      "privacyPolicy": {
+        "localOnlyAudio": false,
+        "externalDataTransfer": true,
+        "zeroRetentionGuaranteed": false
+      },
+      "healthStatus": "HEALTHY",
+      "compatibilityStatus": "COMPATIBLE",
+      "verificationStatus": "PROTECTED_OPERATIONAL_BASELINE",
+      "representativeCategory": "A_COMMERCIAL_NATIVE",
+      "optional": false
+    },
+    {
+      "providerId": "openai-realtime",
+      "modelId": "gpt-realtime-optional",
+      "modelVersion": "spec-adapter-v2",
+      "runtime": "CLOUD_API",
+      "protocol": "WEBRTC",
+      "endpoint": "https://api.openai.com/v1/realtime",
+      "authenticationType": "API_KEY_VAULT",
+      "capabilities": {
+        "contractVersion": "2.0.0",
+        "speechRecognition": true,
+        "speechSynthesis": true,
+        "nativeVoiceConversation": true,
+        "audioProcessing": true,
+        "streaming": true,
+        "fullDuplex": true,
+        "halfDuplex": true,
+        "bargeIn": true,
+        "vad": true,
+        "keywordSpotting": false,
+        "noiseSuppression": true,
+        "acousticEchoCancellation": true,
+        "multimodal": true,
+        "contextManagement": true,
+        "toolCalling": true,
+        "sessionManagement": true,
+        "voiceSelection": true,
+        "languageSelection": true,
+        "interruption": true,
+        "recovery": true,
+        "costReporting": true,
+        "supportedEncodings": [
+          "PCM16",
+          "OPUS"
+        ],
+        "maxReportedLatencyMs": null
+      },
+      "supportedLanguages": [
+        "ro-RO",
+        "en-US"
+      ],
+      "pricing": {
+        "known": false,
+        "estimatedCostPerMinMicroEur": null,
+        "currency": "EUR",
+        "requiresPaidAuthorization": true
+      },
+      "freeTier": {
+        "available": false,
+        "assumedPermanentOrUnlimited": false,
+        "notes": "Serviciu comercial opțional; necesită cheie & buget autorizat."
+      },
+      "license": {
+        "spdxId": "Proprietary-OpenAI-API",
+        "reviewed": true
+      },
+      "hardwareRequirements": {
+        "minRamMB": 128,
+        "requiresArm64Native": false,
+        "requiresGpu": false,
+        "requiresNpu": false
+      },
+      "privacyPolicy": {
+        "localOnlyAudio": false,
+        "externalDataTransfer": true,
+        "zeroRetentionGuaranteed": false
+      },
+      "healthStatus": "UNVERIFIED",
+      "compatibilityStatus": "UNVERIFIED",
+      "verificationStatus": "SPEC_ONLY_UNVERIFIED",
+      "representativeCategory": "A_COMMERCIAL_NATIVE",
+      "optional": true
+    },
+    {
+      "providerId": "aura-hybrid-pipeline",
+      "modelId": "whisper-local+aura-core+piper-mihai",
+      "modelVersion": "1.0.0-RC1",
+      "runtime": "ONNX_LOCAL",
+      "protocol": "ONNX_RUNTIME",
+      "endpoint": null,
+      "authenticationType": "NONE_LOCAL",
+      "capabilities": {
+        "contractVersion": "2.0.0",
+        "speechRecognition": true,
+        "speechSynthesis": true,
+        "nativeVoiceConversation": false,
+        "audioProcessing": true,
+        "streaming": true,
+        "fullDuplex": false,
+        "halfDuplex": true,
+        "bargeIn": true,
+        "vad": true,
+        "keywordSpotting": false,
+        "noiseSuppression": true,
+        "acousticEchoCancellation": true,
+        "multimodal": false,
+        "contextManagement": true,
+        "toolCalling": true,
+        "sessionManagement": true,
+        "voiceSelection": true,
+        "languageSelection": true,
+        "interruption": true,
+        "recovery": true,
+        "costReporting": true,
+        "supportedEncodings": [
+          "PCM16",
+          "WAV"
+        ],
+        "maxReportedLatencyMs": 900
+      },
+      "supportedLanguages": [
+        "ro-RO"
+      ],
+      "pricing": {
+        "known": true,
+        "estimatedCostPerMinMicroEur": 0,
+        "currency": "EUR",
+        "requiresPaidAuthorization": false
+      },
+      "freeTier": {
+        "available": true,
+        "assumedPermanentOrUnlimited": false,
+        "notes": "Procesare locală 0 EUR (necesită APK ARM64 și modele locale)."
+      },
+      "license": {
+        "spdxId": "Apache-2.0",
+        "reviewed": true
+      },
+      "hardwareRequirements": {
+        "minRamMB": 600,
+        "requiresArm64Native": true,
+        "requiresGpu": false,
+        "requiresNpu": false
+      },
+      "privacyPolicy": {
+        "localOnlyAudio": true,
+        "externalDataTransfer": false,
+        "zeroRetentionGuaranteed": true
+      },
+      "healthStatus": "UNVERIFIED",
+      "compatibilityStatus": "REQUIRES_NATIVE_BUILD",
+      "verificationStatus": "SANDBOX_VERIFIED",
+      "representativeCategory": "B_HYBRID_PIPELINE",
+      "optional": true
+    },
+    {
+      "providerId": "ap-voice-local",
+      "modelId": "sherpa-onnx-piper-mihai-ro",
+      "modelVersion": "0.1.0-optional",
+      "runtime": "NATIVE_ANDROID_JNI",
+      "protocol": "JNI",
+      "endpoint": null,
+      "authenticationType": "NONE_LOCAL",
+      "capabilities": {
+        "contractVersion": "2.0.0",
+        "speechRecognition": true,
+        "speechSynthesis": true,
+        "nativeVoiceConversation": false,
+        "audioProcessing": true,
+        "streaming": true,
+        "fullDuplex": false,
+        "halfDuplex": true,
+        "bargeIn": true,
+        "vad": true,
+        "keywordSpotting": false,
+        "noiseSuppression": true,
+        "acousticEchoCancellation": true,
+        "multimodal": false,
+        "contextManagement": false,
+        "toolCalling": false,
+        "sessionManagement": true,
+        "voiceSelection": true,
+        "languageSelection": true,
+        "interruption": true,
+        "recovery": true,
+        "costReporting": true,
+        "supportedEncodings": [
+          "PCM16",
+          "PCM_FLOAT"
+        ],
+        "maxReportedLatencyMs": 850
+      },
+      "supportedLanguages": [
+        "ro-RO"
+      ],
+      "pricing": {
+        "known": true,
+        "estimatedCostPerMinMicroEur": 0,
+        "currency": "EUR",
+        "requiresPaidAuthorization": false
+      },
+      "freeTier": {
+        "available": true,
+        "assumedPermanentOrUnlimited": false,
+        "notes": "Proiect independent opțional AP Voice (integrare modele existente, nu antrenare proprie)."
+      },
+      "license": {
+        "spdxId": "Apache-2.0",
+        "reviewed": true
+      },
+      "hardwareRequirements": {
+        "minRamMB": 512,
+        "requiresArm64Native": true,
+        "requiresGpu": false,
+        "requiresNpu": false
+      },
+      "privacyPolicy": {
+        "localOnlyAudio": true,
+        "externalDataTransfer": false,
+        "zeroRetentionGuaranteed": true
+      },
+      "healthStatus": "UNVERIFIED",
+      "compatibilityStatus": "REQUIRES_NATIVE_BUILD",
+      "verificationStatus": "SANDBOX_VERIFIED",
+      "representativeCategory": "C_LOCAL",
+      "optional": true
+    },
+    {
+      "providerId": "self-hosted-openai-compat",
+      "modelId": "custom-self-hosted-voice",
+      "modelVersion": "1.0.0",
+      "runtime": "SELF_HOSTED_SERVER",
+      "protocol": "OPENAI_COMPATIBLE",
+      "endpoint": "https://voice.example.invalid/v1",
+      "authenticationType": "BEARER_TOKEN_VAULT",
+      "capabilities": {
+        "contractVersion": "2.0.0",
+        "speechRecognition": true,
+        "speechSynthesis": true,
+        "nativeVoiceConversation": false,
+        "audioProcessing": false,
+        "streaming": true,
+        "fullDuplex": false,
+        "halfDuplex": true,
+        "bargeIn": false,
+        "vad": false,
+        "keywordSpotting": false,
+        "noiseSuppression": false,
+        "acousticEchoCancellation": false,
+        "multimodal": false,
+        "contextManagement": true,
+        "toolCalling": false,
+        "sessionManagement": true,
+        "voiceSelection": false,
+        "languageSelection": true,
+        "interruption": true,
+        "recovery": true,
+        "costReporting": true,
+        "supportedEncodings": [
+          "PCM16",
+          "OPUS",
+          "WAV"
+        ],
+        "maxReportedLatencyMs": null
+      },
+      "supportedLanguages": [
+        "ro-RO",
+        "en-US"
+      ],
+      "pricing": {
+        "known": true,
+        "estimatedCostPerMinMicroEur": 0,
+        "currency": "EUR",
+        "requiresPaidAuthorization": false
+      },
+      "freeTier": {
+        "available": true,
+        "assumedPermanentOrUnlimited": false,
+        "notes": "Server propriu autorizat explicit; fără cost API comercial."
+      },
+      "license": {
+        "spdxId": "MIT",
+        "reviewed": true
+      },
+      "hardwareRequirements": {
+        "minRamMB": 128,
+        "requiresArm64Native": false,
+        "requiresGpu": false,
+        "requiresNpu": false
+      },
+      "privacyPolicy": {
+        "localOnlyAudio": false,
+        "externalDataTransfer": true,
+        "zeroRetentionGuaranteed": false
+      },
+      "healthStatus": "UNVERIFIED",
+      "compatibilityStatus": "UNVERIFIED",
+      "verificationStatus": "SANDBOX_VERIFIED",
+      "representativeCategory": "D_SELF_HOSTED_CUSTOM",
+      "optional": true
+    }
+  ],
+  "verticalSliceSandboxVerification": {
+    "executedInIsolatedSandbox": true,
+    "geminiLiveBaselineTouched": false,
+    "completedSteps": [
+      "1.provider_selected",
+      "2.capabilities_negotiated",
+      "3.cost_verified_zero_eur",
+      "4.microphone_authorized",
+      "5.conversation_connected",
+      "6.romanian_stt_processed",
+      "7.response_generated",
+      "8.audio_playback_queued",
+      "9.barge_in_interrupted",
+      "10.context_preserved",
+      "11.safe_switch_back_to_gemini_live",
+      "12.usage_reported",
+      "13.session_closed"
+    ],
+    "finalProviderId": "gemini-live-existing",
+    "preservedContextTurns": 2,
+    "totalReservedMicroEur": 0,
+    "sessionFinalState": "CLOSED"
+  }
+}

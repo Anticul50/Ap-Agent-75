@@ -1,0 +1,167 @@
+{
+  "version": "1.0.0-RC1",
+  "inventory": {
+    "generatedAtIso": "2026-12-21T12:10:54.929Z",
+    "workspaceAvailable": true,
+    "totalSourceFiles": 167,
+    "srcLibTsCount": 94,
+    "androidKotlinCount": 22,
+    "androidJavaCount": 11,
+    "androidCppCount": 2,
+    "testFilesCount": 35,
+    "runtimeDependenciesCount": 35,
+    "devDependenciesCount": 8,
+    "modulesTracked": 27,
+    "androidValidationComponentsCount": 30,
+    "accessibilityChecklistCount": 15,
+    "romanianSeedReferencesCount": 15,
+    "missingNativeBinaries": [
+      "apps/android/app/libs/sherpa-onnx.aar",
+      "apps/android/app/libs/SHA256SUMS"
+    ],
+    "environmentLimitations": [
+      "Containerul Node.js/Linux nu conține Android SDK, Android NDK, Gradle sau telefon fizic conectat prin ADB.",
+      "Fișierele Kotlin din apps/android/ nu au fost compilate cu Gradle în acest container.",
+      "Bibliotecile binare native (sherpa-onnx.aar + SHA256SUMS) și modelele ONNX/VITS/Whisper locale nu sunt incluse în repository.",
+      "Testarea fizică pe Samsung Galaxy S26 FE / Galaxy A34 (voce RO, anduranță 8–24h, TalkBack, Switch Access) nu a fost executată."
+    ]
+  },
+  "releaseGateReport": {
+    "version": "1.0.0-RC1",
+    "codeRevision": "workspace-local-rc1",
+    "artifactSha256": "888a263bf541e9e1ba2747aa187b682e0d1ea1f47fdfce0e4e2061620a996ac9",
+    "releaseAuthorized": false,
+    "autoPublishAuthorized": false,
+    "passedGatesCount": 10,
+    "totalGatesCount": 18,
+    "blockingReasons": [
+      "Modele neverificate (11).",
+      "RCG-03: dovezi insuficiente.",
+      "RCG-06 (Universal Model Registry & Active Leases): status BLOCKED.",
+      "RCG-08 (AccessPower Standard Accessibility Validation): status BLOCKED.",
+      "RCG-12: dovezi insuficiente.",
+      "RCG-13: dovezi insuficiente.",
+      "RCG-15: dovezi insuficiente.",
+      "RCG-17: dovezi insuficiente.",
+      "RCG-18: dovezi insuficiente."
+    ],
+    "gateSummary": [
+      {
+        "gateId": "RCG-01",
+        "title": "Complete Project Inventory (001–027)",
+        "status": "PASSED",
+        "notes": "Inventar real al celor 27 de module și al repository-ului generat."
+      },
+      {
+        "gateId": "RCG-02",
+        "title": "Unified Composition Root & Single Ownership",
+        "status": "PASSED",
+        "notes": "APCompositionRoot & APCompositionFactory verificate unitar (TS + spec Kotlin)."
+      },
+      {
+        "gateId": "RCG-03",
+        "title": "Complete Voice Integration & Compatibility",
+        "status": "BLOCKED",
+        "notes": "Lipsesc dovezile."
+      },
+      {
+        "gateId": "RCG-04",
+        "title": "Cognitive Core Integration",
+        "status": "PASSED",
+        "notes": "Nucleul cognitiv AURA unic păstrat fără duplicare."
+      },
+      {
+        "gateId": "RCG-05",
+        "title": "Local-First Governance",
+        "status": "PASSED",
+        "notes": "Moduri LOCAL_ONLY/LOCAL_FIRST/HYBRID/CLOUD_AUTHORIZED fără auto-cloud fallback."
+      },
+      {
+        "gateId": "RCG-06",
+        "title": "Universal Model Registry & Active Leases",
+        "status": "BLOCKED",
+        "notes": "Model leases active implementate, dar modelele binare externe au checksum-uri SHA-256 neverificate."
+      },
+      {
+        "gateId": "RCG-07",
+        "title": "AP Cost Guard Financial Validation (0 EUR default)",
+        "status": "PASSED",
+        "notes": "Validare Cost Guard (0 EUR implicit, plafon max 6 EUR, 20 categorii) trecută în sandbox TS."
+      },
+      {
+        "gateId": "RCG-08",
+        "title": "AccessPower Standard Accessibility Validation",
+        "status": "BLOCKED",
+        "notes": "Testele automate TS trec, dar auditul real TalkBack/Switch Access și utilizatori reali lipsește."
+      },
+      {
+        "gateId": "RCG-09",
+        "title": "AP Clean Room Consolidation",
+        "status": "PASSED",
+        "notes": "Reguli AP Clean Room active și verificate unitar."
+      },
+      {
+        "gateId": "RCG-10",
+        "title": "AP Red Team Adversarial Hardening",
+        "status": "PASSED",
+        "notes": "Scenarii izolate AP Red Team verificate unitar în sandbox."
+      },
+      {
+        "gateId": "RCG-11",
+        "title": "AP Runtime Optimization",
+        "status": "PASSED",
+        "notes": "Motor optimizare și buffer pool verificate unitar; profilarea Perfetto necesită dispozitiv."
+      },
+      {
+        "gateId": "RCG-12",
+        "title": "AP Romanian Voice Benchmark",
+        "status": "BLOCKED",
+        "notes": "Lipsesc dovezile."
+      },
+      {
+        "gateId": "RCG-13",
+        "title": "Android Native Build & ARM64 16KB Alignment",
+        "status": "BLOCKED",
+        "notes": "Lipsesc dovezile."
+      },
+      {
+        "gateId": "RCG-14",
+        "title": "Automated CI/CD & SBOM Verification",
+        "status": "PASSED",
+        "notes": "Workflow CI configurat și SBOM CycloneDX-lite generat din package.json."
+      },
+      {
+        "gateId": "RCG-15",
+        "title": "Real Device Testing (Samsung Galaxy S26 FE / A34)",
+        "status": "BLOCKED",
+        "notes": "Lipsesc dovezile."
+      },
+      {
+        "gateId": "RCG-16",
+        "title": "Privacy & Zero Embedded API Keys Verification",
+        "status": "PASSED",
+        "notes": "Zero chei API hardcodate + verificare automată anti-secret în pipeline-ul APK."
+      },
+      {
+        "gateId": "RCG-17",
+        "title": "APK Integrity, Signature & SHA-256 Verification",
+        "status": "BLOCKED",
+        "notes": "Lipsesc dovezile."
+      },
+      {
+        "gateId": "RCG-18",
+        "title": "Final Human Sign-Off & Manual Release Approval",
+        "status": "BLOCKED",
+        "notes": "Lipsesc dovezile."
+      }
+    ]
+  },
+  "apkGeneratedInThisEnvironment": false,
+  "androidInstallSteps": [
+    "1. Descarcă din sursa oficială `sherpa-onnx.aar` (ARM64, 16 KB ELF aligned) și creează `apps/android/app/libs/SHA256SUMS`.",
+    "2. Rulează workflow-ul manual GitHub Actions `.github/workflows/ap-native-build.yml` (`workflow_dispatch`) sau deschide `apps/android` în Android Studio (JDK 17, Android SDK 36, NDK 28.2.13676358).",
+    "3. Verifică artefactul generat `AP-AURA-ARM64-DEBUG` cu `sha256sum --check` și `apksigner verify --verbose`.",
+    "4. Instalează pe Samsung Galaxy S26 FE / Galaxy A34 cu `adb install -r app-debug.apk` (fără chei API în APK).",
+    "5. Execută matricea de testare fizică (Modul 026), benchmark-ul vocal românesc (Modul 023) și auditul real TalkBack/Switch Access (Modul 025) înaintea aprobării manuale finale RCG-18."
+  ]
+}

@@ -1,0 +1,147 @@
+{
+  "version": "1.0.0-RC1",
+  "generatedAtIso": "2026-12-21T12:10:54.922Z",
+  "totalTrackedFiles": 35,
+  "files": [
+    {
+      "path": ".github/workflows/ap-native-build.yml",
+      "sha256": "13b2bc05277994565070bbee264f8096ec4748657bc86e34be68fe1bfdc4817b"
+    },
+    {
+      "path": "apps/android/app/proguard-rules.pro",
+      "sha256": "b8bf4594fa9f598c02424f268488a5529d322ca57e67ce6d261184f90713f461"
+    },
+    {
+      "path": "apps/android/app/src/main/cpp/CMakeLists.txt",
+      "sha256": "c8793e8160fb839d0abe48123c9c193420a23954a07e591febcef5a4dc64d3ea"
+    },
+    {
+      "path": "apps/android/app/src/main/cpp/ap_native_bridge.cpp",
+      "sha256": "722246b48c8f5b5324243cd04fa81a5f2b5cc071f64f1c8f3406d84ca56be177"
+    },
+    {
+      "path": "apps/android/app/src/main/java/com/accesspower/aura/accessibility/APAccessibilityGeometryValidator.kt",
+      "sha256": "15411c766665cb1043ea3814d0b0f8547fca1518c2bebac1ea84923a17af4745"
+    },
+    {
+      "path": "apps/android/app/src/main/java/com/accesspower/aura/accessibility/APAccessibilityValidationEngine.kt",
+      "sha256": "18733a8402ee63e7ca3010449dedc6c40239fecaf037133803691b2aee3b447f"
+    },
+    {
+      "path": "apps/android/app/src/main/java/com/accesspower/aura/accessibility/APAccessibleInteractionValidator.kt",
+      "sha256": "b66d92fa8ab74c8768b1e0ada8e0bc9b7b65dedc573ffe87cc808a37c3989882"
+    },
+    {
+      "path": "apps/android/app/src/main/java/com/accesspower/aura/benchmark/APPersonalSpeechAdapter.kt",
+      "sha256": "b208ffb9bb43c5cfa91205ba8de48579dabbdac7b103562f1458fd15e971669c"
+    },
+    {
+      "path": "apps/android/app/src/main/java/com/accesspower/aura/benchmark/APRomanianSeedCorpus.kt",
+      "sha256": "c15e4332c6c2c80e5309e5c27f79b29fecd2e5f0e10e948710a314fa3d7fe558"
+    },
+    {
+      "path": "apps/android/app/src/main/java/com/accesspower/aura/benchmark/APRomanianVoiceBenchmark.kt",
+      "sha256": "118f24a2383dab05059426c3b8f327499b8d31909e287763c17856d3c735f4fd"
+    },
+    {
+      "path": "apps/android/app/src/main/java/com/accesspower/aura/finance/APCostGuardValidator.kt",
+      "sha256": "1e3fed2a293cb8027d41ef7b1e3a915b78d1f40b4ebc5338d410575f9af3ef8b"
+    },
+    {
+      "path": "apps/android/app/src/main/java/com/accesspower/aura/finance/APFinancialEmergencyStop.kt",
+      "sha256": "fe1eea8b8c91e2cda27c71ddcdb1e83f1f5e8a7ed954de6e24a4f1c70c18304d"
+    },
+    {
+      "path": "apps/android/app/src/main/java/com/accesspower/aura/finance/APFreeQuotaRegistry.kt",
+      "sha256": "c84a72d166b6b4c8a0ab45d7ce0b0007a1d0d969f40209e2e8fa96c6f242a54d"
+    },
+    {
+      "path": "apps/android/app/src/main/java/com/accesspower/aura/performance/APAudioBufferPool.kt",
+      "sha256": "c54f59597c679ccd075f4415362710df2b792ca011ec0d73bef614cab78b29fb"
+    },
+    {
+      "path": "apps/android/app/src/main/java/com/accesspower/aura/performance/APDynamicModelManager.kt",
+      "sha256": "35265c8d4e6714c3ef9bdb1c71c3621932f500c3cef3ecd1ac773f034abc7c1d"
+    },
+    {
+      "path": "apps/android/app/src/main/java/com/accesspower/aura/performance/APLatencyMonitor.kt",
+      "sha256": "8d1b7a1adabb73fb9b87f199febd6705d364a662f08095735e559a31132436bb"
+    },
+    {
+      "path": "apps/android/app/src/main/java/com/accesspower/aura/performance/APRuntimeOptimizationEngine.kt",
+      "sha256": "be4ae60a0a38a6e428f95ce21724040e3a4cb93dadf67490932c5b50c0264435"
+    },
+    {
+      "path": "apps/android/app/src/main/java/com/accesspower/aura/release/APCompositionRoot.kt",
+      "sha256": "2831dda8568f5611b55e327f844b6ceee8b5e4263b61837d68cf72a55bc964a4"
+    },
+    {
+      "path": "apps/android/app/src/main/java/com/accesspower/aura/release/APModelLeaseRegistry.kt",
+      "sha256": "a6284b0b4b369fc79882eb7359178f24c0ebe9a1da559a6490fadfa6ca8f86f0"
+    },
+    {
+      "path": "apps/android/app/src/main/java/com/accesspower/aura/release/APReleaseCandidateEngine.kt",
+      "sha256": "f0f36c65604cfebff49c987e781565f28d26731e6da29445e277cc73312a6812"
+    },
+    {
+      "path": "apps/android/app/src/main/java/com/accesspower/aura/testing/APAdaptiveDeviceProtection.kt",
+      "sha256": "4aa5ca83a29e8475aaf74d033da7453207ad920474c479c6db1c008e6921ce54"
+    },
+    {
+      "path": "apps/android/app/src/main/java/com/accesspower/aura/testing/APDeviceIntelligence.kt",
+      "sha256": "fd665045ffcf20d8fd3e7fb775e998f5210ed32eb9c74cdfea1391fd2e7b9090"
+    },
+    {
+      "path": "apps/android/app/src/main/java/com/accesspower/aura/testing/APDeviceReleaseGate.kt",
+      "sha256": "3934903bc137bab903dbf8d005b391d829fce602bda2f8526a5490f35b847689"
+    },
+    {
+      "path": "apps/android/app/src/main/java/com/accesspower/aura/testing/APRuntimeResourceMonitor.kt",
+      "sha256": "1ffc271065b63a7a3aff4f5c44be23de8ba9b79878805c16edc794987e15cdf2"
+    },
+    {
+      "path": "apps/android/app/src/main/java/com/accesspower/aura/voice/APNativeDiagnostics.kt",
+      "sha256": "ee4ab59392594a9dd0ada0a1ac7ffbebd36ec47867a618380083866654fa4552"
+    },
+    {
+      "path": "src/lib/accessibility-validation-engine.ts",
+      "sha256": "b8b2eb3f5259249233dc206d929d73a122aa1df76ae81fe35cc4fe4a53f19fb4"
+    },
+    {
+      "path": "src/lib/android-device-testing-engine.ts",
+      "sha256": "73d0406ee035f2e422a12001dbbbc8d23b4cc98640251e2da52faa9317e0106b"
+    },
+    {
+      "path": "src/lib/clean-room-engine.ts",
+      "sha256": "74b3db2ece0dbc9f5c81b7d7360084ee7f6e4f7457af070d46f085898b4cf1b9"
+    },
+    {
+      "path": "src/lib/cost-guard-validation-engine.ts",
+      "sha256": "4c02fd8f19ea5ff1e150db4daeff480985442f0a8473ef3dc0d4abbf869657a5"
+    },
+    {
+      "path": "src/lib/native-build-engine.ts",
+      "sha256": "a1ca787aea280539296211d595e7a3da2935b56a571357fc48bc666d2df15999"
+    },
+    {
+      "path": "src/lib/red-team-engine.ts",
+      "sha256": "9f2dbd3c97398b394681304f0cddf7d199a8a7520f6b028638c8aff8934071d4"
+    },
+    {
+      "path": "src/lib/release-candidate-engine.ts",
+      "sha256": "98082b53b0304411c5693662eb95f5e60bbbf61a0dc249065503c709e65a72be"
+    },
+    {
+      "path": "src/lib/romanian-voice-benchmark.ts",
+      "sha256": "738872c33b3e045a8c44fc08cea27229137d679d91b1511cebf717aa679c6a13"
+    },
+    {
+      "path": "src/lib/runtime-optimization-engine.ts",
+      "sha256": "62d1fab967330b2dd6f6c6d25f1f4dc5c3000549536c39d91253b8334e6a8ff9"
+    },
+    {
+      "path": "src/lib/unified-integration-engine.ts",
+      "sha256": "c43004ebf2109e56c9aff0d6612d984ce5998696012c2ecc986cac56ce2500d2"
+    }
+  ]
+}

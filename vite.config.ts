@@ -51,10 +51,20 @@ export default defineConfig(() => {
               purpose: 'any',
             },
           ],
+          share_target: {
+            action: '/',
+            method: 'GET',
+            params: {
+              title: 'share_title',
+              text: 'share_text',
+              url: 'share_url',
+            },
+          },
         },
         workbox: {
-          maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
+          maximumFileSizeToCacheInBytes: 12 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
+          globIgnores: ['**/webllm.worker*.js'],
           navigateFallback: '/index.html',
           navigateFallbackDenylist: [/^\/api\//],
           runtimeCaching: [
@@ -70,13 +80,14 @@ export default defineConfig(() => {
               },
             },
             {
-              urlPattern: /^\/api\/(chat|voice-audio|scan-document|tts|workspace)\/.*/i,
+              urlPattern: /^\/api\/(chat|voice-audio|scan-document|tts|workspace|integrations)\/.*/i,
               handler: 'NetworkOnly',
             },
           ],
         },
         devOptions: {
-          enabled: false,
+          enabled: true,
+          type: 'module',
         },
       }),
       // Copies src/assets into dist/ so root-relative URLs like
@@ -89,8 +100,9 @@ export default defineConfig(() => {
           if (error) {
             return;
           }
-          const distDir = path.resolve(__dirname, 'dist');
-          const srcAssets = path.resolve(__dirname, 'src/assets');
+          const rootDir = process.cwd();
+          const distDir = path.resolve(rootDir, 'dist');
+          const srcAssets = path.resolve(rootDir, 'src/assets');
           const distAssets = path.resolve(distDir, 'src/assets');
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
@@ -100,6 +112,7 @@ export default defineConfig(() => {
     ],
     build: {
       // Bibliotecile mari în fișiere separate: se descarcă/păstrează în cache independent de codul aplicației.
+      chunkSizeWarningLimit: 800,
       rollupOptions: {
         output: {
           manualChunks(id: string) {
@@ -109,6 +122,14 @@ export default defineConfig(() => {
             if (/[\\/]node_modules[\\/]@google[\\/]genai[\\/]/.test(id)) return 'vendor-genai';
             if (/[\\/]node_modules[\\/](motion|framer-motion|motion-dom|motion-utils)[\\/]/.test(id)) return 'vendor-motion';
             if (/[\\/]node_modules[\\/]lucide-react[\\/]/.test(id)) return 'vendor-icons';
+            if (/[\\/]node_modules[\\/](pdf-lib|@pdf-lib|jspdf|jszip)[\\/]/.test(id)) return 'vendor-docs-pdf';
+            if (/[\\/]node_modules[\\/](onnxruntime-web|@ricky0123\/vad-web)[\\/]/.test(id)) return 'vendor-onnx-vad';
+            if (/[\\/]node_modules[\\/](rxdb|rxjs)[\\/]/.test(id)) return 'vendor-rxdb';
+            if (/[\\/]node_modules[\\/]tesseract\.js[\\/]/.test(id)) return 'vendor-ocr';
+            if (/[\\/]node_modules[\\/]@mlc-ai[\\/]web-llm[\\/]/.test(id)) return 'vendor-webllm';
+            if (/[\\/]node_modules[\\/]@tensorflow[\\/]/.test(id)) return 'vendor-tfjs';
+            if (/[\\/]node_modules[\\/]@mediapipe[\\/]/.test(id)) return 'vendor-mediapipe';
+            if (/[\\/]node_modules[\\/]@huggingface[\\/]/.test(id)) return 'vendor-transformers';
             return undefined;
           },
         },
@@ -116,7 +137,7 @@ export default defineConfig(() => {
     },
     resolve: {
       alias: {
-        '@': path.resolve(__dirname, '.'),
+        '@': path.resolve(process.cwd(), '.'),
       },
     },
     server: {

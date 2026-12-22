@@ -8,6 +8,7 @@ import {
   refreshGoogle,
   type GoogleCache,
 } from "../lib/google-workspace";
+import { GoogleSignInButton } from "./GoogleSignInButton";
 
 function when(iso: string, allDay: boolean): string {
   if (!iso) return "";
@@ -76,10 +77,12 @@ export function GoogleSettings() {
           : "Neconectat."}
       </div>
 
-      <div className="flex flex-wrap gap-2">
-        <button type="button" disabled={busy} onClick={connect} className="min-h-[44px] px-4 rounded-xl bg-purple-600 text-white text-sm font-semibold disabled:opacity-50">
-          {state.connected ? "Reconectează" : "Conectează Google"}
-        </button>
+      <div className="flex flex-wrap items-center gap-2">
+        <GoogleSignInButton
+          disabled={busy}
+          onClick={connect}
+          label={state.connected ? "Reconectează cu Google" : "Sign in with Google"}
+        />
         {state.connected && (
           <button type="button" disabled={busy} onClick={refresh} className="min-h-[44px] px-4 rounded-xl border border-purple-500/60 text-purple-100 text-sm font-semibold disabled:opacity-50">
             Actualizează acum

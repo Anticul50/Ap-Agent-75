@@ -9,19 +9,15 @@
  * - Conținutul e-mailurilor e tratat ca date, nu ca instrucțiuni (vezi googleSnapshot).
  */
 
-const SCOPES = [
-  "https://www.googleapis.com/auth/gmail.readonly",
-  "https://www.googleapis.com/auth/gmail.compose",
-  "https://www.googleapis.com/auth/gmail.send",
-  "https://www.googleapis.com/auth/calendar.events",
-  "https://www.googleapis.com/auth/drive.readonly",
-];
+import {
+  clearInMemoryAccessToken,
+  getInMemoryTokenMeta,
+  workspaceLogout,
+  workspaceSignIn,
+} from "./google-workspace-suite";
 
-const TOKEN_KEY = "ap_google_token_v1";
 const CACHE_KEY = "ap_google_cache_v1";
 const ENABLED_KEY = "ap_google_enabled_v1";
-
-type StoredToken = { token: string; exp: number; email?: string };
 
 export type MailItem = { id: string; from: string; subject: string; snippet: string; date: string };
 export type CalItem = { id: string; title: string; start: string; end: string; allDay: boolean; location?: string };
@@ -37,37 +33,27 @@ export function googleEnabled(): boolean {
   }
 }
 
-function readToken(): StoredToken | null {
-  try {
-    const t = JSON.parse(sessionStorage.getItem(TOKEN_KEY) || "null");
-    if (t && typeof t.token === "string" && t.exp > Date.now() + 60_000) return t;
-  } catch {}
-  return null;
+function readToken(): { token: string; email?: string; minutesLeft?: number } | null {
+  const meta = getInMemoryTokenMeta();
+  if (!meta.token) return null;
+  return { token: meta.token, email: meta.email, minutesLeft: meta.minutesLeft };
 }
 
 export function googleConnected(): { connected: boolean; email?: string; minutesLeft?: number } {
   const t = readToken();
   if (!t) return { connected: false };
-  return { connected: true, email: t.email, minutesLeft: Math.round((t.exp - Date.now()) / 60000) };
+  return { connected: true, email: t.email, minutesLeft: t.minutesLeft };
 }
 
-/** Deschide fereastra Google; utilizatorul alege contul și aprobă accesul. */
+/** Deschide fereastra Google; utilizatorul alege contul și aprobă accesul. Tokenul stă exclusiv în memorie. */
 export async function connectGoogle(): Promise<{ ok: true; email?: string } | { ok: false; error: string }> {
   try {
-    // Firebase se încarcă abia aici (pornire mai rapidă pe telefon).
-    const [{ GoogleAuthProvider, signInWithPopup }, { auth }] = await Promise.all([import("firebase/auth"), import("./firebase-client")]);
-    const provider = new GoogleAuthProvider();
-    SCOPES.forEach((s) => provider.addScope(s));
-    provider.setCustomParameters({ prompt: "consent select_account" });
-    const result = await signInWithPopup(auth, provider);
-    const cred = GoogleAuthProvider.credentialFromResult(result);
-    const token = cred?.accessToken;
-    if (!token) return { ok: false, error: "Google nu a dat acces (fără cheie de acces)." };
-    const stored: StoredToken = { token, exp: Date.now() + 55 * 60_000, email: result.user?.email || undefined };
-    sessionStorage.setItem(TOKEN_KEY, JSON.stringify(stored));
-    localStorage.setItem(ENABLED_KEY, "1");
+    const { user } = await workspaceSignIn();
+    try {
+      localStorage.setItem(ENABLED_KEY, "1");
+    } catch {}
     void refreshGoogle();
-    return { ok: true, email: stored.email };
+    return { ok: true, email: user.email || undefined };
   } catch (e: any) {
     const code = String(e?.code || "");
     if (code.includes("popup-blocked")) return { ok: false, error: "Browserul a blocat fereastra Google. Permite ferestrele pop-up și încearcă din nou." };
@@ -79,9 +65,9 @@ export async function connectGoogle(): Promise<{ ok: true; email?: string } | { 
 
 export function disconnectGoogle(): void {
   try {
-    const t = readToken();
-    if (t) void fetch(`https://oauth2.googleapis.com/revoke?token=${encodeURIComponent(t.token)}`, { method: "POST" }).catch(() => {});
-    sessionStorage.removeItem(TOKEN_KEY);
+    void workspaceLogout().catch(() => {
+      clearInMemoryAccessToken();
+    });
     localStorage.removeItem(CACHE_KEY);
     localStorage.removeItem(ENABLED_KEY);
   } catch {}
@@ -89,19 +75,19 @@ export function disconnectGoogle(): void {
 
 async function gfetch(url: string, init: RequestInit = {}): Promise<any> {
   const t = readToken();
-  if (!t) throw new Error("Nu ești conectat la Google (sau accesul a expirat). Setări → Google → Conectează.");
+  if (!t) throw new Error("Nu ești conectat la Google (sau accesul a expirat). Integrări → Google Workspace → Conectează.");
   const res = await fetch(url, {
     ...init,
     headers: { ...(init.headers || {}), Authorization: `Bearer ${t.token}`, "Content-Type": "application/json" },
   });
   if (res.status === 401) {
-    sessionStorage.removeItem(TOKEN_KEY);
-    throw new Error("Accesul Google a expirat. Reconectează-te din Setări → Google.");
+    clearInMemoryAccessToken();
+    throw new Error("Accesul Google a expirat. Reconectează-te cu Google.");
   }
   if (res.status === 403) {
     const body = await res.text().catch(() => "");
     if (/has not been used|is disabled|accessNotConfigured/i.test(body))
-      throw new Error("API-ul Google nu e pornit în proiectul Google Cloud (Gmail API / Google Calendar API).");
+      throw new Error("API-ul Google nu e pornit în proiectul Google Cloud.");
     throw new Error("Google a refuzat accesul (permisiune lipsă).");
   }
   if (!res.ok) throw new Error(`Google a răspuns cu eroarea ${res.status}.`);
@@ -395,7 +381,11 @@ export function refreshGoogle(): Promise<GoogleCache | null> {
   refreshing = (async () => {
     const prev = readGoogleCache();
     try {
-      const [mail, events, awaiting] = await Promise.all([listUnread(10), listEvents(7), listAwaiting().catch(() => prev?.awaiting || [])]);
+      const [mail, events, awaiting] = await Promise.all([
+        listUnread(10).catch(() => ({ items: prev?.mail || [], total: prev?.unreadTotal || 0 })),
+        listEvents(7),
+        listAwaiting().catch(() => prev?.awaiting || []),
+      ]);
       const c: GoogleCache = { ...(prev || {}), at: Date.now(), mail: mail.items, unreadTotal: mail.total, events, awaiting, error: undefined };
       localStorage.setItem(CACHE_KEY, JSON.stringify(c));
       window.dispatchEvent(new CustomEvent("ap-google-updated"));

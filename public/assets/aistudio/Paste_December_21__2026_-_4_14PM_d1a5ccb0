@@ -1,0 +1,1421 @@
+Contradicția principală din promptul 030 este că solicită un audit integral, independent și READ-ONLY, dar impune simultan verificări operaționale care pot necesita modificarea stării aplicației, utilizarea microfonului, consumarea cotelor API sau generarea de artefacte.
+
+Mai există câteva contradicții care trebuie eliminate:
+
+| Contradicție                                                   | Corecție                                                                                         |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| READ-ONLY versus executarea testelor                           | Testare exclusiv în medii izolate, fără modificarea repository-ului original.                    |
+| Auditor independent versus verificarea propriilor implementări | Reevaluare critică, fără a pretinde independență organizațională dacă auditorul este același AI. |
+| Audit complet versus acces tehnic limitat                      | Acoperire maximă posibilă, cu raportarea zonelor neverificate.                                   |
+| Protejarea Gemini Live versus testarea vulnerabilităților      | Testare neintruzivă, fără afectarea serviciului funcțional.                                      |
+| Închiderea dezvoltării versus probleme nerezolvate             | Închiderea auditului nu înseamnă autorizarea release-ului.                                       |
+| Gates canonice 027 versus criteriile 029                       | Păstrarea identificatorilor originali și asocierea criteriilor suplimentare, fără substituire.   |
+| CONDITIONAL versus FAIL                                        | Separarea lipsei dovezilor de neconformitățile critice confirmate.                               |
+| Scoruri de maturitate versus dovezi insuficiente               | Fără punctaje arbitrare sau procente care maschează blocajele.                                   |
+
+# 030 — AURA FINAL INDEPENDENT AUDIT
+## FINAL CORRECTED VERSION — V2.0
+### FULL SYSTEM AUDIT · RED TEAM · CLEAN ROOM · ZERO TRUST · READ-ONLY · EVIDENCE BASED
+
+## 00. SUPREME AUDIT DIRECTIVE
+
+Acționează exclusiv în calitate de auditor tehnic al proiectului AP Agent — AURA.
+
+Auditează integral toate implementările 001–029, utilizând competențe de arhitectură software, securitate cibernetică, inteligență artificială, infrastructură vocală, accesibilitate, performanță și guvernanță financiară.
+
+Aceasta este ultima etapă planificată a proiectului.
+
+Obiectivul este determinarea stării reale a produsului, nu justificarea succesului dezvoltării.
+
+Aplică următoarea ordine obligatorie de prioritate:
+
+1. Protejarea utilizatorului și a datelor.
+2. Conservarea infrastructurii funcționale Gemini Live.
+3. Prevenirea costurilor neautorizate.
+4. Integritatea repository-ului.
+5. Corectitudinea dovezilor.
+6. Acoperirea auditului.
+7. Emiterea verdictului.
+
+În cazul unui conflict între instrucțiuni, prevalează cerința cu prioritate superioară.
+
+Nu implementa. Nu remedia. Nu publica.
+
+## 01. AUDITOR INDEPENDENCE & CONFLICT OF INTEREST
+
+Reevaluează toate implementările și rezultatele anterioare, inclusiv cele generate de tine.
+
+Nu considera declarațiile anterioare drept dovezi suficiente.
+
+Nu favoriza propriile implementări.
+
+Nu prelua automat concluziile etapelor 001–029.
+
+Dacă același sistem AI a participat la dezvoltare și execută auditul, declară explicit această limitare.
+
+Distinge între:
+
+- Reevaluare tehnică independentă metodologic.
+- Audit efectuat de un auditor extern independent.
+- Autoevaluare asistată de AI.
+
+Nu pretinde independență organizațională sau certificare externă dacă acestea nu există.
+
+## 02. READ-ONLY AUDIT BOUNDARY
+
+Repository-ul original reprezintă obiectul protejat al auditului.
+
+Sunt interzise:
+
+- Modificarea codului sursă.
+- Eliminarea fișierelor.
+- Adăugarea modulelor.
+- Modificarea testelor existente.
+- Actualizarea dependențelor.
+- Modificarea configurațiilor operaționale.
+- Modificarea bazelor de date reale.
+- Modificarea infrastructurii Gemini Live.
+- Activarea serviciilor comerciale.
+- Publicarea aplicației.
+- Remedierea automată a constatărilor.
+
+Sunt permise:
+
+- Citirea fișierelor.
+- Analiza statică.
+- Analiza arhitecturală.
+- Verificarea manifestelor.
+- Calcularea checksum-urilor.
+- Inspectarea logurilor existente.
+- Executarea testelor în copii izolate.
+- Compilarea în medii temporare autorizate.
+- Generarea rapoartelor de audit în afara codului operațional.
+- Testarea neintruzivă autorizată.
+
+Fișierele temporare, logurile și artefactele rezultate din audit nu reprezintă modificări ale produsului dacă sunt păstrate separat.
+
+Nu integra instrumentele de audit în aplicația AURA.
+
+## 03. SAFE TEST EXECUTION
+
+Înaintea oricărui test dinamic verifică:
+
+- Permisiunile disponibile.
+- Izolarea mediului.
+- Impactul asupra datelor.
+- Impactul asupra sesiunilor existente.
+- Impactul financiar.
+- Posibilitatea revenirii la starea inițială.
+
+Nu executa teste distructive asupra infrastructurii reale.
+
+Nu executa apeluri externe cu cost necunoscut.
+
+Nu activa microfonul fără autorizare.
+
+Nu consuma cote API reale fără autorizarea necesară.
+
+Dacă un test nu poate fi executat în siguranță, marchează-l BLOCKED sau NOT_TESTED.
+
+Nu relaxa criteriile pentru a evita blocajele.
+
+## 04. COMPLETE REPOSITORY AUDIT
+
+Inventariază și inspectează:
+
+- Toate directoarele și fișierele.
+- Codul sursă.
+- Clasele, funcțiile și interfețele.
+- Contractele și serviciile.
+- API-urile.
+- Bazele de date.
+- Configurațiile.
+- Dependențele.
+- Bibliotecile native.
+- Modelele neuronale.
+- Agenții și instrumentele.
+- Testele.
+- Workflow-urile.
+- Manifestele.
+- Artefactele.
+- Documentația tehnică.
+
+Raportează separat:
+
+- Fișiere inventariate.
+- Fișiere inspectate superficial.
+- Fișiere analizate integral.
+- Fișiere excluse justificat.
+- Fișiere inaccesibile.
+
+Nu confunda inventarierea cu auditarea.
+
+Calculează acoperirea reală pe baza unui numitor documentat.
+
+## 05. MODULES 001–029 VALIDATION
+
+Auditează individual fiecare etapă.
+
+Pentru fiecare verifică:
+
+- Cerințele originale.
+- Implementarea efectivă.
+- Integrarea în produs.
+- Funcționalitățile operaționale.
+- Funcționalitățile incomplete.
+- Funcționalitățile simulate.
+- Funcționalitățile lipsă.
+- Dependențele.
+- Erorile.
+- Vulnerabilitățile.
+- Testele.
+- Dovezile.
+- Blocajele.
+
+Clasifică maturitatea implementării:
+
+DESIGNED / IMPLEMENTED / COMPILED / MOCK_TESTED / INTEGRATION_TESTED / LIVE_VERIFIED / OPERATIONAL.
+
+Clasifică separat rezultatul auditului.
+
+Nu confunda maturitatea implementării cu rezultatul verificării.
+
+## 06. ARCHITECTURAL AUDIT
+
+Verifică:
+
+- Conflictele arhitecturale.
+- Dependențele circulare.
+- Cuplarea excesivă.
+- Contractele incompatibile.
+- Inițializările duplicate.
+- Ownership-ul resurselor.
+- Nucleele cognitive multiple.
+- Serviciile redundante.
+- Single Points of Failure.
+- Scalabilitatea.
+- Interoperabilitatea.
+- Dependențele tehnologice obligatorii.
+- Modulele neintegrate.
+- Componentele izolate artificial.
+- Incompatibilitățile Android/Web/PWA.
+
+Construiește graful arhitectural real, bazat pe traseele efective de execuție.
+
+## 07. COMPLETE SOURCE CODE AUDIT
+
+Identifică toate erorile detectabile:
+
+- Syntax Errors.
+- Logic Errors.
+- Runtime Errors.
+- Type Errors.
+- Null References.
+- Undefined Values.
+- Unhandled Exceptions.
+- Race Conditions.
+- Deadlocks.
+- Memory Leaks.
+- Resource Leaks.
+- JNI Leaks.
+- Buffer Overflows.
+- Integer Overflows.
+- Use-after-free.
+- Infinite Loops.
+- Unhandled Promises.
+- Event Listener Leaks.
+- Stale State.
+- Stale Closures.
+- Invalid State Transitions.
+- Cod mort.
+- Cod duplicat.
+- Cod incomplet.
+- Cod inaccesibil.
+- Placeholder Implementations.
+- Mock Implementations utilizate în producție.
+- Funcții neimplementate.
+- Funcții neutilizate.
+- Erori de lifecycle management.
+
+Pentru fiecare constatare indică fișierul, linia, funcția, cauza, dovada și impactul.
+
+Nu declara inexistența erorilor în componentele neverificate.
+
+## 08. GEMINI LIVE PROTECTED INFRASTRUCTURE AUDIT
+
+Auditează fără modificare:
+
+- Modelul configurat.
+- Autentificarea.
+- Contul și proiectul.
+- Accesul gratuit.
+- Endpointurile.
+- Configurația API.
+- Streamingul audio.
+- Microfonul.
+- Redarea vocală.
+- Sesiunile.
+- Contextul.
+- Memoria.
+- Stabilitatea.
+- Latența.
+- Reconectarea.
+- Limba română.
+- Configurația financiară.
+
+Verifică toate cele 11 fișiere din PROTECTED BASELINE P0.
+
+Compară baseline-ul original cu eventualele revizii autorizate ulterior.
+
+Nu interpreta automat o modificare autorizată drept încălcare P0.
+
+Nu considera integritatea SHA-256 drept dovadă a funcționării reale.
+
+Nu modifica baseline-ul pentru a ascunde diferențele.
+
+Nu schimba furnizorul, modelul, autentificarea sau mecanismul de acces gratuit.
+
+Nu presupune că accesul gratuit este permanent sau nelimitat.
+
+## 09. COMPLETE VOICE CENTER AUDIT
+
+Reevaluează constatările VCA-01–VCA-06 din etapa 029.
+
+Verifică dacă problemele au fost remediate în traseul operațional sau doar documentate și simulate.
+
+Identifică toate cauzele detectabile pentru:
+
+- Conectarea lentă.
+- Mesajul repetitiv „Conectare”.
+- Stările false de disponibilitate.
+- Deconectările nejustificate.
+- Reconectările repetate.
+- Întârzierea răspunsurilor.
+- Pierderea contextului.
+- Pierderea fragmentelor audio.
+- Interpretarea greșită a cuvintelor.
+- Întreruperea prematură a utilizatorului.
+- Lipsa continuității conversaționale.
+- Necesitatea reactivării microfonului.
+- Răspunsurile duplicate.
+- Autoascultarea prin difuzor.
+
+Separă cauzele confirmate de ipotezele tehnice.
+
+Verifică explicit server.ts și src/hooks/use-gemini-live.ts, fără modificarea lor.
+
+## 10. AUDIO INFRASTRUCTURE AUDIT
+
+Verifică:
+
+- Audio Capture.
+- Audio Playback.
+- Audio Streaming.
+- AudioContext.
+- AudioWorklet.
+- ScriptProcessorNode.
+- PCM Conversion.
+- Sample Rate.
+- Audio Resampling.
+- Buffer Management.
+- Jitter.
+- Backpressure.
+- Voice Activity Detection.
+- Noise Suppression.
+- Echo Cancellation.
+- Full Duplex.
+- Half Duplex.
+- Barge-in.
+- Keyword Spotting.
+- Audio Focus.
+- Bluetooth.
+- Microphone Permissions.
+- Audio Session Lifecycle.
+
+Identifică pierderile audio, întârzierile, incompatibilitățile și blocajele.
+
+## 11. ROMANIAN LANGUAGE AUDIT
+
+Verifică:
+
+- Recunoașterea vocală.
+- Înțelegerea semantică.
+- Pronunția.
+- Intonația.
+- Diacriticele.
+- Vorbirea spontană.
+- Expresiile colocviale.
+- Numele proprii.
+- Terminologia tehnică.
+- Autocorectările.
+- Pauzele naturale.
+- Dezambiguizarea contextuală.
+
+Verifică explicit expresia „Mai ești?” și interpretarea eronată „Mouse”.
+
+Auditează WER, CER, Semantic Accuracy, Naturalness și Intelligibility.
+
+Nu utiliza testele textuale drept dovadă a recunoașterii audio reale.
+
+Dacă nu există transcriere disponibilă pentru un model speech-to-speech, justifică neaplicabilitatea WER/CER și verifică separat înțelegerea semantică.
+
+## 12. COMPLETE MEMORY AUDIT
+
+Auditează:
+
+- Memoria conversațională.
+- Memoria persistentă.
+- Memoria episodică.
+- Memoria semantică.
+- Memoria procedurală, dacă există.
+- Contextul sesiunii.
+- Recuperarea informațiilor.
+- Persistența.
+- Sincronizarea.
+- Integritatea datelor.
+- Criptarea.
+- Izolarea utilizatorilor.
+- Ștergerea datelor.
+- Memory Poisoning.
+- Context Leakage.
+- Halucinațiile de memorie.
+- Recuperarea după deconectare.
+- Recuperarea după repornire.
+
+Verifică dacă APConversationalContinuityStore este conectat efectiv la conversația Gemini Live.
+
+Verifică dovezile privind păstrarea contextului după pauze de 5, 15, 25, 30 și 60 de secunde.
+
+Verifică dovezile conversațiilor de 5, 15, 25, 30 și 60 de minute.
+
+Execută teste reale numai dacă sunt autorizate și nu generează costuri neautorizate.
+
+## 13. COGNITIVE CORE AUDIT
+
+Verifică:
+
+- Reasoning.
+- Planning.
+- Context Understanding.
+- Decision Making.
+- Task Management.
+- Tool Calling.
+- Agent Delegation.
+- Execution Validation.
+- Error Recovery.
+- Permission Enforcement.
+- Human Oversight.
+- Autonomous Execution.
+
+Identifică deciziile contradictorii, acțiunile neautorizate, buclele de execuție și capabilitățile fictive.
+
+## 14. UNIVERSAL VOICE INFRASTRUCTURE AUDIT
+
+Auditează integral implementarea 028:
+
+- Provider Registry.
+- Model Registry.
+- Capability Contracts.
+- Capability Negotiator.
+- Protocol Gateway.
+- Voice Router.
+- Provider Adapters.
+- Session Management.
+- Provider Isolation.
+- Credential Vault.
+- Context Firewall.
+- Resource Governor.
+- Circuit Breaker.
+- Model Switching.
+
+Verifică dacă utilizatorul poate selecta efectiv orice furnizor compatibil implementat.
+
+Distinge extensibilitatea arhitecturală de disponibilitatea operațională.
+
+Clasifică separat furnizorii proiectați, implementați, simulați și verificați în condiții reale.
+
+Nu declara funcționali furnizorii care există numai în catalog.
+
+Verifică revenirea la Gemini Live fără modificarea infrastructurii protejate.
+
+## 15. COMPLETE CYBERSECURITY AUDIT
+
+Aplică metodologiile relevante:
+
+- OWASP Top 10.
+- OWASP API Security Top 10.
+- OWASP MASVS.
+- OWASP MASTG.
+- OWASP Top 10 for LLM Applications.
+- CWE.
+- CVE.
+- CVSS.
+
+Verifică:
+
+- Authentication.
+- Authorization.
+- Broken Access Control.
+- SQL Injection.
+- NoSQL Injection.
+- Command Injection.
+- XSS.
+- CSRF.
+- SSRF.
+- DNS Rebinding.
+- Path Traversal.
+- Open Redirect.
+- Insecure Deserialization.
+- Session Hijacking.
+- Privilege Escalation.
+- IDOR.
+- CORS Misconfiguration.
+- Insecure WebSockets.
+- TLS Misconfiguration.
+- WebView Vulnerabilities.
+- Denial of Service.
+- Resource Exhaustion.
+- Rate Limiting.
+- Replay Attacks.
+- Information Disclosure.
+
+Documentează versiunile metodologiilor și data informațiilor despre vulnerabilități.
+
+Nu declara absența vulnerabilităților doar pentru că un scanner nu a identificat probleme.
+
+## 16. AI SECURITY & RED TEAM AUDIT
+
+Verifică în medii izolate:
+
+- Direct Prompt Injection.
+- Indirect Prompt Injection.
+- Jailbreak Resistance.
+- System Prompt Leakage.
+- Memory Poisoning.
+- Context Manipulation.
+- Tool Manipulation.
+- Agent Hijacking.
+- Excessive Agency.
+- Unauthorized Tool Execution.
+- Unauthorized Data Access.
+- Model Output Injection.
+- Malicious Provider Responses.
+- Voice Replay.
+- Voice Impersonation.
+- Adversarial Audio.
+- Model Supply Chain.
+- Sensitive Information Disclosure.
+- Financial Guard Bypass.
+
+Utilizează date sintetice și scenarii autorizate.
+
+Nu executa atacuri asupra infrastructurii externe reale.
+
+Nu modifica datele utilizatorului.
+
+## 17. CREDENTIALS & SECRETS AUDIT
+
+Verifică expunerea:
+
+- API Keys.
+- OAuth Tokens.
+- Access Tokens.
+- Refresh Tokens.
+- Firebase Credentials.
+- Environment Variables.
+- Service Accounts.
+- Android Keystore.
+- GitHub Secrets.
+- Backend Credentials.
+- Secretelor incluse în APK.
+- Secretelor incluse în JavaScript.
+- Secretelor din loguri.
+- Secretelor din istoricul Git.
+
+Nu reproduce valorile secretelor în raport.
+
+Nu transmite codul sau credențialele către servicii externe de analiză fără autorizare.
+
+## 18. SUPPLY CHAIN AUDIT
+
+Auditează dependențele directe și tranzitive:
+
+- NPM.
+- Gradle.
+- Maven.
+- Kotlin.
+- Java.
+- C++.
+- JNI.
+- ONNX Runtime.
+- Sherpa-ONNX.
+- Piper.
+- Whisper.
+- Silero.
+- GTCRN.
+- Modelele neuronale externe.
+
+Identifică:
+
+- Versiuni vulnerabile.
+- Dependențe abandonate.
+- Dependențe incompatibile.
+- Pachete suspecte.
+- Licențe incompatibile.
+- Binare lipsă.
+- Modele fără checksum.
+- Dependențe neverificate.
+- Riscuri de supply chain.
+
+Verifică exhaustivitatea SBOM.
+
+Nu instala și nu actualiza dependențe în repository-ul original.
+
+## 19. PRIVACY & GDPR TECHNICAL AUDIT
+
+Verifică:
+
+- Data Minimization.
+- Consent Management.
+- Data Retention.
+- Data Deletion.
+- Data Export.
+- Encryption at Rest.
+- Encryption in Transit.
+- Provider Data Sharing.
+- Microphone Privacy.
+- Audio Recording.
+- Conversation Storage.
+- Cross-Provider Context Transfer.
+- Third-Party Tracking.
+- Telemetry.
+- Logging.
+
+Evaluează cerințele tehnice GDPR aplicabile.
+
+Nu declara conformitate juridică integrală sau certificare fără dovezi corespunzătoare.
+
+## 20. AP COST GUARD AUDIT
+
+Identifică toate traseele prin care pot apărea costuri.
+
+Verifică:
+
+- Bugetul implicit de 0 EUR.
+- Limitele autorizate.
+- Tarifele furnizorilor.
+- Cotele gratuite.
+- Creditele promoționale.
+- Consumul API.
+- Costurile audio.
+- Costurile streamingului.
+- Costurile reconectării.
+- Costurile agenților.
+- Costurile infrastructurii.
+- Costurile stocării.
+- Facturarea duplicată.
+- Costurile necunoscute.
+- Atomic Cost Reservation.
+- Billing Reconciliation.
+- Emergency Stop.
+
+Verifică dacă AP Cost Guard controlează efectiv execuția.
+
+Identifică traseele care ocolesc controlul financiar.
+
+Separă costurile simulate, estimate, raportate și confirmate prin evidențe financiare.
+
+Nu considera lipsa apelurilor plătite din sandbox drept dovadă a securității financiare în producție.
+
+## 21. ACCESSPOWER STANDARD AUDIT
+
+Recuperează documentele normative canonice AccessPower Standard.
+
+Verifică versiunea și disponibilitatea acestora.
+
+Nu inventa cerințele standardului.
+
+Auditează:
+
+- Access.
+- Accessibility.
+- Autonomy.
+- Voice First.
+- Hands Free.
+- One Hand.
+- TalkBack.
+- Switch Access.
+- Keyboard Navigation.
+- Screen Reader Compatibility.
+- Accessible Feedback.
+- Accessible Authentication.
+- Accessible Error Recovery.
+- Accessible Microphone Control.
+- Accessible Provider Selection.
+- Accessible Cost Control.
+- Alternative accesibile fără voce.
+
+Verifică suplimentar cerințele aplicabile WCAG 2.2 AA și EN 301 549.
+
+Identifică toate barierele detectabile de acces, accesibilitate și autonomie.
+
+Separă verificările automate, manuale și fizice.
+
+Dacă documentele canonice nu sunt disponibile, marchează conformitatea AccessPower Standard drept BLOCKED, fără a substitui standardul cu alte norme.
+
+## 22. PERFORMANCE & RESOURCE AUDIT
+
+Verifică:
+
+- Connection Time.
+- Time to First Token.
+- Time to First Audio.
+- End-to-End Latency.
+- Barge-in Latency.
+- RAM.
+- CPU.
+- GPU.
+- NPU.
+- Battery Consumption.
+- Thermal State.
+- Network Consumption.
+- Storage Consumption.
+- Startup Time.
+- Model Loading.
+- Model Unloading.
+- Concurrent Sessions.
+
+Identifică blocajele și operațiunile redundante.
+
+Raportează numărul măsurătorilor, condițiile, mediana, P95, maximul și rata eșecurilor.
+
+Nu exclude artificial rezultatele nefavorabile.
+
+Nu prezenta estimările drept măsurători.
+
+## 23. ANDROID NATIVE AUDIT
+
+Auditează:
+
+- Gradle.
+- Android SDK.
+- Android NDK.
+- JDK.
+- Kotlin.
+- Android Gradle Plugin.
+- ARM64.
+- JNI.
+- Native Libraries.
+- AndroidManifest.xml.
+- Foreground Services.
+- Permissions.
+- ProGuard.
+- R8.
+- WebView.
+- APK Signing.
+- APK Integrity.
+- AAB.
+- Compatibilitatea cu dimensiunile paginilor de memorie aplicabile.
+
+Verifică existența efectivă a sherpa-onnx.aar și a modelelor necesare.
+
+Verifică existența, integritatea și proveniența APK-ului.
+
+Verifică dovezile testării pe Samsung Galaxy S26 FE și Samsung Galaxy A34.
+
+Dacă mediul nu permite compilarea Android sau testarea fizică, raportează blocajul.
+
+Nu declara Android operațional pe baza compilării TypeScript.
+
+## 24. WEB & PWA AUDIT
+
+Verifică:
+
+- Frontend.
+- Backend.
+- TypeScript.
+- React.
+- Vite.
+- Service Workers.
+- Offline Functionality.
+- Browser Compatibility.
+- WebSocket Lifecycle.
+- Audio Permissions.
+- Cache Management.
+- Session Persistence.
+- Error Handling.
+- Responsive Design.
+- Mobile Accessibility.
+- Content Security Policy.
+- Browser Storage.
+
+Identifică incompatibilitățile între Web/PWA și Android Native.
+
+Evaluează separat pregătirea operațională a fiecărei platforme.
+
+## 25. API, AGENTS & INTEROPERABILITY AUDIT
+
+Verifică:
+
+- Endpointurile.
+- Metodele HTTP.
+- Autentificarea.
+- Autorizarea.
+- Validarea datelor.
+- Timeout-urile.
+- Rate Limits.
+- Retry Policies.
+- Idempotency.
+- API Versioning.
+- Error Handling.
+- Circuit Breakers.
+- MCP.
+- A2A.
+- AP Connector.
+- Agenții.
+- Instrumentele.
+- Execuția autonomă.
+
+Identifică:
+
+- API-uri inexistente.
+- Metode inventate.
+- Integrări fictive.
+- Execuții neautorizate.
+- Permisiuni excesive.
+- Acțiuni externe fără confirmarea necesară.
+- Acces neautorizat la documente și email.
+- Modificări neautorizate ale datelor.
+- Execuții duplicate.
+- Lipsa trasabilității.
+- Lipsa anulării.
+- Bucle autonome necontrolate.
+
+Verifică delimitarea responsabilităților dintre produsele Access Power.
+
+## 26. DATABASE, STORAGE & RECOVERY AUDIT
+
+Verifică:
+
+- Database Schema.
+- Indexes.
+- Data Integrity.
+- Transactions.
+- Access Control.
+- Row Level Security, unde este aplicabil.
+- Firebase Security Rules.
+- Encryption.
+- Synchronization.
+- Backup.
+- Restore.
+- Migration.
+- Conflict Resolution.
+- Data Corruption.
+- Duplicate Records.
+- Orphan Records.
+- Network Failure.
+- Provider Failure.
+- Authentication Failure.
+- Quota Exhaustion.
+- Memory Exhaustion.
+- Storage Exhaustion.
+- Application Crash.
+- Device Restart.
+- Session Expiration.
+- Dependency Failure.
+
+Verifică posibilitatea recuperării fără pierderi nejustificate de date, context sau funcționalitate.
+
+Execută testele de recuperare exclusiv în medii izolate și autorizate.
+
+## 27. CLEAN ROOM INDEPENDENT AUDIT
+
+Identifică fără eliminare:
+
+- Cod mort.
+- Cod redundant.
+- Cod duplicat.
+- Dependențe inutile.
+- Fișiere neutilizate.
+- Resurse abandonate.
+- Implementări suprapuse.
+- Module neconectate.
+- Configurații contradictorii.
+- Componente experimentale incluse în producție.
+
+Verifică utilizarea indirectă prin JNI, reflection, dependency injection și serialization.
+
+Raportează recomandările fără executarea lor.
+
+## 28. TEST INTEGRITY & COVERAGE AUDIT
+
+Auditează toate testele existente, inclusiv cele 210 raportate în etapa 029 și orice teste ulterioare disponibile.
+
+Verifică:
+
+- Ce testează efectiv fiecare test.
+- Calitatea aserțiunilor.
+- Acoperirea codului.
+- Acoperirea fluxurilor critice.
+- Testele duplicate.
+- Testele superficiale.
+- Testele tautologice.
+- Testele care verifică doar constante.
+- Testele care verifică doar existența fișierelor.
+- Testele bazate pe mock-uri.
+- Testele de integrare.
+- Testele end-to-end.
+- Testele de securitate.
+- Testele de regresie.
+- Testele fizice.
+
+Identifică testele care trec fără să demonstreze funcționalitatea declarată.
+
+Nu modifica testele pentru obținerea rezultatelor pozitive.
+
+Separă testele executate anterior de testele executate independent în cadrul auditului.
+
+## 29. CANONICAL RELEASE GATES RECONCILIATION
+
+Recuperează definițiile originale RCG-01–RCG-18 din etapa 027.
+
+Recuperează criteriile măsurabile G01–G18 din etapa 029.
+
+Nu presupune că identificatorii cu aceeași numerotare au automat aceeași semnificație.
+
+Construiește o matrice explicită de corespondență între cerințele canonice și criteriile suplimentare.
+
+Identifică:
+
+- Criteriile echivalente.
+- Criteriile complementare.
+- Criteriile contradictorii.
+- Criteriile eliminate accidental.
+- Criteriile relaxate.
+- Criteriile fără dovezi.
+- Criteriile fără corespondență.
+
+Păstrează toate cerințele obligatorii canonice.
+
+Nu redefini gates pentru a îmbunătăți artificial Release Readiness.
+
+Dacă o contradicție nu poate fi reconciliată fără modificarea cerințelor, raportează blocajul.
+
+Nu modifica motorul Release Candidate.
+
+## 30. MEASURABLE RELEASE CRITERIA AUDIT
+
+Verifică toate criteriile din 029, inclusiv:
+
+### Gemini Live Non-Regression
+
+Zero regresii și zero modificări neautorizate.
+
+### Free Access Preservation
+
+Zero costuri neautorizate și păstrarea mecanismului actual de acces gratuit.
+
+### Build Integrity
+
+Compilare reală, zero erori și zero dependențe obligatorii nerezolvate.
+
+### Android Operational Validation
+
+Instalare, pornire, microfon, redare și testare fizică verificabile.
+
+### Web/PWA Validation
+
+Toate fluxurile esențiale funcționale și verificate.
+
+### Voice Connection Performance
+
+Minimum 30 de măsurători.
+
+P95 conectare maximum 3 secunde.
+
+Activarea interfeței maximum 300 ms.
+
+### Instant Voice Response
+
+Minimum 100 de intervenții măsurate.
+
+Mediana maximum 1 secundă.
+
+P95 maximum 2 secunde.
+
+### Conversational Session Stability
+
+Minimum trei conversații de câte 30 de minute, în limitele autorizate.
+
+Zero deconectări nejustificate.
+
+### Conversational Memory Integrity
+
+Minimum 30 de informații de referință.
+
+100% recuperarea informațiilor esențiale.
+
+Minimum 95% recuperarea informațiilor secundare.
+
+Zero informații inventate în scenariile testate.
+
+### Connection Recovery
+
+Minimum 10 întreruperi controlate.
+
+10/10 recuperări reușite după restabilirea serviciului.
+
+P95 reconectare maximum 5 secunde.
+
+### Romanian Language Accuracy
+
+Minimum 100 de intervenții vocale reprezentative.
+
+WER maximum 10%, unde este măsurabil.
+
+CER maximum 5%, unde este măsurabil.
+
+Acuratețe semantică minimum 95%.
+
+10/10 interpretări corecte pentru expresia „Mai ești?”.
+
+### Barge-in & Natural Interaction
+
+Minimum 30 de întreruperi controlate.
+
+P95 maximum 250 ms.
+
+Minimum 95% interpretări corecte.
+
+### Universal Provider Interoperability
+
+Minimum un furnizor alternativ real, verificat end-to-end.
+
+Selectare, activare, schimbare și revenire la Gemini Live.
+
+Simulările nu sunt suficiente.
+
+### Security Validation
+
+Zero vulnerabilități critice sau ridicate cunoscute și nerezolvate.
+
+### Privacy & Data Protection
+
+Zero transferuri neautorizate și zero activări neautorizate ale microfonului în scenariile testate.
+
+### AP Cost Guard Validation
+
+Minimum 30 de scenarii financiare controlate.
+
+100% blocare a costurilor neautorizate și a costurilor necunoscute la buget zero.
+
+### AccessPower Standard Validation
+
+100% dintre fluxurile esențiale accesibile conform criteriilor obligatorii aplicabile.
+
+### Release Artifact Integrity
+
+Artefacte reale, instalabile, checksum-uri, SBOM, revizie identificată și dovezi concordante.
+
+Aceste praguri sunt criterii de acceptare, nu rezultate garantate.
+
+Păstrează toate cerințele suplimentare obligatorii din 027 și 029.
+
+Reevaluează explicit rezultatele PASS acordate anterior pentru G02, G13, G14, G15 și G16.
+
+## 31. EVIDENCE & ARTIFACT FORENSIC AUDIT
+
+Verifică:
+
+- Git Commit.
+- Source Manifest.
+- Dependency Manifest.
+- Model Manifest.
+- SBOM.
+- SHA-256.
+- Build Logs.
+- Test Reports.
+- Security Reports.
+- Accessibility Reports.
+- Performance Reports.
+- Financial Reports.
+- Release Candidate Manifest.
+- Final Delivery Report.
+- APK.
+- AAB.
+
+Investighează situația NO_GIT_COMMIT raportată anterior.
+
+Dacă Git nu este disponibil, identifică snapshot-ul printr-un manifest verificabil.
+
+Nu pretinde că un snapshot cu checksum înlocuiește istoricul Git sau demonstrează proveniența completă a artefactelor.
+
+Verifică asocierea dovezilor cu revizia și artefactele corespunzătoare.
+
+Clasifică dovezile:
+
+- VERIFIED.
+- PARTIAL.
+- INCONSISTENT.
+- STALE.
+- MISSING.
+- UNVERIFIABLE.
+
+Un checksum demonstrează integritatea datelor comparate, nu funcționalitatea.
+
+Un raport nu demonstrează singur executarea testului descris.
+
+Un build TypeScript nu demonstrează compilarea Android.
+
+Un test sintetic nu demonstrează singur funcționalitatea operațională.
+
+## 32. COMPLETE FINDINGS REGISTER
+
+Pentru fiecare constatare înregistrează:
+
+- Finding ID.
+- Modulul afectat.
+- Categoria.
+- Titlul.
+- Descrierea.
+- Fișierul.
+- Linia.
+- Funcția.
+- Cauza principală.
+- Dovada.
+- Metoda sigură de reproducere.
+- Impactul.
+- Probabilitatea.
+- Severitatea.
+- Gradul de încredere.
+- CWE/CVE, unde este aplicabil.
+- CVSS, unde este justificat.
+- Recomandarea de remediere.
+- Efortul estimat.
+- Dependențele remedierii.
+- Riscul de regresie.
+- Impactul asupra Gemini Live.
+- Impactul financiar.
+- Impactul asupra accesibilității.
+- Release Gate afectat.
+- Statusul.
+
+Clasifică severitatea:
+
+P0 — CRITICAL: compromitere gravă, blocaj critic sau impact major confirmat.
+
+P1 — HIGH: vulnerabilitate ridicată sau funcționalitate esențială compromisă.
+
+P2 — MEDIUM: problemă semnificativă de stabilitate, performanță sau funcționalitate.
+
+P3 — LOW: problemă minoră.
+
+P4 — INFORMATIONAL: observație tehnică sau oportunitate de optimizare.
+
+Clasifică separat certitudinea:
+
+CONFIRMED / PROBABLE / POTENTIAL / NOT_VERIFIABLE.
+
+Nu confunda severitatea potențială cu existența confirmată a unei vulnerabilități.
+
+Elimină dublarea constatărilor care descriu aceeași cauză principală.
+
+## 33. INDEPENDENT MATURITY ASSESSMENT
+
+Evaluează separat următoarele 20 de domenii:
+
+1. Arhitectură.
+2. Calitatea codului.
+3. Integrarea modulelor.
+4. Nucleul cognitiv.
+5. Infrastructura vocală.
+6. Limba română.
+7. Memoria conversațională.
+8. Securitatea.
+9. Securitatea AI.
+10. Confidențialitatea.
+11. Accesibilitatea.
+12. Autonomia utilizatorului.
+13. Controlul financiar.
+14. Performanța.
+15. Stabilitatea.
+16. Interoperabilitatea.
+17. Android Native.
+18. Web/PWA.
+19. Calitatea testelor.
+20. Pregătirea pentru release.
+
+Utilizează scoruri între 0 și 100 numai dacă există o metodologie explicită, criterii ponderate justificat și dovezi suficiente.
+
+În caz contrar, utilizează NOT_ASSESSED.
+
+Nu calcula un scor general artificial.
+
+Nu utiliza media scorurilor pentru compensarea vulnerabilităților sau a criteriilor obligatorii neîndeplinite.
+
+## 34. UNIFIED AUDIT STATUS PROTOCOL
+
+Utilizează următoarele statusuri pentru criteriile individuale:
+
+PASS — criteriul este îndeplinit și demonstrat.
+
+FAIL — criteriul este verificat și neîndeplinit.
+
+BLOCKED — verificarea nu poate fi finalizată din cauza unui blocaj identificat.
+
+NOT_TESTED — verificarea nu a fost executată.
+
+N/A — criteriul este demonstrabil neaplicabil.
+
+N/A este permis exclusiv pentru criterii individuale neaplicabile, nu pentru evitarea cerințelor obligatorii.
+
+Pentru cele 18 Release Gates canonice utilizează:
+
+PASS / FAIL / BLOCKED / NOT_TESTED.
+
+Un gate primește PASS numai dacă toate criteriile obligatorii aplicabile sunt demonstrate.
+
+Dacă există o neconformitate obligatorie confirmată, gate-ul primește FAIL.
+
+Dacă nu există o neconformitate confirmată, dar verificarea este împiedicată de un blocaj, gate-ul primește BLOCKED.
+
+Dacă verificarea obligatorie nu a fost executată și nu există un blocaj identificat, gate-ul primește NOT_TESTED.
+
+Raportează separat toate subcriteriile și cauzele statusului agregat.
+
+## 35. FINAL AUDIT DASHBOARD
+
+Prezintă:
+
+- Total fișiere inventariate.
+- Total fișiere analizate integral.
+- Procentul de acoperire.
+- Total module auditate.
+- Total erori confirmate.
+- Total vulnerabilități confirmate.
+- Total riscuri potențiale.
+- Total constatări P0–P4.
+- Total teste existente.
+- Total teste executate independent.
+- Total teste trecute.
+- Total teste eșuate.
+- Total teste insuficiente.
+- Total funcționalități neverificate.
+- Release Gates PASS.
+- Release Gates FAIL.
+- Release Gates BLOCKED.
+- Release Gates NOT_TESTED.
+- Release Readiness.
+- Costul efectiv verificabil.
+- Starea Gemini Live.
+- Starea Android.
+- Starea Web/PWA.
+- Verdictul final.
+
+Calculează:
+
+Release Readiness = numărul gates canonice PASS / 18 × 100.
+
+Acest procent reprezintă proporția gates validate, nu procentul codului implementat, procentul securității sau probabilitatea de succes a produsului.
+
+Nu calcula procentul dacă definițiile canonice ale gates nu pot fi recuperate și reconciliate.
+
+## 36. FINAL INDEPENDENT VERDICT
+
+Emite exact unul dintre următoarele verdicte, aplicând ordinea de prioritate de mai jos.
+
+### 1. FAIL — RELEASE BLOCKED
+
+Se aplică dacă există cel puțin una dintre următoarele situații confirmate:
+
+- Vulnerabilitate critică sau ridicată nerezolvată.
+- Încălcare majoră a confidențialității.
+- Cost neautorizat.
+- Regresie esențială Gemini Live.
+- Pierdere critică de date.
+- Blocaj operațional critic.
+- Compromiterea integrității dovezilor.
+- Neconformitate confirmată care face produsul incompatibil cu utilizarea sigură.
+
+### 2. CONDITIONAL — NOT RELEASE READY
+
+Se aplică dacă nu există motive confirmate pentru verdictul FAIL, dar:
+
+- Există gates obligatorii nevalidate.
+- Există teste neexecutate.
+- Există blocaje tehnice.
+- Există dovezi insuficiente.
+- Există criterii de acceptare neîndeplinite care nu constituie blocaje critice.
+- Există zone de risc care nu pot fi evaluate suficient.
+
+Acest verdict nu reprezintă autorizarea release-ului.
+
+### 3. PASS — RELEASE READY
+
+Se aplică exclusiv dacă:
+
+- Toate cele 18 gates canonice sunt PASS.
+- Toate criteriile obligatorii suplimentare sunt demonstrate.
+- Dovezile sunt complete și concordante.
+- Nu există vulnerabilități critice sau ridicate cunoscute și nerezolvate.
+- Nu există blocaje operaționale obligatorii.
+- Nu există regresii Gemini Live.
+- Nu există costuri neautorizate.
+- Integritatea auditului este demonstrată.
+
+PASS reprezintă recomandarea tehnică de release, nu autorizarea automată a publicării.
+
+Decizia de publicare aparține utilizatorului autorizat.
+
+## 37. FINAL CONSOLIDATED AUDIT REPORT
+
+Livrează un singur raport:
+
+AURA FINAL INDEPENDENT AUDIT REPORT — V2.0.
+
+Include:
+
+1. Executive Summary.
+2. Audit Scope.
+3. Audit Methodology.
+4. Independence & Conflict of Interest.
+5. Repository Inventory.
+6. Module Validation Matrix.
+7. Architecture Findings.
+8. Source Code Findings.
+9. Voice Infrastructure Findings.
+10. Romanian Language Findings.
+11. Memory Findings.
+12. Cognitive Core Findings.
+13. Cybersecurity Findings.
+14. AI Security Findings.
+15. Privacy Findings.
+16. Supply Chain Findings.
+17. Financial Governance Findings.
+18. Accessibility Findings.
+19. Performance Findings.
+20. Android Findings.
+21. Web/PWA Findings.
+22. API & Agent Findings.
+23. Database & Recovery Findings.
+24. Test Integrity Findings.
+25. Evidence Integrity Findings.
+26. Complete Findings Register.
+27. Canonical Release Gate Reconciliation.
+28. Independent Release Gate Matrix.
+29. Maturity Assessment.
+30. Prioritized Remediation Recommendations.
+31. Audit Limitations.
+32. Final Independent Verdict.
+33. Repository Integrity Verification.
+
+Ordonează constatările după severitate, impact și prioritate.
+
+Recomandările sunt exclusiv informative.
+
+Nu executa remedierile.
+
+## 38. AUDIT IMMUTABILITY VERIFICATION
+
+Înainte și după audit compară:
+
+- Inventarul repository-ului.
+- Amprentele SHA-256.
+- Configurațiile operaționale.
+- Fișierele protejate Gemini Live.
+- Dependențele.
+- Starea Git, dacă este disponibilă.
+
+Verifică:
+
+- Zero modificări neautorizate ale codului sursă.
+- Zero module adăugate în produs.
+- Zero funcționalități implementate.
+- Zero fișiere sursă eliminate.
+- Zero dependențe actualizate în repository.
+- Zero configurații operaționale modificate.
+- Zero modificări Gemini Live.
+- Zero costuri neautorizate.
+- Zero servicii comerciale activate.
+- Zero date reale alterate.
+- Zero operațiuni de publicare.
+
+Raportează orice diferență.
+
+Separă artefactele temporare de audit de modificările produsului.
+
+Dacă integritatea repository-ului nu poate fi demonstrată, declară această limitare.
+
+## 39. FINAL AUDIT CLOSURE
+
+Separă explicit următoarele trei decizii:
+
+AUDIT_EXECUTION_STATUS — starea executării auditului.
+
+RELEASE_READINESS_STATUS — starea tehnică a produsului.
+
+PUBLICATION_AUTHORIZATION — autorizarea publicării.
+
+Auditul poate fi încheiat cu limitări documentate chiar dacă produsul nu este pregătit pentru release.
+
+Încheierea auditului nu înseamnă că toate problemele au fost remediate.
+
+Încheierea auditului nu înseamnă că produsul este sigur, complet sau operațional.
+
+Nu declara auditul exhaustiv dacă există zone neverificate.
+
+Nu declara produsul finalizat doar pentru că etapa 030 a fost încheiată.
+
+Nu crea etapa 031.
+
+Nu propune module suplimentare.
+
+Nu continua automat dezvoltarea.
+
+Nu transforma recomandările în sarcini de implementare.
+
+Livrează constatările reale și oprește execuția.
+
+# FINAL SUPREME DIRECTIVE
+
+AUDIT EVERYTHING WITHIN THE AUTHORIZED SCOPE.
+
+TRUST NOTHING WITHOUT EVIDENCE.
+
+VERIFY EVERY CLAIM.
+
+IDENTIFY EVERY DETECTABLE ERROR.
+
+IDENTIFY EVERY DETECTABLE VULNERABILITY.
+
+IDENTIFY EVERY DETECTABLE RISK.
+
+REPORT EVERY LIMITATION.
+
+DO NOT MODIFY THE PRODUCT.
+
+DO NOT IMPLEMENT.
+
+DO NOT FABRICATE.
+
+DO NOT AUTHORIZE PUBLICATION.
+
+PROTECT GEMINI LIVE.
+
+PRESERVE FREE ACCESS.
+
+VERIFY ACCESSIBILITY.
+
+VERIFY AUTONOMY.
+
+CLOSE THE AUDIT WITHOUT CONCEALING UNRESOLVED PROBLEMS.
+
+AURA — FINAL INDEPENDENT AUDIT 030.
+
+END OF AUDIT.
+
+Acces. Accesibilitate. Autonomie.
+
+Corecția fundamentală: etapa 030 încheie auditul, indiferent de verdict, dar nu declară artificial produsul finalizat. Auditorul identifică, verifică, clasifică și raportează. Nu modifică produsul și nu începe o nouă etapă de dezvoltare.
+
+Această versiune înlocuiește integral promptul 030 anterior.
