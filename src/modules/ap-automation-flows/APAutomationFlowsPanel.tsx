@@ -403,7 +403,7 @@ export function APAutomationFlowsPanel() {
                       <div className="min-w-0 flex-1">
                         <h4 className="text-sm font-semibold text-white">{flow.name}</h4>
                         <p className="text-xs text-purple-200/75 mt-0.5">{flow.description}</p>
-                        <p className="text-[11px] text-purple-300/65 mt-1.5 tabular-nums">
+                        <p className="text-[11px] text-purple-300/80 mt-1.5 tabular-nums">
                           <span>Declanșator: {TRIGGER_LABELS[flow.trigger.type]}</span>
                           {flow.trigger.voiceKeyword && (
                             <>

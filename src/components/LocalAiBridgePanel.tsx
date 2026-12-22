@@ -369,7 +369,7 @@ export function LocalAiBridgePanel() {
                 <button
                   type="button"
                   onClick={() => void handleSendWebLLM()}
-                  className="min-h-[38px] px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold inline-flex items-center gap-1"
+                  className="min-h-[38px] px-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold inline-flex items-center gap-1"
                 >
                   <Send className="w-3.5 h-3.5" />
                   <span>Trimite</span>
@@ -485,7 +485,7 @@ export function LocalAiBridgePanel() {
                 type="button"
                 disabled={bridgeSending}
                 onClick={() => void handleSendLocalBridge()}
-                className="min-h-[38px] px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
+                className="min-h-[38px] px-3.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
               >
                 {bridgeSending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5" />}
                 <span>Rulează</span>

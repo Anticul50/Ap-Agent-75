@@ -468,7 +468,7 @@ export function APEfacturaPanel() {
                     CUI: {activeRecord.supplier.cui || "nedetectat"}
                     {activeRecord.supplier.iban ? ` · IBAN: ${activeRecord.supplier.iban}` : ""}
                   </p>
-                  <p className="text-purple-300/65">{activeRecord.supplier.address}</p>
+                  <p className="text-purple-300/80">{activeRecord.supplier.address}</p>
                   {activeRecord.supplierVatCheck && (
                     <p
                       className={`mt-1 font-medium ${
@@ -496,7 +496,7 @@ export function APEfacturaPanel() {
                   <p className="text-purple-300/70 font-mono tabular-nums">
                     CUI: {activeRecord.customer.cui || "nedetectat"}
                   </p>
-                  <p className="text-purple-300/65">{activeRecord.customer.address}</p>
+                  <p className="text-purple-300/80">{activeRecord.customer.address}</p>
                   {activeRecord.ronEquivalent && (
                     <p className="text-purple-300/75 mt-1 tabular-nums">
                       Curs oficial BNR ({activeRecord.ronEquivalent.rateDate}): 1 {activeRecord.currency} ={" "}

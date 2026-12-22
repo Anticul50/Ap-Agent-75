@@ -975,7 +975,7 @@ export function APKnowledgeWorkspace({
                       }`}
                     >
                       <div className="text-xs font-semibold truncate">{doc.title}</div>
-                      <div className="text-[11px] text-purple-300/65 mt-0.5 tabular-nums truncate">
+                      <div className="text-[11px] text-purple-300/80 mt-0.5 tabular-nums truncate">
                         <span>{doc.space === "personal" ? "Personal" : "Profesional"}</span>
                         <span aria-hidden="true"> · </span>
                         <span>{doc.blocks.length} blocuri</span>
@@ -1308,7 +1308,7 @@ export function APKnowledgeWorkspace({
                               >
                                 {bl.fromDocTitle}
                               </button>
-                              <p className="text-[11px] text-purple-300/65 truncate">{bl.snippet}</p>
+                              <p className="text-[11px] text-purple-300/80 truncate">{bl.snippet}</p>
                             </li>
                           ))}
                         </ul>
@@ -1381,7 +1381,7 @@ export function APKnowledgeWorkspace({
                         {proj.description && (
                           <p className="text-xs text-purple-200/70 mt-0.5">{proj.description}</p>
                         )}
-                        <p className="text-[11px] text-purple-300/65 mt-1 tabular-nums">
+                        <p className="text-[11px] text-purple-300/80 mt-1 tabular-nums">
                           <span>{proj.space === "personal" ? "Personal" : "Profesional"}</span>
                           <span aria-hidden="true"> · </span>
                           <span>{projDocs} documente</span>
@@ -1488,7 +1488,7 @@ export function APKnowledgeWorkspace({
                           >
                             {task.title}
                           </p>
-                          <p className="text-[11px] text-purple-300/65 mt-0.5 tabular-nums">
+                          <p className="text-[11px] text-purple-300/80 mt-0.5 tabular-nums">
                             <span>{TASK_STATUS_LABELS[task.status]}</span>
                             <span aria-hidden="true"> · </span>
                             <span>Prioritate {task.priority}</span>
@@ -1683,7 +1683,7 @@ export function APKnowledgeWorkspace({
                     </button>
                   )}
                 </div>
-                <p className="text-[11px] text-purple-300/65 mt-1">
+                <p className="text-[11px] text-purple-300/80 mt-1">
                   {node.kind === "document" ? "Document" : "Concept"} · {node.space}
                 </p>
                 {node.refId && (

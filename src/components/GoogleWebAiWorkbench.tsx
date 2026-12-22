@@ -281,7 +281,7 @@ export function GoogleWebAiWorkbench() {
               }}
               className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors ${
                 mpMode === modeId
-                  ? "bg-emerald-600/80 border-emerald-400 text-white"
+                  ? "bg-emerald-700 border-emerald-400 text-white"
                   : "bg-[#120f24] border-purple-900/50 text-purple-200 hover:bg-purple-950/60"
               }`}
             >

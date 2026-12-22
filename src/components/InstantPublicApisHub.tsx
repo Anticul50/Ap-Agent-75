@@ -321,7 +321,7 @@ export function InstantPublicApisHub() {
               </button>
             </div>
             {justData && (
-              <div className="space-y-1.5 max-h-48 overflow-y-auto">
+              <div role="region" aria-label="Dosare găsite" tabIndex={0} className="space-y-1.5 max-h-48 overflow-y-auto">
                 <p className="text-[11px] text-purple-300">
                   Rezultate găsite: <strong className="text-white">{justData.totalFound}</strong>
                 </p>
@@ -446,13 +446,13 @@ export function InstantPublicApisHub() {
                     </strong>
                   </div>
                 )}
-                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-1.5 max-h-40 overflow-y-auto">
+                <div role="region" aria-label="Zile libere legale" tabIndex={0} className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-1.5 max-h-40 overflow-y-auto">
                   {holData.holidays.map((h: any) => (
                     <div
                       key={`${h.date}-${h.localName}`}
                       className={`p-2 rounded-lg border text-[11px] ${
                         h.isPast
-                          ? "bg-[#120f24]/60 border-purple-900/30 text-purple-300/60"
+                          ? "bg-[#120f24]/60 border-purple-900/30 text-purple-300/80"
                           : "bg-[#120f24] border-purple-800/50 text-purple-100"
                       }`}
                     >
@@ -581,7 +581,7 @@ export function InstantPublicApisHub() {
                   onClick={() => setRouteProfile(p)}
                   className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border ${
                     routeProfile === p
-                      ? "bg-emerald-600/80 border-emerald-400 text-white"
+                      ? "bg-emerald-700 border-emerald-400 text-white"
                       : "bg-[#120f24] border-purple-900/50 text-purple-200"
                   }`}
                 >

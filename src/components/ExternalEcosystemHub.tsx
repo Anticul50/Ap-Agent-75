@@ -928,7 +928,7 @@ export function ExternalEcosystemHub() {
                     setPendingConfirm(null);
                   }
                 }}
-                className="min-h-[38px] px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
+                className="min-h-[38px] px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
               >
                 {confirmBusy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                 <span>Confirmă și trimite</span>
