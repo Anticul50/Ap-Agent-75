@@ -11,6 +11,7 @@ import type { Express } from "express";
 import { sttOrder, ttsOrder } from "../config";
 import { groqAvailable, transcribeGroq } from "./groq-stt";
 import { hybridSpeak, hybridTranscribe } from "./hybrid";
+import { prepareWhisper, transcribeSherpaLocal, whisperFilesPresent, whisperStatus } from "./sherpa-stt";
 import { piperStatus, preparePiper, synthesizePiper } from "./piper-tts";
 import { matchWakePhrase } from "../wake-phrase";
 import { serverVoiceLiveOnly } from "../voice-mode";
@@ -33,12 +34,21 @@ export function makeTtsProviders(deps: GeminiVoiceDeps) {
 export function makeSttProviders(deps: GeminiVoiceDeps) {
   return {
     "groq-whisper": (audio: Buffer, mime: string) => transcribeGroq(audio, mime),
+    "sherpa-local": async (audio: Buffer, mime: string) => {
+      // Prima dată, modelul (~208 MB) se descarcă în fundal, iar cererea trece imediat la Gemini.
+      if (!whisperFilesPresent()) {
+        void prepareWhisper();
+        return null;
+      }
+      return transcribeSherpaLocal(audio, mime);
+    },
     gemini: (audio: Buffer, mime: string) => deps.geminiStt(audio.toString("base64"), mime),
   };
 }
 
 export function registerVoiceHybridRoutes(app: Express, deps: GeminiVoiceDeps): void {
   // Vocea locală Piper se încarcă lazy la prima cerere /api/voice/tts pentru a nu bloca ~425 MB RAM la pornirea serverului.
+  // La fel Whisper: se pregătește doar când Groq nu răspunde (vezi makeSttProviders).
   void serverVoiceLiveOnly;
 
   app.get("/api/voice/status", (_req, res) => {
@@ -47,6 +57,7 @@ export function registerVoiceHybridRoutes(app: Express, deps: GeminiVoiceDeps): 
       ttsOrder: ttsOrder(),
       piper: piperStatus(),
       groq: { configured: groqAvailable() },
+      whisperLocal: whisperStatus(),
       gemini: { configured: Boolean(process.env.GEMINI_API_KEY) },
     });
   });

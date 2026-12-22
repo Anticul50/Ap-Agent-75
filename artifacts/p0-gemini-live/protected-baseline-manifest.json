@@ -1,8 +1,8 @@
 {
   "directiveId": "028-P0-GEMINI-LIVE-PROTECTION",
   "baselineStatus": "PROTECTED_BASELINE",
-  "generatedAtIso": "2026-12-21T16:21:55.738Z",
-  "gitRevision": "NO_GIT_COMMIT",
+  "generatedAtIso": "2026-12-22T12:06:39.070Z",
+  "gitRevision": "c4a3244e37cf13d353dd39a77b4b37523b3a42e7",
   "detectedGeminiLiveConfig": {
     "sdkPackage": "@google/genai",
     "apiVersion": "v1beta",
@@ -26,8 +26,8 @@
       "path": "server.ts",
       "role": "Proxy WebSocket Gemini Live (`gemini-4-live` / `gemini-4-live-translate`, ro-RO, tools & sesiuni)",
       "subsystem": "BACKEND_LIVE_SESSION",
-      "sha256": "13c89aae7f7ed813bbf71374746ea080859c809ac64bb1c6967cd830088fa647",
-      "sizeBytes": 174623
+      "sha256": "f03901fdadc7a605b6b575096ee655d9226dac4cfb3d0f028ae4e406bd30833d",
+      "sizeBytes": 174571
     },
     {
       "path": "src/hooks/use-gemini-live.ts",
@@ -82,8 +82,8 @@
       "path": "src/voice-hybrid/config.ts",
       "role": "Configurația ordinii furnizorilor și timeout-urilor vocale",
       "subsystem": "VOICE_MODE_CONFIG",
-      "sha256": "25657e1885d912ed4559d37da6c401b730b05900e00c9afcc1aab2f583d3c970",
-      "sizeBytes": 1956
+      "sha256": "21503638dc8ffc1d06bfeebd41fa97b8b106a3b2d439197d5650318b243bc48d",
+      "sizeBytes": 2238
     },
     {
       "path": "src/App.tsx",

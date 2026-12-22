@@ -51,6 +51,7 @@
     "sherpa-onnx-node": "1.13.8",
     "tesseract.js": "^7.0.0",
     "tsx": "^4.21.0",
+    "unbzip2-stream": "^1.4.3",
     "vite": "^8.3.0",
     "ws": "^8.23.2",
     "xstate": "^5.33.5",

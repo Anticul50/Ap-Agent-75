@@ -1,19 +1,27 @@
 /** Unelte comune pentru descărcarea modelelor locale (Piper, Whisper): verificare SHA-256 și dezarhivare. */
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
+import { createRequire } from "node:module";
 import { spawn } from "node:child_process";
 import { pipeline } from "node:stream/promises";
 
-export function runTar(archive: string, dest: string): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const child = spawn("tar", ["-xjf", archive, "-C", dest], { stdio: ["ignore", "ignore", "pipe"] });
-    let stderr = "";
-    child.stderr.on("data", (d) => (stderr += String(d)));
+/** Dezarhivează un .tar.bz2. Fără programul bzip2 (cum e în AI Studio), decomprimarea se face în Node. */
+export async function runTar(archive: string, dest: string, nativeBzip2?: boolean): Promise<void> {
+  const native = nativeBzip2 ?? (await hasBzip2());
+  const child = spawn("tar", native ? ["-xjf", archive, "-C", dest] : ["-xf", "-", "-C", dest], {
+    stdio: [native ? "ignore" : "pipe", "ignore", "pipe"],
+  });
+  let stderr = "";
+  child.stderr!.on("data", (d) => (stderr += String(d)));
+  const done = new Promise<void>((resolve, reject) => {
     child.on("error", reject);
     child.on("close", (code) =>
       code === 0 ? resolve() : reject(new Error(`tar a eșuat (cod ${code}): ${stderr.slice(0, 300)}`))
     );
   });
+  if (native) return done;
+  const unbzip2 = createRequire(import.meta.url)("unbzip2-stream");
+  await Promise.all([done, pipeline(createReadStream(archive), unbzip2(), child.stdin!)]);
 }
 
 export async function sha256File(file: string): Promise<string> {

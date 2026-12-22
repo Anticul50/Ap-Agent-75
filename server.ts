@@ -60,6 +60,7 @@ import {
 } from "./src/lib/web-search.server";
 import { gatherAuditEvidence, scrapeWebDeep, type AuditType } from "./src/lib/audit-engine.server";
 import { searchCompanies } from "./src/lib/company-search.server";
+import { FIRESTORE_DATABASE_ID } from "./src/lib/firestore-database-id";
 import { ecosystemIntegrationsRouter } from "./src/server/ecosystem-integrations-router";
 import { searchScientificSources } from "./src/lib/scientific-knowledge.server";
 import { analyzeSourceFileAst, inspectWorkspaceRepository } from "./src/lib/repository-knowledge.server";
@@ -167,17 +168,14 @@ app.get("/api/whatsapp/inbox", (_req, res) => res.json(waInbox(40)));
 
 // WhatsApp Advanced Webhook & API (Conform specificație utilizator: /webhooks/whatsapp, HMAC, 24h, Opt-in, [NECESITĂ APROBARE])
 app.get("/webhooks/whatsapp", (req, res) => {
-  const token = process.env.WHATSAPP_VERIFY_TOKEN;
-  if (req.query?.["hub.mode"] === "subscribe" && req.query?.["hub.verify_token"] === token) {
-    return res.status(200).send(String(req.query["hub.challenge"] || ""));
-  }
-  return res.sendStatus(403);
+  const challenge = waVerify(req.query);
+  if (challenge === null) return res.sendStatus(403);
+  return res.status(200).send(challenge);
 });
 
 app.post("/webhooks/whatsapp", (req: any, res) => {
-  if (!verifyWhatsappSignature(req.rawBody, req.get("x-hub-signature-256"))) {
-    if (process.env.WHATSAPP_APP_SECRET) return res.sendStatus(401);
-  }
+  // Fără semnătură validă (sau fără WHATSAPP_APP_SECRET setat) nu intră niciun mesaj.
+  if (!verifyWhatsappSignature(req.rawBody, req.get("x-hub-signature-256"))) return res.sendStatus(401);
   try {
     ingestWebhookPayload(req.body);
   } catch (err) {
@@ -248,7 +246,7 @@ app.post("/api/tenders/run", async (_req, res) => {
 app.put("/api/tenders/keywords", (req, res) => res.json({ keywords: setTenderKeywords(req.body?.keywords) }));
 startTenderSchedule();
 // AP Cost Guard: readucem cheltuielile lunii din Firestore (pe Cloud Run), ca limita să nu se reseteze la repornire.
-void restoreLedger(defaultBudgetGuard, (firebaseAppletConfig as any).projectId, (firebaseAppletConfig as any).firestoreDatabaseId).then(
+void restoreLedger(defaultBudgetGuard, (firebaseAppletConfig as any).projectId, FIRESTORE_DATABASE_ID).then(
   (ok) => ok && console.log("[Cost Guard] evidența lunii readusă din Firestore.")
 );
 app.post("/api/whatsapp/send", async (req, res) => {
@@ -936,7 +934,7 @@ function trackAi(
 ): void {
   try {
     defaultBudgetGuard.recordUsage({ model, ...usage, taskId, agentId: "AP Agent" });
-    scheduleLedgerSave(defaultBudgetGuard, (firebaseAppletConfig as any).projectId, (firebaseAppletConfig as any).firestoreDatabaseId);
+    scheduleLedgerSave(defaultBudgetGuard, (firebaseAppletConfig as any).projectId, FIRESTORE_DATABASE_ID);
   } catch {
     // contorizarea nu are voie să oprească răspunsul
   }

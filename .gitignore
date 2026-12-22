@@ -16,3 +16,8 @@ coverage/
 
 # interfața web copiată în APK la construire (CI)
 apps/android/app/src/main/assets/
+
+# Capturi și texte lipite în chatul AI Studio: nu au ce căuta în repo-ul public
+public/assets/aistudio/Screenshot_*
+public/assets/aistudio/Paste_*
+public/assets/aistudio/image_*

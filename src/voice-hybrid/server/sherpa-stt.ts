@@ -14,7 +14,7 @@ import path from "node:path";
 import { spawn } from "node:child_process";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
-import { hasBzip2, hasCommand, runTar, sha256File } from "./model-download";
+import { hasCommand, runTar, sha256File } from "./model-download";
 
 export const WHISPER_MODEL_NAME = "sherpa-onnx-whisper-base";
 export const WHISPER_TARBALL_URL = `https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/${WHISPER_MODEL_NAME}.tar.bz2`;
@@ -57,7 +57,6 @@ export function whisperStatus(): WhisperState & { filesPresent: boolean } {
 }
 
 async function downloadModel(): Promise<void> {
-  if (!(await hasBzip2())) throw new Error("bzip2 lipsește pe server; modelul Whisper nu se poate dezarhiva.");
   const root = modelsRoot();
   mkdirSync(root, { recursive: true });
   const archive = path.join(root, `${WHISPER_MODEL_NAME}.tar.bz2.part`);
