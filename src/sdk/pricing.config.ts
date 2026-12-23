@@ -31,6 +31,10 @@ export const MODEL_PRICING: Record<string, ModelPricing> = {
   "openai/gpt-oss-120b": textPrice(0.33, 0.71),
   "openai/gpt-oss-20b": textPrice(0.17, 0.36),
   "qwen/qwen3.8-27b": textPrice(0.80, 4.00),
+  // OpenRouter, cel mai scump dintre gazdele permise. Verificat pe 23.12.2026.
+  "deepseek/deepseek-v4.1-flash": textPrice(0.375, 1.50),
+  "moonshotai/kimi-k3.1-pro": textPrice(2.50, 12.50),
+  "baai/bge-m3": textPrice(0.01, 0),
   // Folosit doar la YouTube; videoul intră la prețul de intrare. Verificat pe 23.12.2026 (artificialanalysis.ai).
   "gemini-helium": textPrice(1.50, 7.50),
   // Vocea: tarifele valabile de la 1 ianuarie 2027 (până atunci sunt la jumătate). aistudio.google.com/docs/models

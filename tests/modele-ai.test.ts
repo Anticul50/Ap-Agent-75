@@ -20,6 +20,11 @@ const APPROVED = [
   "gemini-decision-1",
   "gemini-embedding-001", // căutarea după sens în notițe; era în cod dinaintea acestei liste
   "gpt-6-luna", // imagini, PDF-uri scanate, rezerva chatului
+  // Modele deschise din China, rulate în SUA (23.12.2026):
+  "qwen/qwen3.8-27b", // imagini și rezerva chatului, prin Groq
+  "deepseek/deepseek-v4.1-flash", // texte lungi
+  "moonshotai/kimi-k3.1-pro", // doar când e ales de om
+  "baai/bge-m3", // căutarea după sens
 ];
 /** Helium e aprobat numai pentru YouTube. */
 const HELIUM_FILES = ["src/modules/ap-google-expansion/gemini-clients.server.ts", "src/sdk/pricing.config.ts"];
@@ -28,7 +33,7 @@ test("codul numește doar modele Gemini și OpenAI aprobate, iar Helium doar la 
   const files = ["server.ts", ...(fs.readdirSync("src", { recursive: true }) as string[]).filter((f) => /\.tsx?$/.test(f)).map((f) => path.posix.join("src", f))];
   const bad: string[] = [];
   for (const file of files) {
-    for (const m of fs.readFileSync(file, "utf8").match(/(?<=["'`])(?:gemini-(?:\d\.|\d-|embedding|decision|helium|hydrogen)|gpt-\d|o\d-)[\w.-]*(?=["'`])/g) || []) {
+    for (const m of fs.readFileSync(file, "utf8").match(/(?<=["'`])(?:gemini-(?:\d\.|\d-|embedding|decision|helium|hydrogen)|gpt-\d|o\d-|(?:qwen|deepseek|moonshotai|baai|z-ai|minimax)\/)[\w.-]*(?=["'`])/g) || []) {
       if (!APPROVED.includes(m) && !(m === "gemini-helium" && HELIUM_FILES.includes(file))) bad.push(`${file}: ${m}`);
     }
   }
@@ -70,6 +75,26 @@ const slow = (events, note) => new Response(new ReadableStream({
 globalThis.fetch = async (input, init) => {
   const url = String(input?.url || input);
   if (url.includes("api.groq.com") && url.endsWith("/models")) return json({ data: [{ id: "openai/gpt-oss-120b" }] });
+  if (url.includes("api.groq.com") && JSON.parse(init.body).model.startsWith("qwen/")) {
+    const b = JSON.parse(init.body);
+    if (process.env.QWEN_CADE) return json({ error: "cotă" }, 413);
+    if (b.reasoning_effort !== "none") return json({ error: "gândire pornită" }, 400);
+    fs.appendFileSync(${JSON.stringify(log)}, b.model + (JSON.stringify(b.messages).includes("image_url") ? "+image_url" : "") + "\\n");
+    const text = '{"reply":"de la qwen","actions":[],"rawText":"BON 7"}';
+    if (b.stream) return slow([{ choices: [{ delta: { content: text } }] }]);
+    return json({ model: b.model, choices: [{ finish_reason: "stop", message: { content: text } }], usage: { prompt_tokens: 1000, completion_tokens: 100 } });
+  }
+  if (url.includes("openrouter.ai/api/v1/models")) return json({ data: [] });
+  if (url.includes("openrouter.ai/api/v1/embeddings")) {
+    const b = JSON.parse(init.body);
+    fs.appendFileSync(${JSON.stringify(log)}, b.model + " " + b.provider.order + "\\n");
+    return json({ data: b.input.map((t, index) => ({ index, embedding: [/câine|animal/.test(t) ? 1 : 0, 0.2] })), usage: { prompt_tokens: 10 } });
+  }
+  if (url.includes("openrouter.ai")) {
+    const b = JSON.parse(init.body);
+    fs.appendFileSync(${JSON.stringify(log)}, b.model + " " + JSON.stringify(b.provider) + "\\n");
+    return json({ model: b.model, choices: [{ finish_reason: "stop", message: { content: '{"reply":"de la deepseek","actions":[],"action":"chat"}' } }], usage: { prompt_tokens: 1000, completion_tokens: 100 } });
+  }
   if (url.includes("api.groq.com")) {
     fs.appendFileSync(${JSON.stringify(log)}, "groq\\n");
     if (${groq === "ok"} && JSON.parse(init.body).stream) return slow([...'{"reply":"Unu doi trei patru cinci șase.","actions":[]}'].map((c) => ({ choices: [{ delta: { content: c } }] })), "groq-bucată");
@@ -79,6 +104,7 @@ globalThis.fetch = async (input, init) => {
     const b = JSON.parse(init.body);
     if (b.max_tokens !== undefined || b.temperature !== undefined) return json({ error: { message: "Unsupported parameter" } }, 400); // ca la OpenAI
     const parts = b.messages.flatMap((m) => (Array.isArray(m.content) ? m.content.map((p) => p.type) : []));
+    if (process.env.LUNA_CADE) return json({ error: { message: "quota" } }, 429);
     fs.appendFileSync(${JSON.stringify(log)}, [b.model, ...parts.filter((t) => t !== "text")].join("+") + "\\n");
     const text = '{"reply":"de la luna","actions":[],"rawText":"FACTURA 12","cui":"RO12345678","shortAlt":"o pisică"}';
     if (b.stream) return slow([{ choices: [{ delta: { content: text } }] }]);
@@ -109,7 +135,7 @@ globalThis.fetch = async (input, init) => {
 };
 `
   );
-  const env: NodeJS.ProcessEnv = { ...process.env, PORT: String(PORT), NODE_ENV: "production", GEMINI_API_KEY: "cheie-test", GROQ_API_KEY: groq === "lipsă" ? "" : "cheie-test", AP_ACCESS_KEY: "", OPENAI_API_KEY: "", AP_DAILY_BUDGET_EUR: "5", ...extra };
+  const env: NodeJS.ProcessEnv = { ...process.env, PORT: String(PORT), NODE_ENV: "production", GEMINI_API_KEY: "cheie-test", GROQ_API_KEY: groq === "lipsă" ? "" : "cheie-test", AP_ACCESS_KEY: "", OPENAI_API_KEY: "", OPENROUTER_API_KEY: "", AP_DAILY_BUDGET_EUR: "5", ...extra };
   const child = spawn(process.execPath, ["--import", preload, "--import", "tsx", "server.ts"], { env, stdio: "ignore" });
   try {
     for (let i = 0; i < 80 && !(await fetch(`${base}/api/health`).then((r) => r.ok, () => false)); i++) await new Promise((r) => setTimeout(r, 250));
@@ -125,14 +151,14 @@ globalThis.fetch = async (input, init) => {
 const post = (url: string, body: unknown) =>
   fetch(base + url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).then((r) => r.json() as any);
 
-test("conversația și comenzile merg pe Groq; scanările, pe Flash-Lite", { timeout: 60_000 }, () =>
+test("conversația și comenzile merg pe Groq; scanările, pe Qwen", { timeout: 60_000 }, () =>
   withServer("ok", async (calls) => {
     assert.equal((await post("/api/chat", { message: "Spune-mi o vorbă bună." })).reply, "de la groq");
     assert.equal((await post("/api/command", { transcript: "notează ceva" })).reply, "de la groq");
     assert.deepEqual([...new Set(calls())], ["groq"]);
     const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
-    await post("/api/scan-document", { imageBase64: png, mimeType: "image/png" });
-    assert.equal(calls().at(-1), "gemini-3.5-flash-lite");
+    assert.equal((await post("/api/scan-document", { imageBase64: png, mimeType: "image/png" })).rawText, "BON 7");
+    assert.equal(calls().at(-1), "qwen/qwen3.8-27b+image_url");
   }));
 
 test("sarcinile lungi: planul și scrisul pe Groq, căutarea pe internet pe Flash-Lite", { timeout: 60_000 }, () =>
@@ -143,13 +169,34 @@ test("sarcinile lungi: planul și scrisul pe Groq, căutarea pe internet pe Flas
     assert.deepEqual(calls().filter((c) => c !== "groq" && c !== "gemini-3.5-flash-lite+internet"), []);
   }));
 
-for (const state of ["cade", "lipsă"] as const)
-  test(`când Groq ${state === "cade" ? "refuză" : "lipsește"}, răspunde Flash-Lite`, { timeout: 60_000 }, () =>
-    withServer(state, async (calls) => {
-      assert.equal((await post("/api/command", { transcript: "notează ceva" })).reply, "de la gemini");
-      assert.match((await post("/api/chat", { message: "Spune-mi o vorbă bună." })).reply, /de la gemini/);
-      assert.equal(calls().at(-1), "gemini-3.5-flash-lite");
-    }));
+test("când GPT-OSS refuză, chatul trece pe Qwen; fără cheia Groq, pe Flash-Lite", { timeout: 90_000 }, async () => {
+  await withServer("cade", async (calls) => {
+    assert.equal((await post("/api/chat", { message: "Spune-mi o vorbă bună." })).reply, "de la qwen");
+    assert.deepEqual(calls().filter((c) => c.startsWith("gemini")), []);
+  });
+  await withServer("lipsă", async (calls) => {
+    assert.equal((await post("/api/command", { transcript: "notează ceva" })).reply, "de la gemini");
+    assert.match((await post("/api/chat", { message: "Spune-mi o vorbă bună." })).reply, /de la gemini/);
+    assert.equal(calls().at(-1), "gemini-3.5-flash-lite");
+  });
+});
+
+const HOSTS = { only: ["deepinfra", "fireworks", "baseten", "together"], zdr: true, data_collection: "deny" };
+test("cu cheia OpenRouter: DeepSeek și Kimi doar la gazde din SUA, iar memoria se caută cu BGE", { timeout: 60_000 }, () =>
+  withServer("cade", async (calls) => {
+    const memory = Array.from({ length: 20 }, (_, i) => ({ key: `nota ${i}`, value: i === 19 ? "câinele are vaccin luni" : "altceva" }));
+    assert.equal((await post("/api/chat", { message: "Spune-mi despre animal.", memory })).reply, "de la deepseek");
+    assert.ok(calls().includes("baai/bge-m3 deepinfra"));
+    const deepseek = calls().find((c) => c.startsWith("deepseek/"))!;
+    assert.deepEqual(JSON.parse(deepseek.slice(deepseek.indexOf("{"))), HOSTS);
+    assert.ok(!calls().some((c) => c.startsWith("moonshotai/")), "Kimi nu lucrează nechemat");
+
+    const kimi = await post("/api/integrations/open-ecosystem/llm/chat", { provider: "kimi", prompt: "Salut" });
+    assert.match(JSON.stringify(kimi), /de la deepseek/); // serverul fals răspunde la fel
+    const call = calls().at(-1)!;
+    assert.match(call, /^moonshotai\/kimi-k3\.1-pro /);
+    assert.deepEqual(JSON.parse(call.slice(call.indexOf("{"))), HOSTS);
+  }, { OPENROUTER_API_KEY: "cheie-test", QWEN_CADE: "1" }));
 
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 const LUNA = { OPENAI_API_KEY: "cheie-test" };
@@ -168,7 +215,7 @@ test("cu cheia OpenAI: imaginile merg pe Luna, chatul rămâne pe Groq, iar cost
     assert.equal((await post("/api/chat", { message: "Spune-mi o vorbă bună." })).reply, "de la groq");
   }, LUNA));
 
-test("o poză atașată în chat merge pe Luna; fără cheia OpenAI, pe Gemini", { timeout: 90_000 }, async () => {
+test("o poză atașată în chat merge pe Luna; dacă Luna cade, pe Qwen", { timeout: 90_000 }, async () => {
   const ask = async () => {
     const form = new FormData();
     form.append("files", new Blob([Buffer.from(PNG, "base64")], { type: "image/png" }), "poza.png");
@@ -180,9 +227,9 @@ test("o poză atașată în chat merge pe Luna; fără cheia OpenAI, pe Gemini",
     assert.equal(calls().at(-1), "gpt-6-luna+image_url");
   }, LUNA);
   await withServer("ok", async (calls) => {
-    await ask();
-    assert.match(calls().at(-1)!, /^gemini-3\.5-flash-lite/);
-  });
+    assert.equal((await ask()).reply, "de la qwen");
+    assert.equal(calls().at(-1), "qwen/qwen3.8-27b+image_url");
+  }, { ...LUNA, LUNA_CADE: "1" });
 });
 
 test("când Groq refuză, chatul trece pe Luna, nu pe Gemini", { timeout: 60_000 }, () =>

@@ -4,6 +4,8 @@ export type ProviderId =
   | "local-deterministic"
   | "local-llm"
   | "openai"
+  | "qwen"
+  | "deepseek"
   | "gemini";
 
 export type EpistemicStatus = "fact" | "hypothesis" | "opinion" | "inference";
@@ -37,6 +39,8 @@ export interface LlmGenerateRequest {
   preferLocal?: boolean;
   privacySensitive?: boolean;
   offlineOnly?: boolean;
+  /** Modelul încercat primul, dacă are cheie. */
+  prefer?: ProviderId;
   maxCostEur?: number;
   taskId?: string;
   agentId?: string;

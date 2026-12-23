@@ -13,6 +13,8 @@ export const AP_DEPENDENCY_LICENSE_AUDIT: SdkDependencyLicenseAudit[] = [
   { package: "react / react-dom", license: "MIT", commercialReady: true, scope: "runtime" },
   { package: "ws", license: "MIT", commercialReady: true, scope: "runtime" },
   { package: "tesseract.js", license: "Apache-2.0", commercialReady: true, scope: "runtime" },
+  { package: "ppu-paddle-ocr", license: "MIT", commercialReady: true, scope: "runtime" },
+  { package: "PaddleOCR PP-OCRv6 (modele)", license: "Apache-2.0", commercialReady: true, scope: "runtime" },
   { package: "jspdf", license: "MIT", commercialReady: true, scope: "runtime" },
   { package: "xstate", license: "MIT", commercialReady: true, scope: "runtime" },
   { package: "rxdb (core OSS)", license: "Apache-2.0", commercialReady: true, scope: "runtime" },

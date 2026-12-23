@@ -139,7 +139,7 @@ export default defineConfig(() => {
             if (/[\\/]node_modules[\\/](pdf-lib|@pdf-lib|jspdf|jszip)[\\/]/.test(id)) return 'vendor-docs-pdf';
             if (/[\\/]node_modules[\\/](onnxruntime-web|@ricky0123\/vad-web)[\\/]/.test(id)) return 'vendor-onnx-vad';
             if (/[\\/]node_modules[\\/](rxdb|rxjs)[\\/]/.test(id)) return 'vendor-rxdb';
-            if (/[\\/]node_modules[\\/]tesseract\.js[\\/]/.test(id)) return 'vendor-ocr';
+            if (/[\\/]node_modules[\\/](tesseract\.js|ppu-paddle-ocr|ppu-ocv)[\\/]/.test(id)) return 'vendor-ocr';
             if (/[\\/]node_modules[\\/]@mlc-ai[\\/]web-llm[\\/]/.test(id)) return 'vendor-webllm';
             if (/[\\/]node_modules[\\/]@tensorflow[\\/]/.test(id)) return 'vendor-tfjs';
             if (/[\\/]node_modules[\\/]@mediapipe[\\/]/.test(id)) return 'vendor-mediapipe';

@@ -114,7 +114,7 @@ export interface OpenContactCard {
 
 // ───────────────────── 4. Independent & Local LLMs ─────────────────────
 
-export type IndependentLlmProviderId = "ollama" | "lmstudio" | "openrouter" | "mistral" | "deepseek";
+export type IndependentLlmProviderId = "ollama" | "lmstudio" | "openrouter" | "mistral" | "deepseek" | "kimi";
 
 export interface IndependentLlmProviderStatus {
   id: IndependentLlmProviderId;

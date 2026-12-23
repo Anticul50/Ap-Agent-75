@@ -5,7 +5,6 @@
  * - #28 TensorFlow.js (@tensorflow/tfjs)
  * - #03 Gemini Nano (Chrome Built-in AI LanguageModel API)
  * - #20 Offline Browser Translator (Chrome Built-in Translator API)
- * - #17 Local Document OCR Scanner (tesseract.js)
  * - #02 Local Neural Embeddings (@huggingface/transformers / ONNX Runtime Web)
  * - #15 / #21 / #22 Persistent Local IndexedDB Knowledge Store
  */
@@ -417,34 +416,6 @@ export async function runChromeOfflineTranslation(
   } finally {
     translator.destroy?.();
   }
-}
-
-// ============================================================================
-// #17 Local Offline Document OCR Scanner (tesseract.js)
-// ============================================================================
-
-export interface LocalOcrResult {
-  text: string;
-  confidence: number;
-}
-
-export async function scanDocumentOcrLocal(
-  file: File,
-  lang = "ron+eng",
-  onProgress?: (pct: number) => void
-): Promise<LocalOcrResult> {
-  const Tesseract = await import("tesseract.js");
-  const result = await Tesseract.recognize(file, lang, {
-    logger: (m: any) => {
-      if (m?.status === "recognizing text" && typeof m?.progress === "number") {
-        onProgress?.(Math.round(m.progress * 100));
-      }
-    },
-  });
-  return {
-    text: String(result?.data?.text || "").trim(),
-    confidence: Math.round(Number(result?.data?.confidence || 0)),
-  };
 }
 
 // ============================================================================

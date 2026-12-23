@@ -12,6 +12,7 @@
  */
 
 import { trackAi } from "../../lib/ai.server";
+import { embedBge, openRouterKey } from "../../lib/openrouter.server";
 import fs from "node:fs";
 import { Router } from "express";
 import * as Y from "yjs";
@@ -61,6 +62,14 @@ function getCostGuardSummary() {
   };
 }
 
+async function embedGemini(texts: string[]): Promise<number[][]> {
+  const { GoogleGenAI } = await import("@google/genai");
+  const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+  const response = await ai.models.embedContent({ model: "gemini-embedding-001", contents: texts });
+  trackAi("gemini-embedding-001", { tokensIn: Math.ceil(texts.join("").length / 4) }, "workspace-search");
+  return (response.embeddings || []).map((e) => e.values || []);
+}
+
 function cosineSimNumbers(a: number[], b: number[]): number {
   const len = Math.min(a.length, b.length);
   if (len === 0) return 0;
@@ -108,11 +117,9 @@ async function runWorkspaceSemanticSearch(
   const costGuard = getCostGuardSummary();
   const hasGeminiKey = Boolean(process.env.GEMINI_API_KEY?.trim());
 
-  // 2. Optional Gemini Embedding enrichment (strictly gated by AP Cost Guard + privacy filter)
-  if (mode === "hybrid" && hasGeminiKey && costGuard.canUsePaidAi && cappedItems.length > 0) {
+  // 2. Căutarea după sens: BGE-M3 dacă există OPENROUTER_API_KEY, altfel Gemini. Textul trece întâi prin filtrul de confidențialitate.
+  if (mode === "hybrid" && (hasGeminiKey || openRouterKey()) && costGuard.canUsePaidAi && cappedItems.length > 0) {
     try {
-      const { GoogleGenAI } = await import("@google/genai");
-      const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
       const sanitizedQuery = sanitizeForAi(guardedQuery).sanitizedText;
       const batchTexts = [
         sanitizedQuery,
@@ -122,20 +129,17 @@ async function runWorkspaceSemanticSearch(
       ];
 
       const t0 = performance.now();
-      const response = await ai.models.embedContent({
-        model: "gemini-embedding-001",
-        contents: batchTexts,
-      });
-      trackAi("gemini-embedding-001", { tokensIn: Math.ceil(batchTexts.join("").length / 4) }, "workspace-search");
-      const embeddings = response.embeddings || [];
-      const queryVec = embeddings[0]?.values;
+      const bge = await embedBge(batchTexts, "workspace-search");
+      const embeddings = bge || (hasGeminiKey ? await embedGemini(batchTexts) : []);
+      const queryVec = embeddings[0];
+      const minScore = bge ? 0.3 : 0.15; // BGE dă scoruri mai mari și textelor fără legătură
 
       if (Array.isArray(queryVec) && queryVec.length > 0) {
         const localScoreById = new Map(localResults.map((r) => [r.id, r.score]));
         const hybridScored = cappedItems
           .slice(0, 25)
           .map((item, idx) => {
-            const vec = embeddings[idx + 1]?.values;
+            const vec = embeddings[idx + 1];
             const gemScore = Array.isArray(vec) ? cosineSimNumbers(queryVec, vec) : 0;
             const locScore = localScoreById.get(item.id) ?? 0;
             const combined = Number((0.7 * gemScore + 0.3 * locScore).toFixed(4));
@@ -149,7 +153,7 @@ async function runWorkspaceSemanticSearch(
               engine: "hybrid" as const,
             };
           })
-          .filter((r) => r.score >= 0.15)
+          .filter((r) => r.score >= minScore)
           .sort((a, b) => b.score - a.score)
           .slice(0, topK);
 

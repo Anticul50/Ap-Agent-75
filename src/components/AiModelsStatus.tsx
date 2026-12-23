@@ -15,14 +15,23 @@ export function AiModelsStatus() {
   }, []);
 
   const active = (id: string) => Boolean(providers?.some((p) => p.id === id && p.configured));
-  const chain = (ids: Array<[string, string]>) => ids.filter(([id]) => active(id)).map(([, name]) => name).join("; dacă nu răspunde, ") || "niciun model: lipsesc cheile de pe server";
+  const chain = (ids: Array<[string, string]>) => {
+    const [first, ...rest] = ids.filter(([id]) => active(id)).map(([, name]) => name);
+    if (!first) return "niciun model: lipsesc cheile de pe server";
+    return rest.length ? `${first}. Rezerve: ${rest.join(", ")}` : first;
+  };
   const luna: [string, string] = ["openai", "GPT-6 Luna"];
+  const qwen: [string, string] = ["qwen", "Qwen 3.8"];
+  const deepseek: [string, string] = ["deepseek", "DeepSeek"];
   const flash: [string, string] = ["gemini", "Gemini Flash-Lite"];
   const needsGemini = (name: string) => (active("gemini") ? name : "oprit: lipsește cheia Gemini de pe server");
   const rows = [
     ["Convorbirea vocală", needsGemini("Gemini Live")],
-    ["Conversația scrisă și sarcinile lungi", chain([["groq", "Groq"], luna, flash])],
-    ["Imagini și documente scanate", chain([luna, flash])],
+    ["Conversația scrisă și sarcinile lungi", chain([["groq", "Groq"], luna, qwen, deepseek, flash])],
+    ["Imagini și documente scanate", chain([luna, qwen, flash])],
+    ["Texte foarte lungi", chain([deepseek, ["groq", "Groq"], luna, flash])],
+    ["Text din poze (Instrumente)", "PaddleOCR, pe telefon"],
+    ["Căutarea în notițe și memorie", active("deepseek") ? "BGE-M3" : "modelul mic de pe server sau Gemini"],
     ["Căutarea Google din chat și din sarcinile lungi", needsGemini("Gemini Flash-Lite")],
     ["Videoclipuri YouTube", needsGemini("Gemini Helium")],
   ];

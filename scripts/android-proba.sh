@@ -16,7 +16,7 @@ echo "== texte pe ecran"; echo "$TEXT" | grep -oE '(text|content-desc)="[^"]+"' 
 adb exec-out screencap -p > ecran.png
 echo "== captura"; python3 -c "
 import base64,io,subprocess,sys
-subprocess.run([sys.executable,'-m','pip','install','-q','pillow'],check=False)
+subprocess.run([sys.executable,'-m','pip','install','-q','--break-system-packages','pillow'],check=False)
 from PIL import Image
 i=Image.open('ecran.png').convert('RGB'); i.thumbnail((360,800)); b=io.BytesIO(); i.save(b,'JPEG',quality=55); print('ECRAN:'+base64.b64encode(b.getvalue()).decode())" || true
 echo "== erori"; adb logcat -d -v brief | grep -E "FATAL EXCEPTION|AndroidRuntime|chromium.*(Uncaught|ERROR)|CONSOLE" | cut -c1-300 | head -30

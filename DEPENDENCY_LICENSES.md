@@ -25,6 +25,9 @@
 
 ---
 
+- `ppu-paddle-ocr` — **MIT** (© PT Perkasa Pilar Utama; citirea textului din poze, pe dispozitiv)
+- PaddleOCR PP-OCRv6 small — **Apache-2.0** (© PaddlePaddle Authors; modele descărcate la prima folosire, nu sunt în acest proiect)
+
 ## 2. Optional Native / Android Dependencies (`android/app/build.gradle.kts` & SDK Specs)
 
 - `com.google.crypto.tink:tink-android` — **Apache-2.0** (Android build only; not compiled in container)

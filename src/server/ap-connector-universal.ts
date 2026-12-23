@@ -24,6 +24,7 @@ export type ConnectorId =
   | "openrouter"
   | "mistral"
   | "deepseek"
+  | "kimi"
   | "stripe"
   | "netopia"
   | "hubspot"
@@ -286,12 +287,21 @@ export const CONNECTOR_CATALOG: ConnectorDefinition[] = [
   },
   {
     id: "deepseek",
-    name: "DeepSeek API",
+    name: "DeepSeek (gazde din SUA)",
     category: "ai_models",
     protocol: "API",
-    description: "Modele DeepSeek Chat & Reasoner prin API compatibil OpenAI, cu verificare live.",
-    requiredEnv: ["DEEPSEEK_API_KEY"],
-    optionalEnv: ["DEEPSEEK_MODEL"],
+    description: "Model deschis (MIT) pentru texte lungi, prin OpenRouter. Datele nu ajung în China și nu sunt păstrate.",
+    requiredEnv: ["OPENROUTER_API_KEY"],
+    costTier: "FREE_0_EUR",
+    estimatedCostEurPerCall: 0,
+  },
+  {
+    id: "kimi",
+    name: "Kimi K3.1 Pro (gazde din SUA)",
+    category: "ai_models",
+    protocol: "API",
+    description: "Pentru sarcini grele și cod, prin OpenRouter. E mai scump, de aceea lucrează doar când îl alegi tu.",
+    requiredEnv: ["OPENROUTER_API_KEY"],
     costTier: "FREE_0_EUR",
     estimatedCostEurPerCall: 0,
   },
@@ -1020,6 +1030,8 @@ class APConnectorUniversalManager {
           detail = `LM Studio conectat live (${count} modele detectate).`;
           break;
         }
+        case "deepseek":
+        case "kimi":
         case "openrouter": {
           const key = process.env.OPENROUTER_API_KEY!.trim();
           const resp = await safeConnectorFetch("https://openrouter.ai/api/v1/auth/key", {
@@ -1041,18 +1053,6 @@ class APConnectorUniversalManager {
           ok = true;
           verifiedLive = true;
           detail = `Mistral AI conectat live (${Array.isArray(data.data) ? data.data.length : 0} modele).`;
-          break;
-        }
-        case "deepseek": {
-          const key = process.env.DEEPSEEK_API_KEY!.trim();
-          const resp = await safeConnectorFetch("https://api.deepseek.com/models", {
-            headers: { Authorization: `Bearer ${key}`, Accept: "application/json" },
-          });
-          if (!resp.ok) throw new Error(`DeepSeek API HTTP ${resp.status}.`);
-          const data = (await resp.json()) as { data?: Array<{ id?: string }> };
-          ok = true;
-          verifiedLive = true;
-          detail = `DeepSeek conectat live (${Array.isArray(data.data) ? data.data.length : 0} modele).`;
           break;
         }
         case "stripe": {

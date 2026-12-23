@@ -1,5 +1,5 @@
 /**
- * PILLAR 4: Independent & Local LLMs (Ollama / LM Studio / OpenRouter / Mistral / DeepSeek)
+ * PILLAR 4: Independent & Local LLMs (Ollama / LM Studio / OpenRouter / Mistral / DeepSeek / Kimi)
  *
  * Strictly governed by AP Cost Guard, 100% optional server-side credentials,
  * with persisted local-first routing preferences and real live completion execution.
@@ -8,6 +8,7 @@
 import fs from "node:fs";
 import { assertAiBudget, trackAi } from "../../lib/ai.server";
 import { durableFile } from "../../lib/durable-data.server";
+import { DEEPSEEK_MODEL, KIMI_MODEL, OPENROUTER_CHAT_URL, SAFE_HOSTS, openRouterKey } from "../../lib/openrouter.server";
 import {
   apConnectorUniversal,
   assertSafeServerConfiguredUrl,
@@ -31,7 +32,7 @@ const DEFAULT_PREFS: IndependentLlmRoutingPrefs = {
 
 const PROVIDER_META: Record<
   IndependentLlmProviderId,
-  { name: string; locality: IndependentLlmProviderStatus["locality"]; defaultModelEnv: string; fallbackModel: string }
+  { name: string; locality: IndependentLlmProviderStatus["locality"]; defaultModelEnv?: string; fallbackModel: string }
 > = {
   ollama: {
     name: "Ollama (Local Self-Hosted)",
@@ -58,10 +59,14 @@ const PROVIDER_META: Record<
     fallbackModel: "meta-llama/llama-3.1-8b-instruct:free",
   },
   deepseek: {
-    name: "DeepSeek API",
+    name: "DeepSeek V4.1 Flash (gazde din SUA)",
     locality: "global_api",
-    defaultModelEnv: "DEEPSEEK_MODEL",
-    fallbackModel: "deepseek-chat",
+    fallbackModel: DEEPSEEK_MODEL,
+  },
+  kimi: {
+    name: "Kimi K3.1 Pro (gazde din SUA)",
+    locality: "global_api",
+    fallbackModel: KIMI_MODEL,
   },
 };
 
@@ -85,7 +90,7 @@ export function loadLlmRoutingPrefs(): IndependentLlmRoutingPrefs {
 
 export function saveLlmRoutingPrefs(patch: Partial<IndependentLlmRoutingPrefs>): IndependentLlmRoutingPrefs {
   const current = loadLlmRoutingPrefs();
-  const validProviders = new Set<string>(["auto_local_first", "ollama", "lmstudio", "openrouter", "mistral", "deepseek"]);
+  const validProviders = new Set<string>(["auto_local_first", "ollama", "lmstudio", "openrouter", "mistral", "deepseek", "kimi"]);
   const next: IndependentLlmRoutingPrefs = {
     preferredProvider:
       patch.preferredProvider && validProviders.has(patch.preferredProvider)
@@ -119,11 +124,11 @@ export function getIndependentLlmStatus(): {
   prefs: IndependentLlmRoutingPrefs;
   costGuard: ReturnType<typeof apConnectorUniversal.getCostGuardSummary>;
 } {
-  const ids: IndependentLlmProviderId[] = ["ollama", "lmstudio", "mistral", "openrouter", "deepseek"];
+  const ids: IndependentLlmProviderId[] = ["ollama", "lmstudio", "mistral", "openrouter", "deepseek", "kimi"];
   const providers: IndependentLlmProviderStatus[] = ids.map((id) => {
     const view = apConnectorUniversal.getConnectorView(id)!;
     const meta = PROVIDER_META[id];
-    const defaultModel = process.env[meta.defaultModelEnv]?.trim() || meta.fallbackModel;
+    const defaultModel = (meta.defaultModelEnv && process.env[meta.defaultModelEnv]?.trim()) || meta.fallbackModel;
     return {
       id,
       name: meta.name,
@@ -168,7 +173,7 @@ export async function runIndependentLlmChat(input: {
     const callable = order.find((id) => apConnectorUniversal.assertCallable(id).ok);
     if (!callable) {
       throw new Error(
-        "Niciun motor LLM independent nu este configurat și activat pe server. Configurează OLLAMA_URL, LMSTUDIO_URL, MISTRAL_API_KEY, OPENROUTER_API_KEY sau DEEPSEEK_API_KEY în Settings → Secrets."
+        "Niciun motor LLM independent nu este configurat și activat pe server. Configurează OLLAMA_URL, LMSTUDIO_URL, MISTRAL_API_KEY sau OPENROUTER_API_KEY în Settings → Secrets."
       );
     }
     chosen = callable;
@@ -181,7 +186,7 @@ export async function runIndependentLlmChat(input: {
   }
 
   const meta = PROVIDER_META[chosen];
-  const model = (input.model?.trim() || process.env[meta.defaultModelEnv]?.trim() || meta.fallbackModel).slice(0, 120);
+  const model = (input.model?.trim() || (meta.defaultModelEnv && process.env[meta.defaultModelEnv]?.trim()) || meta.fallbackModel).slice(0, 120);
   const sys =
     input.systemPrompt?.trim().slice(0, 1000) ||
     "Ești AURA, asistent profesional Access Power. Răspunde clar, concis și structurat în limba română.";
@@ -224,26 +229,27 @@ export async function runIndependentLlmChat(input: {
     const parsed = assertSafeServerConfiguredUrl(process.env.LMSTUDIO_URL!.trim(), true);
     const base = parsed.toString().replace(/\/+$/, "");
     endpoint = base.endsWith("/v1") ? `${base}/chat/completions` : `${base}/v1/chat/completions`;
-  } else if (chosen === "openrouter") {
-    endpoint = "https://openrouter.ai/api/v1/chat/completions";
-    headers.Authorization = `Bearer ${process.env.OPENROUTER_API_KEY!.trim()}`;
-    headers["X-Title"] = "AURA AP Agent";
   } else if (chosen === "mistral") {
     endpoint = "https://api.mistral.ai/v1/chat/completions";
     headers.Authorization = `Bearer ${process.env.MISTRAL_API_KEY!.trim()}`;
   } else {
-    endpoint = "https://api.deepseek.com/chat/completions";
-    headers.Authorization = `Bearer ${process.env.DEEPSEEK_API_KEY!.trim()}`;
+    endpoint = OPENROUTER_CHAT_URL;
+    headers.Authorization = `Bearer ${openRouterKey()}`;
+    headers["X-Title"] = "AURA AP Agent";
   }
 
-  if (chosen !== "lmstudio") assertAiBudget(0.005, "independent-llm");
-  const resp = await safeConnectorFetch(endpoint, {
+  if (chosen !== "lmstudio") assertAiBudget(chosen === "kimi" ? 0.05 : 0.005, "independent-llm");
+  // DeepSeek și Kimi: doar la gazdele permise, fără păstrarea datelor. Gândesc înainte să scrie, deci au nevoie de loc și de timp.
+  const openWeights = chosen === "deepseek" || chosen === "kimi";
+  const send = openWeights ? (url: string, init: RequestInit) => fetch(url, { ...init, signal: AbortSignal.timeout(90_000) }) : safeConnectorFetch;
+  const resp = await send(endpoint, {
     method: "POST",
     headers,
     body: JSON.stringify({
       model,
-      max_tokens: prefs.maxTokens,
+      max_tokens: prefs.maxTokens + (openWeights ? 3000 : 0),
       temperature: prefs.temperature,
+      ...(openWeights ? { provider: SAFE_HOSTS, reasoning: { effort: "low" } } : {}),
       messages: [
         { role: "system", content: sys },
         { role: "user", content: prompt },

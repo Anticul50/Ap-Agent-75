@@ -179,16 +179,20 @@ export function buildSelfDiagnosticsSnapshot(liveProviders?: LiveProviderInfo[])
   const geminiEnvActive = isGeminiConfigured();
   const groqProvider = providers.find((p) => p.id === "groq");
   const geminiProvider = providers.find((p) => p.id === "gemini");
-  const lunaActive = Boolean(providers.find((p) => p.id === "openai")?.configured);
+  const has = (id: string) => Boolean(providers.find((p) => p.id === id)?.configured);
+  const lunaActive = has("openai");
+  const qwenActive = has("qwen");
 
   const groqActive = Boolean(groqProvider?.configured);
   const geminiActive = Boolean(geminiProvider?.configured ?? geminiEnvActive);
 
-  // Ordinea reală din router: Groq, GPT-6 Luna, Gemini Flash-Lite, apoi modul fără AI.
+  // Ordinea reală din router: Groq, GPT-6 Luna, Qwen, DeepSeek, Gemini Flash-Lite, apoi modul fără AI.
   const FLASH = "Gemini Flash-Lite (gemini-3.5-flash-lite)";
   const chain = [
     groqActive && (groqProvider?.label || "Groq"),
     lunaActive && "GPT-6 Luna (OpenAI)",
+    qwenActive && "Qwen 3.8 (prin Groq)",
+    has("deepseek") && "DeepSeek V4.1 Flash (gazdă din SUA)",
     geminiActive && FLASH,
     "Mod local degradat (fără model AI)",
   ].filter((x): x is string => Boolean(x));
@@ -230,7 +234,7 @@ export function buildSelfDiagnosticsSnapshot(liveProviders?: LiveProviderInfo[])
       geminiActive,
       status: chain.length > 1 ? `Activ pe ${chain[0]}` : "Niciun model online activ",
     },
-    documents: lunaActive ? "GPT-6 Luna" : geminiActive ? FLASH : "indisponibil (nicio cheie pe server)",
+    documents: lunaActive ? "GPT-6 Luna" : qwenActive ? "Qwen 3.8 (prin Groq)" : geminiActive ? FLASH : "indisponibil (nicio cheie pe server)",
     extensions: {
       youtubeModel: EXPANSION_MODELS.YOUTUBE,
       ttsModel: EXPANSION_MODELS.AUDIO_TTS,

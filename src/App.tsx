@@ -37,6 +37,7 @@ import { ServerSettings } from "./components/ServerSettings";
 import { WipeDataSettings } from "./components/WipeDataSettings";
 import { ServerDataStatus } from "./components/ServerDataStatus";
 import { AiModelsStatus } from "./components/AiModelsStatus";
+import { LocalOcrScanner } from "./components/LocalOcrScanner";
 import { phoneNotificationsSnapshot } from "./lib/phone-notifications";
 import { tendersSnapshot } from "./lib/tenders";
 import { startWork } from "./lib/work-client";
@@ -2894,7 +2895,7 @@ export default function App() {
                   [
                     { view: "home", label: "Acasă", Icon: Circle },
                     { view: "modules", label: "Module AP", Icon: Layers },
-                    { view: "tools", label: "Instrumente", Icon: Wrench, badge: "În curând" },
+                    { view: "tools", label: "Instrumente", Icon: Wrench },
                     { view: "integrations", label: "Integrări", Icon: Share2 },
                     { view: "routines", label: "Rutine", Icon: Bell },
                     { view: "chat", label: "Conversații", Icon: MessageSquare },
@@ -3937,17 +3938,16 @@ export default function App() {
             <div className="flex items-center justify-between border-b border-purple-900/30 pb-3">
               <div>
                 <h2 className="text-xl font-bold text-white">Instrumente</h2>
-                <p className="text-xs text-purple-300/70">Utilitare și unelte avansate de productivitate (În curând)</p>
+                <p className="text-xs text-purple-300/70">Unelte care lucrează pe telefonul tău</p>
               </div>
               <button onClick={() => setActiveView("chat")} className="text-xs text-purple-400 hover:text-white">Înapoi</button>
             </div>
-            <div className="p-8 bg-[#120f24] border border-purple-900/40 rounded-3xl flex flex-col items-center justify-center text-center gap-4">
-              <div className="w-16 h-16 rounded-2xl bg-purple-950/80 border border-purple-800/40 flex items-center justify-center text-purple-400 shadow-xl shadow-purple-900/20">
-                <Wrench className="w-8 h-8 animate-pulse" />
-              </div>
-              <h3 className="text-xl font-bold text-white">Modulul Instrumente este în curs de activare</h3>
-              <p className="text-sm text-purple-300/80 max-w-md">Instrumentele dinamice pentru calcul financiar, generare de documente, parsare fișiere și automatizări vor fi integrate în curând.</p>
-            </div>
+            <LocalOcrScanner
+              onSendToChat={(text) => {
+                setInputMessage(`Textul dintr-o poză: ${text}`);
+                setActiveView("chat");
+              }}
+            />
           </div>
         )}
 

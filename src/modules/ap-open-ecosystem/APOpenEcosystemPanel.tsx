@@ -1227,6 +1227,7 @@ export function APOpenEcosystemPanel() {
                     <option value="mistral">Mistral AI (UE)</option>
                     <option value="openrouter">OpenRouter</option>
                     <option value="deepseek">DeepSeek</option>
+                    <option value="kimi">Kimi</option>
                   </select>
                 </div>
               )}
@@ -1248,6 +1249,7 @@ export function APOpenEcosystemPanel() {
                 <option value="mistral">Mistral AI</option>
                 <option value="openrouter">OpenRouter</option>
                 <option value="deepseek">DeepSeek</option>
+                <option value="kimi">Kimi (mai scump)</option>
               </select>
               <label htmlFor="llm-prompt-input" className="sr-only">
                 Prompt de test LLM independent

@@ -261,7 +261,7 @@ export const GOOGLE_40_TECHNOLOGIES: ReadonlyArray<Google40Technology> = [
     localExecution: true,
     requiresDownload: true,
     requiresLocalServer: false,
-    auraNotes: "Scanare documente și OCR offline Română/Engleză activă acum în browser (Tesseract.js -> LangExtract); scannerul de margini ML Kit e Android nativ.",
+    auraNotes: "Scanare documente și OCR offline Română/Engleză activă acum în browser (PaddleOCR -> LangExtract); scannerul de margini ML Kit e Android nativ.",
     workbenchTab: "extract_vector",
   },
   {

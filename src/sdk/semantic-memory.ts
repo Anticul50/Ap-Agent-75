@@ -3,6 +3,7 @@
  * nu după cuvinte comune: „locuință” găsește „casă”, „bani” găsește „buget”.
  *
  * Lanț hibrid, ca la voce:
+ *   0. bge    — BGE-M3 prin OpenRouter, dacă există cheia: cel mai bun în română (proba din 23.12.2026).
  *   1. local  — model multilingv mic (paraphrase-multilingual-MiniLM-L12-v2) rulat pe server
  *               cu Transformers.js; gratuit, fără API. Se descarcă o singură dată (~120 MB).
  *   2. gemini — gemini-embedding-2 (cu cache: aceeași frază nu se plătește de două ori).
@@ -10,6 +11,7 @@
  *
  * Vectorii nu se amestecă între furnizori: o căutare folosește un singur furnizor.
  */
+import { embedBge, openRouterKey } from "../lib/openrouter.server";
 import { createHash } from "node:crypto";
 import os from "node:os";
 import path from "node:path";
@@ -38,7 +40,7 @@ function hasEnoughRamForLocalEmbed(): { ok: boolean; reason?: string } {
   return { ok: true };
 }
 
-type Provider = "local" | "gemini";
+type Provider = "local" | "bge" | "gemini";
 
 const state = {
   local: { status: "idle" as "idle" | "loading" | "ready" | "failed", error: "", failedAt: 0 },
@@ -123,6 +125,16 @@ async function embedLocal(texts: string[]): Promise<number[][] | null> {
   return texts.map((t) => vectorCache.get(cacheKey("local", t))!);
 }
 
+async function embedWithBge(texts: string[]): Promise<number[][] | null> {
+  if (!openRouterKey()) return null;
+  const missing = [...new Set(texts.filter((t) => !vectorCache.has(cacheKey("bge", t))))].slice(0, 200);
+  const rows = missing.length ? await embedBge(missing, "memory-search") : [];
+  if (!rows) return null;
+  missing.forEach((t, i) => remember(cacheKey("bge", t), rows[i]!));
+  const all = texts.map((t) => vectorCache.get(cacheKey("bge", t)));
+  return all.every(Boolean) ? (all as number[][]) : null;
+}
+
 async function embedWith(
   embedOne: (text: string) => Promise<number[]>,
   texts: string[]
@@ -195,8 +207,12 @@ export async function selectMemoryBySense<T extends MemoryLike>(
   const t0 = Date.now();
   const texts = items.map(memoryText);
 
-  let provider: Provider = "local";
-  let vecs = await withTimeout(embedLocal([q, ...texts]), SEMANTIC_TIMEOUT_MS);
+  let provider: Provider = "bge";
+  let vecs = await embedWithBge([q, ...texts]);
+  if (!vecs) {
+    provider = "local";
+    vecs = await withTimeout(embedLocal([q, ...texts]), SEMANTIC_TIMEOUT_MS);
+  }
   if (!vecs && geminiEmbed) {
     provider = "gemini";
     vecs = await withTimeout(embedWith(geminiEmbed, [q, ...texts]), SEMANTIC_TIMEOUT_MS);

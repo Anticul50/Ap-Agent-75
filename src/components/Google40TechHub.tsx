@@ -47,11 +47,11 @@ import {
   addLocalDbNote,
   deleteLocalDbNote,
   listLocalDbNotes,
-  scanDocumentOcrLocal,
   semanticNeuralSearchLocal,
   type LocalDbNote,
   type NeuralSearchHit,
 } from "../lib/google-web-ai-engines";
+import { recognizeImageLocally } from "../lib/local-ocr";
 import { GoogleWebAiWorkbench } from "./GoogleWebAiWorkbench";
 import { WebGlAvatarCanvas } from "./WebGlAvatarCanvas";
 
@@ -283,7 +283,7 @@ export function Google40TechHub({ onNavigateView }: Google40TechHubProps) {
     setOcrPct(0);
     setOcrInfo(null);
     try {
-      const res = await scanDocumentOcrLocal(file, "ron+eng", setOcrPct);
+      const res = await recognizeImageLocally(file, (p) => setOcrPct(p.percent ?? 100));
       if (res.text) {
         setExtractInput(res.text);
         setOcrInfo(`OCR completat offline (încredere ${res.confidence}%). Textul a fost trimis în LangExtract.`);
@@ -699,7 +699,7 @@ export function Google40TechHub({ onNavigateView }: Google40TechHubProps) {
               </h4>
               <div className="flex flex-col gap-1.5">
                 <label className="text-[11px] text-purple-300">
-                  Încarcă fotografie document/factură (OCR offline RO+EN prin Tesseract.js):
+                  Încarcă fotografie document/factură (citită pe dispozitiv cu PaddleOCR):
                 </label>
                 <input
                   type="file"

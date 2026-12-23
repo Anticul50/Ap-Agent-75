@@ -53,6 +53,7 @@ import { waConfigured, waInbox, waIngest, waSend, waSignatureOk, waVerify } from
 import { runTenders, setTenderKeywords, startTenderSchedule, tendersStatus } from "./src/lib/tenders.server";
 import { restoreLedger } from "./src/lib/cost-ledger-admin.server";
 import { askAi, assertAiBudget, parseJsonReply, saveSpend, shareRouter, trackAi } from "./src/lib/ai.server";
+import { DEEPSEEK_MODEL, OPENROUTER_CHAT_URL, SAFE_HOSTS, openRouterKey } from "./src/lib/openrouter.server";
 import { readPdfText } from "./src/lib/pdf-text.server";
 import { runStrategy } from "./src/sdk/strategy";
 import firebaseAppletConfig from "./firebase-applet-config.json";
@@ -114,6 +115,7 @@ import {
   analyzeDocumentContent,
   buildCognitiveDirectives,
   createDefaultEnvProviders,
+  OpenAiCompatibleAdapter,
   crossCheckDocuments,
   defaultBudgetGuard,
   defaultCircuitRegistry,
@@ -334,9 +336,22 @@ const geminiRouterAdapter: LlmProviderAdapter = {
   },
 };
 
+/** DeepSeek (licență MIT), la gazde americane: ales primul pentru textele lungi, altfel rezervă. */
+const deepSeekAdapter = new OpenAiCompatibleAdapter({
+  id: "deepseek",
+  label: "DeepSeek V4.1 Flash (gazdă din SUA)",
+  isLocal: false,
+  costPer1MTokensEur: 0.6,
+  pricedByModel: true,
+  extraBody: { provider: SAFE_HOSTS, reasoning: { enabled: false } },
+  baseUrl: OPENROUTER_CHAT_URL,
+  apiKey: openRouterKey,
+  model: DEEPSEEK_MODEL,
+});
+
 const hybridRouter = new HybridModelRouter({
-  // Ordinea rezervelor: GPT-6 Luna (dacă există OPENAI_API_KEY), apoi Gemini Flash-Lite. Groq se adaugă în față, mai jos.
-  adapters: [...createDefaultEnvProviders(), geminiRouterAdapter],
+  // Ordinea rezervelor, după cheile de pe server: GPT-6 Luna, Qwen, DeepSeek, apoi Gemini Flash-Lite. Groq se adaugă în față, mai jos.
+  adapters: [...createDefaultEnvProviders(), ...(openRouterKey() ? [deepSeekAdapter] : []), geminiRouterAdapter],
   circuits: defaultCircuitRegistry,
   budget: defaultBudgetGuard,
   onSpend: saveSpend,
@@ -1293,8 +1308,8 @@ async function runAgentTurnOnce({
 
   // Conversația obișnuită merge întâi pe Groq; uneltele (web, vreme, audit) rămân pe Gemini.
   // Routerul încearcă: Groq -> Luna -> Gemini -> mod degradat. Același drum când Gemini lipsește sau bugetul e atins.
-  // Imaginile și documentele atașate merg pe GPT-6 Luna, când are cheie; video și audio rămân pe Gemini.
-  const routed = attachments.length > 0 && process.env.OPENAI_API_KEY ? attachmentsForRouter(attachments) : null;
+  // Imaginile și documentele atașate merg pe GPT-6 Luna sau Qwen, când au cheie; video și audio rămân pe Gemini.
+  const routed = attachments.length > 0 && (process.env.OPENAI_API_KEY || process.env.GROQ_API_KEY) ? attachmentsForRouter(attachments) : null;
   const groqFirst = forceRouter
     ? groqReady
     : !forceWeb && (routed ? !needsGeminiTools(sanitizedMessage, 0) : groqReady && !needsGeminiTools(sanitizedMessage, attachments.length));
@@ -1993,6 +2008,8 @@ async function deepLlm(prompt: string, opts: LlmOptions = {}): Promise<{ text: s
     responseFormat: opts.json ? "json" : "text",
     maxTokens: 6000,
     refuseTruncated: true,
+    // Groq primește puțin text deodată; DeepSeek citește și texte foarte lungi.
+    prefer: prompt.length > 20_000 ? "deepseek" : undefined,
     timeoutMs: opts.timeoutMs || 90000,
   });
   if (out.degraded) throw new Error(out.warnings.join(" ") || "Niciun model nu a răspuns.");

@@ -74,6 +74,7 @@ export class OpenAiCompatibleAdapter implements LlmProviderAdapter {
   private readonly getPriced: () => boolean;
   private readonly reasoningEffort?: string;
   private readonly fileTypes?: RegExp;
+  private readonly extraBody?: Record<string, unknown>;
 
   constructor(opts: {
     id: ProviderId;
@@ -89,7 +90,10 @@ export class OpenAiCompatibleAdapter implements LlmProviderAdapter {
     /** Modelele care gândesc (GPT-6) refuză `max_tokens` și `temperature`. */
     reasoningEffort?: "low" | "medium";
     fileTypes?: RegExp;
+    /** Câmpuri în plus, specifice furnizorului (gazde permise, gândire oprită). */
+    extraBody?: Record<string, unknown>;
   }) {
+    this.extraBody = opts.extraBody;
     this.getPriced = typeof opts.pricedByModel === "function" ? opts.pricedByModel : () => Boolean(opts.pricedByModel);
     this.reasoningEffort = opts.reasoningEffort;
     this.fileTypes = opts.fileTypes;
@@ -169,6 +173,7 @@ export class OpenAiCompatibleAdapter implements LlmProviderAdapter {
         ? // Gândirea intră și ea în limită, de aceea rezerva în plus.
           { reasoning_effort: this.reasoningEffort, max_completion_tokens: (req.maxTokens ?? 1400) + 2000 }
         : { temperature: req.temperature ?? 0.35, max_tokens: req.maxTokens ?? 1400 }),
+      ...this.extraBody,
     };
 
     if (req.onText) {
@@ -376,7 +381,8 @@ export class HybridModelRouter {
     if (preferLocalFirst) {
       return [...localLlms, ...cloudLlms, ...deterministic];
     }
-    return [...cloudLlms, ...localLlms, ...deterministic];
+    const first = cloudLlms.filter((a) => a.id === req.prefer);
+    return [...first, ...cloudLlms.filter((a) => a.id !== req.prefer), ...localLlms, ...deterministic];
   }
 
   public async generate(req: LlmGenerateRequest): Promise<LlmGenerateResult> {
@@ -489,6 +495,8 @@ export class HybridModelRouter {
 
 /** Singurul model OpenAI aprobat: imagini, PDF-uri scanate și rezerva chatului. */
 export const OPENAI_MODEL = "gpt-6-luna";
+/** Qwen (Alibaba, Apache-2.0), rulat de Groq: al doilea model care vede imagini (cel mult 3) și rezervă pentru chat. */
+export const QWEN_MODEL = "qwen/qwen3.8-27b";
 
 export function createDefaultEnvProviders(): LlmProviderAdapter[] {
   const list: LlmProviderAdapter[] = [];
@@ -521,6 +529,23 @@ export function createDefaultEnvProviders(): LlmProviderAdapter[] {
         baseUrl: "https://api.openai.com",
         apiKey: () => process.env.OPENAI_API_KEY || "",
         model: OPENAI_MODEL,
+      })
+    );
+  }
+
+  if (typeof process !== "undefined" && process.env?.GROQ_API_KEY) {
+    list.push(
+      new OpenAiCompatibleAdapter({
+        id: "qwen",
+        label: "Qwen 3.8 (prin Groq)",
+        isLocal: false,
+        costPer1MTokensEur: 1.2,
+        pricedByModel: () => process.env.GROQ_FREE_PLAN !== "1",
+        fileTypes: /^image\/(png|jpe?g|webp)$/,
+        extraBody: { reasoning_effort: "none" },
+        baseUrl: "https://api.groq.com/openai/v1/chat/completions",
+        apiKey: () => process.env.GROQ_API_KEY || "",
+        model: QWEN_MODEL,
       })
     );
   }

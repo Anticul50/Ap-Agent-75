@@ -84,7 +84,9 @@ export async function createDefaultProviders() {
           id: "openrouter" as any,
           label: `OpenRouter (${model})`,
           isLocal: false,
-          costPer1MTokensEur: 0, // variază pe model; costul real se vede în contul OpenRouter
+          costPer1MTokensEur: 0,
+          pricedByModel: true, // fără tarif cunoscut, apelul apare în evidență ca „cost necunoscut”
+          extraBody: { provider: { data_collection: "deny", ignore: ["alibaba", "baidu", "streamlake", "deepseek"] } },
           baseUrl: "https://openrouter.ai/api/v1/chat/completions",
           apiKey: orKey,
           model,
