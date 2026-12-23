@@ -150,6 +150,7 @@ export function ingestWebhookPayload(body: any): { processedCount: number; newMe
 
   if (processedCount > 0) {
     store.messages = store.messages.slice(-500);
+    store.processedEvents = Object.fromEntries(Object.entries(store.processedEvents).slice(-2000));
     saveStore();
   }
 
@@ -219,19 +220,7 @@ export async function sendWhatsAppMessage(
   const base = process.env.WHATSAPP_API_BASE || "https://graph.facebook.com/v21.0";
 
   if (!token || !phoneId) {
-    // Mod simulare locală dacă lipsesc credențialele de producție Meta
-    const mockId = `mock-out-${Date.now()}`;
-    const record: WaMessageRecord = {
-      id: mockId,
-      direction: "out",
-      phone,
-      text: body,
-      timestamp: now,
-      status: "sent",
-    };
-    store.messages.push(record);
-    saveStore();
-    return { ok: true, messageId: mockId, status: "sent" };
+    return { ok: false, error: "WhatsApp Business nu e legat: lipsesc WHATSAPP_TOKEN sau WHATSAPP_PHONE_NUMBER_ID. Mesajul nu a plecat." };
   }
 
   try {

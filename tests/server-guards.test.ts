@@ -67,6 +67,10 @@ test("Server: cheia de acces, CORS și chat fără chei", { timeout: 120_000 }, 
     assert.equal((await fetch(`${base}/api/skills`, { headers: { "x-ap-key": "gresita" } })).status, 401);
     assert.equal((await fetch(`${base}/api/skills`, { headers: { "x-ap-key": "cheie-test" } })).status, 200);
 
+    fs.mkdirSync(".ap-agent-data", { recursive: true });
+    for (const p of ["/.ap-agent-data/budget-ledger.json", "/%2eap-agent-data/budget-ledger.json", `/@fs${process.cwd()}/.ap-agent-data/budget-ledger.json`, "/.env", "/.git/config"])
+      assert.equal((await fetch(base + p)).status, 404, `${p}: datele serverului nu se descarcă`);
+
     const pre = await fetch(`${base}/api/chat`, { method: "OPTIONS", headers: { Origin: "https://appassets.androidplatform.net", "Access-Control-Request-Method": "POST" } });
     assert.equal(pre.status, 204);
     assert.equal(pre.headers.get("access-control-allow-origin"), "https://appassets.androidplatform.net");

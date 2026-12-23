@@ -37,6 +37,7 @@ const MAX_RUN_LOGS = 50;
 interface PersistedFlowsState {
   schemaVersion: "APS-FLOWS-v1";
   flows: AutomationFlow[];
+  offeredStarters?: string[];
   runs: AutomationFlowRunLog[];
 }
 
@@ -382,14 +383,11 @@ export class APAutomationFlowsEngine {
     try {
       if (fs.existsSync(this.file.path)) {
         const parsed = JSON.parse(fs.readFileSync(this.file.path, "utf-8")) as Partial<PersistedFlowsState>;
-        if (Array.isArray(parsed.flows) && parsed.flows.length > 0) {
+        if (Array.isArray(parsed.flows)) {
           this.flows = parsed.flows;
-          const existingIds = new Set(this.flows.map((f) => f.id));
-          for (const starter of createStarterFlows()) {
-            if (!existingIds.has(starter.id)) {
-              this.flows.push(starter);
-            }
-          }
+          // Un flux gata făcut se adaugă o singură dată: dacă l-ai șters, nu mai revine.
+          const seen = new Set([...(parsed.offeredStarters || []), ...this.flows.map((f) => f.id)]);
+          this.flows.push(...createStarterFlows().filter((s) => !seen.has(s.id)));
           this.runs = Array.isArray(parsed.runs) ? parsed.runs.slice(0, MAX_RUN_LOGS) : [];
           return;
         }
@@ -406,6 +404,7 @@ export class APAutomationFlowsEngine {
       const payload: PersistedFlowsState = {
         schemaVersion: "APS-FLOWS-v1",
         flows: this.flows,
+        offeredStarters: createStarterFlows().map((f) => f.id),
         runs: this.runs.slice(0, MAX_RUN_LOGS),
       };
       this.file.write(JSON.stringify(payload, null, 2));

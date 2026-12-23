@@ -11,6 +11,7 @@
  * Reguli Meta: răspuns liber doar în 24 de ore de la ultimul mesaj primit de la persoana respectivă;
  * altfel e nevoie de un șablon aprobat. Mesajele trimise prin API se plătesc după tarifele Meta.
  */
+import { matchPeople } from "./pick-match";
 import crypto from "crypto";
 import fs from "fs";
 import { durableFile } from "./durable-data.server";
@@ -118,6 +119,7 @@ export function waInbox(limit = 40) {
   const now = Date.now();
   return {
     ...waConfigured(),
+    contacts: waContacts(),
     messages: store.messages.slice(-limit).map((m) => ({ ...m, name: m.name || store.names[m.phone] })),
     openWindows: Object.entries(store.lastInbound)
       .filter(([, t]) => now - t < WINDOW_MS)
@@ -126,17 +128,21 @@ export function waInbox(limit = 40) {
 }
 
 /** Caută numărul după nume (din cei care ți-au scris). */
-export function waFindByName(name: string): string | null {
-  const q = name.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
-  if (!q) return null;
-  const hit = Object.entries(store.names).find(([, n]) => n.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").includes(q));
-  return hit ? hit[0] : null;
+export function waFindByName(name: string): { phone: string; name: string }[] {
+  return matchPeople(waContacts(), name, (c) => c.name);
+}
+
+function waContacts() {
+  return Object.entries(store.names).map(([phone, name]) => ({ phone, name }));
 }
 
 export async function waSend(toRaw: string, text: string): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
   const cfg = waConfigured();
   if (!cfg.ok) return { ok: false, error: `WhatsApp Business nu e legat (lipsesc: ${cfg.missing.join(", ")}).` };
-  const to = waNormalize(toRaw) || waFindByName(toRaw);
+  const found = waNormalize(toRaw) ? [] : waFindByName(toRaw);
+  if (found.length > 1)
+    return { ok: false, error: `Sunt mai mulți: ${found.map((c) => `${c.name} (+${c.phone})`).join(", ")}. Spune numele întreg sau numărul.` };
+  const to = waNormalize(toRaw) || found[0]?.phone;
   if (!to) return { ok: false, error: `Nu am un număr pentru „${toRaw}”.` };
   const body = String(text || "").trim();
   if (!body) return { ok: false, error: "Mesajul e gol." };

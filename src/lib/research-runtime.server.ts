@@ -9,7 +9,8 @@ import { readLaw } from "./laws.server";
 import { apsSearch } from "./library.server";
 import { inspectWorkspaceRepository } from "./repository-knowledge.server";
 import { searchScientificSources } from "./scientific-knowledge.server";
-import { isSafePublicHttpUrl, readWebPage, searchWebLive } from "./web-search.server";
+import { isSafePublicHttpUrl } from "./safe-fetch.server";
+import { readWebPage, searchWebLive } from "./web-search.server";
 import {
   ApResearchRuntime,
   buildResearchGraph,

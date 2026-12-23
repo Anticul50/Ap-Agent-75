@@ -3,7 +3,7 @@
  * for public academic repositories (arXiv, OpenAlex, Crossref) with SSRF guard
  * and prompt-injection / PII screening.
  */
-import { safeFetchPublicUrl } from "./web-search.server";
+import { safeFetch } from "./safe-fetch.server";
 import { sanitizeForAi } from "./privacy-filter";
 import { guardUntrustedContent } from "../sdk/security-cost-guard";
 
@@ -89,7 +89,7 @@ export function parseArxivAtomXml(xml: string, limit = 5): ScientificPaperCandid
 
 export async function searchArxiv(query: string, limit = 4): Promise<ScientificPaperCandidate[]> {
   const url = `https://export.arxiv.org/api/query?search_query=all:${encodeURIComponent(query)}&start=0&max_results=${limit}`;
-  const resp = await safeFetchPublicUrl(url, {
+  const resp = await safeFetch(url, {
     headers: {
       "User-Agent": "APAgent-Scientific/1.0 (mailto:noreply@apagent.local)",
       Accept: "application/atom+xml, application/xml, text/xml",
@@ -103,7 +103,7 @@ export async function searchArxiv(query: string, limit = 4): Promise<ScientificP
 
 export async function searchOpenAlex(query: string, limit = 4): Promise<ScientificPaperCandidate[]> {
   const url = `https://api.openalex.org/works?search=${encodeURIComponent(query)}&per-page=${limit}`;
-  const resp = await safeFetchPublicUrl(url, {
+  const resp = await safeFetch(url, {
     headers: {
       "User-Agent": "APAgent-Scientific/1.0",
       Accept: "application/json",
@@ -147,7 +147,7 @@ export async function searchOpenAlex(query: string, limit = 4): Promise<Scientif
 
 export async function searchCrossref(query: string, limit = 4): Promise<ScientificPaperCandidate[]> {
   const url = `https://api.crossref.org/works?query=${encodeURIComponent(query)}&rows=${limit}`;
-  const resp = await safeFetchPublicUrl(url, {
+  const resp = await safeFetch(url, {
     headers: {
       "User-Agent": "APAgent-Scientific/1.0 (https://apagent.local)",
       Accept: "application/json",

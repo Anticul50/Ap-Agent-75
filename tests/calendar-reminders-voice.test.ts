@@ -199,7 +199,7 @@ test("Action Policy: Calendar and reminder operations are classified as SAFE", (
   );
   assert.equal(
     classifyAction({ type: "delete_calendar_event", title: "Test Event" }),
-    "safe"
+    "confirm"
   );
   assert.equal(
     classifyAction({ type: "edit_reminder", title: "Test Reminder" }),

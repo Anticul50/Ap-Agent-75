@@ -2,6 +2,7 @@ import fs from "node:fs";
 import { durableFile } from "../lib/durable-data.server";
 import dns from "node:dns/promises";
 import net from "node:net";
+import { isInternalIp } from "../lib/safe-fetch.server";
 import { defaultBudgetGuard } from "../sdk/security-cost-guard";
 
 export type ConnectorId =
@@ -55,7 +56,8 @@ export interface ConnectorDefinition {
   description: string;
   requiredEnv: string[];
   optionalEnv?: string[];
-  costTier: "FREE_0_EUR" | "PAID_REQUIRES_APPROVAL";
+  /** PAID_WITHIN_BUDGET: plătit la folosire, din plafonul AP Cost Guard. */
+  costTier: "FREE_0_EUR" | "PAID_WITHIN_BUDGET" | "PAID_REQUIRES_APPROVAL";
   estimatedCostEurPerCall: number;
 }
 
@@ -82,7 +84,7 @@ export interface ConnectorView {
   statusMessage: string;
   verifiedLive: boolean;
   lastTest: ConnectorTestRecord | null;
-  costTier: "FREE_0_EUR" | "PAID_REQUIRES_APPROVAL";
+  costTier: ConnectorDefinition["costTier"];
   estimatedCostEurPerCall: number;
 }
 
@@ -271,7 +273,7 @@ export const CONNECTOR_CATALOG: ConnectorDefinition[] = [
     description: "Acces unificat la sute de modele AI open & comerciale controlat strict prin AP Cost Guard.",
     requiredEnv: ["OPENROUTER_API_KEY"],
     optionalEnv: ["OPENROUTER_MODEL"],
-    costTier: "FREE_0_EUR",
+    costTier: "PAID_WITHIN_BUDGET",
     estimatedCostEurPerCall: 0,
   },
   {
@@ -282,7 +284,7 @@ export const CONNECTOR_CATALOG: ConnectorDefinition[] = [
     description: "Modele europene Mistral conform GDPR, fără dependență de ecosistemul Google.",
     requiredEnv: ["MISTRAL_API_KEY"],
     optionalEnv: ["MISTRAL_MODEL"],
-    costTier: "FREE_0_EUR",
+    costTier: "PAID_WITHIN_BUDGET",
     estimatedCostEurPerCall: 0,
   },
   {
@@ -292,7 +294,7 @@ export const CONNECTOR_CATALOG: ConnectorDefinition[] = [
     protocol: "API",
     description: "Model deschis (MIT) pentru texte lungi, prin OpenRouter. Datele nu ajung în China și nu sunt păstrate.",
     requiredEnv: ["OPENROUTER_API_KEY"],
-    costTier: "FREE_0_EUR",
+    costTier: "PAID_WITHIN_BUDGET",
     estimatedCostEurPerCall: 0,
   },
   {
@@ -302,7 +304,7 @@ export const CONNECTOR_CATALOG: ConnectorDefinition[] = [
     protocol: "API",
     description: "Pentru sarcini grele și cod, prin OpenRouter. E mai scump, de aceea lucrează doar când îl alegi tu.",
     requiredEnv: ["OPENROUTER_API_KEY"],
-    costTier: "FREE_0_EUR",
+    costTier: "PAID_WITHIN_BUDGET",
     estimatedCostEurPerCall: 0,
   },
   // Pillar 5 — Payments, CRM & Open-Source eSignature
@@ -428,37 +430,6 @@ export const CONNECTOR_CATALOG: ConnectorDefinition[] = [
 // SSRF Validation (shared across AP Connector Universal & Ecosystem Router)
 // ============================================================================
 
-function isPrivateOrReservedIpv4(ip: string): boolean {
-  const parts = ip.split(".").map((p) => Number.parseInt(p, 10));
-  if (parts.length !== 4 || parts.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return true;
-  const [a, b] = parts;
-  if (a === 0 || a === 10 || a === 127) return true;
-  if (a === 169 && b === 254) return true;
-  if (a === 172 && b >= 16 && b <= 31) return true;
-  if (a === 192 && b === 168) return true;
-  if (a === 100 && b >= 64 && b <= 127) return true;
-  if (a >= 224) return true;
-  return false;
-}
-
-function isPrivateOrReservedIpv6(ip: string): boolean {
-  const lower = ip.toLowerCase();
-  if (lower === "::" || lower === "::1") return true;
-  if (lower.startsWith("fe80:") || lower.startsWith("fc") || lower.startsWith("fd") || lower.startsWith("ff")) {
-    return true;
-  }
-  const mappedV4 = lower.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
-  if (mappedV4) return isPrivateOrReservedIpv4(mappedV4[1]);
-  return false;
-}
-
-function isBlockedIp(ip: string): boolean {
-  const kind = net.isIP(ip);
-  if (kind === 4) return isPrivateOrReservedIpv4(ip);
-  if (kind === 6) return isPrivateOrReservedIpv6(ip);
-  return true;
-}
-
 export async function assertSafePublicHttpsUrl(rawUrl: string): Promise<URL> {
   let parsed: URL;
   try {
@@ -484,13 +455,13 @@ export async function assertSafePublicHttpsUrl(rawUrl: string): Promise<URL> {
     throw new Error("Adresele locale sau interne sunt blocate.");
   }
   if (net.isIP(host)) {
-    if (isBlockedIp(host)) {
+    if (isInternalIp(host)) {
       throw new Error("Adresele IP private sau rezervate sunt blocate.");
     }
     return parsed;
   }
   const records = await dns.lookup(host, { all: true });
-  if (!records.length || records.some((r) => isBlockedIp(r.address))) {
+  if (!records.length || records.some((r) => isInternalIp(r.address))) {
     throw new Error("Gazda nu se rezolvă către o adresă IP publică sigură.");
   }
   return parsed;
@@ -711,6 +682,9 @@ class APConnectorUniversalManager {
     } else if (lastTest.ok && lastTest.verifiedLive) {
       state = "conectat";
       statusMessage = lastTest.detail;
+    } else if (lastTest.ok) {
+      state = "indisponibil"; // configurat corect, dar nedovedit
+      statusMessage = lastTest.detail;
     } else {
       state = "eroare";
       statusMessage = lastTest.detail;
@@ -927,8 +901,8 @@ class APConnectorUniversalManager {
         case "automation_webhook": {
           const parsed = await assertSafePublicHttpsUrl(process.env.AUTOMATION_WEBHOOK_URL!.trim());
           ok = true;
-          verifiedLive = true;
-          detail = `Webhook HTTPS public verificat și autorizat (${parsed.hostname}).`;
+          verifiedLive = false; // o probă reală ar porni automatizarea
+          detail = `Adresa e corectă (${parsed.hostname}). Dacă merge se vede la prima rulare.`;
           break;
         }
         case "mcp_server": {

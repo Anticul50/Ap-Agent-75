@@ -24,7 +24,7 @@ import {
   runDeterministicCritique,
 } from "../src/sdk/index";
 import { createCalendarEventReal, createGmailDraftReal } from "../src/sdk/workspace-execution";
-import { isSafePublicHttpUrl } from "../src/lib/web-search.server";
+import { isSafePublicHttpUrl } from "../src/lib/safe-fetch.server";
 import { migrateLegacyMemories } from "../src/lib/agent-memory";
 import { aeadDecrypt, aeadEncrypt } from "../src/lib/aead-crypto";
 

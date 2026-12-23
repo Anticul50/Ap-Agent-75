@@ -7,20 +7,67 @@ import net from "node:net";
 
 const MAX_BYTES = 8 * 1024 * 1024;
 
-function privateIp(ip: string): boolean {
-  if (net.isIPv4(ip)) {
-    const [a, b] = ip.split(".").map(Number);
-    return a === 10 || a === 127 || a === 0 || (a === 169 && b === 254) || (a === 172 && b! >= 16 && b! <= 31) || (a === 192 && b === 168) || (a === 100 && b! >= 64 && b! <= 127);
-  }
-  const v = ip.toLowerCase();
-  return v === "::1" || v.startsWith("fc") || v.startsWith("fd") || v.startsWith("fe80") || v.startsWith("::ffff:127.") || v.startsWith("::ffff:10.") || v.startsWith("::ffff:192.168.");
+const internal = new net.BlockList(); // regulile IPv4 prind și forma IPv6 „::ffff:127.0.0.1”
+for (const [ip, bits] of [["0.0.0.0", 8], ["10.0.0.0", 8], ["100.64.0.0", 10], ["127.0.0.0", 8], ["169.254.0.0", 16], ["172.16.0.0", 12], ["192.0.0.0", 24], ["192.168.0.0", 16], ["198.18.0.0", 15], ["224.0.0.0", 3]] as const)
+  internal.addSubnet(ip, bits, "ipv4");
+for (const [ip, bits] of [["::", 127], ["64:ff9b::", 96], ["fc00::", 7], ["fe80::", 10], ["ff00::", 8]] as const) internal.addSubnet(ip, bits, "ipv6");
+
+/** Adresă internă, rezervată sau care nu e deloc o adresă IP. */
+export function isInternalIp(ip: string): boolean {
+  const kind = net.isIP(ip);
+  return !kind || internal.check(ip, kind === 6 ? "ipv6" : "ipv4");
 }
 
-async function assertPublic(url: URL): Promise<void> {
-  if (!/^https?:$/.test(url.protocol)) throw new Error("Doar adrese http(s).");
-  if (/^(localhost|metadata\.google\.internal)$/i.test(url.hostname)) throw new Error("Adresă internă refuzată.");
-  const addrs = net.isIP(url.hostname) ? [{ address: url.hostname }] : await dns.lookup(url.hostname, { all: true });
-  if (addrs.some((a) => privateIp(a.address))) throw new Error("Adresă internă refuzată.");
+/** Verificarea fără DNS: protocolul, numele interne și adresele IP scrise direct. */
+export function isSafePublicHttpUrl(rawUrl: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(rawUrl);
+  } catch {
+    return false;
+  }
+  if (!/^https?:$/.test(url.protocol)) return false;
+  const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
+  if (!host || /(^|\.)(localhost|local|internal|arpa)$/.test(host)) return false;
+  return !net.isIP(host) || !isInternalIp(host);
+}
+
+/** Verificarea completă: și adresa la care duce numele. */
+async function assertPublic(url: string): Promise<void> {
+  const refused = new Error("Adresă internă sau nepermisă (protecție anti-SSRF).");
+  if (!isSafePublicHttpUrl(url)) throw refused;
+  const host = new URL(url).hostname.replace(/^\[|\]$/g, "");
+  // shortcut: între verificare și cerere numele se rezolvă din nou; un DNS care se schimbă exact atunci ar trece.
+  const found = await dns.lookup(host, { all: true }).catch(() => {
+    throw new Error(`Nu găsesc site-ul ${host}.`);
+  });
+  if (!found.length || found.some((a) => isInternalIp(a.address))) throw refused;
+}
+
+/** fetch către internet: fiecare redirecționare se verifică din nou. `res.url` e adresa finală. */
+export async function safeFetch(rawUrl: string, init: RequestInit = {}, maxRedirects = 3): Promise<Response> {
+  let url = rawUrl;
+  for (let hop = 0; hop <= maxRedirects; hop++) {
+    await assertPublic(url);
+    const res = await fetch(url, { ...init, redirect: "manual" });
+    const next = res.status >= 300 && res.status < 400 ? res.headers.get("location") : null;
+    if (!next) return res;
+    void res.body?.cancel();
+    url = new URL(next, url).href;
+  }
+  throw new Error("Prea multe redirecționări.");
+}
+
+/** Citește răspunsul cel mult până la limită, ca o pagină uriașă să nu umple memoria. */
+export async function readLimited(res: Response, maxBytes = MAX_BYTES): Promise<Buffer> {
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  for await (const part of (res.body || []) as AsyncIterable<Uint8Array>) {
+    size += part.byteLength;
+    if (size > maxBytes) throw new Error("Pagina e prea mare."); // ieșirea din buclă închide conexiunea
+    parts.push(part);
+  }
+  return Buffer.concat(parts);
 }
 
 export function htmlToText(html: string): { title: string; text: string } {
@@ -42,33 +89,15 @@ export function htmlToText(html: string): { title: string; text: string } {
 }
 
 export async function safeFetchPage(raw: string, timeoutMs = 20000): Promise<{ title: string; text?: string; pdf?: Buffer; finalUrl: string }> {
-  let url = new URL(raw);
-  for (let hop = 0; hop < 4; hop++) {
-    await assertPublic(url);
-    const ctrl = new AbortController();
-    const t = setTimeout(() => ctrl.abort(), timeoutMs);
-    try {
-      const res = await fetch(url, {
-        redirect: "manual",
-        signal: ctrl.signal,
-        headers: { "User-Agent": "Mozilla/5.0 (AP Agent; cititor de pagini)", Accept: "text/html,application/pdf,text/plain;q=0.9,*/*;q=0.5" },
-      });
-      if (res.status >= 300 && res.status < 400 && res.headers.get("location")) {
-        url = new URL(res.headers.get("location")!, url);
-        continue; // fiecare redirecționare se verifică din nou
-      }
-      if (!res.ok) throw new Error(`Pagina a răspuns ${res.status}.`);
-      const len = Number(res.headers.get("content-length") || 0);
-      if (len > MAX_BYTES) throw new Error("Pagina e prea mare.");
-      const buf = Buffer.from(await res.arrayBuffer());
-      if (buf.length > MAX_BYTES) throw new Error("Pagina e prea mare.");
-      const type = (res.headers.get("content-type") || "").toLowerCase();
-      if (type.includes("pdf") || buf.subarray(0, 5).toString() === "%PDF-") return { title: url.pathname.split("/").pop() || url.hostname, pdf: buf, finalUrl: url.href };
-      const { title, text } = htmlToText(buf.toString("utf8"));
-      return { title: title || url.hostname, text, finalUrl: url.href };
-    } finally {
-      clearTimeout(t);
-    }
-  }
-  throw new Error("Prea multe redirecționări.");
+  const res = await safeFetch(raw, {
+    signal: AbortSignal.timeout(timeoutMs),
+    headers: { "User-Agent": "Mozilla/5.0 (AP Agent; cititor de pagini)", Accept: "text/html,application/pdf,text/plain;q=0.9,*/*;q=0.5" },
+  });
+  if (!res.ok) throw new Error(`Pagina a răspuns ${res.status}.`);
+  const url = new URL(res.url || raw);
+  const buf = await readLimited(res);
+  const type = (res.headers.get("content-type") || "").toLowerCase();
+  if (type.includes("pdf") || buf.subarray(0, 5).toString() === "%PDF-") return { title: url.pathname.split("/").pop() || url.hostname, pdf: buf, finalUrl: url.href };
+  const { title, text } = htmlToText(buf.toString("utf8"));
+  return { title: title || url.hostname, text, finalUrl: url.href };
 }

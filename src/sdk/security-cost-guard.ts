@@ -400,7 +400,7 @@ export class CostBudgetGuard {
     if (this.dailyLiveVoiceSeconds + additionalSeconds > maxSecs) {
       return {
         allowed: false,
-        reason: "Plafonul zilnic de 10 minute pentru vocea live a fost atins. Sesiunea se închide.",
+        reason: `Ai folosit cele ${Math.round(maxSecs / 60)} minute de voce live pe ziua de azi. Poți continua în scris sau cu vocea obișnuită.`,
       };
     }
     return { allowed: true };
@@ -515,7 +515,7 @@ export class CostBudgetGuard {
     this.totalTokensOut += tokensOut + audioOutTokens;
     this.totalAudioInSeconds += audioInSecs;
     this.totalAudioOutSeconds += audioOutSecs;
-    this.dailyLiveVoiceSeconds += audioInSecs + audioOutSecs;
+    if (/live/i.test(params.model || "")) this.dailyLiveVoiceSeconds += audioInSecs + audioOutSecs; // dictarea și citirea cu voce nu intră aici
 
     if (cost > 0) {
       this.monthlySpentEur = Number((this.monthlySpentEur + cost).toFixed(6));

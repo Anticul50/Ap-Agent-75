@@ -8,7 +8,7 @@
  */
 
 import fs from "node:fs";
-import path from "node:path";
+import { durableFile } from "../../lib/durable-data.server";
 import {
   apConnectorUniversal,
   assertSafeServerConfiguredUrl,
@@ -16,8 +16,7 @@ import {
 } from "../../server/ap-connector-universal";
 import type { SmarthomeVoiceScene } from "./contracts";
 
-const DATA_DIR = path.resolve(process.cwd(), ".ap-agent-data");
-const SCENES_FILE = path.join(DATA_DIR, "smarthome-scenes.json");
+const scenesFile = durableFile("smarthome-scenes.json");
 
 const ALLOWED_HA_DOMAINS = new Set([
   "light",
@@ -66,9 +65,9 @@ const DEFAULT_VOICE_SCENES: SmarthomeVoiceScene[] = [
 
 export function listSmarthomeScenes(): SmarthomeVoiceScene[] {
   try {
-    if (fs.existsSync(SCENES_FILE)) {
-      const parsed = JSON.parse(fs.readFileSync(SCENES_FILE, "utf8"));
-      if (Array.isArray(parsed) && parsed.length > 0) {
+    if (fs.existsSync(scenesFile.path)) {
+      const parsed = JSON.parse(fs.readFileSync(scenesFile.path, "utf8"));
+      if (Array.isArray(parsed)) {
         return parsed;
       }
     }
@@ -79,12 +78,7 @@ export function listSmarthomeScenes(): SmarthomeVoiceScene[] {
 }
 
 function persistSmarthomeScenes(scenes: SmarthomeVoiceScene[]): void {
-  try {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-    fs.writeFileSync(SCENES_FILE, JSON.stringify(scenes.slice(0, 40), null, 2), "utf8");
-  } catch {
-    // Non-fatal
-  }
+  scenesFile.write(JSON.stringify(scenes.slice(0, 40), null, 2));
 }
 
 export function createSmarthomeScene(input: {

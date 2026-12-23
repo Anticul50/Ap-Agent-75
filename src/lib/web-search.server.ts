@@ -1,3 +1,4 @@
+import { isSafePublicHttpUrl, readLimited, safeFetch } from "./safe-fetch.server";
 export interface WebSearchResult {
   title: string;
   url: string;
@@ -23,65 +24,6 @@ function decodeHtmlEntities(input: string): string {
 function extractXmlTag(block: string, tag: string): string {
   const m = block.match(new RegExp(`<${tag}[^>]*>([\\s\\S]*?)<\\/${tag}>`, "i"));
   return m ? decodeHtmlEntities(m[1] || "") : "";
-}
-
-export function isSafePublicHttpUrl(rawUrl: string): boolean {
-  try {
-    const parsed = new URL(rawUrl);
-    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return false;
-    const host = parsed.hostname.toLowerCase();
-    if (
-      !host ||
-      host === "localhost" ||
-      host === "0.0.0.0" ||
-      host === "metadata.google.internal" ||
-      host.endsWith(".local") ||
-      host.endsWith(".internal") ||
-      host.endsWith(".localhost") ||
-      host.startsWith("127.") ||
-      host.startsWith("10.") ||
-      host.startsWith("192.168.") ||
-      host.startsWith("169.254.") ||
-      /^172\.(1[6-9]|2\d|3[01])\./.test(host) ||
-      /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(host) ||
-      host === "[::1]" ||
-      host === "::1" ||
-      host.startsWith("[::ffff:127.") ||
-      host.startsWith("[fc") ||
-      host.startsWith("[fd") ||
-      host.startsWith("[fe80:")
-    ) {
-      return false;
-    }
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-export async function safeFetchPublicUrl(
-  rawUrl: string,
-  init: RequestInit = {},
-  maxRedirects = 3
-): Promise<Response> {
-  let currentUrl = rawUrl;
-  for (let hop = 0; hop <= maxRedirects; hop++) {
-    if (!isSafePublicHttpUrl(currentUrl)) {
-      throw new Error(`URL blocat de politica anti-SSRF: ${currentUrl}`);
-    }
-    const resp = await fetch(currentUrl, {
-      ...init,
-      redirect: "manual",
-    });
-    if (resp.status >= 300 && resp.status < 400) {
-      const location = resp.headers.get("location");
-      if (!location) return resp;
-      currentUrl = new URL(location, currentUrl).toString();
-      continue;
-    }
-    return resp;
-  }
-  throw new Error("Prea multe redirecționări HTTP.");
 }
 
 function cleanSearchQuery(rawQuery: string): string {
@@ -296,7 +238,7 @@ export async function readWebPage(
     return { ok: false, url: rawUrl, text: "", error: "URL invalid sau restricționat." };
   }
   try {
-    const resp = await fetch(rawUrl, {
+    const resp = await safeFetch(rawUrl, {
       headers: {
         "User-Agent": "Mozilla/5.0 (compatible; APAgent/1.0)",
         Accept: "text/html, text/plain, application/json",
@@ -306,7 +248,7 @@ export async function readWebPage(
     if (!resp.ok) {
       return { ok: false, url: rawUrl, text: "", error: `Pagina a răspuns cu cod ${resp.status}.` };
     }
-    const raw = await resp.text();
+    const raw = (await readLimited(resp)).toString("utf8");
     const titleMatch = raw.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
     const cleaned = raw
       .replace(/<script[\s\S]*?<\/script>/gi, " ")

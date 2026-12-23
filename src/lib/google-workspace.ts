@@ -16,6 +16,8 @@ import {
   workspaceSignIn,
 } from "./google-workspace-suite";
 
+import type { CalendarEvent } from "./agent-types";
+
 const CACHE_KEY = "ap_google_cache_v1";
 const ENABLED_KEY = "ap_google_enabled_v1";
 
@@ -289,7 +291,26 @@ export async function listEvents(days = 7): Promise<CalItem[]> {
 }
 
 /** Creează un eveniment. start = „YYYY-MM-DDTHH:mm” (ora locală) sau „YYYY-MM-DD” (toată ziua). */
-export async function createEvent(input: { title: string; start: string; minutes?: number; note?: string }): Promise<CalItem> {
+/** Trimite în Google Calendar un eveniment din aplicație. Aruncă eroare dacă nu a ajuns. */
+export async function pushEventToGoogle(ev: CalendarEvent, pastedToken: string): Promise<string> {
+  const start = new Date(ev.startIso);
+  const end = new Date(ev.endIso || start.getTime() + 60 * 60_000);
+  if (googleConnected().connected) {
+    const p = (n: number) => String(n).padStart(2, "0");
+    const local = `${start.getFullYear()}-${p(start.getMonth() + 1)}-${p(start.getDate())}T${p(start.getHours())}:${p(start.getMinutes())}`;
+    return (await createEvent({ title: ev.title, start: local, minutes: (end.getTime() - start.getTime()) / 60_000, note: ev.description, location: ev.location })).id;
+  }
+  const res = await fetch("/api/workspace/calendar/events", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${pastedToken}` },
+    body: JSON.stringify({ summary: ev.title, startIso: start.toISOString(), endIso: end.toISOString(), description: ev.description, location: ev.location }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data?.eventId) throw new Error(data?.error || `Google a răspuns cu eroarea ${res.status}.`);
+  return data.eventId;
+}
+
+export async function createEvent(input: { title: string; start: string; minutes?: number; note?: string; location?: string }): Promise<CalItem> {
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "Europe/Bucharest";
   const allDay = /^\d{4}-\d{2}-\d{2}$/.test(input.start);
   let body: any;
@@ -297,7 +318,7 @@ export async function createEvent(input: { title: string; start: string; minutes
     const d = new Date(`${input.start}T00:00:00`);
     const next = new Date(d.getTime() + 86400_000);
     const ymd = (x: Date) => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`;
-    body = { summary: input.title, description: input.note, start: { date: input.start }, end: { date: ymd(next) } };
+    body = { summary: input.title, description: input.note, location: input.location, start: { date: input.start }, end: { date: ymd(next) } };
   } else {
     if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(input.start)) throw new Error("Ora evenimentului nu e clară.");
     const start = new Date(`${input.start}:00`);
@@ -307,6 +328,7 @@ export async function createEvent(input: { title: string; start: string; minutes
     body = {
       summary: input.title,
       description: input.note,
+      location: input.location,
       start: { dateTime: local(start), timeZone: tz },
       end: { dateTime: local(end), timeZone: tz },
     };

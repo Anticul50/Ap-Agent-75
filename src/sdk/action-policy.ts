@@ -13,10 +13,9 @@ const SAFE: ReadonlySet<string> = new Set([
   "add_reminder",
   "edit_reminder",
   "read_reminders",
-  "create_calendar_event",
+  "create_calendar_event", // devine „confirm” când ajunge și în Google Calendar (vezi App)
   "edit_calendar_event",
   "read_calendar_events",
-  "delete_calendar_event",
   "add_routine",
   "save_memory", // memoria păstrează istoricul: o informație înlocuită nu se pierde
   "open_hunter",
@@ -42,6 +41,7 @@ const SAFE: ReadonlySet<string> = new Set([
 /** Acțiuni care cer confirmarea explicită a utilizatorului. */
 const CONFIRM: ReadonlySet<string> = new Set([
   "delete_memory", // ștergere ireversibilă
+  "delete_calendar_event",
   "request_device_access", // contacte, locație, clipboard, fișiere de pe telefon
   "calendar_add", // scrie în calendarul Google real al utilizatorului
   "gmail_draft", // ciornă în Gmail (nu se trimite niciodată automat)
@@ -115,7 +115,7 @@ export function describeAction(action: AgentAction): string {
     case "gmail_send":
       return `TRIMIT e-mailul către ${action.to}${action.title ? `, subiect „${action.title}”` : ""}: „${String(action.value || "").slice(0, 160)}”`;
     case "whatsapp_send":
-      return `TRIMIT pe WhatsApp către ${action.title || action.to}: „${String(action.value || "").slice(0, 160)}”`;
+      return `TRIMIT pe WhatsApp către ${action.title ? `${action.title} (${action.to})` : action.to}: „${String(action.value || "").slice(0, 160)}”`;
     case "whatsapp_message":
       return `deschid WhatsApp cu mesajul pentru ${action.title || action.to || "contactul ales"} (îl trimiți tu)`;
     case "request_device_access":

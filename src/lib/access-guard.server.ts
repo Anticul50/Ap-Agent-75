@@ -3,6 +3,7 @@
  * Cu variabilă: /api/* cere antetul x-ap-key (sau ?k= la WebSocket), comparat în timp constant.
  */
 import crypto from "node:crypto";
+import type { IncomingMessage } from "node:http";
 import type { NextFunction, Request, Response } from "express";
 
 // /api/whatsapp/webhook: Meta nu are cheia AP; se verifică prin token (GET) și semnătura HMAC (POST).
@@ -21,10 +22,53 @@ export function keyMatches(given: unknown): boolean {
   return crypto.timingSafeEqual(a, b);
 }
 
+// Parole greșite DIFERITE de la aceeași adresă: după 10, pauză 5 minute. Cereri repetate cu aceeași parolă veche
+// (aplicația trimite mai multe odată) sau fără parolă nu se numără, ca proprietarul să nu se blocheze singur.
+const MAX_WRONG = 10;
+const PAUSE_MS = 5 * 60_000;
+const wrong = new Map<string, { keys: Set<string>; until: number }>();
+
+/** Verifică cheia și ține minte încercările greșite. */
+export function tryKey(req: Pick<IncomingMessage, "headers" | "socket">, given: unknown): "ok" | "wrong" | "paused" {
+  if (!accessKeyConfigured()) return "ok";
+  // Google adaugă adresa reală la sfârșitul listei; ce e înaintea ei poate fi inventat de client.
+  const ip = String(req.headers["x-forwarded-for"] || "").split(",").pop()!.trim() || req.socket.remoteAddress || "?";
+  let tries = wrong.get(ip);
+  if (tries && tries.until < Date.now()) {
+    wrong.delete(ip);
+    tries = undefined;
+  }
+  if (tries && tries.keys.size >= MAX_WRONG) return "paused";
+  if (keyMatches(given)) return "ok";
+  if (typeof given === "string" && given) {
+    if (!tries) {
+      if (wrong.size >= 5000) wrong.clear();
+      wrong.set(ip, (tries = { keys: new Set(), until: 0 }));
+    }
+    tries.keys.add(crypto.createHash("sha256").update(given).digest("base64"));
+    tries.until = Date.now() + PAUSE_MS;
+  }
+  return "wrong";
+}
+
+/** Fișierele serverului (mesaje, facturi, cheltuieli, chei) nu se descarcă. În AI Studio, Vite le-ar servi ca pe orice fișier. */
+export function blockPrivateFiles(req: Request, res: Response, next: NextFunction) {
+  let path = req.path;
+  try {
+    path = decodeURIComponent(path);
+  } catch {
+    /* adresă stricată: o verificăm așa cum e */
+  }
+  if (/[\\/]\.(ap-agent-data|env|git)/i.test(path)) return res.sendStatus(404);
+  next();
+}
+
 export function accessGuard(req: Request, res: Response, next: NextFunction) {
   // Express nu ține cont de litere mari: /API/chat ajunge la aceeași rută ca /api/chat, deci comparăm cu litere mici.
   const path = req.path.toLowerCase();
   if (!path.startsWith("/api/") || OPEN_PATHS.has(path) || !accessKeyConfigured()) return next();
-  if (keyMatches(req.get("x-ap-key"))) return next();
+  const result = tryKey(req, req.get("x-ap-key"));
+  if (result === "ok") return next();
+  if (result === "paused") return res.status(429).json({ error: "Prea multe parole greșite. Așteaptă 5 minute și încearcă din nou.", accessKeyRequired: true });
   res.status(401).json({ error: "Cheie de acces lipsă sau greșită. Scrie-o în Setări → Confidențialitate.", accessKeyRequired: true });
 }

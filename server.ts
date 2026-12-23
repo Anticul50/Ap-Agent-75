@@ -46,9 +46,10 @@ import { loadSkillsFromDir } from "./src/sdk/skills-loader.server";
 import { renderPreferencesForPrompt } from "./src/sdk/preferences-profile";
 import { renderAmendmentsForPrompt } from "./src/sdk/constitution-prefs";
 import { newJob, runJob, type LlmOptions, type WorkJob, type WorkSource } from "./src/sdk/deep-work";
-import { safeFetchPage } from "./src/lib/safe-fetch.server";
+import { isSafePublicHttpUrl, readLimited, safeFetch, safeFetchPage } from "./src/lib/safe-fetch.server";
+import { guardLiveVoice } from "./src/lib/live-voice-guard.server";
 import { renderStyleForPrompt, resolveStyle } from "./src/sdk/response-styles";
-import { accessGuard, accessKeyConfigured, keyMatches } from "./src/lib/access-guard.server";
+import { accessGuard, accessKeyConfigured, blockPrivateFiles } from "./src/lib/access-guard.server";
 import { waConfigured, waInbox, waIngest, waSend, waSignatureOk, waVerify } from "./src/lib/whatsapp-cloud.server";
 import { runTenders, setTenderKeywords, startTenderSchedule, tendersStatus } from "./src/lib/tenders.server";
 import { restoreLedger } from "./src/lib/cost-ledger-admin.server";
@@ -60,8 +61,6 @@ import firebaseAppletConfig from "./firebase-applet-config.json";
 import {
   fetchWeatherLive,
   fetchWebPageText,
-  isSafePublicHttpUrl,
-  safeFetchPublicUrl,
   searchWebLive,
 } from "./src/lib/web-search.server";
 import { gatherAuditEvidence, scrapeWebDeep, type AuditType } from "./src/lib/audit-engine.server";
@@ -157,6 +156,7 @@ app.use((req, res, next) => {
 });
 app.use(compression());
 app.use(saveBeforeResponse);
+app.use(blockPrivateFiles);
 app.use(accessGuard);
 app.get("/api/health", (_req, res) => res.json({ ok: true }));
 app.get("/api/storage/status", (_req, res) => res.json({ ...durableStatus(), blocked: firestoreBlocked() }));
@@ -208,7 +208,7 @@ app.post("/api/whatsapp/advanced/send", async (req, res) => {
     const { phone, text, forceTemplate, approvedByHuman } = req.body || {};
     if (!phone || !text) return res.status(400).json({ ok: false, error: "Parametrii phone și text sunt obligatorii." });
     const result = await sendWhatsAppMessage(phone, text, { forceTemplate, approvedByHuman });
-    res.json(result);
+    res.status(result.ok ? 200 : 400).json(result);
   } catch (err: any) {
     res.status(500).json({ ok: false, error: err?.message || String(err) });
   }
@@ -276,7 +276,7 @@ const mediaUpload = multer({
   }),
   limits: {
     fileSize: 100 * 1024 * 1024, // 100 MB per file (video/documente/imagini)
-    files: 6,
+    files: 10,
   },
 });
 
@@ -2041,7 +2041,9 @@ async function startWorkJob(input: { goal: string; title?: string; mode?: "work"
     renderAmendmentsForPrompt(input.constitutionAmendments) +
     renderPreferencesForPrompt(input.preferences) +
     (skills.length ? `\n\nCompetențe pentru această sarcină:\n${renderSkillsForPrompt(skills)}` : "");
-  const deps = { llm: deepLlm, readUrl: deepReadUrl, baseSystem, onUpdate: () => saveWorkJobs() };
+  // O lucrare ștearsă se oprește la pasul următor, ca să nu mai consume.
+  const llm: typeof deepLlm = (...args) => (workJobs.has(job.id) ? deepLlm(...args) : Promise.reject(new Error("Oprită de tine.")));
+  const deps = { llm, readUrl: deepReadUrl, baseSystem, onUpdate: () => saveWorkJobs() };
   void (job.kind === "strategy" ? runStrategy(job, deps) : runJob(job, deps)).then(() => saveWorkJobs());
   return job;
 }
@@ -3177,7 +3179,7 @@ app.post("/api/audit-url", async (req, res) => {
 
     let response: Response;
     try {
-      response = await safeFetchPublicUrl(rawUrl, {
+      response = await safeFetch(rawUrl, {
         signal: controller.signal,
         headers: {
           "User-Agent":
@@ -3195,7 +3197,7 @@ app.post("/api/audit-url", async (req, res) => {
         .json({ error: `Nu am putut accesa site-ul (cod status HTTP ${response.status}).` });
     }
 
-    const html = await response.text();
+    const html = (await readLimited(response)).toString("utf8");
     const titleMatch = html.match(/<title[^>]*>([^<]+)<\/title>/i);
     const pageTitle = titleMatch ? titleMatch[1]!.trim() : rawUrl;
 
@@ -3562,16 +3564,10 @@ async function executeLiveToolCalls(functionCalls: any[], clientWs: WebSocket, d
 async function startServer() {
   const server = createServer(app);
   const wss = new WebSocketServer({ server, path: "/ws/live" });
+  guardLiveVoice(wss, defaultBudgetGuard); // parola și limitele, înaintea sesiunii
 
   wss.on("connection", async (clientWs: WebSocket, req: any) => {
-    // Cheia de acces și pentru Gemini Live (WebSocket-ul nu are antete: vine ca ?k=).
-    if (!keyMatches(new URLSearchParams(req?.url?.split("?")[1] || "").get("k") || "")) {
-      try {
-        clientWs.send(JSON.stringify({ error: "Cheie de acces lipsă sau greșită (Setări → Confidențialitate)." }));
-      } catch {}
-      clientWs.close();
-      return;
-    }
+    if (clientWs.readyState !== WebSocket.OPEN) return; // oprită de guardLiveVoice
     const budgetCheck = defaultBudgetGuard.canSpend(0.01, "gemini-live-session", 0.5, "GeminiLive");
     if (!budgetCheck.allowed) {
       if (clientWs.readyState === WebSocket.OPEN) {

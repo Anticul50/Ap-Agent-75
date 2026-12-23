@@ -3,7 +3,7 @@ import { FeedbackBox } from "./FeedbackBox";
 import { ExportButtons } from "./ExportButtons";
 import { RuleSuggestion } from "./RuleSuggestion";
 import { looksLikeStandingRule, ruleTextFrom } from "../sdk/correction-detect";
-import { Check, ExternalLink, FileText, Film, Image as ImageIcon, Mic, Radio, Send, Shield, Square, Volume2, VolumeX } from "lucide-react";
+import { ExternalLink, FileText, Film, Image as ImageIcon, Mic, Radio, Send, Shield, Square, Volume2, VolumeX } from "lucide-react";
 
 export interface ChatMessage {
   id: string;
@@ -39,6 +39,7 @@ interface AgentChatProps {
   onToggleAutoSpeak: () => void;
   liveActive?: boolean;
   onToggleLive?: () => void;
+  confirmCard?: React.ReactNode;
   voiceNotice: string;
   voiceError: string;
   privacyEnabled: boolean;
@@ -64,6 +65,7 @@ export function AgentChat({
   onToggleAutoSpeak,
   liveActive = false,
   onToggleLive,
+  confirmCard,
   voiceNotice,
   voiceError,
   privacyEnabled,
@@ -190,10 +192,15 @@ export function AgentChat({
                   {m.executedActions.map((act, idx) => (
                     <span
                       key={idx}
-                      className="text-xs bg-emerald-950/60 border border-emerald-500/30 text-emerald-300 px-2.5 py-0.5 rounded-full flex items-center gap-1"
+                      className={`text-xs border px-2.5 py-0.5 rounded-xl ${
+                        act.startsWith("✗")
+                          ? "bg-rose-950/60 border-rose-500/40 text-rose-200"
+                          : act.startsWith("⏳")
+                            ? "bg-amber-950/60 border-amber-500/40 text-amber-200"
+                            : "bg-emerald-950/60 border-emerald-500/30 text-emerald-300"
+                      }`}
                     >
-                      <Check className="w-3 h-3" />
-                      <span>{act}</span>
+                      {act}
                     </span>
                   ))}
                 </div>
@@ -291,6 +298,8 @@ export function AgentChat({
       <div role="status" className="sr-only">
         {isLoading ? `${assistantName} răspunde` : messages[messages.length - 1]?.role === "model" ? messages[messages.length - 1]!.text : ""}
       </div>
+
+      {confirmCard}
 
       <form
         onSubmit={(e) => {

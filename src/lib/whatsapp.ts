@@ -3,6 +3,8 @@
  * la numărul dat sau cu alegerea contactului. Trimiterea o face utilizatorul, apăsând „Trimite”.
  */
 
+import { matchPeople } from "./pick-match";
+
 /** Normalizează un număr de telefon pentru wa.me (format internațional, doar cifre). Implicit România. */
 export function normalizePhone(raw?: string): string | null {
   if (!raw) return null;
@@ -30,6 +32,7 @@ export type WaInbox = {
   ok: boolean;
   missing: string[];
   webhook: boolean;
+  contacts?: Array<{ phone: string; name: string }>;
   messages: Array<{ id: string; dir: "in" | "out"; phone: string; name?: string; text: string; at: number }>;
   openWindows: Array<{ phone: string; name?: string; until: number }>;
 };
@@ -53,6 +56,18 @@ export async function refreshWaInbox(): Promise<WaInbox | null> {
   } catch {
     return readWaInbox();
   }
+}
+
+/** Cui pleacă mesajul, aflat înainte de „da”: confirmarea arată persoana și numărul reale. */
+export function resolveWaRecipient(who: string): { phone: string; name?: string } | { error: string } {
+  const people = readWaInbox()?.contacts || [];
+  const phone = normalizePhone(who);
+  if (phone) return { phone, name: people.find((c) => c.phone === phone)?.name };
+  const found = matchPeople(people, who, (c) => c.name);
+  if (found.length === 1) return found[0]!;
+  if (found.length > 1) return { error: `Sunt mai mulți: ${found.map((c) => `${c.name} (+${c.phone})`).join(", ")}. Spune numele întreg sau numărul.` };
+  void refreshWaInbox();
+  return { error: `Nu am un număr de WhatsApp pentru „${who}”. Spune-mi numărul.` };
 }
 
 export async function sendWhatsappBusiness(to: string, text: string): Promise<{ ok: boolean; error?: string }> {

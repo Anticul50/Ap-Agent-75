@@ -15,10 +15,11 @@ import { LearningSettings } from "./components/LearningSettings";
 import { ConstitutionSettings } from "./components/ConstitutionSettings";
 import { AccessKeySettings } from "./components/AccessKeySettings";
 import { readGoogleCache as readGoogleCacheSafe } from "./lib/google-workspace";
-import { createDraft, createEvent, findAndReadDrive, googleSnapshot, refreshGoogle, sendMail } from "./lib/google-workspace";
+import { createDraft, createEvent, findAndReadDrive, googleConnected, googleSnapshot, pushEventToGoogle, refreshGoogle, sendMail } from "./lib/google-workspace";
 import { GoogleSettings } from "./components/GoogleSettings";
 import { WhatsappSettings } from "./components/WhatsappSettings";
-import { whatsappUrl, normalizePhone, refreshWaInbox, sendWhatsappBusiness, whatsappSnapshot } from "./lib/whatsapp";
+import { whatsappUrl, normalizePhone, refreshWaInbox, resolveWaRecipient, sendWhatsappBusiness, whatsappSnapshot } from "./lib/whatsapp";
+import { matchTitles } from "./lib/pick-match";
 import { grantsLines, grantsSummary, isGranted, recordGrant, recordPermission, revokePermission } from "./lib/device-grants";
 import { VoiceDiagnostics } from "./components/VoiceDiagnostics";
 import { WorkPanel } from "./components/WorkPanel";
@@ -145,6 +146,19 @@ import {
   saveResearchObject,
   transitionCreativeState,
 } from "./sdk/index";
+
+/** Răspunsul pregătit dinainte („Am programat…”) e valabil doar dacă totul a reușit pe loc; altfel spunem ce s-a întâmplat. */
+function honestReply(reply: string, results: string[]): string {
+  const open = results.filter((r) => /^[✗⏳]/.test(r));
+  return open.length ? open.map((r) => r.slice(1).trim()).join(" ") : reply;
+}
+
+/** Ora locală, „2026-12-29T10:00”. */
+function localIso(ms: number): string {
+  const d = new Date(ms);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
 
 export default function App() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -717,6 +731,29 @@ export default function App() {
   const messagesRef = useRef<ChatMessage[]>([]);
   messagesRef.current = messages;
   const [pendingOpen, setPendingOpen] = useState<{ name: string; url: string } | null>(null);
+  // Listele la zi, și între două acțiuni din același mesaj (starea React se schimbă abia la următoarea desenare).
+  const remindersRef = useRef(reminders);
+  remindersRef.current = reminders;
+  const calendarEventsRef = useRef(calendarEvents);
+  calendarEventsRef.current = calendarEvents;
+  const saveReminders = (next: Reminder[]) => setReminders((remindersRef.current = next));
+  const saveCalendarEvents = (next: CalendarEvent[]) => setCalendarEvents((calendarEventsRef.current = next));
+  const severalFound = (items: Array<{ title: string; startIso?: string; remindAt?: string }>) =>
+    `✗ Găsesc mai multe: ${items.slice(0, 5).map((x) => `${x.title} (${(x.startIso || x.remindAt || "").replace("T", " ")})`).join("; ")}. Spune-mi care.`;
+  /** Rezultatul unei trimiteri se spune abia când se știe. */
+  const reportWhenDone = (work: Promise<unknown>, done: string, failed: string, journal: [string, string]) =>
+    void work
+      .then(() => {
+        appendJournal(...journal);
+        addModelNote(`✓ ${done}`);
+        sendLiveTextRef.current?.(`[Aplicația AP Agent] ${done}. Spune-i utilizatorului, pe scurt.`);
+      })
+      .catch((e) => {
+        const text = `${failed}: ${e?.message || e}`;
+        setVoiceError(text);
+        addModelNote(`✗ ${text}`);
+        sendLiveTextRef.current?.(`[Aplicația AP Agent] NU a reușit: ${text}. Spune-i utilizatorului, pe scurt.`);
+      });
   const runActionsNow = (actions: AgentAction[]): string[] => {
     if (!Array.isArray(actions) || actions.length === 0) return [];
     const summaries: string[] = [];
@@ -765,7 +802,7 @@ export default function App() {
           active: true,
           fired: false,
         };
-        setReminders((prev) => [newRem, ...prev]);
+        saveReminders([newRem, ...remindersRef.current]);
         summaries.push(`✓ Memento setat: ${act.title} (${newRem.remindAt})`);
         appendJournal("voice_add_reminder", `${act.title} (${newRem.remindAt})`);
       } else if (act.type === "add_routine" && act.title) {
@@ -781,33 +818,26 @@ export default function App() {
         summaries.push(`✓ Rutină creată: ${act.title}`);
         appendJournal("voice_add_routine", `${act.title} (${newRt.triggerTime})`);
       } else if (act.type === "edit_reminder") {
-        const q = (act.query || act.title || "").toLowerCase();
-        let matched = false;
-        setReminders((prev) =>
-          prev.map((r) => {
-            const titleMatch = q && r.title.toLowerCase().includes(q);
-            const idMatch = act.reminderId && r.id === act.reminderId;
-            if (!matched && (titleMatch || idMatch)) {
-              matched = true;
-              return {
-                ...r,
-                title: act.newTitle || (act.query ? r.title : act.title || r.title),
-                remindAt: act.remindAt || r.remindAt,
-                repeat: act.repeat || r.repeat,
-                fired: false,
-              };
-            }
-            return r;
-          })
-        );
-        if (matched) {
-          summaries.push(`✓ Memento actualizat: ${act.newTitle || act.title || act.query} (${act.remindAt || "oră salvată"})`);
-          appendJournal("voice_edit_reminder", `${act.query || act.title} -> ${act.remindAt || ""}`);
+        const found = matchTitles(remindersRef.current, act.query || act.title || "", act.reminderId);
+        if (found.length > 1) {
+          summaries.push(severalFound(found));
+        } else if (found[0]) {
+          const old = found[0];
+          const next: Reminder = {
+            ...old,
+            title: act.newTitle || old.title,
+            remindAt: act.remindAt || old.remindAt,
+            repeat: act.repeat || old.repeat,
+            fired: false,
+          };
+          saveReminders(remindersRef.current.map((r) => (r.id === old.id ? next : r)));
+          summaries.push(`✓ Memento actualizat: ${next.title} (${next.remindAt.replace("T", " ")})`);
+          appendJournal("voice_edit_reminder", `${old.title} -> ${next.remindAt}`);
         } else {
           summaries.push(`✗ Nu am găsit mementoul de modificat: ${act.query || act.title}`);
         }
       } else if (act.type === "read_reminders") {
-        const active = reminders.filter((r) => r.active && !r.fired);
+        const active = remindersRef.current.filter((r) => r.active && !r.fired);
         if (active.length === 0) {
           summaries.push("ℹ Nu ai mementouri active programate.");
         } else {
@@ -819,77 +849,64 @@ export default function App() {
         }
         appendJournal("voice_read_reminders", `Active: ${active.length}`);
       } else if (act.type === "create_calendar_event" && act.title) {
-        const pad = (n: number) => String(n).padStart(2, "0");
-        const defaultStart = new Date(Date.now() + 60 * 60 * 1000);
-        const defaultEnd = new Date(Date.now() + 120 * 60 * 1000);
-        const fmtIso = (d: Date) =>
-          `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+        const startIso = act.startIso || localIso(Date.now() + 60 * 60 * 1000);
+        const start = Date.parse(startIso);
+        if (Number.isNaN(start)) {
+          summaries.push(`✗ Nu am înțeles data evenimentului: ${act.title}`);
+          continue;
+        }
         const newEv: CalendarEvent = {
           id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
           title: act.title,
-          startIso: act.startIso || fmtIso(defaultStart),
-          endIso: act.endIso || fmtIso(defaultEnd),
+          startIso,
+          endIso: act.endIso && Date.parse(act.endIso) > start ? act.endIso : localIso(start + 60 * 60 * 1000),
           location: act.location,
           description: act.description,
         };
-        setCalendarEvents((prev) => [newEv, ...prev]);
-        if (googleToken) {
-          fetch("/api/workspace/calendar/events", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              token: googleToken,
-              title: newEv.title,
-              start: newEv.startIso,
-              end: newEv.endIso,
-              description: newEv.description,
-            }),
-          })
-            .then((res) => res.json())
-            .then((data) => {
-              if (data?.event?.id) {
-                setCalendarEvents((prev) =>
-                  prev.map((e) => (e.id === newEv.id ? { ...e, googleEventId: data.event.id } : e))
-                );
-              }
-            })
-            .catch(() => {});
-        }
-        summaries.push(`✓ Eveniment adăugat în calendar: ${act.title} (${newEv.startIso.replace("T", " ")})`);
+        saveCalendarEvents([newEv, ...calendarEventsRef.current]);
+        const when = newEv.startIso.replace("T", " ");
+        const toGoogle = googleConnected().connected || Boolean(googleToken);
+        summaries.push(`✓ Eveniment adăugat în calendarul din aplicație: ${act.title} (${when})${toGoogle ? "; îl trimit și în Google Calendar" : ""}`);
         appendJournal("voice_create_calendar_event", `${act.title} (${newEv.startIso})`);
+        if (toGoogle)
+          reportWhenDone(
+            pushEventToGoogle(newEv, googleToken).then((googleEventId) =>
+              setCalendarEvents((prev) => prev.map((e) => (e.id === newEv.id ? { ...e, googleEventId } : e)))
+            ),
+            `A ajuns în Google Calendar: ${act.title} (${when})`,
+            `„${act.title}” a rămas doar în aplicație, nu a ajuns în Google Calendar`,
+            ["google_calendar_add", `${act.title} @ ${newEv.startIso}`]
+          );
       } else if (act.type === "edit_calendar_event") {
-        const q = (act.query || act.title || "").toLowerCase();
-        let matched = false;
-        setCalendarEvents((prev) =>
-          prev.map((e) => {
-            const titleMatch = q && e.title.toLowerCase().includes(q);
-            const idMatch = act.eventId && e.id === act.eventId;
-            if (!matched && (titleMatch || idMatch)) {
-              matched = true;
-              return {
-                ...e,
-                title: act.newTitle || (act.query ? e.title : act.title || e.title),
-                startIso: act.startIso || e.startIso,
-                endIso: act.endIso || e.endIso,
-                location: act.location !== undefined ? act.location : e.location,
-                description: act.description !== undefined ? act.description : e.description,
-              };
-            }
-            return e;
-          })
-        );
-        if (matched) {
-          summaries.push(`✓ Eveniment calendar actualizat: ${act.newTitle || act.title || act.query} (${act.startIso ? act.startIso.replace("T", " ") : "oră modificată"})`);
-          appendJournal("voice_edit_calendar_event", `${act.query || act.title} -> ${act.startIso || ""}`);
+        const found = matchTitles(calendarEventsRef.current, act.query || act.title || "", act.eventId);
+        if (found.length > 1) {
+          summaries.push(severalFound(found));
+        } else if (found[0]) {
+          const old = found[0];
+          // Mutat fără oră de sfârșit: își păstrează durata.
+          const moved = act.startIso && !act.endIso && old.endIso ? Date.parse(act.startIso) + Date.parse(old.endIso) - Date.parse(old.startIso) : NaN;
+          const next: CalendarEvent = {
+            ...old,
+            title: act.newTitle || old.title,
+            startIso: act.startIso || old.startIso,
+            endIso: act.endIso || (Number.isNaN(moved) ? old.endIso : localIso(moved)),
+            location: act.location !== undefined ? act.location : old.location,
+            description: act.description !== undefined ? act.description : old.description,
+          };
+          saveCalendarEvents(calendarEventsRef.current.map((e) => (e.id === old.id ? next : e)));
+          summaries.push(
+            `✓ Eveniment actualizat în aplicație: ${next.title} (${next.startIso.replace("T", " ")})${old.googleEventId ? ". În Google Calendar a rămas neschimbat; modifică-l și acolo" : ""}`
+          );
+          appendJournal("voice_edit_calendar_event", `${old.title} -> ${next.startIso}`);
         } else {
           summaries.push(`✗ Nu am găsit evenimentul din calendar: ${act.query || act.title}`);
         }
       } else if (act.type === "read_calendar_events") {
-        const count = calendarEvents.length;
+        const count = calendarEventsRef.current.length;
         if (count === 0) {
           summaries.push("ℹ Nu ai evenimente viitoare în calendar.");
         } else {
-          const listSummary = calendarEvents
+          const listSummary = calendarEventsRef.current
             .slice(0, 3)
             .map((e) => `${e.title} (${(e.startIso || "").replace("T", " ") || "fără oră"}${e.location ? ` @ ${e.location}` : ""})`)
             .join("; ");
@@ -897,22 +914,14 @@ export default function App() {
         }
         appendJournal("voice_read_calendar", `Evenimente: ${count}`);
       } else if (act.type === "delete_calendar_event") {
-        const q = (act.query || act.title || "").toLowerCase();
-        let deletedTitle = "";
-        setCalendarEvents((prev) => {
-          const filtered = prev.filter((e) => {
-            const match = (q && e.title.toLowerCase().includes(q)) || (act.eventId && e.id === act.eventId);
-            if (match && !deletedTitle) {
-              deletedTitle = e.title;
-              return false;
-            }
-            return true;
-          });
-          return filtered;
-        });
-        if (deletedTitle) {
-          summaries.push(`✓ Eveniment șters din calendar: ${deletedTitle}`);
-          appendJournal("voice_delete_calendar_event", deletedTitle);
+        const found = matchTitles(calendarEventsRef.current, act.query || act.title || "", act.eventId);
+        if (found.length > 1) {
+          summaries.push(severalFound(found));
+        } else if (found[0]) {
+          const old = found[0];
+          saveCalendarEvents(calendarEventsRef.current.filter((e) => e.id !== old.id));
+          summaries.push(`✓ Eveniment șters din aplicație: ${old.title}${old.googleEventId ? ". În Google Calendar a rămas; șterge-l și acolo" : ""}`);
+          appendJournal("voice_delete_calendar_event", old.title);
         } else {
           summaries.push(`✗ Nu am găsit evenimentul de șters: ${act.query || act.title}`);
         }
@@ -985,10 +994,13 @@ export default function App() {
         if (!title || !start) {
           summaries.push("✗ Pentru calendar îmi trebuie titlul și data (și ora)");
         } else {
-          summaries.push(`✓ Adaug în Google Calendar: ${title}`);
-          void createEvent({ title, start, minutes: Number(act.value) || undefined, note: act.note })
-            .then(() => appendJournal("google_calendar_add", `${title} @ ${start}`))
-            .catch((e) => setVoiceError(`Nu am putut adăuga în calendar: ${e?.message || e}`));
+          summaries.push(`⏳ Adaug în Google Calendar: ${title}`);
+          reportWhenDone(
+            createEvent({ title, start, minutes: Number(act.value) || undefined, note: act.note }),
+            `Adăugat în Google Calendar: ${title}`,
+            "Nu am putut adăuga în calendar",
+            ["google_calendar_add", `${title} @ ${start}`]
+          );
         }
       } else if (act.type === "gmail_draft") {
         const subject = String(act.title || "").trim();
@@ -996,10 +1008,11 @@ export default function App() {
         if (!body) {
           summaries.push("✗ Ciorna nu are text");
         } else {
-          summaries.push(`✓ Pregătesc ciorna în Gmail${act.to ? ` către ${act.to}` : ""} (nu o trimit; o găsești la Ciorne)`);
-          void createDraft({ to: act.to, subject, body })
-            .then(() => appendJournal("gmail_draft", `${act.to || "fără destinatar"}: ${subject}`))
-            .catch((e) => setVoiceError(`Nu am putut crea ciorna: ${e?.message || e}`));
+          summaries.push(`⏳ Pregătesc ciorna în Gmail${act.to ? ` către ${act.to}` : ""} (nu o trimit; o găsești la Ciorne)`);
+          reportWhenDone(createDraft({ to: act.to, subject, body }), "Ciorna e în Gmail, la Ciorne", "Nu am putut crea ciorna", [
+            "gmail_draft",
+            `${act.to || "fără destinatar"}: ${subject}`,
+          ]);
         }
       } else if (act.type === "finance_add") {
         let e: FinanceEntry | null = null;
@@ -1079,11 +1092,16 @@ export default function App() {
         if (!text || !to) {
           summaries.push("✗ Pentru WhatsApp îmi trebuie destinatarul și textul");
         } else {
-          summaries.push(`✓ Trimit pe WhatsApp Business către ${act.title || to}`);
-          void sendWhatsappBusiness(to, text).then((r) => {
-            if (r.ok) appendJournal("whatsapp_send", `${act.title || to}: ${text.slice(0, 80)}`);
-            else setVoiceError(`WhatsApp: ${r.error}`);
-          });
+          const who = act.title && act.title !== to ? `${act.title} (${to})` : to;
+          summaries.push(`⏳ Trimit pe WhatsApp Business către ${who}`);
+          reportWhenDone(
+            sendWhatsappBusiness(to, text).then((r) => {
+              if (!r.ok) throw new Error(r.error);
+            }),
+            `Trimis pe WhatsApp către ${who}`,
+            `Mesajul către ${who} nu a plecat`,
+            ["whatsapp_send", `${who}: ${text.slice(0, 80)}`]
+          );
         }
       } else if (act.type === "gmail_send") {
         const to = String(act.to || "").trim();
@@ -1092,10 +1110,8 @@ export default function App() {
         if (!to || !body) {
           summaries.push("✗ Pentru e-mail îmi trebuie adresa și textul");
         } else {
-          summaries.push(`✓ Trimit e-mailul către ${to}`);
-          void sendMail({ to, subject, body })
-            .then(() => appendJournal("gmail_send", `${to}: ${subject}`))
-            .catch((e) => setVoiceError(`Nu am putut trimite e-mailul: ${e?.message || e}`));
+          summaries.push(`⏳ Trimit e-mailul către ${to}`);
+          reportWhenDone(sendMail({ to, subject, body }), `E-mail trimis către ${to}`, "Nu am putut trimite e-mailul", ["gmail_send", `${to}: ${subject}`]);
         }
       } else if (act.type === "whatsapp_message") {
         const text = String(act.value || "").trim();
@@ -1352,8 +1368,26 @@ export default function App() {
     const safe: AgentAction[] = [];
     const waiting: Array<{ id: string; action: AgentAction; label: string }> = [];
     const summaries: string[] = [];
-    for (const act of actions) {
+    for (const proposed of actions) {
+      let act = proposed;
+      // Confirmarea arată exact ce se va întâmpla: persoana și numărul reale, evenimentul găsit.
+      if (act.type === "whatsapp_send" && act.value) {
+        const to = resolveWaRecipient(String(act.to || act.title || ""));
+        if ("error" in to) {
+          summaries.push(`✗ ${to.error}`);
+          continue;
+        }
+        act = { ...act, to: `+${to.phone}`, title: to.name };
+      } else if (act.type === "delete_calendar_event") {
+        const found = matchTitles(calendarEventsRef.current, act.query || act.title || "", act.eventId);
+        if (found.length !== 1) {
+          summaries.push(found.length ? severalFound(found) : `✗ Nu am găsit evenimentul de șters: ${act.query || act.title}`);
+          continue;
+        }
+        act = { ...act, eventId: found[0]!.id, title: `${found[0]!.title} (${found[0]!.startIso.replace("T", " ")})` };
+      }
       let risk = classifyAction(act);
+      if (act.type === "create_calendar_event" && (googleConnected().connected || googleToken)) risk = "confirm";
       // Acces dat deja (ținut minte): nu mai cerem confirmare de fiecare dată.
       if (risk === "confirm" && act.type === "request_device_access" && isGranted(String(act.resource || "contacts"))) risk = "safe";
       // Finalizarea a mai multor sarcini deodată cere confirmare.
@@ -1402,11 +1436,13 @@ export default function App() {
     setPendingActions([]);
     const results = runActionsNow(list.map((p) => p.action));
     appendJournal("action_confirmed", list.map((p) => p.label).join("; "));
-    const ok = results.filter((r) => r.startsWith("✓")).length;
-    const text =
-      ok === results.length
-        ? `Confirmat și executat: ${list.map((p) => p.label).join("; ")}.`
-        : `Am încercat după confirmare. Reușite: ${ok} din ${results.length}.`;
+    const failed = results.filter((r) => r.startsWith("✗")).length;
+    const labels = list.map((p) => p.label).join("; ");
+    const text = failed
+      ? `Am încercat după confirmare. Nereușite: ${failed} din ${results.length}.`
+      : results.some((r) => r.startsWith("⏳"))
+        ? `Confirmat, lucrez la: ${labels}. Îți spun rezultatul imediat.`
+        : `Confirmat și executat: ${labels}.`;
     addModelNote(text, results);
     setVoiceNotice("");
     return text;
@@ -1422,6 +1458,38 @@ export default function App() {
     setVoiceNotice("");
     return text;
   };
+
+  /** Pe Acasă și în Conversații: acțiunile care așteaptă „da”. */
+  const confirmCard = pendingActions.length > 0 && (
+    <section
+      aria-label="Acțiuni care așteaptă confirmarea ta"
+      aria-live="polite"
+      className="text-xs text-amber-100 bg-amber-950/60 border border-amber-500/40 px-3 py-2 rounded-xl max-w-md w-full"
+    >
+      <p className="font-semibold mb-1">Aștept confirmarea ta:</p>
+      <ul className="list-disc pl-4 mb-2">
+        {pendingActions.map((p) => (
+          <li key={p.id}>{p.label}</li>
+        ))}
+      </ul>
+      <div className="flex gap-2">
+        <button
+          type="button"
+          onClick={() => confirmPendingActions()}
+          className="min-h-[44px] min-w-[44px] px-4 rounded-lg bg-amber-500 text-black font-semibold"
+        >
+          Confirmă
+        </button>
+        <button
+          type="button"
+          onClick={() => cancelPendingActions()}
+          className="min-h-[44px] min-w-[44px] px-4 rounded-lg border border-amber-500/60"
+        >
+          Anulează
+        </button>
+      </div>
+    </section>
+  );
 
   // Propunerile pregătite din tiparele tale. Nu se execută nimic fără „Acceptă”.
   const anticipations = useMemo(
@@ -1686,6 +1754,7 @@ export default function App() {
           setActiveView(quick.targetView as any);
         }
         const executedQuick = executeAgentActions(quick.actions);
+        const quickReply = honestReply(quick.reply, executedQuick);
         const ts = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
         setMessages((prev) => [
           ...prev,
@@ -1693,7 +1762,7 @@ export default function App() {
           {
             id: `${Date.now()}-qv-m`,
             role: "model",
-            text: quick.reply,
+            text: quickReply,
             executedActions: executedQuick,
             engineNote: `Comandă ${quick.command} (Fără model, cost 0)`,
             timestamp: ts,
@@ -1706,7 +1775,7 @@ export default function App() {
             void handleSendMessageRef.current?.(quick.dispatchedPrompt);
           }, 450);
         }
-        return quick.reply;
+        return quickReply;
       }
 
       // Nivelul 1.5: NLP pentru comenzi vocale compuse (multi-intenție)
@@ -1734,7 +1803,7 @@ export default function App() {
             setActiveView(intent.actionPayload.view as any);
           }
         }
-        const spokenReply = engineReplies.length > 0 ? engineReplies.join(" ") : nlp.naturalSpokenResponse;
+        const spokenReply = engineReplies.length > 0 ? engineReplies.join(" ") : honestReply(nlp.naturalSpokenResponse, executedNlp);
         const ts = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
         setMessages((prev) => [
           ...prev,
@@ -2052,6 +2121,15 @@ export default function App() {
       setPendingAttachments([]);
     }
 
+    // „Da” / „Nu” scris: răspunsul la acțiunile care așteaptă, fără model.
+    if (activeAttachments.length === 0 && pendingActionsRef.current.length > 0) {
+      const answer = isConfirmUtterance(cleanText) ? confirmPendingActions() : isCancelUtterance(cleanText) ? cancelPendingActions() : "";
+      if (answer) {
+        if (autoSpeak) void speakText(answer);
+        return;
+      }
+    }
+
     // Nivelul 1: comenzi rapide fără model (ceas, briefing, comenzi vocale personalizate, „ce am azi”, „notează…”, „amintește-mi … la …”, „bifează…”).
     const quick =
       activeAttachments.length === 0
@@ -2081,12 +2159,13 @@ export default function App() {
         setActiveView(quick.targetView as any);
       }
       const executedQuick = executeAgentActions(quick.actions);
+      const quickReply = honestReply(quick.reply, executedQuick);
       setMessages((prev) => [
         ...prev,
         {
           id: (Date.now() + 1).toString(),
           role: "model",
-          text: quick.reply,
+          text: quickReply,
           executedActions: executedQuick,
           engineNote: `Comandă ${quick.command} (Fără model, cost 0)`,
           timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
@@ -2094,7 +2173,7 @@ export default function App() {
       ]);
       appendJournal("quick_command", quick.command);
       recordAnswer("gratuit");
-      if (autoSpeak) void speakText(quick.reply);
+      if (autoSpeak) void speakText(quickReply);
       if (quick.dispatchedPrompt && quick.dispatchedPrompt !== cleanText) {
         setTimeout(() => {
           void handleSendMessageRef.current?.(quick.dispatchedPrompt);
@@ -2183,7 +2262,7 @@ export default function App() {
             setActiveView(intent.actionPayload.view as any);
           }
         }
-        const spokenReply = engineReplies.length > 0 ? engineReplies.join(" ") : nlp.naturalSpokenResponse;
+        const spokenReply = engineReplies.length > 0 ? engineReplies.join(" ") : honestReply(nlp.naturalSpokenResponse, executedNlp);
         setMessages((prev) => [
           ...prev,
           {
@@ -3459,36 +3538,7 @@ export default function App() {
                 </section>
               )}
 
-              {pendingActions.length > 0 && (
-                <section
-                  aria-label="Acțiuni care așteaptă confirmarea ta"
-                  aria-live="polite"
-                  className="text-xs text-amber-100 bg-amber-950/60 border border-amber-500/40 px-3 py-2 rounded-xl max-w-md w-full"
-                >
-                  <p className="font-semibold mb-1">Aștept confirmarea ta:</p>
-                  <ul className="list-disc pl-4 mb-2">
-                    {pendingActions.map((p) => (
-                      <li key={p.id}>{p.label}</li>
-                    ))}
-                  </ul>
-                  <div className="flex gap-2">
-                    <button
-                      type="button"
-                      onClick={() => confirmPendingActions()}
-                      className="min-h-[44px] min-w-[44px] px-4 rounded-lg bg-amber-500 text-black font-semibold"
-                    >
-                      Confirmă
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => cancelPendingActions()}
-                      className="min-h-[44px] min-w-[44px] px-4 rounded-lg border border-amber-500/60"
-                    >
-                      Anulează
-                    </button>
-                  </div>
-                </section>
-              )}
+              {confirmCard}
             </div>
 
             <div className="w-full max-w-3xl">
@@ -3861,6 +3911,7 @@ export default function App() {
 
         {activeView === "chat" && (
           <AgentChat
+            confirmCard={confirmCard}
             assistantName={assistantName}
             messages={messages}
             inputMessage={inputMessage}
