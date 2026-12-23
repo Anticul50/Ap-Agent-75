@@ -556,7 +556,7 @@ export function ExternalEcosystemHub() {
           <div className="p-4 bg-[#16122d] border border-purple-900/40 rounded-xl flex flex-col gap-3 lg:col-span-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h4 className="text-sm font-bold text-white">Facturare România: SmartBill &amp; Oblio</h4>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <span className="text-xs text-purple-300">SmartBill:</span>
                 <StatusBadge configured={status?.romaniaBusiness.smartbill.configured} />
                 <span className="text-xs text-purple-300 ml-2">Oblio:</span>
@@ -617,7 +617,7 @@ export function ExternalEcosystemHub() {
                 key={name}
                 className="p-3 bg-[#16122d] border border-purple-900/40 rounded-xl flex flex-col gap-1.5"
               >
-                <div className="flex items-center justify-between gap-1">
+                <div className="flex flex-wrap items-center justify-between gap-1">
                   <span className="text-xs font-bold text-white">{name}</span>
                   <StatusBadge configured={configured} />
                 </div>
