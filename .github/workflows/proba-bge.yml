@@ -1,0 +1,13 @@
+name: Proba BGE
+on: { push: { branches: [proba-bge] } }
+permissions: { contents: read }
+jobs:
+  proba:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: "22" }
+      - run: npm i --no-audit --no-fund @huggingface/transformers@4.3.2
+      - run: for m in mini bge qwen; do node --expose-gc proba.mjs $m || echo "EȘUAT $m"; done
