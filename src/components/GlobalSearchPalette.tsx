@@ -256,15 +256,15 @@ export function GlobalSearchPalette() {
 
   return (
     <>
-      {/* Subtle accessible trigger button bottom-left so mobile & touch users can open it in 1 tap */}
+      {/* Pe telefon stă în bara de sus, lângă meniu: jos ar acoperi microfonul. Pe ecran mare, în stânga jos. */}
       <button
         type="button"
         onClick={() => setOpen(true)}
-        aria-label="Deschide căutarea globală (Ctrl+K)"
-        className="fixed bottom-4 left-4 z-40 min-h-[44px] px-3.5 rounded-full bg-[#16122d]/95 border border-purple-700/60 text-purple-100 hover:bg-purple-900/70 shadow-lg text-xs font-semibold inline-flex items-center gap-2 backdrop-blur-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400"
+        aria-keyshortcuts="Control+K"
+        className="fixed top-2.5 left-[68px] lg:top-auto lg:bottom-4 lg:left-4 z-40 min-h-[44px] px-3.5 rounded-full bg-[#16122d]/95 border border-purple-700/60 text-purple-100 hover:bg-purple-900/70 shadow-lg text-xs font-semibold inline-flex items-center gap-2 backdrop-blur-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400"
       >
         <Search className="w-4 h-4 text-amber-300" aria-hidden="true" />
-        <span className="hidden sm:inline">Caută</span>
+        <span className="sr-only sm:not-sr-only">Caută</span>
         <kbd className="hidden md:inline-block px-1.5 py-0.5 rounded bg-purple-950 border border-purple-700/50 text-[10px] text-purple-200 font-mono">
           Ctrl+K
         </kbd>

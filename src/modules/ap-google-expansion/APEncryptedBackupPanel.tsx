@@ -338,7 +338,7 @@ export function APEncryptedBackupPanel() {
           <button
             type="submit"
             disabled={exportBusy}
-            className="min-h-[44px] self-start px-5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold inline-flex items-center gap-2 disabled:opacity-50"
+            className="min-h-[44px] self-start px-5 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-semibold inline-flex items-center gap-2 disabled:opacity-50"
           >
             {exportBusy ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : <Download className="w-4 h-4" aria-hidden="true" />}
             <span>{exportBusy ? "Criptez și descarc..." : "Descarcă Backup Criptat (.aura.json)"}</span>
@@ -401,7 +401,7 @@ export function APEncryptedBackupPanel() {
                 type="button"
                 disabled={restoreBusy}
                 onClick={handleConfirmRestore}
-                className="min-h-[44px] self-start px-5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold inline-flex items-center gap-2 disabled:opacity-50"
+                className="min-h-[44px] self-start px-5 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-semibold inline-flex items-center gap-2 disabled:opacity-50"
               >
                 {restoreBusy ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : <Upload className="w-4 h-4" aria-hidden="true" />}
                 <span>2. Confirmă Restaurarea</span>

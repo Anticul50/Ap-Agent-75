@@ -1650,7 +1650,7 @@ export function APGoogleExpansionPanel() {
                 </div>
                 <button
                   type="submit"
-                  className="min-h-[44px] self-start px-5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold"
+                  className="min-h-[44px] self-start px-5 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-semibold"
                 >
                   Salvează în Cloud
                 </button>
