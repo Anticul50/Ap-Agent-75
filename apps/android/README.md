@@ -21,4 +21,4 @@ Același AP Agent (aceeași interfață, același server), într-o aplicație An
 GitHub → Actions → „Android APK” → Run workflow (opțional cu adresa aplicației). APK-ul apare la final ca artefact de descărcat. Nu pornește singur.
 
 ## Stare
-Cod scris; **nu a fost compilat și nu a rulat pe niciun telefon.** S-a verificat doar sintaxa Java (fără SDK Android în mediul de lucru).
+La fiecare construire, aplicația e instalată pe un Android virtual și trebuie să pornească și să arate ecranul principal; altfel APK-ul nu se publică. Microfonul, vocea și ascultarea în fundal se verifică doar pe telefonul real.
