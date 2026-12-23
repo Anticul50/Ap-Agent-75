@@ -99,10 +99,10 @@ jobs:
       # Link direct, fără cont GitHub și fără arhivă:
       # https://github.com/Anticul50/Ap-Agent-75/releases/latest/download/ap-agent.apk
       - name: Pregătește APK-ul pentru descărcare directă
-        if: success() && github.ref != 'refs/heads/audit'
+        if: success() && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/android-build')
         run: cp "$(ls apps/android/app/build/outputs/apk/debug/*.apk | head -1)" ap-agent.apk
       - name: Publică APK-ul (ultima versiune)
-        if: success() && github.ref != 'refs/heads/audit'
+        if: success() && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/android-build')
         uses: softprops/action-gh-release@v2
         with:
           tag_name: android-latest
