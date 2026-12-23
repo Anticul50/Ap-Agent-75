@@ -1,8 +1,8 @@
 {
   "directiveId": "028-P0-GEMINI-LIVE-PROTECTION",
   "baselineStatus": "PROTECTED_BASELINE",
-  "generatedAtIso": "2026-12-23T04:31:51.626Z",
-  "gitRevision": "4a65c4bc1039992d03ee91975418f7766aa25c99",
+  "generatedAtIso": "2026-12-23T13:46:17.408Z",
+  "gitRevision": "e016dc215d5e8d929bb298cd0c5b0a84b1d2323d",
   "detectedGeminiLiveConfig": {
     "sdkPackage": "@google/genai",
     "apiVersion": "v1beta",
@@ -33,8 +33,8 @@
       "path": "src/hooks/use-gemini-live.ts",
       "role": "Streaming audio bidirecțional, captură microfon, redare răspunsuri, reconnect și context AURA",
       "subsystem": "CLIENT_LIVE_HOOK",
-      "sha256": "c311f8f6c3351729244abfcd5327ff5dda6da0da093eeb8f3e79d95a8e11bbe2",
-      "sizeBytes": 29298
+      "sha256": "0dfc91ee06611ec4dae3c82250d7bbe597876e353aaf48d705eb460baf2f95bd",
+      "sizeBytes": 28904
     },
     {
       "path": "src/sdk/duplex-audio-gate.ts",
@@ -89,8 +89,8 @@
       "path": "src/App.tsx",
       "role": "Conectarea butonului vocal, LiveVoiceModal și nucleului cognitiv/memoriei AURA",
       "subsystem": "AURA_CORE_WIRING",
-      "sha256": "7b2dd5bf8fc5016d00e0f2743ce76e349684c4c7e27721af2e36d403dc32564f",
-      "sizeBytes": 208964
+      "sha256": "7c891a8272513c2684ae8ccd16aa13fe7150d3d27e5802bd36cfd5acce7f151e",
+      "sizeBytes": 208709
     }
   ]
 }

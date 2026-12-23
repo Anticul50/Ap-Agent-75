@@ -26,7 +26,7 @@ import { TendersPanel } from "./components/TendersPanel";
 import { MemoryCloudNotice } from "./components/MemoryCloudNotice";
 import { TeamPanel } from "./components/TeamPanel";
 import { TEAM, runAgent, runDueAgents, teamSnapshot } from "./sdk/agent-team";
-import { addFinance, financeSnapshot, fmtLei, markInvoicePaid } from "./lib/finance";
+import { addFinance, financeSnapshot, fmtLei, markInvoicePaid, matchUnpaidInvoices, type FinanceEntry } from "./lib/finance";
 import { strategiesSnapshot, trackStrategy } from "./lib/strategies";
 import { getLocalMode, localAgentTurn, localReady } from "./lib/local-llm";
 import { LocalModelSettings } from "./components/LocalModelSettings";
@@ -995,15 +995,33 @@ export default function App() {
             .catch((e) => setVoiceError(`Nu am putut crea ciorna: ${e?.message || e}`));
         }
       } else if (act.type === "finance_add") {
-        const e = addFinance({ kind: act.category || act.title, amount: act.value, party: act.to || act.title, note: act.note, dueDate: act.dueDate });
+        let e: FinanceEntry | null = null;
+        let failed = "Nu am înțeles suma";
+        try {
+          e = addFinance({ kind: act.category || act.title, amount: act.value, party: act.to || act.title, note: act.note, dueDate: act.dueDate });
+        } catch (err: any) {
+          failed = err?.message || "Nu am putut salva";
+        }
         summaries.push(
           e
             ? `✓ Notat: ${e.kind === "incasare" ? "încasare" : e.kind === "cheltuiala" ? "cheltuială" : "factură de încasat"} ${fmtLei(e.amount)} — ${e.party}`
-            : "✗ Nu am înțeles suma"
+            : `✗ ${failed}`
         );
       } else if (act.type === "finance_paid") {
-        const e = markInvoicePaid(String(act.title || act.value || ""));
-        summaries.push(e ? `✓ Factura ${e.party} (${fmtLei(e.amount)}) e marcată încasată` : "✗ Nu am găsit factura neîncasată");
+        const who = String(act.title || act.value || "");
+        const found = matchUnpaidInvoices(who, act.title ? act.value : undefined);
+        try {
+          const e = found.length === 1 ? markInvoicePaid(found[0]!.id) : null;
+          summaries.push(
+            e
+              ? `✓ Factura ${e.party} (${fmtLei(e.amount)}) e marcată încasată`
+              : found.length > 1
+                ? `✗ Sunt mai multe facturi neîncasate: ${found.map((f) => `${f.party} ${fmtLei(f.amount)}`).join(", ")}. Spune-mi clientul și suma.`
+                : "✗ Nu am găsit factura neîncasată"
+          );
+        } catch (err: any) {
+          summaries.push(`✗ ${err?.message || "Nu am putut salva"}`);
+        }
       } else if (act.type === "run_team_agent") {
         const q = String(act.value || act.title || "").toLowerCase();
         const a = TEAM.find((x) => x.name.toLowerCase().includes(q) || x.id === q || x.department.toLowerCase() === q);
@@ -3234,6 +3252,9 @@ export default function App() {
             </div>
 
             <div className="text-center flex flex-col items-center gap-2">
+              <p role="status" className="sr-only">
+                {liveActive ? (liveActiveMode === "translate" ? "Traducerea live a pornit" : "Conversația live a pornit") : ""}
+              </p>
               {(listening || processingVoice || isLoading || speaking || liveActive || liveConnecting) && (
                 <p className="text-sm sm:text-base font-medium text-purple-400 tracking-wide">
                   {liveConnecting && !liveActive

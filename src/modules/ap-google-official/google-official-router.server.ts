@@ -14,7 +14,7 @@ import { assertAiBudget, BudgetExceededError, trackAi } from "../../lib/ai.serve
 
 export const apGoogleOfficialRouter = Router();
 
-const ADK_MODEL = process.env.AP_ADK_MODEL?.trim() || "gemini-2.5-flash-lite";
+const ADK_MODEL = process.env.AP_ADK_MODEL?.trim() || "gemini-3.5-flash-lite";
 
 function getGeminiKey(): string {
   return (
@@ -231,15 +231,21 @@ apGoogleOfficialRouter.post("/adk/run", async (req, res) => {
     throw err;
   }
 
+  // Consumul adevărat, adunat de la fiecare pas (și instrucțiunile, și uneltele se plătesc), chiar dacă rularea se oprește cu eroare.
+  let tokensIn = 0;
+  let tokensOut = 0;
   try {
     const runner = await createAdkRunner();
     const toolCalls: string[] = [];
     const textChunks: string[] = [];
-
     for await (const event of runner.runEphemeral({
       userId: "ap-user",
       newMessage: { role: "user", parts: [{ text: prompt }] },
+      runConfig: { maxLlmCalls: 6 }, // implicit ar fi 500 de apeluri plătite la o singură întrebare
     })) {
+      const used = event.usageMetadata;
+      tokensIn += used?.promptTokenCount || 0;
+      tokensOut += (used?.candidatesTokenCount || 0) + (used?.thoughtsTokenCount || 0);
       const parts = (event as any)?.content?.parts;
       if (Array.isArray(parts)) {
         for (const p of parts) {
@@ -254,15 +260,6 @@ apGoogleOfficialRouter.post("/adk/run", async (req, res) => {
     }
 
     const reply = textChunks.join("\n").trim();
-    trackAi(
-      ADK_MODEL,
-      {
-        tokensIn: Math.ceil(prompt.length / 4),
-        tokensOut: Math.ceil(reply.length / 4),
-      },
-      "google-adk-run"
-    );
-
     return res.json({
       runtime: "@google/adk",
       model: ADK_MODEL,
@@ -273,6 +270,8 @@ apGoogleOfficialRouter.post("/adk/run", async (req, res) => {
     return res.status(502).json({
       error: err?.message || "Eroare la execuția agentului @google/adk.",
     });
+  } finally {
+    if (tokensIn || tokensOut) trackAi(ADK_MODEL, { tokensIn, tokensOut }, "google-adk-run");
   }
 });
 

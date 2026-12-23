@@ -22,7 +22,9 @@ export function keyMatches(given: unknown): boolean {
 }
 
 export function accessGuard(req: Request, res: Response, next: NextFunction) {
-  if (!req.path.startsWith("/api/") || OPEN_PATHS.has(req.path) || !accessKeyConfigured()) return next();
+  // Express nu ține cont de litere mari: /API/chat ajunge la aceeași rută ca /api/chat, deci comparăm cu litere mici.
+  const path = req.path.toLowerCase();
+  if (!path.startsWith("/api/") || OPEN_PATHS.has(path) || !accessKeyConfigured()) return next();
   if (keyMatches(req.get("x-ap-key"))) return next();
   res.status(401).json({ error: "Cheie de acces lipsă sau greșită. Scrie-o în Setări → Confidențialitate.", accessKeyRequired: true });
 }

@@ -28,10 +28,13 @@ export function loadFinance(): FinanceEntry[] {
   }
 }
 
+/** Aruncă eroare dacă browserul nu a putut salva: nimeni nu are voie să spună „Notat” fără să fie notat. */
 function save(list: FinanceEntry[]) {
   try {
-    localStorage.setItem(KEY, JSON.stringify(list.slice(-5000)));
-  } catch {}
+    localStorage.setItem(KEY, JSON.stringify(list));
+  } catch {
+    throw new Error("Nu am putut salva în evidența financiară: memoria aplicației e plină sau blocată.");
+  }
   try {
     window.dispatchEvent(new CustomEvent("ap-finance-updated"));
   } catch {}
@@ -82,14 +85,35 @@ export function addFinance(input: { kind?: string; amount: unknown; party?: stri
   return e;
 }
 
-/** Marchează încasată o factură (după client sau număr). Creează și încasarea aferentă. */
-export function markInvoicePaid(query: string): FinanceEntry | null {
-  const q = String(query || "").toLowerCase().trim();
+const plain = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+const wordsOf = (s: string) => plain(s).split(/[^a-z0-9]+/).filter(Boolean);
+
+/**
+ * Facturile neîncasate care se potrivesc cu id-ul, numărul sau clientul spus. Clientul se caută pe cuvinte întregi
+ * („Ana” nu e „Banana SRL”), apoi pe începutul cuvântului, de la 4 litere. Suma, dacă e spusă, alege între mai multe.
+ */
+export function matchUnpaidInvoices(query: string, amount?: unknown): FinanceEntry[] {
+  const q = plain(String(query || ""));
+  const words = wordsOf(q);
+  if (!words.length) return [];
+  const unpaid = loadFinance().filter((e) => e.kind === "factura" && !e.paid);
+  const byRef = unpaid.filter((e) => e.id === query || (e.invoiceNo && plain(e.invoiceNo) === q));
+  if (byRef.length) return byRef;
+  const byName = (same: (word: string, part: string) => boolean) =>
+    unpaid.filter((e) => words.every((w) => wordsOf(e.party).some((p) => same(p, w))));
+  let found = byName((p, w) => p === w);
+  if (!found.length) found = byName((p, w) => p === w || (w.length >= 4 && p.startsWith(w)));
+  const sum = parseAmount(amount);
+  const bySum = sum ? found.filter((e) => e.amount === sum) : [];
+  return bySum.length ? bySum : found;
+}
+
+/** Marchează încasată o factură și creează încasarea. Dacă se potrivesc mai multe, nu alege la întâmplare: întoarce null. */
+export function markInvoicePaid(query: string, amount?: unknown): FinanceEntry | null {
+  const found = matchUnpaidInvoices(query, amount);
+  if (found.length !== 1) return null;
+  const inv = found[0]!;
   const list = loadFinance();
-  const inv = list
-    .filter((e) => e.kind === "factura" && !e.paid)
-    .find((e) => e.party.toLowerCase().includes(q) || (e.invoiceNo || "").toLowerCase() === q);
-  if (!inv) return null;
   const now = new Date().toISOString();
   const next = list.map((e) => (e.id === inv.id ? { ...e, paid: true, updatedAt: now } : e));
   next.push({

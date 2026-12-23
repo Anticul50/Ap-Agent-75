@@ -12,6 +12,14 @@ export function TeamPanel({ onReport, defaultOpen = false }: { onReport: (agentN
   const [fin, setFin] = useState<FinanceEntry[]>(loadFinance());
   const [form, setForm] = useState({ kind: "incasare", amount: "", party: "", dueDate: "" });
   const [finMsg, setFinMsg] = useState("");
+  const savingFinance = (change: () => void) => {
+    try {
+      change();
+      setFinMsg("");
+    } catch (err: any) {
+      setFinMsg(err?.message || "Nu am putut salva.");
+    }
+  };
   const [bg, setBg] = useState(() => {
     try {
       return localStorage.getItem("ap_team_bg_v1") !== "0";
@@ -137,9 +145,13 @@ export function TeamPanel({ onReport, defaultOpen = false }: { onReport: (agentN
                     className="flex flex-col gap-2"
                     onSubmit={(e) => {
                       e.preventDefault();
-                      const r = addFinance(form);
-                      setFinMsg(r ? "Adăugat." : "Suma nu e validă.");
-                      if (r) setForm({ ...form, amount: "", party: "", dueDate: "" });
+                      try {
+                        const r = addFinance(form);
+                        setFinMsg(r ? "Adăugat." : "Suma nu e validă.");
+                        if (r) setForm({ ...form, amount: "", party: "", dueDate: "" });
+                      } catch (err: any) {
+                        setFinMsg(err?.message || "Nu am putut salva.");
+                      }
                     }}
                   >
                     <div className="grid grid-cols-2 gap-2">
@@ -182,10 +194,10 @@ export function TeamPanel({ onReport, defaultOpen = false }: { onReport: (agentN
                             {t.overdue.includes(e) ? " · întârziată" : ""}
                           </span>
                           <span className="flex gap-2">
-                            <button type="button" onClick={() => markInvoicePaid(e.invoiceNo || e.party)} className="min-h-[44px] px-3 rounded-xl border border-emerald-600/60 text-xs">
+                            <button type="button" onClick={() => savingFinance(() => markInvoicePaid(e.id))} className="min-h-[44px] px-3 rounded-xl border border-emerald-600/60 text-xs">
                               Încasată
                             </button>
-                            <button type="button" onClick={() => removeFinance(e.id)} className="min-h-[44px] px-3 rounded-xl border border-red-500/50 text-xs" aria-label={`Șterge factura ${e.party}`}>
+                            <button type="button" onClick={() => savingFinance(() => removeFinance(e.id))} className="min-h-[44px] px-3 rounded-xl border border-red-500/50 text-xs" aria-label={`Șterge factura ${e.party}`}>
                               Șterge
                             </button>
                           </span>
