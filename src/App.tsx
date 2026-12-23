@@ -3245,7 +3245,7 @@ export default function App() {
                         : `${assistantName} răspunde vocal...`
                       : liveActiveMode === "translate"
                       ? `Traducere vocală live activă (${liveTargetLang.toUpperCase()})`
-                      : "Conversație live activă — vorbește natural"
+                      : null
                     : listening
                     ? "Te ascult... Vorbește acum"
                     : processingVoice || isLoading
@@ -3898,7 +3898,7 @@ export default function App() {
         )}
 
         {activeView === "models" && (
-          <div className="flex-1 w-full flex flex-col gap-6 py-4 max-w-2xl mx-auto">
+          <div className="flex-1 w-full flex flex-col gap-6 py-4 max-w-5xl mx-auto">
             <div className="flex items-center justify-between border-b border-purple-900/30 pb-3">
               <div>
                 <h2 className="text-xl font-bold text-white">Modele AI</h2>

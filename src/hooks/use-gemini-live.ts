@@ -406,15 +406,6 @@ export function useGeminiLive({
               setLiveConnecting(false);
               setLiveActive(true);
               logDiagnostic("Model Gemini Live", "Pregătit (ready) - OK");
-              if (chosenMode === "translate") {
-                callbacksRef.current.onInfo?.(
-                  `Traducere Vocală Live activă (${chosenLang.toUpperCase()}). Vorbește natural!`
-                );
-              } else {
-                callbacksRef.current.onInfo?.(
-                  `${assistantName} te ascultă Live. Vorbește natural!`
-                );
-              }
               return;
             }
 

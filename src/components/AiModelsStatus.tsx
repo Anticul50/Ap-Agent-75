@@ -41,11 +41,11 @@ export function AiModelsStatus() {
       {failed || !providers ? (
         <p role="status">{failed ? "Nu am putut întreba serverul." : "Verific…"}</p>
       ) : (
-        <dl className="flex flex-col gap-4">
+        <dl className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-6 gap-y-5">
           {rows.map(([what, model]) => (
-            <div key={what}>
+            <div key={what} className="min-w-0">
               <dt className="text-xs text-purple-300/85">{what}</dt>
-              <dd className="font-semibold text-white">{model}</dd>
+              <dd className="font-semibold text-white leading-snug mt-0.5">{model}</dd>
             </div>
           ))}
         </dl>
