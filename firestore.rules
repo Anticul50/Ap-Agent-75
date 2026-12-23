@@ -148,6 +148,25 @@ service cloud.firestore {
         data.updatedAt == request.time;
     }
 
+    function isValidBusinessArchiveRecord(data, userId, recordId) {
+      return data.keys().hasAll(['ownerId', 'recordId', 'category', 'title', 'summary', 'sourceUrl', 'tags', 'score', 'amountEur', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'recordId', 'category', 'title', 'summary', 'sourceUrl', 'tags', 'score', 'amountEur', 'createdAt', 'updatedAt']) &&
+        isValidId(data.ownerId) &&
+        data.ownerId == userId &&
+        data.ownerId == request.auth.uid &&
+        isValidId(data.recordId) &&
+        data.recordId == recordId &&
+        data.category in ['factura', 'audit_wcag', 'licitatie', 'cercetare', 'youtube', 'web_vitals', 'general'] &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 240 &&
+        data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 4000 &&
+        data.sourceUrl is string && data.sourceUrl.size() <= 500 &&
+        data.tags is list && data.tags.size() <= 8 &&
+        data.score is number && data.score >= 0 && data.score <= 100 &&
+        data.amountEur is number && data.amountEur >= 0 && data.amountEur <= 100000000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
     match /users/{userId} {
       allow get: if isValidId(userId) && isOwner(userId);
       allow list: if false;
@@ -227,6 +246,25 @@ service cloud.firestore {
           incoming().updatedAt == request.time &&
           incoming().diff(existing()).affectedKeys().hasOnly(['cui', 'companyName', 'county', 'employees', 'turnover', 'maxUpaAnnualSpend', 'notes', 'updatedAt']);
         allow delete: if isValidId(userId) && isValidId(searchId) && isOwner(userId);
+      }
+
+      match /businessArchive/{recordId} {
+        allow get: if isValidId(userId) && isValidId(recordId) && isOwner(userId) && hasValidParentUser(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(recordId) && isOwner(userId) &&
+          hasValidParentUser(userId) &&
+          isValidBusinessArchiveRecord(incoming(), userId, recordId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(recordId) && isOwner(userId) &&
+          hasValidParentUser(userId) &&
+          isValidBusinessArchiveRecord(incoming(), userId, recordId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().recordId == existing().recordId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['category', 'title', 'summary', 'sourceUrl', 'tags', 'score', 'amountEur', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(recordId) && isOwner(userId);
       }
     }
   }

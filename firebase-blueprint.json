@@ -301,6 +301,86 @@
         "payload",
         "updatedAt"
       ]
+    },
+    "BusinessArchiveRecord": {
+      "title": "BusinessArchiveRecord",
+      "description": "Structured cloud business archive entry (invoices, WCAG audits, EU/RO tenders, grounded research, YouTube briefs, Core Web Vitals) owned by a single verified user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "recordId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "factura",
+            "audit_wcag",
+            "licitatie",
+            "cercetare",
+            "youtube",
+            "web_vitals",
+            "general"
+          ]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000
+        },
+        "sourceUrl": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "tags": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "type": "string",
+            "maxLength": 40
+          }
+        },
+        "score": {
+          "type": "number"
+        },
+        "amountEur": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "recordId",
+        "category",
+        "title",
+        "summary",
+        "sourceUrl",
+        "tags",
+        "score",
+        "amountEur",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -333,6 +413,12 @@
         "$ref": "#/entities/SyncedAppState"
       },
       "description": "Starea AP Agent sincronizată între telefon, desktop și web."
+    },
+    "/users/{userId}/businessArchive/{recordId}": {
+      "schema": {
+        "$ref": "#/entities/BusinessArchiveRecord"
+      },
+      "description": "Arhivă Business în Cloud (facturi, audituri WCAG, licitații, cercetare Google, rezumate YouTube, Core Web Vitals) izolată per utilizator."
     }
   }
 }

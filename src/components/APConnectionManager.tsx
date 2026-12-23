@@ -13,7 +13,13 @@ import {
 } from "lucide-react";
 
 type ConnectorState = "conectat" | "neconfigurat" | "indisponibil" | "eroare";
-type ConnectorCategory = "communication" | "productivity" | "business_ro" | "automation";
+type ConnectorCategory =
+  | "communication"
+  | "productivity"
+  | "business_ro"
+  | "automation"
+  | "ai_models"
+  | "smarthome";
 type ConnectorProtocol = "API" | "WEBHOOK" | "OAUTH" | "MCP";
 
 interface ConnectorTestRecord {
@@ -226,9 +232,11 @@ export function APConnectionManager() {
         {(
           [
             ["all", "Toți conectorii"],
-            ["communication", "Comunicare"],
+            ["communication", "Comunicare & CalDAV"],
             ["productivity", "Productivitate"],
-            ["business_ro", "Business RO"],
+            ["business_ro", "Business, Plăți & CRM"],
+            ["ai_models", "LLM Independent"],
+            ["smarthome", "Smarthome & IoT"],
             ["automation", "Webhook & MCP"],
           ] as const
         ).map(([id, label]) => (

@@ -22,6 +22,9 @@ import { APNangoAdapterPanel } from "../modules/ap-nango-adapter/APNangoAdapterP
 import { APKnowledgeWorkspace } from "../modules/ap-knowledge-workspace/APKnowledgeWorkspace";
 import { APAutomationFlowsPanel } from "../modules/ap-automation-flows/APAutomationFlowsPanel";
 import { APEfacturaPanel } from "../modules/ap-efactura-intelligence/APEfacturaPanel";
+import { APOpenEcosystemPanel } from "../modules/ap-open-ecosystem/APOpenEcosystemPanel";
+import { APGoogleExpansionPanel } from "../modules/ap-google-expansion/APGoogleExpansionPanel";
+import { APExecutiveCommandHub } from "../modules/ap-google-expansion/APExecutiveCommandHub";
 import { InstantPublicApisHub } from "./InstantPublicApisHub";
 import { LocalAiBridgePanel } from "./LocalAiBridgePanel";
 import { PWAInstallButton } from "./PWAInstallControls";
@@ -42,7 +45,7 @@ interface IntegrationsHubProps {
   onOpenSettingsSection: (section: string) => void;
 }
 
-type FilterKey = "all" | "efactura" | "automation_flows" | "knowledge_workspace" | "connectors" | "nango" | "public_instant" | "google" | "google40" | "external" | "ai";
+type FilterKey = "all" | "command_hub" | "google_expansion" | "open_ecosystem" | "efactura" | "automation_flows" | "knowledge_workspace" | "connectors" | "nango" | "public_instant" | "google" | "google40" | "external" | "ai";
 
 export function IntegrationsHub({
   firebasePanel,
@@ -59,6 +62,9 @@ export function IntegrationsHub({
 }: IntegrationsHubProps) {
   const [filter, setFilter] = useState<FilterKey>("all");
 
+  const showCommandHub = filter === "all" || filter === "command_hub";
+  const showGoogleExpansion = filter === "all" || filter === "google_expansion" || filter === "google";
+  const showOpenEcosystem = filter === "all" || filter === "open_ecosystem" || filter === "external";
   const showEfactura = filter === "all" || filter === "efactura";
   const showAutomationFlows = filter === "all" || filter === "automation_flows";
   const showKnowledgeWorkspace = filter === "all" || filter === "knowledge_workspace";
@@ -93,6 +99,9 @@ export function IntegrationsHub({
         {(
           [
             ["all", "Toate"],
+            ["command_hub", "Centru Comandă"],
+            ["google_expansion", "Google Expansion (2–6)"],
+            ["open_ecosystem", "Ecosistem Non-Google (6)"],
             ["efactura", "AP e-Factura & Contracte"],
             ["automation_flows", "AP Automation Flows"],
             ["knowledge_workspace", "Knowledge Workspace"],
@@ -121,6 +130,15 @@ export function IntegrationsHub({
           </button>
         ))}
       </div>
+
+      {/* Centru de Comandă Unificat — Comenzi Vocale/Text, Scurtături 1-Click, Rapoarte Accesibile & Arhivă Cloud */}
+      {showCommandHub && <APExecutiveCommandHub onSelectSection={(sec) => setFilter(sec)} />}
+
+      {/* AP Google Expansion — Integrările Google #2–#6 (0 EUR Free-Tier: Cercetare, YouTube, Studio Accesibil, Core Web Vitals, Arhivă Cloud) */}
+      {showGoogleExpansion && <APGoogleExpansionPanel />}
+
+      {/* AP Open Ecosystem — 6 Integrări Non-Google (EUR-Lex/TED/data.gov.ro, WCAG 2.2, .ics/CalDAV, LLM Independent, Plăți/CRM/DocuSeal, Smarthome) */}
+      {showOpenEcosystem && <APOpenEcosystemPanel />}
 
       {/* AP e-Factura & Document Intelligence — XML RO_CIUS UBL 2.1, SPV ZIP, PDF/Contracte RO, VIES & BNR */}
       {showEfactura && <APEfacturaPanel />}

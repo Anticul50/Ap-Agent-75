@@ -14,6 +14,10 @@ import * as Y from "yjs";
 import { apConnectorUniversal, safeConnectorFetch, type ConnectorId } from "../../server/ap-connector-universal";
 import { apNangoAdapter } from "../ap-nango-adapter/ap-nango-adapter.server";
 import { defaultBudgetGuard, guardUntrustedContent } from "../../sdk/security-cost-guard";
+import { runLiveWcagAudit } from "../ap-open-ecosystem/wcag-auditor.server";
+import { searchTedEuTenders } from "../ap-open-ecosystem/eu-ro-monitor.server";
+import { runLivePageSpeedInsights } from "../ap-google-expansion/web-vitals-analytics.server";
+import { runGroundedWebResearch } from "../ap-google-expansion/google-research.server";
 import type {
   AutomationFlow,
   AutomationFlowRunLog,
@@ -221,6 +225,90 @@ function createStarterFlows(): AutomationFlow[] {
       lastRunStatus: null,
       runCount: 0,
     },
+    {
+      id: "flow-eu-ro-tenders-briefing",
+      name: "Monitor Licitații EU/RO + Curs BNR → Knowledge Workspace",
+      description:
+        "Rețetă 1-Click (0 €): verifică licitațiile europene TED pentru România și cursul BNR, apoi salvează automat rezumatul în Knowledge Workspace.",
+      enabled: true,
+      trigger: { type: "manual" },
+      steps: [
+        {
+          id: "ted",
+          name: "Licitații TED Europa (ROU)",
+          action: "ted_eu_tenders",
+          params: { keyword: "accessibility", countryCode: "ROU", limit: "5" },
+        },
+        {
+          id: "bnr",
+          name: "Curs oficial EUR/RON BNR",
+          action: "public_api_bnr_rates",
+          params: { currencies: "EUR,USD" },
+        },
+        {
+          id: "doc_ted",
+          name: "Salvează raport licitații în Workspace",
+          action: "workspace_create_note",
+          params: {
+            title: "Monitor Licitații EU/RO {{now.date}}",
+            space: "profesional",
+            content: "Curs BNR: {{steps.bnr.summary}}\n\nLicitații TED:\n{{steps.ted.summary}}",
+          },
+        },
+      ],
+      createdAt: now,
+      updatedAt: now,
+      lastRunAt: null,
+      lastRunStatus: null,
+      runCount: 0,
+    },
+    {
+      id: "flow-site-wcag-vitals-monitor",
+      name: "Audit Complet Site Client (WCAG 2.2 + Core Web Vitals → Workspace)",
+      description:
+        "Rețetă 1-Click (0 €): rulează auditul live WCAG 2.2 AA și auditul Core Web Vitals pe un site public HTTPS, apoi creează raportul și o sarcină de urmărire.",
+      enabled: true,
+      trigger: { type: "manual" },
+      steps: [
+        {
+          id: "wcag",
+          name: "Audit live WCAG 2.2 AA",
+          action: "wcag_site_audit",
+          params: { url: "https://example.com" },
+        },
+        {
+          id: "vitals",
+          name: "Audit Core Web Vitals & SEO",
+          action: "web_vitals_audit",
+          params: { url: "https://example.com", strategy: "mobile" },
+        },
+        {
+          id: "doc_audit",
+          name: "Salvează raport combinat în Workspace",
+          action: "workspace_create_note",
+          params: {
+            title: "Audit Complet Site {{now.date}}",
+            space: "profesional",
+            content: "WCAG 2.2 AA:\n{{steps.wcag.summary}}\n\nCore Web Vitals:\n{{steps.vitals.summary}}",
+          },
+        },
+        {
+          id: "task_audit",
+          name: "Creează sarcină revizuire audit",
+          action: "workspace_create_task",
+          params: {
+            title: "Revizuiește raportul WCAG + Web Vitals ({{now.date}})",
+            space: "profesional",
+            priority: "medie",
+          },
+        },
+      ],
+      createdAt: now,
+      updatedAt: now,
+      lastRunAt: null,
+      lastRunStatus: null,
+      runCount: 0,
+    },
   ];
 }
 
@@ -296,6 +384,12 @@ export class APAutomationFlowsEngine {
         const parsed = JSON.parse(fs.readFileSync(this.file.path, "utf-8")) as Partial<PersistedFlowsState>;
         if (Array.isArray(parsed.flows) && parsed.flows.length > 0) {
           this.flows = parsed.flows;
+          const existingIds = new Set(this.flows.map((f) => f.id));
+          for (const starter of createStarterFlows()) {
+            if (!existingIds.has(starter.id)) {
+              this.flows.push(starter);
+            }
+          }
           this.runs = Array.isArray(parsed.runs) ? parsed.runs.slice(0, MAX_RUN_LOGS) : [];
           return;
         }
@@ -740,6 +834,58 @@ export class APAutomationFlowsEngine {
           status: "success",
           summary: items.length > 0 ? items.map((t, i) => `${i + 1}. ${t}`).join("\n") : "Niciun titlu găsit.",
           data: { count: items.length, headlines: items },
+        };
+      }
+
+      case "ted_eu_tenders": {
+        const keyword = (params.keyword || "accessibility").trim();
+        const countryCode = (params.countryCode || "ROU").trim().toUpperCase();
+        const limit = Math.max(1, Math.min(8, Number.parseInt(params.limit || "5", 10) || 5));
+        const res = await searchTedEuTenders({ keyword, countryCode, limit });
+        const summary =
+          res.tenders.length > 0
+            ? res.tenders
+                .map((t, i) => `${i + 1}. ${t.title} (${t.buyerName || countryCode})`)
+                .join("\n")
+            : `Nicio licitație TED activă găsită pentru „${keyword}” (${countryCode}).`;
+        return {
+          status: "success",
+          summary,
+          data: { count: res.tenders.length, keyword, countryCode },
+        };
+      }
+
+      case "wcag_site_audit": {
+        const target = (params.url || "https://example.com").trim();
+        const report = await runLiveWcagAudit(target);
+        return {
+          status: "success",
+          summary: `${report.finalHost}: Scor ${report.score}/100 (${report.grade}) · ${report.summary.passed} trecute, ${report.summary.failed} eșuate (${report.summary.critical} critice).`,
+          data: { url: report.url, score: report.score, grade: report.grade },
+        };
+      }
+
+      case "web_vitals_audit": {
+        const target = (params.url || "https://example.com").trim();
+        const strategy = params.strategy === "desktop" ? "desktop" : "mobile";
+        const report = await runLivePageSpeedInsights({ url: target, strategy, includeWcagCorrelation: false });
+        return {
+          status: "success",
+          summary: `${report.finalUrl} (${strategy}): Performanță ${report.scores.performance ?? "N/A"}/100 · Accesibilitate ${report.scores.accessibility ?? "N/A"}/100 · SEO ${report.scores.seo ?? "N/A"}/100.`,
+          data: { url: report.finalUrl, scores: report.scores },
+        };
+      }
+
+      case "google_grounded_research": {
+        const query = (params.query || "").trim();
+        if (!query) {
+          return { status: "skipped", summary: "Lipsește tema de cercetare." };
+        }
+        const res = await runGroundedWebResearch({ query, depth: "concis" });
+        return {
+          status: "success",
+          summary: res.answer.slice(0, 700),
+          data: { citationsCount: res.citations.length },
         };
       }
 

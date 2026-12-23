@@ -5,6 +5,8 @@ import { apNangoRouter } from "../modules/ap-nango-adapter/ap-nango-router.serve
 import { apKnowledgeWorkspaceRouter } from "../modules/ap-knowledge-workspace/ap-knowledge-workspace-router.server";
 import { apAutomationFlowsRouter } from "../modules/ap-automation-flows/ap-automation-router.server";
 import { apEfacturaRouter } from "../modules/ap-efactura-intelligence/ap-efactura-router.server";
+import { apOpenEcosystemRouter } from "../modules/ap-open-ecosystem/ap-open-ecosystem-router.server";
+import { apGoogleExpansionRouter } from "../modules/ap-google-expansion/ap-google-expansion-router.server";
 import {
   apConnectorUniversal,
   assertSafePublicHttpsUrl,
@@ -18,6 +20,8 @@ ecosystemIntegrationsRouter.use("/nango", apNangoRouter);
 ecosystemIntegrationsRouter.use("/knowledge-workspace", apKnowledgeWorkspaceRouter);
 ecosystemIntegrationsRouter.use("/automation-flows", apAutomationFlowsRouter);
 ecosystemIntegrationsRouter.use("/efactura", apEfacturaRouter);
+ecosystemIntegrationsRouter.use("/open-ecosystem", apOpenEcosystemRouter);
+ecosystemIntegrationsRouter.use("/google-expansion", apGoogleExpansionRouter);
 
 // ============================================================================
 // AP CONNECTOR UNIVERSAL — CONNECTION MANAGER ENDPOINTS

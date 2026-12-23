@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useState } from "react";
 import {
   Check,
+  Cloud,
   Copy,
+  FileDown,
   History,
   Mic,
   Play,
@@ -20,6 +22,8 @@ import {
   type FlowTriggerType,
 } from "./contracts";
 import { getSharedKnowledgeWorkspaceStore } from "../ap-knowledge-workspace/crdt-workspace-store";
+import { saveBusinessArchiveRecord } from "../ap-google-expansion/business-archive-firestore";
+import { downloadAccessibleReportHtml } from "../ap-google-expansion/accessible-report-export";
 
 type PanelTab = "flows" | "builder" | "runs";
 
@@ -522,6 +526,51 @@ export function APAutomationFlowsPanel() {
                   </li>
                 ))}
               </ol>
+              <div className="flex flex-wrap gap-2 pt-2 border-t border-purple-900/35">
+                <button
+                  type="button"
+                  onClick={() =>
+                    downloadAccessibleReportHtml(`raport-flux-${latestRun.flowId}`, {
+                      reportType: "Raport Execuție Flux Automat",
+                      title: latestRun.flowName,
+                      subtitle: `Executat în ${latestRun.durationMs} ms (${RUN_STATUS_LABELS[latestRun.status]})`,
+                      generatedAtIso: latestRun.finishedAt,
+                      sections: latestRun.steps.map((st) => ({
+                        heading: `${st.stepName} (${st.status})`,
+                        paragraphs: [st.summary],
+                      })),
+                    })
+                  }
+                  className="min-h-[40px] px-3 rounded-lg border border-purple-800/60 hover:bg-purple-950/60 text-xs text-purple-100 inline-flex items-center gap-1.5"
+                >
+                  <FileDown className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Descarcă Raport Accesibil</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    setError("");
+                    try {
+                      await saveBusinessArchiveRecord({
+                        category: "general",
+                        title: `Flux: ${latestRun.flowName}`,
+                        summary: latestRun.steps
+                          .map((st) => `${st.stepName}: ${st.summary}`)
+                          .join("\n")
+                          .slice(0, 3500),
+                        tags: ["automation-flow", latestRun.status],
+                      });
+                      setNotice(`Execuția fluxului „${latestRun.flowName}” a fost salvată în Arhiva Cloud.`);
+                    } catch (err: any) {
+                      setError(err?.message || "Conectează-te cu Google în Arhiva Cloud pentru salvare.");
+                    }
+                  }}
+                  className="min-h-[40px] px-3 rounded-lg border border-emerald-700/60 hover:bg-emerald-950/40 text-xs text-emerald-200 inline-flex items-center gap-1.5"
+                >
+                  <Cloud className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Salvează în Arhiva Cloud</span>
+                </button>
+              </div>
             </div>
           )}
         </div>

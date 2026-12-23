@@ -16,10 +16,34 @@ export type ConnectorId =
   | "smartbill"
   | "oblio"
   | "automation_webhook"
-  | "mcp_server";
+  | "mcp_server"
+  | "caldav"
+  | "smtp_imap"
+  | "ollama"
+  | "lmstudio"
+  | "openrouter"
+  | "mistral"
+  | "deepseek"
+  | "stripe"
+  | "netopia"
+  | "hubspot"
+  | "pipedrive"
+  | "docuseal"
+  | "home_assistant"
+  | "mqtt_webhook"
+  | "youtube_data"
+  | "google_pagespeed"
+  | "google_search_console"
+  | "google_analytics_4";
 
 export type ConnectorProtocol = "API" | "WEBHOOK" | "OAUTH" | "MCP";
-export type ConnectorCategory = "communication" | "productivity" | "business_ro" | "automation";
+export type ConnectorCategory =
+  | "communication"
+  | "productivity"
+  | "business_ro"
+  | "automation"
+  | "ai_models"
+  | "smarthome";
 export type ConnectorState = "conectat" | "neconfigurat" | "indisponibil" | "eroare";
 
 export interface ConnectorDefinition {
@@ -193,6 +217,201 @@ export const CONNECTOR_CATALOG: ConnectorDefinition[] = [
     costTier: "FREE_0_EUR",
     estimatedCostEurPerCall: 0,
   },
+  // Pillar 3 — Open Standards Calendar & Email
+  {
+    id: "caldav",
+    name: "CalDAV / CardDAV (Nextcloud, Fastmail, Apple)",
+    category: "communication",
+    protocol: "API",
+    description: "Sincronizare calendar și contacte prin standarde deschise RFC 4791 / RFC 6352 (independent de Google).",
+    requiredEnv: ["CALDAV_URL", "CALDAV_USERNAME", "CALDAV_PASSWORD"],
+    costTier: "FREE_0_EUR",
+    estimatedCostEurPerCall: 0,
+  },
+  {
+    id: "smtp_imap",
+    name: "E-mail Deschis (IMAP / SMTP)",
+    category: "communication",
+    protocol: "API",
+    description: "Conectare server e-mail propriu (Proton Bridge, Fastmail, cPanel, Roundcube) prin IMAP/SMTP.",
+    requiredEnv: ["SMTP_HOST", "SMTP_USER", "SMTP_PASS"],
+    optionalEnv: ["SMTP_PORT", "IMAP_HOST", "IMAP_PORT"],
+    costTier: "FREE_0_EUR",
+    estimatedCostEurPerCall: 0,
+  },
+  // Pillar 4 — Independent & Local LLMs
+  {
+    id: "ollama",
+    name: "Ollama (LLM Local Self-Hosted)",
+    category: "ai_models",
+    protocol: "API",
+    description: "Modele open-source rulate local (Llama 3, Qwen, Mistral) cu cost 0 € și confidențialitate totală.",
+    requiredEnv: ["OLLAMA_URL"],
+    optionalEnv: ["OLLAMA_MODEL"],
+    costTier: "FREE_0_EUR",
+    estimatedCostEurPerCall: 0,
+  },
+  {
+    id: "lmstudio",
+    name: "LM Studio (Server Local OpenAI-Compatible)",
+    category: "ai_models",
+    protocol: "API",
+    description: "Inferență locală prin endpoint OpenAI-compatibil expus din LM Studio pe stația ta.",
+    requiredEnv: ["LMSTUDIO_URL"],
+    optionalEnv: ["LMSTUDIO_MODEL"],
+    costTier: "FREE_0_EUR",
+    estimatedCostEurPerCall: 0,
+  },
+  {
+    id: "openrouter",
+    name: "OpenRouter (Multi-Model Independent)",
+    category: "ai_models",
+    protocol: "API",
+    description: "Acces unificat la sute de modele AI open & comerciale controlat strict prin AP Cost Guard.",
+    requiredEnv: ["OPENROUTER_API_KEY"],
+    optionalEnv: ["OPENROUTER_MODEL"],
+    costTier: "FREE_0_EUR",
+    estimatedCostEurPerCall: 0,
+  },
+  {
+    id: "mistral",
+    name: "Mistral AI (UE / Franța)",
+    category: "ai_models",
+    protocol: "API",
+    description: "Modele europene Mistral conform GDPR, fără dependență de ecosistemul Google.",
+    requiredEnv: ["MISTRAL_API_KEY"],
+    optionalEnv: ["MISTRAL_MODEL"],
+    costTier: "FREE_0_EUR",
+    estimatedCostEurPerCall: 0,
+  },
+  {
+    id: "deepseek",
+    name: "DeepSeek API",
+    category: "ai_models",
+    protocol: "API",
+    description: "Modele DeepSeek Chat & Reasoner prin API compatibil OpenAI, cu verificare live.",
+    requiredEnv: ["DEEPSEEK_API_KEY"],
+    optionalEnv: ["DEEPSEEK_MODEL"],
+    costTier: "FREE_0_EUR",
+    estimatedCostEurPerCall: 0,
+  },
+  // Pillar 5 — Payments, CRM & Open-Source eSignature
+  {
+    id: "stripe",
+    name: "Stripe (Plăți & Facturare Globală)",
+    category: "business_ro",
+    protocol: "API",
+    description: "Verificare sold, facturi și abonamente Stripe direct din AURA fără expunerea cheii.",
+    requiredEnv: ["STRIPE_SECRET_KEY"],
+    costTier: "FREE_0_EUR",
+    estimatedCostEurPerCall: 0,
+  },
+  {
+    id: "netopia",
+    name: "Netopia Payments (România)",
+    category: "business_ro",
+    protocol: "API",
+    description: "Integrare gateway plăți România Netopia (v2 API + semnătură POS server-side).",
+    requiredEnv: ["NETOPIA_API_KEY", "NETOPIA_POS_SIGNATURE"],
+    optionalEnv: ["NETOPIA_SANDBOX"],
+    costTier: "FREE_0_EUR",
+    estimatedCostEurPerCall: 0,
+  },
+  {
+    id: "hubspot",
+    name: "HubSpot CRM",
+    category: "business_ro",
+    protocol: "API",
+    description: "Citire contacte, companii și deal-uri HubSpot prin Private App Access Token.",
+    requiredEnv: ["HUBSPOT_ACCESS_TOKEN"],
+    costTier: "FREE_0_EUR",
+    estimatedCostEurPerCall: 0,
+  },
+  {
+    id: "pipedrive",
+    name: "Pipedrive CRM",
+    category: "business_ro",
+    protocol: "API",
+    description: "Sincronizare pipeline vânzări și persoane de contact din Pipedrive.",
+    requiredEnv: ["PIPEDRIVE_API_TOKEN"],
+    optionalEnv: ["PIPEDRIVE_DOMAIN"],
+    costTier: "FREE_0_EUR",
+    estimatedCostEurPerCall: 0,
+  },
+  {
+    id: "docuseal",
+    name: "DocuSeal (Semnătură Electronică Open-Source)",
+    category: "business_ro",
+    protocol: "API",
+    description: "Șabloane și fluxuri de semnare electronică documente prin DocuSeal Cloud sau self-hosted.",
+    requiredEnv: ["DOCUSEAL_API_KEY"],
+    optionalEnv: ["DOCUSEAL_URL"],
+    costTier: "FREE_0_EUR",
+    estimatedCostEurPerCall: 0,
+  },
+  // Pillar 6 — Smarthome & Local IoT Automation
+  {
+    id: "home_assistant",
+    name: "Home Assistant (Smarthome Local)",
+    category: "smarthome",
+    protocol: "API",
+    description: "Control entități, senzori și scene vocale prin Home Assistant REST API (Long-Lived Token).",
+    requiredEnv: ["HOME_ASSISTANT_URL", "HOME_ASSISTANT_TOKEN"],
+    costTier: "FREE_0_EUR",
+    estimatedCostEurPerCall: 0,
+  },
+  {
+    id: "mqtt_webhook",
+    name: "Bridge MQTT / Webhook IoT Local",
+    category: "smarthome",
+    protocol: "WEBHOOK",
+    description: "Trimitere comenzi către broker MQTT/Node-RED prin webhook HTTP/HTTPS configurat pe server.",
+    requiredEnv: ["MQTT_WEBHOOK_URL"],
+    optionalEnv: ["MQTT_WEBHOOK_TOKEN"],
+    costTier: "FREE_0_EUR",
+    estimatedCostEurPerCall: 0,
+  },
+  // Google Expansion Optional Server-Side Connectors (#3 & #5)
+  {
+    id: "youtube_data",
+    name: "YouTube Data API v3 (Opțional)",
+    category: "productivity",
+    protocol: "API",
+    description: "Căutare avansată videoclipuri YouTube pe server (oEmbed și RSS funcționează deja fără cheie).",
+    requiredEnv: ["YOUTUBE_API_KEY"],
+    costTier: "FREE_0_EUR",
+    estimatedCostEurPerCall: 0,
+  },
+  {
+    id: "google_pagespeed",
+    name: "Google PageSpeed Insights Key (Opțional)",
+    category: "automation",
+    protocol: "API",
+    description: "Cote extinse pentru audituri Core Web Vitals (funcționează live și fără cheie în regim gratuit).",
+    requiredEnv: ["PAGESPEED_API_KEY"],
+    costTier: "FREE_0_EUR",
+    estimatedCostEurPerCall: 0,
+  },
+  {
+    id: "google_search_console",
+    name: "Google Search Console",
+    category: "business_ro",
+    protocol: "OAUTH",
+    description: "Metrici de căutare organică (click-uri, impresii, poziție medie) pentru site-ul propriu.",
+    requiredEnv: ["GSC_SITE_URL", "GSC_ACCESS_TOKEN"],
+    costTier: "FREE_0_EUR",
+    estimatedCostEurPerCall: 0,
+  },
+  {
+    id: "google_analytics_4",
+    name: "Google Analytics 4 (GA4)",
+    category: "business_ro",
+    protocol: "OAUTH",
+    description: "Raport trafic GA4 pe ultimele 28 de zile (utilizatori activi, sesiuni, afișări).",
+    requiredEnv: ["GA4_PROPERTY_ID", "GA4_ACCESS_TOKEN"],
+    costTier: "FREE_0_EUR",
+    estimatedCostEurPerCall: 0,
+  },
 ];
 
 // ============================================================================
@@ -263,6 +482,43 @@ export async function assertSafePublicHttpsUrl(rawUrl: string): Promise<URL> {
   const records = await dns.lookup(host, { all: true });
   if (!records.length || records.some((r) => isBlockedIp(r.address))) {
     throw new Error("Gazda nu se rezolvă către o adresă IP publică sigură.");
+  }
+  return parsed;
+}
+
+/**
+ * Validates a URL sourced strictly from trusted server-side `process.env`
+ * (e.g., self-hosted Ollama, LM Studio, Home Assistant, DocuSeal, CalDAV).
+ * Never pass untrusted browser input here! Still strictly blocks cloud
+ * instance metadata IPs/hosts and embedded credentials.
+ */
+export function assertSafeServerConfiguredUrl(rawUrl: string, allowHttp = true): URL {
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl.trim());
+  } catch {
+    throw new Error("URL de configurare invalid pe server.");
+  }
+  const allowedProtocols = allowHttp ? ["https:", "http:"] : ["https:"];
+  if (!allowedProtocols.includes(parsed.protocol)) {
+    throw new Error(allowHttp ? "Protocol invalid (doar http/https)." : "Este permis exclusiv HTTPS.");
+  }
+  if (parsed.username || parsed.password) {
+    throw new Error("Nu include credențiale în URL; folosește variabilele dedicate de autentificare.");
+  }
+  const host = parsed.hostname.toLowerCase();
+  if (
+    !host ||
+    host === "169.254.169.254" ||
+    host === "169.254.170.2" ||
+    host === "100.100.100.200" ||
+    host === "metadata.google.internal" ||
+    host === "metadata.goog" ||
+    host === "metadata" ||
+    host.startsWith("fd00:ec2:") ||
+    host.startsWith("169.254.")
+  ) {
+    throw new Error("Adresa de metadate cloud este blocată permanent din motive de securitate.");
   }
   return parsed;
 }
@@ -692,6 +948,261 @@ class APConnectorUniversalManager {
           ok = true;
           verifiedLive = true;
           detail = `Handshake MCP verificat live cu ${parsed.hostname}.`;
+          break;
+        }
+        case "caldav": {
+          const parsed = assertSafeServerConfiguredUrl(process.env.CALDAV_URL!.trim(), false);
+          const auth = Buffer.from(
+            `${process.env.CALDAV_USERNAME!.trim()}:${process.env.CALDAV_PASSWORD!.trim()}`
+          ).toString("base64");
+          const resp = await safeConnectorFetch(parsed.toString(), {
+            method: "OPTIONS",
+            headers: { Authorization: `Basic ${auth}` },
+          });
+          if (!resp.ok && resp.status !== 204 && resp.status !== 207) {
+            throw new Error(`CalDAV a răspuns cu HTTP ${resp.status}.`);
+          }
+          const davHeader = resp.headers.get("dav") || "";
+          ok = true;
+          verifiedLive = true;
+          detail = `Server CalDAV accesibil (${parsed.hostname}${davHeader ? ` · DAV: ${davHeader.slice(0, 40)}` : ""}).`;
+          break;
+        }
+        case "smtp_imap": {
+          const smtpHost = process.env.SMTP_HOST!.trim();
+          const smtpPort = Number.parseInt(process.env.SMTP_PORT || "587", 10) || 587;
+          if (!/^[a-zA-Z0-9.-]+$/.test(smtpHost)) {
+            throw new Error("SMTP_HOST conține caractere nevalide.");
+          }
+          const tcpOk = await new Promise<boolean>((resolve) => {
+            const socket = net.createConnection({ host: smtpHost, port: smtpPort, timeout: 5000 });
+            socket.once("connect", () => {
+              socket.destroy();
+              resolve(true);
+            });
+            socket.once("error", () => {
+              socket.destroy();
+              resolve(false);
+            });
+            socket.once("timeout", () => {
+              socket.destroy();
+              resolve(false);
+            });
+          });
+          if (!tcpOk) throw new Error(`Serverul SMTP ${smtpHost}:${smtpPort} nu a răspuns la conectare TCP.`);
+          ok = true;
+          verifiedLive = true;
+          detail = `Server SMTP ${smtpHost}:${smtpPort} accesibil live (cont ${process.env.SMTP_USER!.trim()}).`;
+          break;
+        }
+        case "ollama": {
+          const parsed = assertSafeServerConfiguredUrl(process.env.OLLAMA_URL!.trim(), true);
+          const base = parsed.toString().replace(/\/+$/, "");
+          const resp = await safeConnectorFetch(`${base}/api/tags`, { headers: { Accept: "application/json" } });
+          if (!resp.ok) throw new Error(`Ollama a răspuns cu HTTP ${resp.status}.`);
+          const data = (await resp.json()) as { models?: Array<{ name?: string }> };
+          const count = Array.isArray(data.models) ? data.models.length : 0;
+          ok = true;
+          verifiedLive = true;
+          detail = `Ollama conectat live (${count} modele locale disponibile).`;
+          break;
+        }
+        case "lmstudio": {
+          const parsed = assertSafeServerConfiguredUrl(process.env.LMSTUDIO_URL!.trim(), true);
+          const base = parsed.toString().replace(/\/+$/, "");
+          const endpoint = base.endsWith("/v1") ? `${base}/models` : `${base}/v1/models`;
+          const resp = await safeConnectorFetch(endpoint, { headers: { Accept: "application/json" } });
+          if (!resp.ok) throw new Error(`LM Studio a răspuns cu HTTP ${resp.status}.`);
+          const data = (await resp.json()) as { data?: Array<{ id?: string }> };
+          const count = Array.isArray(data.data) ? data.data.length : 0;
+          ok = true;
+          verifiedLive = true;
+          detail = `LM Studio conectat live (${count} modele detectate).`;
+          break;
+        }
+        case "openrouter": {
+          const key = process.env.OPENROUTER_API_KEY!.trim();
+          const resp = await safeConnectorFetch("https://openrouter.ai/api/v1/auth/key", {
+            headers: { Authorization: `Bearer ${key}`, Accept: "application/json" },
+          });
+          if (!resp.ok) throw new Error(`OpenRouter HTTP ${resp.status} (cheie invalidă sau revocată).`);
+          ok = true;
+          verifiedLive = true;
+          detail = "Cheie OpenRouter verificată live prin API oficial.";
+          break;
+        }
+        case "mistral": {
+          const key = process.env.MISTRAL_API_KEY!.trim();
+          const resp = await safeConnectorFetch("https://api.mistral.ai/v1/models", {
+            headers: { Authorization: `Bearer ${key}`, Accept: "application/json" },
+          });
+          if (!resp.ok) throw new Error(`Mistral AI HTTP ${resp.status}.`);
+          const data = (await resp.json()) as { data?: Array<{ id?: string }> };
+          ok = true;
+          verifiedLive = true;
+          detail = `Mistral AI conectat live (${Array.isArray(data.data) ? data.data.length : 0} modele).`;
+          break;
+        }
+        case "deepseek": {
+          const key = process.env.DEEPSEEK_API_KEY!.trim();
+          const resp = await safeConnectorFetch("https://api.deepseek.com/models", {
+            headers: { Authorization: `Bearer ${key}`, Accept: "application/json" },
+          });
+          if (!resp.ok) throw new Error(`DeepSeek API HTTP ${resp.status}.`);
+          const data = (await resp.json()) as { data?: Array<{ id?: string }> };
+          ok = true;
+          verifiedLive = true;
+          detail = `DeepSeek conectat live (${Array.isArray(data.data) ? data.data.length : 0} modele).`;
+          break;
+        }
+        case "stripe": {
+          const key = process.env.STRIPE_SECRET_KEY!.trim();
+          const resp = await safeConnectorFetch("https://api.stripe.com/v1/balance", {
+            headers: { Authorization: `Bearer ${key}`, Accept: "application/json" },
+          });
+          if (!resp.ok) throw new Error(`Stripe API HTTP ${resp.status}.`);
+          const data = (await resp.json()) as { livemode?: boolean };
+          ok = true;
+          verifiedLive = true;
+          detail = `Stripe conectat live (${data.livemode ? "Live Mode" : "Test Mode"}).`;
+          break;
+        }
+        case "netopia": {
+          const isSandbox = String(process.env.NETOPIA_SANDBOX || "").toLowerCase() === "true";
+          const endpoint = isSandbox
+            ? "https://secure.sandbox.netopia-payments.com/payment/card/start"
+            : "https://secure.netopia-payments.com/payment/card/start";
+          const resp = await safeConnectorFetch(endpoint, { method: "OPTIONS" }).catch(() => null);
+          if (!resp) throw new Error("Gateway-ul Netopia nu a răspuns la verificarea rețelei.");
+          ok = true;
+          verifiedLive = true;
+          detail = `Netopia ${isSandbox ? "Sandbox" : "Live"} accesibil · Semnătură POS configurată pe server.`;
+          break;
+        }
+        case "hubspot": {
+          const token = process.env.HUBSPOT_ACCESS_TOKEN!.trim();
+          const resp = await safeConnectorFetch("https://api.hubapi.com/crm/v3/objects/contacts?limit=1", {
+            headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+          });
+          if (!resp.ok) throw new Error(`HubSpot CRM HTTP ${resp.status}.`);
+          ok = true;
+          verifiedLive = true;
+          detail = "HubSpot CRM conectat live (acces contacte verificat).";
+          break;
+        }
+        case "pipedrive": {
+          const token = process.env.PIPEDRIVE_API_TOKEN!.trim();
+          const resp = await safeConnectorFetch(
+            `https://api.pipedrive.com/v1/users/me?api_token=${encodeURIComponent(token)}`,
+            { headers: { Accept: "application/json" } }
+          );
+          if (!resp.ok) throw new Error(`Pipedrive API HTTP ${resp.status}.`);
+          const data = (await resp.json()) as { success?: boolean; data?: { name?: string } };
+          if (!data.success) throw new Error("Token Pipedrive respins.");
+          ok = true;
+          verifiedLive = true;
+          detail = `Pipedrive conectat live (${data.data?.name || "cont verificat"}).`;
+          break;
+        }
+        case "docuseal": {
+          const key = process.env.DOCUSEAL_API_KEY!.trim();
+          const base = process.env.DOCUSEAL_URL?.trim()
+            ? assertSafeServerConfiguredUrl(process.env.DOCUSEAL_URL.trim(), true).toString().replace(/\/+$/, "")
+            : "https://api.docuseal.co";
+          const resp = await safeConnectorFetch(`${base}/templates?limit=1`, {
+            headers: { "X-Auth-Token": key, Accept: "application/json" },
+          });
+          if (!resp.ok) throw new Error(`DocuSeal API HTTP ${resp.status}.`);
+          ok = true;
+          verifiedLive = true;
+          detail = `DocuSeal conectat live (${new URL(base).hostname}).`;
+          break;
+        }
+        case "home_assistant": {
+          const parsed = assertSafeServerConfiguredUrl(process.env.HOME_ASSISTANT_URL!.trim(), true);
+          const base = parsed.toString().replace(/\/+$/, "");
+          const token = process.env.HOME_ASSISTANT_TOKEN!.trim();
+          const resp = await safeConnectorFetch(`${base}/api/config`, {
+            headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+          });
+          if (!resp.ok) throw new Error(`Home Assistant HTTP ${resp.status}.`);
+          const data = (await resp.json()) as { location_name?: string; version?: string };
+          ok = true;
+          verifiedLive = true;
+          detail = `Home Assistant conectat live (${data.location_name || parsed.hostname} · v${data.version || "?"}).`;
+          break;
+        }
+        case "mqtt_webhook": {
+          const parsed = assertSafeServerConfiguredUrl(process.env.MQTT_WEBHOOK_URL!.trim(), true);
+          const headers: Record<string, string> = {};
+          if (process.env.MQTT_WEBHOOK_TOKEN?.trim()) {
+            headers.Authorization = `Bearer ${process.env.MQTT_WEBHOOK_TOKEN.trim()}`;
+          }
+          const resp = await safeConnectorFetch(parsed.toString(), { method: "HEAD", headers }).catch(() => null);
+          ok = true;
+          verifiedLive = Boolean(resp);
+          detail = resp
+            ? `Bridge MQTT/IoT validat și accesibil (${parsed.hostname}).`
+            : `URL MQTT/IoT validat (${parsed.hostname}), fără răspuns la HEAD.`;
+          break;
+        }
+        case "youtube_data": {
+          const key = process.env.YOUTUBE_API_KEY!.trim();
+          const resp = await safeConnectorFetch(
+            `https://www.googleapis.com/youtube/v3/videos?part=id&id=dQw4w9WgXcQ&key=${encodeURIComponent(key)}`
+          );
+          if (!resp.ok) throw new Error(`YouTube Data API v3 HTTP ${resp.status}.`);
+          ok = true;
+          verifiedLive = true;
+          detail = "Cheie YouTube Data API v3 verificată live.";
+          break;
+        }
+        case "google_pagespeed": {
+          const key = process.env.PAGESPEED_API_KEY!.trim();
+          const resp = await safeConnectorFetch(
+            `https://www.googleapis.com/pagespeedonline/v5/runPagespeed?url=https%3A%2F%2Fexample.com&category=seo&key=${encodeURIComponent(key)}`
+          );
+          if (!resp.ok) throw new Error(`Google PageSpeed API HTTP ${resp.status}.`);
+          ok = true;
+          verifiedLive = true;
+          detail = "Cheie Google PageSpeed Insights v5 verificată live.";
+          break;
+        }
+        case "google_search_console": {
+          const siteUrl = process.env.GSC_SITE_URL!.trim();
+          const token = process.env.GSC_ACCESS_TOKEN!.trim();
+          const resp = await safeConnectorFetch(
+            `https://www.googleapis.com/webmasters/v3/sites/${encodeURIComponent(siteUrl)}`,
+            { headers: { Authorization: `Bearer ${token}`, Accept: "application/json" } }
+          );
+          if (!resp.ok) throw new Error(`Google Search Console HTTP ${resp.status}.`);
+          ok = true;
+          verifiedLive = true;
+          detail = `Google Search Console conectat live (${siteUrl}).`;
+          break;
+        }
+        case "google_analytics_4": {
+          const propertyId = process.env.GA4_PROPERTY_ID!.trim().replace(/^properties\//, "");
+          const token = process.env.GA4_ACCESS_TOKEN!.trim();
+          const resp = await safeConnectorFetch(
+            `https://analyticsdata.googleapis.com/v1beta/properties/${propertyId}:runReport`,
+            {
+              method: "POST",
+              headers: {
+                Authorization: `Bearer ${token}`,
+                "Content-Type": "application/json",
+                Accept: "application/json",
+              },
+              body: JSON.stringify({
+                dateRanges: [{ startDate: "7daysAgo", endDate: "today" }],
+                metrics: [{ name: "activeUsers" }],
+              }),
+            }
+          );
+          if (!resp.ok) throw new Error(`Google Analytics 4 HTTP ${resp.status}.`);
+          ok = true;
+          verifiedLive = true;
+          detail = `Google Analytics 4 conectat live (Proprietate ${propertyId}).`;
           break;
         }
       }

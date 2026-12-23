@@ -23,6 +23,10 @@ export type FlowActionType =
   | "public_api_portal_just"
   | "public_api_vies_vat"
   | "public_api_news_ro"
+  | "wcag_site_audit"
+  | "web_vitals_audit"
+  | "ted_eu_tenders"
+  | "google_grounded_research"
   | "condition_filter"
   | "workspace_create_note"
   | "workspace_create_task"
@@ -77,7 +81,7 @@ export interface AutomationFlowRunLog {
 export interface FlowActionCatalogItem {
   action: FlowActionType;
   label: string;
-  category: "Date Publice (0 chei)" | "Logică" | "Knowledge Workspace" | "Conectori & Notificări";
+  category: "Date Publice (0 chei)" | "Audit & Cercetare (0 €)" | "Logică" | "Knowledge Workspace" | "Conectori & Notificări";
   requiresExternalKey: boolean;
   description: string;
   defaultParams: Record<string, string>;
@@ -123,6 +127,38 @@ export const FLOW_ACTION_CATALOG: readonly FlowActionCatalogItem[] = [
     requiresExternalKey: false,
     description: "Preia cele mai recente 5 titluri de pe Profit.ro sau Hacker News.",
     defaultParams: { source: "profit_ro", limit: "5" },
+  },
+  {
+    action: "ted_eu_tenders",
+    label: "Licitații Europene TED (EU / RO)",
+    category: "Audit & Cercetare (0 €)",
+    requiresExternalKey: false,
+    description: "Caută licitații oficiale TED Europa după cuvânt-cheie și cod de țară (0 chei).",
+    defaultParams: { keyword: "accessibility", countryCode: "ROU", limit: "5" },
+  },
+  {
+    action: "wcag_site_audit",
+    label: "Audit Accesibilitate WCAG 2.2 AA",
+    category: "Audit & Cercetare (0 €)",
+    requiresExternalKey: false,
+    description: "Rulează un audit live AccessPower WCAG 2.2 AA & EN 301 549 pe un URL public HTTPS.",
+    defaultParams: { url: "https://example.com" },
+  },
+  {
+    action: "web_vitals_audit",
+    label: "Audit Core Web Vitals & SEO",
+    category: "Audit & Cercetare (0 €)",
+    requiresExternalKey: false,
+    description: "Măsoară live performanța, accesibilitatea și SEO printr-un audit PageSpeed / telemetrie live.",
+    defaultParams: { url: "https://example.com", strategy: "mobile" },
+  },
+  {
+    action: "google_grounded_research",
+    label: "Cercetare Google cu Surse (0 €)",
+    category: "Audit & Cercetare (0 €)",
+    requiresExternalKey: false,
+    description: "Generează un rezumat concis ancorat în surse publice verificate prin Gemini free-tier.",
+    defaultParams: { query: "Noutăți accesibilitate digitală România și UE" },
   },
   {
     action: "condition_filter",
