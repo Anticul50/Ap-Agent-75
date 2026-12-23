@@ -26,7 +26,7 @@ import { apAutomationFlowsEngine } from "../ap-automation-flows/ap-automation-en
 import { apEfacturaVault } from "../ap-efactura-intelligence/efactura-vault.server";
 import { pkwFile } from "../ap-knowledge-workspace/pkw-file.server";
 import { tendersStatus } from "../../lib/tenders.server";
-import { FREE_TIER_MODELS, isGeminiConfigured } from "./gemini-clients.server";
+import { EXPANSION_MODELS, isGeminiConfigured } from "./gemini-clients.server";
 
 export interface SelfAuthState {
   authorized: boolean;
@@ -46,8 +46,10 @@ export interface SelfDiagnosticsSnapshot {
   checkedAt: string;
   voiceLive: { model: string; active: boolean; status: string };
   writtenChat: { primary: string; fallback: string; groqActive: boolean; geminiActive: boolean; status: string };
+  /** Modelul pentru imagini și documente scanate. */
+  documents: string;
   extensions: {
-    textAndResearchModel: string;
+    youtubeModel: string;
     ttsModel: string;
     transcribeModel: string;
     active: boolean;
@@ -177,9 +179,19 @@ export function buildSelfDiagnosticsSnapshot(liveProviders?: LiveProviderInfo[])
   const geminiEnvActive = isGeminiConfigured();
   const groqProvider = providers.find((p) => p.id === "groq");
   const geminiProvider = providers.find((p) => p.id === "gemini");
+  const lunaActive = Boolean(providers.find((p) => p.id === "openai")?.configured);
 
   const groqActive = Boolean(groqProvider?.configured);
   const geminiActive = Boolean(geminiProvider?.configured ?? geminiEnvActive);
+
+  // Ordinea reală din router: Groq, GPT-6 Luna, Gemini Flash-Lite, apoi modul fără AI.
+  const FLASH = "Gemini Flash-Lite (gemini-3.5-flash-lite)";
+  const chain = [
+    groqActive && (groqProvider?.label || "Groq"),
+    lunaActive && "GPT-6 Luna (OpenAI)",
+    geminiActive && FLASH,
+    "Mod local degradat (fără model AI)",
+  ].filter((x): x is string => Boolean(x));
 
   const dStatus = durableStatus();
   const storageLabel =
@@ -212,27 +224,17 @@ export function buildSelfDiagnosticsSnapshot(liveProviders?: LiveProviderInfo[])
       status: geminiEnvActive ? "Activ pe server" : "Inactiv (lipsește cheia serverului)",
     },
     writtenChat: {
-      primary: groqActive
-        ? groqProvider?.label || "Groq"
-        : geminiActive
-          ? "Gemini Flash-Lite (gemini-3.5-flash-lite)"
-          : "Mod local degradat (fără model AI)",
-      fallback:
-        groqActive && geminiActive
-          ? "Gemini Flash-Lite (gemini-3.5-flash-lite), apoi Mod local degradat"
-          : "Mod local degradat (fără model AI)",
+      primary: chain[0]!,
+      fallback: chain.slice(1).join(", apoi ") || "niciuna",
       groqActive,
       geminiActive,
-      status: groqActive
-        ? "Activ pe Groq cu rezervă Gemini Flash-Lite"
-        : geminiActive
-          ? "Activ pe Gemini Flash-Lite (Groq nu este configurat pe server)"
-          : "Mod local degradat (niciun model online activ)",
+      status: chain.length > 1 ? `Activ pe ${chain[0]}` : "Niciun model online activ",
     },
+    documents: lunaActive ? "GPT-6 Luna" : geminiActive ? FLASH : "indisponibil (nicio cheie pe server)",
     extensions: {
-      textAndResearchModel: FREE_TIER_MODELS.TEXT_AND_GROUNDING,
-      ttsModel: FREE_TIER_MODELS.AUDIO_TTS,
-      transcribeModel: FREE_TIER_MODELS.AUDIO_TRANSCRIBE,
+      youtubeModel: EXPANSION_MODELS.YOUTUBE,
+      ttsModel: EXPANSION_MODELS.AUDIO_TTS,
+      transcribeModel: EXPANSION_MODELS.AUDIO_TRANSCRIBE,
       active: geminiEnvActive,
     },
     storage: {
@@ -280,8 +282,9 @@ export function formatSelfDiagnosticsText(snap: SelfDiagnosticsSnapshot): {
     `• Conversația scrisă (chat și sarcini lungi): ${snap.writtenChat.primary}`,
     `  Status: ${snap.writtenChat.status}`,
     `  Rezervă automată: ${snap.writtenChat.fallback}`,
+    `• Imagini și documente scanate: ${snap.documents}`,
     `• Conversația vocală live: ${snap.voiceLive.model} — ${snap.voiceLive.status}`,
-    `• Extensii (cercetare, comenzi, audio): text ${snap.extensions.textAndResearchModel}, citire audio ${snap.extensions.ttsModel}, transcriere ${snap.extensions.transcribeModel}`,
+    `• Extensii: cercetarea și comenzile merg pe același model ca scrisul; YouTube ${snap.extensions.youtubeModel}, citire audio ${snap.extensions.ttsModel}, transcriere ${snap.extensions.transcribeModel}`,
     `• Stocarea datelor serverului: ${snap.storage.label}`,
     `• Knowledge Workspace: ${snap.workspace.docCount} documente, ${snap.workspace.taskCount} sarcini`,
     `• Fluxuri automate: ${snap.automation.enabledFlows} active din ${snap.automation.totalFlows} (${snap.automation.flowNames.join(", ") || "niciunul"})`,

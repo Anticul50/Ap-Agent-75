@@ -1,4 +1,5 @@
 import type {
+  LlmFile,
   LlmGenerateRequest,
   LlmGenerateResult,
   LlmProviderAdapter,
@@ -70,6 +71,9 @@ export class OpenAiCompatibleAdapter implements LlmProviderAdapter {
   private readonly getApiKey: () => string;
   private readonly getModel: () => string;
   private readonly getWeightsDir: () => string;
+  private readonly getPriced: () => boolean;
+  private readonly reasoningEffort?: string;
+  private readonly fileTypes?: RegExp;
 
   constructor(opts: {
     id: ProviderId;
@@ -80,7 +84,15 @@ export class OpenAiCompatibleAdapter implements LlmProviderAdapter {
     apiKey?: string | (() => string);
     model: string | (() => string);
     modelWeightsDir?: string | (() => string);
+    /** Costul real se ia din pricing.config, după numele modelului. */
+    pricedByModel?: boolean | (() => boolean);
+    /** Modelele care gândesc (GPT-6) refuză `max_tokens` și `temperature`. */
+    reasoningEffort?: "low" | "medium";
+    fileTypes?: RegExp;
   }) {
+    this.getPriced = typeof opts.pricedByModel === "function" ? opts.pricedByModel : () => Boolean(opts.pricedByModel);
+    this.reasoningEffort = opts.reasoningEffort;
+    this.fileTypes = opts.fileTypes;
     this.id = opts.id;
     this.label = opts.label;
     this.isLocal = opts.isLocal;
@@ -95,6 +107,14 @@ export class OpenAiCompatibleAdapter implements LlmProviderAdapter {
       typeof opts.modelWeightsDir === "function"
         ? opts.modelWeightsDir
         : () => (opts.modelWeightsDir as string | undefined) || "";
+  }
+
+  public get pricedByModel(): boolean {
+    return this.getPriced();
+  }
+
+  public acceptsFile(mimeType: string): boolean {
+    return Boolean(this.fileTypes?.test(mimeType));
   }
 
   public isConfigured(): boolean {
@@ -130,18 +150,25 @@ export class OpenAiCompatibleAdapter implements LlmProviderAdapter {
       headers.Authorization = `Bearer ${key}`;
     }
 
+    const lastUser = req.messages.map((m) => m.role).lastIndexOf("user");
     const payloadMessages = [
       ...(req.systemInstruction
         ? [{ role: "system" as const, content: req.systemInstruction }]
         : []),
-      ...req.messages,
+      ...req.messages.map((m, i) =>
+        i === lastUser && req.files?.length
+          ? { role: m.role, content: [...req.files.map(openAiFilePart), { type: "text", text: m.content }] }
+          : m
+      ),
     ];
 
     const body: Record<string, unknown> = {
       model,
       messages: payloadMessages,
-      temperature: req.temperature ?? 0.35,
-      max_tokens: req.maxTokens ?? 1400,
+      ...(this.reasoningEffort
+        ? // Gândirea intră și ea în limită, de aceea rezerva în plus.
+          { reasoning_effort: this.reasoningEffort, max_completion_tokens: (req.maxTokens ?? 1400) + 2000 }
+        : { temperature: req.temperature ?? 0.35, max_tokens: req.maxTokens ?? 1400 }),
     };
 
     if (req.onText) {
@@ -191,6 +218,13 @@ export class OpenAiCompatibleAdapter implements LlmProviderAdapter {
           : undefined,
     };
   }
+}
+
+function openAiFilePart(f: LlmFile) {
+  const url = `data:${f.mimeType};base64,${f.data}`;
+  return f.mimeType.startsWith("image/")
+    ? { type: "image_url", image_url: { url } }
+    : { type: "file", file: { filename: f.name, file_data: url } };
 }
 
 /** Adună un flux compatibil OpenAI în aceeași formă ca răspunsul obișnuit. */
@@ -285,12 +319,16 @@ export class HybridModelRouter {
   private readonly adapters: LlmProviderAdapter[];
   private readonly circuits: CircuitRegistry;
   private readonly budget: CostBudgetGuard;
+  private readonly onSpend?: () => void;
 
   constructor(options?: {
     adapters?: LlmProviderAdapter[];
     circuits?: CircuitRegistry;
     budget?: CostBudgetGuard;
+    /** După fiecare cost înregistrat (de ex. salvarea evidenței). */
+    onSpend?: () => void;
   }) {
+    this.onSpend = options?.onSpend;
     this.circuits = options?.circuits ?? defaultCircuitRegistry;
     this.budget = options?.budget ?? defaultBudgetGuard;
     this.adapters = options?.adapters ?? [new LocalDeterministicAdapter()];
@@ -323,7 +361,9 @@ export class HybridModelRouter {
   }
 
   private orderCandidates(req: LlmGenerateRequest): LlmProviderAdapter[] {
-    const configured = this.adapters.filter((a) => a.isConfigured());
+    const configured = this.adapters.filter(
+      (a) => a.isConfigured() && (a.id === "local-deterministic" || (req.files ?? []).every((f) => a.acceptsFile?.(f.mimeType)))
+    );
     if (req.offlineOnly) {
       return configured.filter((a) => a.isLocal);
     }
@@ -403,10 +443,11 @@ export class HybridModelRouter {
         const spent = this.budget.recordUsage({
           tokensIn,
           tokensOut,
-          costPer1MTokensEur: adapter.costPer1MTokensEur,
+          ...(adapter.pricedByModel ? { model: outcome.value.model } : { costPer1MTokensEur: adapter.costPer1MTokensEur }),
           taskId: req.taskId,
           agentId: req.agentId,
         });
+        if (spent > 0) this.onSpend?.();
 
         return {
           text: outcome.value.text,
@@ -446,6 +487,9 @@ export class HybridModelRouter {
   }
 }
 
+/** Singurul model OpenAI aprobat: imagini, PDF-uri scanate și rezerva chatului. */
+export const OPENAI_MODEL = "gpt-6-luna";
+
 export function createDefaultEnvProviders(): LlmProviderAdapter[] {
   const list: LlmProviderAdapter[] = [];
 
@@ -467,13 +511,16 @@ export function createDefaultEnvProviders(): LlmProviderAdapter[] {
   if (typeof process !== "undefined" && process.env?.OPENAI_API_KEY) {
     list.push(
       new OpenAiCompatibleAdapter({
-        id: "openai-compatible",
-        label: "OpenAI-Compatible API",
+        id: "openai",
+        label: "GPT-6 Luna",
         isLocal: false,
-        costPer1MTokensEur: 2.0,
-        baseUrl: () => process.env.OPENAI_BASE_URL || "https://api.openai.com",
+        costPer1MTokensEur: 0.2,
+        pricedByModel: true,
+        reasoningEffort: "low",
+        fileTypes: /^(image\/(png|jpe?g|webp|gif)|application\/pdf)$/,
+        baseUrl: "https://api.openai.com",
         apiKey: () => process.env.OPENAI_API_KEY || "",
-        model: () => process.env.OPENAI_MODEL || "gpt-4o-mini",
+        model: OPENAI_MODEL,
       })
     );
   }

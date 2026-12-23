@@ -6,7 +6,8 @@
  */
 
 import fs from "node:fs";
-import path from "node:path";
+import { assertAiBudget, trackAi } from "../../lib/ai.server";
+import { durableFile } from "../../lib/durable-data.server";
 import {
   apConnectorUniversal,
   assertSafeServerConfiguredUrl,
@@ -18,8 +19,7 @@ import type {
   IndependentLlmRoutingPrefs,
 } from "./contracts";
 
-const DATA_DIR = path.resolve(process.cwd(), ".ap-agent-data");
-const PREFS_FILE = path.join(DATA_DIR, "independent-llm-prefs.json");
+const prefsFile = durableFile("independent-llm-prefs.json", {});
 
 const DEFAULT_PREFS: IndependentLlmRoutingPrefs = {
   preferredProvider: "auto_local_first",
@@ -67,8 +67,8 @@ const PROVIDER_META: Record<
 
 export function loadLlmRoutingPrefs(): IndependentLlmRoutingPrefs {
   try {
-    if (fs.existsSync(PREFS_FILE)) {
-      const parsed = JSON.parse(fs.readFileSync(PREFS_FILE, "utf8")) as Partial<IndependentLlmRoutingPrefs>;
+    if (fs.existsSync(prefsFile.path)) {
+      const parsed = JSON.parse(fs.readFileSync(prefsFile.path, "utf8")) as Partial<IndependentLlmRoutingPrefs>;
       return {
         preferredProvider: parsed.preferredProvider || DEFAULT_PREFS.preferredProvider,
         maxTokens: Math.min(Math.max(Number(parsed.maxTokens || 512), 64), 4096),
@@ -107,8 +107,7 @@ export function saveLlmRoutingPrefs(patch: Partial<IndependentLlmRoutingPrefs>):
   };
 
   try {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-    fs.writeFileSync(PREFS_FILE, JSON.stringify(next, null, 2), "utf8");
+    prefsFile.write(JSON.stringify(next, null, 2));
   } catch {
     // Non-fatal
   }
@@ -237,6 +236,7 @@ export async function runIndependentLlmChat(input: {
     headers.Authorization = `Bearer ${process.env.DEEPSEEK_API_KEY!.trim()}`;
   }
 
+  if (chosen !== "lmstudio") assertAiBudget(0.005, "independent-llm");
   const resp = await safeConnectorFetch(endpoint, {
     method: "POST",
     headers,
@@ -257,7 +257,12 @@ export async function runIndependentLlmChat(input: {
 
   const data = (await resp.json()) as {
     choices?: Array<{ message?: { content?: string } }>;
+    usage?: { prompt_tokens?: number; completion_tokens?: number };
   };
+  // Fără tarif cunoscut, apelul apare în evidență ca „cost necunoscut”.
+  if (chosen !== "lmstudio") {
+    trackAi(model, { tokensIn: data.usage?.prompt_tokens, tokensOut: data.usage?.completion_tokens }, "independent-llm");
+  }
   const reply = String(data.choices?.[0]?.message?.content || "").trim();
   return {
     provider: chosen,

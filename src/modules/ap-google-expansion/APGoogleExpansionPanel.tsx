@@ -524,11 +524,11 @@ export function APGoogleExpansionPanel() {
           <div className="flex items-center gap-2.5">
             <Sparkles className="w-5 h-5 text-amber-400 shrink-0" aria-hidden="true" />
             <h3 className="text-base font-bold text-white">
-              Suita Google Expansion (Integrările 2 – 6 · 0 € Free-Tier)
+              Suita Google Expansion (Integrările 2 – 6)
             </h3>
           </div>
           <span className="text-xs font-medium text-emerald-300 tabular-nums">
-            Cost implicit: 0 EUR · AccessPower WCAG 2.2 AA
+            Costul AI intră în plafonul tău · AccessPower WCAG 2.2 AA
           </span>
         </div>
         <p className="text-xs text-purple-200/80">
@@ -595,7 +595,7 @@ export function APGoogleExpansionPanel() {
                   : "bg-[#181330] border-purple-900/60 text-purple-200"
               }`}
             >
-              Căutare Google Live (cu surse)
+              Căutare pe internet (cu surse)
             </button>
             <button
               type="button"
@@ -606,7 +606,7 @@ export function APGoogleExpansionPanel() {
                   : "bg-[#181330] border-purple-900/60 text-purple-200"
               }`}
             >
-              Analiză Multi-URL (URL Context)
+              Analiză de pagini web
             </button>
           </div>
 
@@ -861,6 +861,7 @@ export function APGoogleExpansionPanel() {
                 </div>
               </div>
 
+              <p className="text-xs text-purple-300">{ytResult.coverage}</p>
               <p className="text-sm text-purple-50 leading-relaxed">{ytResult.summary}</p>
 
               {ytResult.keyTakeaways.length > 0 && (

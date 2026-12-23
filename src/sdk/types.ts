@@ -3,7 +3,7 @@ import type { AgentScope, MemoryEdge, MemoryItem, MemoryType } from "../lib/agen
 export type ProviderId =
   | "local-deterministic"
   | "local-llm"
-  | "openai-compatible"
+  | "openai"
   | "gemini";
 
 export type EpistemicStatus = "fact" | "hypothesis" | "opinion" | "inference";
@@ -13,8 +13,17 @@ export interface LlmMessage {
   content: string;
 }
 
+/** Imagine sau PDF, în base64. Cererea merge doar la modelele care îl pot citi. */
+export interface LlmFile {
+  name: string;
+  mimeType: string;
+  data: string;
+}
+
 export interface LlmGenerateRequest {
   messages: LlmMessage[];
+  /** Fișierele însoțesc ultimul mesaj al utilizatorului. */
+  files?: LlmFile[];
   systemInstruction?: string;
   temperature?: number;
   maxTokens?: number;
@@ -51,7 +60,11 @@ export interface LlmProviderAdapter {
   readonly id: ProviderId;
   readonly label: string;
   readonly isLocal: boolean;
+  /** Estimarea dinaintea apelului; costul real vine din tariful modelului când `pricedByModel` e adevărat. */
   readonly costPer1MTokensEur: number;
+  readonly pricedByModel?: boolean;
+  /** Tipurile de fișiere citite. Lipsă = doar text. */
+  acceptsFile?(mimeType: string): boolean;
   isConfigured(): boolean;
   generate(req: LlmGenerateRequest): Promise<{
     text: string;

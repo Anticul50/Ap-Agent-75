@@ -1,14 +1,12 @@
 /**
- * ITEM #4: Google Studio Multimodal Accesibil (100% Free-Tier / 0-EUR Compliant)
- *
- * Uses strictly free-tier Gemini models via `@google/genai` Interactions API:
- * 1. Accessible TTS (`gemini-3.8-flash-lite-tts`, `audioAi` on `v1beta`, `response_format: { type: "audio" }`)
- *    Returns native WAV bytes (`audio/wav`, 24kHz mono 16-bit) directly from `interaction.output_audio.data`.
- * 2. Audio Transcription (`gemini-3.5-transcribe`, `audioAi` on `v1beta`)
- * 3. Multimodal Image -> WCAG 2.2 Alt-Text & Extended Description (`gemini-helium`)
- * 4. Accessible Visual Presentation Card (`gemini-helium` JSON -> deterministic, XML-escaped, WCAG AA SVG with <title> & <desc>)
+ * Studio Multimodal Accesibil:
+ * 1. Citire audio (`gemini-3.8-flash-lite-tts`), WAV 24 kHz mono.
+ * 2. Transcriere (`gemini-3.5-transcribe`).
+ * 3. Text alternativ WCAG 2.2 pentru imagini, prin router (GPT-6 Luna, apoi Gemini Flash-Lite).
+ * 4. Card vizual accesibil: textul prin router, SVG-ul desenat aici, cu <title> și <desc>.
  */
 
+import { askAi, assertAiBudget, parseJsonReply, trackAi } from "../../lib/ai.server";
 import type {
   AccessibleTtsResult,
   AccessibleVisualCardResult,
@@ -17,9 +15,9 @@ import type {
 } from "./contracts";
 import {
   extractTextFromInteraction,
-  FREE_TIER_MODELS,
+  EXPANSION_MODELS,
   getGeminiAudioClient,
-  getGeminiClient,
+  interactionUsage,
 } from "./gemini-clients.server";
 
 const ALLOWED_VOICES = new Set([
@@ -75,12 +73,14 @@ export async function generateAccessibleTts(input: {
   const style = (input.style || "").trim().slice(0, 120);
 
   const audioAi = getGeminiAudioClient();
+  // Vocea: circa 14 caractere pe secundă, 25 de tokeni audio pe secundă, 12 $ la milion.
+  assertAiBudget((text.length / 14) * 25 * 12e-6, "studio-tts");
   const promptText = style
     ? `Citește clar, articulat și accesibil, în stil ${style}: ${text}`
     : text;
 
   const interaction = await audioAi.interactions.create({
-    model: FREE_TIER_MODELS.AUDIO_TTS,
+    model: EXPANSION_MODELS.AUDIO_TTS,
     input: [{ type: "text", text: promptText }],
     response_format: { type: "audio" },
     generation_config: {
@@ -99,12 +99,13 @@ export async function generateAccessibleTts(input: {
   }
 
   const byteLength = Buffer.from(audioData, "base64").byteLength;
+  trackAi(EXPANSION_MODELS.AUDIO_TTS, { tokensIn: Math.ceil(promptText.length / 4), audioOutSeconds: byteLength / 48000 }, "studio-tts");
   return {
     audioBase64: audioData,
     mimeType: "audio/wav",
     voice,
     language,
-    model: FREE_TIER_MODELS.AUDIO_TTS,
+    model: EXPANSION_MODELS.AUDIO_TTS,
     byteLength,
     generatedAt: new Date().toISOString(),
   };
@@ -129,10 +130,11 @@ export async function transcribeAudioClip(input: {
   }
 
   const languageHint = (input.languageHint || "ro-RO").trim().slice(0, 20);
+  assertAiBudget(0.02, "studio-transcribe");
   const audioAi = getGeminiAudioClient();
 
   const interaction = await audioAi.interactions.create({
-    model: FREE_TIER_MODELS.AUDIO_TRANSCRIBE,
+    model: EXPANSION_MODELS.AUDIO_TRANSCRIBE,
     input: [
       {
         type: "text",
@@ -148,6 +150,9 @@ export async function transcribeAudioClip(input: {
   } as any);
 
   const transcript = extractTextFromInteraction(interaction);
+  // Tokenii de intrare sunt sunet: 25 pe secundă.
+  const { tokensIn, tokensOut } = interactionUsage(interaction);
+  trackAi(EXPANSION_MODELS.AUDIO_TRANSCRIBE, { audioInSeconds: tokensIn / 25, tokensOut }, "studio-transcribe");
   if (!transcript) {
     throw new Error("Nu am detectat vorbire inteligibilă în fișierul audio.");
   }
@@ -155,7 +160,7 @@ export async function transcribeAudioClip(input: {
   return {
     transcript,
     languageHint,
-    model: FREE_TIER_MODELS.AUDIO_TRANSCRIBE,
+    model: EXPANSION_MODELS.AUDIO_TRANSCRIBE,
     transcribedAt: new Date().toISOString(),
   };
 }
@@ -179,25 +184,11 @@ export async function analyzeImageForAltText(input: {
   }
 
   const contextHint = (input.contextHint || "").trim().slice(0, 240);
-  const ai = getGeminiClient();
-
-  const schema = {
-    type: "object",
-    properties: {
-      shortAlt: { type: "string" },
-      extendedDescription: { type: "string" },
-      detectedText: { type: "string" },
-      accessibilityTips: { type: "array", items: { type: "string" } },
-    },
-    required: ["shortAlt", "extendedDescription", "detectedText", "accessibilityTips"],
-  };
-
-  const interaction = await ai.interactions.create({
-    model: FREE_TIER_MODELS.TEXT_AND_GROUNDING,
-    input: [
+  const out = await askAi({
+    messages: [
       {
-        type: "text",
-        text: [
+        role: "user",
+        content: [
           `Ești specialist WCAG 2.2 AA în accesibilitate vizuală (limba română).`,
           `Analizează imaginea și generează:`,
           `1. shortAlt: text alternativ concis (max 140 caractere) potrivit pentru atributul HTML alt="...".`,
@@ -205,36 +196,23 @@ export async function analyzeImageForAltText(input: {
           `3. detectedText: eventualul text vizibil în imagine (OCR scurt, sau "Fără text vizibil").`,
           `4. accessibilityTips: 2-4 recomandări concrete despre contrast, lizibilitate sau grafică.`,
           contextHint ? `Context oferit de utilizator: ${contextHint}` : "",
+          `Răspunde DOAR cu un obiect JSON: {"shortAlt": "", "extendedDescription": "", "detectedText": "", "accessibilityTips": [""]}`,
         ]
           .filter(Boolean)
           .join("\n"),
       },
-      {
-        type: "image",
-        data: base64Image,
-        mime_type: mimeType,
-      },
     ],
-    response_format: {
-      type: "text",
-      mime_type: "application/json",
-      schema,
-    },
-    store: false,
-  } as any);
+    files: [{ name: "imagine", mimeType, data: base64Image }],
+    responseFormat: "json",
+    maxTokens: 1500,
+    timeoutMs: 45000,
+    taskId: "alt-text",
+  });
 
-  const rawText = extractTextFromInteraction(interaction);
-  let parsed: Partial<ImageAltTextResult> = {};
-  try {
-    parsed = JSON.parse(rawText);
-  } catch {
-    parsed = {
-      shortAlt: rawText.slice(0, 140),
-      extendedDescription: rawText,
-      detectedText: "",
-      accessibilityTips: [],
-    };
-  }
+  const parsed: Partial<ImageAltTextResult> = parseJsonReply<ImageAltTextResult>(out.text) || {
+    shortAlt: out.text.slice(0, 140),
+    extendedDescription: out.text,
+  };
 
   return {
     shortAlt: String(parsed.shortAlt || "Imagine analizată pentru accesibilitate.").slice(0, 180),
@@ -243,7 +221,7 @@ export async function analyzeImageForAltText(input: {
     accessibilityTips: Array.isArray(parsed.accessibilityTips)
       ? parsed.accessibilityTips.map((t) => String(t)).filter(Boolean).slice(0, 6)
       : [],
-    model: FREE_TIER_MODELS.TEXT_AND_GROUNDING,
+    model: out.model,
     analyzedAt: new Date().toISOString(),
   };
 }
@@ -321,55 +299,38 @@ export async function generateAccessibleVisualCard(input: {
     input.theme && input.theme in HIGH_CONTRAST_THEMES ? input.theme : "obsidian_gold";
   const palette = HIGH_CONTRAST_THEMES[themeKey];
 
-  const ai = getGeminiClient();
-  const schema = {
-    type: "object",
-    properties: {
-      title: { type: "string" },
-      subtitle: { type: "string" },
-      highlights: { type: "array", items: { type: "string" } },
-      altText: { type: "string" },
-      longDescription: { type: "string" },
-    },
-    required: ["title", "subtitle", "highlights", "altText", "longDescription"],
-  };
+  const out = await askAi({
+    messages: [
+      {
+        role: "user",
+        content: [
+          `Generează conținutul pentru un card vizual infografic accesibil WCAG 2.2 AA în limba română.`,
+          `Temă: ${topic}`,
+          `Public țintă: ${audience}`,
+          `Reguli: title (max 56 caractere), subtitle (max 95 caractere), highlights (exact 3-4 puncte concise, max 72 caractere fiecare), altText (descriere concisă WCAG max 140 caractere), longDescription (descriere completă pentru cititoare de ecran).`,
+          `Nu inventa cifre. Răspunde DOAR cu un obiect JSON: {"title": "", "subtitle": "", "highlights": [""], "altText": "", "longDescription": ""}`,
+        ].join("\n"),
+      },
+    ],
+    responseFormat: "json",
+    maxTokens: 1200,
+    timeoutMs: 45000,
+    taskId: "visual-card",
+  });
 
-  const interaction = await ai.interactions.create({
-    model: FREE_TIER_MODELS.TEXT_AND_GROUNDING,
-    input: [
-      `Generează conținutul pentru un card vizual infografic accesibil WCAG 2.2 AA în limba română.`,
-      `Temă: ${topic}`,
-      `Public țintă: ${audience}`,
-      `Reguli: title (max 56 caractere), subtitle (max 95 caractere), highlights (exact 3-4 puncte concise, max 72 caractere fiecare), altText (descriere concisă WCAG max 140 caractere), longDescription (descriere completă pentru cititoare de ecran).`,
-    ].join("\n"),
-    response_format: {
-      type: "text",
-      mime_type: "application/json",
-      schema,
-    },
-    store: false,
-  } as any);
-
-  const rawText = extractTextFromInteraction(interaction);
-  let parsed: {
+  const parsed: {
     title?: string;
     subtitle?: string;
     highlights?: string[];
     altText?: string;
     longDescription?: string;
-  } = {};
-
-  try {
-    parsed = JSON.parse(rawText);
-  } catch {
-    parsed = {
-      title: topic.slice(0, 56),
-      subtitle: `Rezumat accesibil pentru ${audience}`,
-      highlights: [topic.slice(0, 70)],
-      altText: `Card infografic accesibil despre ${topic.slice(0, 90)}.`,
-      longDescription: rawText || topic,
-    };
-  }
+  } = parseJsonReply(out.text) || {
+    title: topic.slice(0, 56),
+    subtitle: `Rezumat accesibil pentru ${audience}`,
+    highlights: [topic.slice(0, 70)],
+    altText: `Card infografic accesibil despre ${topic.slice(0, 90)}.`,
+    longDescription: out.text || topic,
+  };
 
   const title = String(parsed.title || topic).trim().slice(0, 72);
   const subtitle = String(parsed.subtitle || audience).trim().slice(0, 120);
@@ -424,7 +385,7 @@ export async function generateAccessibleVisualCard(input: {
     longDescription,
     palette: { ...palette },
     svgMarkup,
-    model: FREE_TIER_MODELS.TEXT_AND_GROUNDING,
+    model: out.model,
     generatedAt: new Date().toISOString(),
   };
 }

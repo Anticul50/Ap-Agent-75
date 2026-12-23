@@ -1,5 +1,5 @@
 /**
- * AP GOOGLE EXPANSION (Items #2 – #6, 100% Free-Tier / 0-EUR Compliant)
+ * AP GOOGLE EXPANSION (Items #2 – #6)
  *
  * Shared TypeScript contracts across backend routers, MCP bridge, Firestore Business Archive,
  * and accessible frontend UI panels.
@@ -42,6 +42,8 @@ export interface YoutubeAnalysisResult {
   chapters: Array<{ label: string; detail: string }>;
   actionItems: string[];
   citations: GroundedSourceCitation[];
+  /** Cât din videoclip a fost urmărit. */
+  coverage: string;
   model: string;
   analyzedAt: string;
 }

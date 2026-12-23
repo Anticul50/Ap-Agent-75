@@ -8,6 +8,7 @@ import { PDFParse } from "pdf-parse";
 import sharp from "sharp";
 import { analyzeDocumentContent } from "../sdk/document-intelligence";
 import { guardUntrustedContent } from "../sdk/security-cost-guard";
+import type { LlmFile } from "../sdk/types";
 import { sanitizeForAi } from "./privacy-filter";
 
 export type MediaKind = "image" | "video" | "audio" | "document" | "archive" | "binary";
@@ -1067,6 +1068,30 @@ export async function ingestUploadedFile({
   return { record, publicMeta };
 }
 
+const ROUTER_FILE = /^(image\/(png|jpeg|webp|gif)|application\/pdf)$/;
+const TEXT_LIMIT = 22_000;
+
+/**
+ * Atașamentele pentru modelele din router (GPT-6 Luna): textul extras aici, plus imaginile și PDF-urile care trebuie văzute.
+ * Null dacă vreunul cere Gemini (video, audio, fișiere mari urcate la Google).
+ */
+export function attachmentsForRouter(records: ServerAttachmentRecord[]): { text: string; files: LlmFile[] } | null {
+  const files: LlmFile[] = [];
+  for (const rec of records) {
+    if (rec.geminiFileUri || rec.kind === "video" || rec.kind === "audio") return null;
+    const readable = rec.inlineBase64 && ROUTER_FILE.test(rec.inlineMimeType || "");
+    // Un PDF citit întreg pe server nu mai pleacă și ca fișier.
+    const textIsEnough = rec.kind === "document" && rec.extractedText && rec.extractedText.length <= TEXT_LIMIT && !rec.extractedText.startsWith("[PDF scanat");
+    if (readable && !textIsEnough) files.push({ name: rec.name, mimeType: rec.inlineMimeType!, data: rec.inlineBase64! });
+    else if (!rec.extractedText) return null;
+  }
+  const text = buildGeminiPartsForAttachments(records)
+    .map((p) => p.text)
+    .filter(Boolean)
+    .join("\n\n");
+  return { text, files };
+}
+
 export function buildGeminiPartsForAttachments(
   records: ServerAttachmentRecord[]
 ): Array<Record<string, any>> {
@@ -1098,7 +1123,7 @@ export function buildGeminiPartsForAttachments(
     if (rec.entities.laws.length) headerLines.push(`Legi/acte: ${rec.entities.laws.slice(0, 8).join(", ")}`);
 
     if (rec.extractedText) {
-      headerLines.push(`Conținut extras:\n${rec.extractedText.slice(0, 22_000)}`);
+      headerLines.push(`Conținut extras:\n${rec.extractedText.slice(0, TEXT_LIMIT)}`);
     }
 
     parts.push({ text: headerLines.join("\n") });

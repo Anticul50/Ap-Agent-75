@@ -11,6 +11,13 @@ export interface ModelPricing {
 
 export const USD_TO_EUR_RATE = 0.92;
 
+const textPrice = (input: number, output: number): ModelPricing => ({
+  inputTextUsdPer1M: input,
+  outputTextUsdPer1M: output,
+  inputAudioUsdPer1M: null,
+  outputAudioUsdPer1M: null,
+});
+
 export const MODEL_PRICING: Record<string, ModelPricing> = {
   // Verificat pe 23.12.2026 (intrarea: pagina modelului, deepmind.google; ieșirea: artificialanalysis.ai, după API-ul Google).
   "gemini-3.5-flash-lite": {
@@ -19,6 +26,17 @@ export const MODEL_PRICING: Record<string, ModelPricing> = {
     inputAudioUsdPer1M: 0.30,
     outputAudioUsdPer1M: null, // DE COMPLETAT
   },
+  // Verificat pe 23.12.2026: developers.openai.com/api/docs/pricing și console.groq.com/docs/models.
+  "gpt-6-luna": textPrice(0.10, 0.50),
+  "openai/gpt-oss-120b": textPrice(0.33, 0.71),
+  "openai/gpt-oss-20b": textPrice(0.17, 0.36),
+  "qwen/qwen3.8-27b": textPrice(0.80, 4.00),
+  // Folosit doar la YouTube; videoul intră la prețul de intrare. Verificat pe 23.12.2026 (artificialanalysis.ai).
+  "gemini-helium": textPrice(1.50, 7.50),
+  // Vocea: tarifele valabile de la 1 ianuarie 2027 (până atunci sunt la jumătate). aistudio.google.com/docs/models
+  "gemini-3.8-flash-lite-tts": { ...textPrice(1.00, 0), outputAudioUsdPer1M: 12.00 },
+  "gemini-3.8-flash-tts": { ...textPrice(1.00, 0), outputAudioUsdPer1M: 18.00 },
+  "gemini-3.5-transcribe": { ...textPrice(0, 12.00), inputAudioUsdPer1M: 2.00 },
   "gemini-4-live": {
     inputTextUsdPer1M: 0.75,
     outputTextUsdPer1M: 4.50,
@@ -70,7 +88,8 @@ export function calculateCostEur(
   audioInTokens = 0,
   audioOutTokens = 0
 ): { costEur: number | null; isUnknown: boolean } {
-  const pricing = MODEL_PRICING[model] || MODEL_PRICING["groq"] || {
+  // Furnizorii pot răspunde cu versiunea datată a modelului (ex. „gpt-6-luna-2026-09-22”).
+  const pricing = MODEL_PRICING[model] || MODEL_PRICING[model.replace(/-\d{4}-\d{2}-\d{2}$/, "")] || MODEL_PRICING["groq"] || {
     inputTextUsdPer1M: null,
     outputTextUsdPer1M: null,
     inputAudioUsdPer1M: null,

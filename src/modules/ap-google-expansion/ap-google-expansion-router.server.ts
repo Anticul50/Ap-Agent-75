@@ -2,13 +2,14 @@
  * AP GOOGLE EXPANSION (Items #2 – #6) — Unified Express Router + MCP JSON-RPC 2.0 Bridge
  *
  * Mounted at `/api/integrations/google-expansion` inside `ecosystem-integrations-router.ts`.
- * Strictly zero modifications to P0 Gemini Live files and 100% Free-Tier / 0-EUR compliant.
+ * Nu atinge Gemini Live. Costul fiecărui apel AI intră în AP Cost Guard.
  */
 
 import { Router } from "express";
+import { accessKeyConfigured } from "../../lib/access-guard.server";
 import { apConnectorUniversal } from "../../server/ap-connector-universal";
 import { saveNoteToKnowledgeWorkspace } from "../ap-open-ecosystem/workspace-bridge.server";
-import { FREE_TIER_MODELS, isGeminiConfigured } from "./gemini-clients.server";
+import { EXPANSION_MODELS, isGeminiConfigured } from "./gemini-clients.server";
 import { analyzeUrlsWithContext, runGroundedWebResearch } from "./google-research.server";
 import {
   analyzeYoutubeVideo,
@@ -52,19 +53,20 @@ export const apGoogleExpansionRouter = Router();
 apGoogleExpansionRouter.get("/status", (_req, res) => {
   return res.json({
     ok: true,
-    architecture: "AP Google Expansion (Items #2 – #6 · 0 EUR Free-Tier)",
+    architecture: "AP Google Expansion (Items #2 – #6)",
     geminiConfigured: isGeminiConfigured(),
-    models: FREE_TIER_MODELS,
+    models: EXPANSION_MODELS,
     costGuard: apConnectorUniversal.getCostGuardSummary(),
     pillars: {
       groundedResearch: {
         id: 2,
-        live: isGeminiConfigured(),
-        tools: ["google_search", "url_context"],
-        model: FREE_TIER_MODELS.TEXT_AND_GROUNDING,
+        live: true,
+        search: "căutarea serverului (Bing, Google News, Wikipedia)",
+        model: "routerul comun (Groq, GPT-6 Luna, Gemini Flash-Lite)",
       },
       youtubeIntelligence: {
         id: 3,
+        videoModel: EXPANSION_MODELS.YOUTUBE,
         zeroKeyOembedLive: true,
         zeroKeyRssLive: true,
         youtubeDataApi: apConnectorUniversal.getConnectorView("youtube_data"),
@@ -72,8 +74,8 @@ apGoogleExpansionRouter.get("/status", (_req, res) => {
       accessibleMediaStudio: {
         id: 4,
         live: isGeminiConfigured(),
-        ttsModel: FREE_TIER_MODELS.AUDIO_TTS,
-        transcribeModel: FREE_TIER_MODELS.AUDIO_TRANSCRIBE,
+        ttsModel: EXPANSION_MODELS.AUDIO_TTS,
+        transcribeModel: EXPANSION_MODELS.AUDIO_TRANSCRIBE,
         visualCardStandard: "WCAG 2.2 AA Accessible SVG (<title>/<desc>)",
       },
       webVitalsAndAnalytics: {
@@ -122,6 +124,15 @@ apGoogleExpansionRouter.get("/global-search", (req, res) => {
 });
 
 // ───────────────────── Encrypted Backup Export / Safe Merge Restore ─────────────────────
+
+// Copia conține toate datele serverului: fără cheia de acces ar putea-o descărca oricine știe adresa aplicației.
+apGoogleExpansionRouter.use("/backup", (_req, res, next) => {
+  if (accessKeyConfigured()) return next();
+  return res.status(403).json({
+    error:
+      "Backupul e oprit până pui o cheie de acces. În AI Studio, la Secrets, adaugă AP_ACCESS_KEY cu o parolă lungă, apoi scrie aceeași parolă în Aura, la Setări → Confidențialitate.",
+  });
+});
 
 apGoogleExpansionRouter.get("/backup/export", (_req, res) => {
   try {
@@ -385,7 +396,7 @@ apGoogleExpansionRouter.post("/save-workspace", (req, res) => {
 const GOOGLE_EXPANSION_MCP_TOOLS = [
   {
     name: "ap_google_grounded_research",
-    description: "Cercetare web live ancorată în Google Search cu surse verificabile (gemini-helium, 0 EUR).",
+    description: "Cercetare web live, cu surse verificabile.",
     inputSchema: {
       type: "object",
       properties: { query: { type: "string" }, depth: { type: "string" } },
@@ -394,7 +405,7 @@ const GOOGLE_EXPANSION_MCP_TOOLS = [
   },
   {
     name: "ap_google_url_context_analyze",
-    description: "Analizează conținutul a 1–4 adrese HTTPS publice prin Gemini URL Context.",
+    description: "Analizează conținutul a 1–4 adrese HTTPS publice.",
     inputSchema: {
       type: "object",
       properties: { urls: { type: "array", items: { type: "string" } }, question: { type: "string" } },
@@ -403,7 +414,7 @@ const GOOGLE_EXPANSION_MCP_TOOLS = [
   },
   {
     name: "ap_youtube_analyze_video",
-    description: "Extrage metadate oEmbed live și generează fișă structurată pentru un videoclip YouTube public.",
+    description: "Urmărește un videoclip YouTube public (primele 20 de minute) și face o fișă structurată.",
     inputSchema: {
       type: "object",
       properties: { url: { type: "string" }, focusQuestion: { type: "string" } },

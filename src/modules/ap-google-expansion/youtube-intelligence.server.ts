@@ -5,17 +5,13 @@
  * - Zero-key live metadata via official YouTube oEmbed API
  * - Zero-key public channel feed via YouTube Atom RSS (when channel ID is provided)
  * - Optional YouTube Data API v3 live search when `YOUTUBE_API_KEY` is configured on server
- * - Structured Romanian video briefing (summary, chapters, key takeaways, action items) via `gemini-helium`
+ * - Fișa videoclipului în română: Gemini Helium primește videoul însuși (imagine și sunet), nu doar titlul
  */
 
 import { apConnectorUniversal, safeConnectorFetch } from "../../server/ap-connector-universal";
 import type { YoutubeAnalysisResult, YoutubeSearchItem, YoutubeVideoMetadata } from "./contracts";
-import {
-  extractCitationsFromInteraction,
-  extractTextFromInteraction,
-  FREE_TIER_MODELS,
-  getGeminiClient,
-} from "./gemini-clients.server";
+import { assertAiBudget, parseJsonReply, trackAi } from "../../lib/ai.server";
+import { EXPANSION_MODELS, extractTextFromInteraction, getGeminiClient, interactionUsage } from "./gemini-clients.server";
 
 const VIDEO_ID_REGEX = /^[a-zA-Z0-9_-]{11}$/;
 
@@ -91,6 +87,21 @@ export async function fetchYoutubeOEmbedMetadata(rawUrlOrId: string): Promise<Yo
   };
 }
 
+/** Cât vede Helium dintr-un videoclip. Un cadru la 2 secunde, la rezoluție mică, plus sunetul: circa 65 de tokeni pe secundă. */
+const MAX_SECONDS = 20 * 60;
+const FPS = 0.5;
+const TOKENS_PER_SECOND = 66 * FPS + 32;
+
+/** Durata din pagina publică a videoclipului; 0 când YouTube nu o arată. */
+async function youtubeSeconds(url: string): Promise<number> {
+  try {
+    const resp = await safeConnectorFetch(url, { headers: { Accept: "text/html" } });
+    return resp.ok ? Number((await resp.text()).match(/"lengthSeconds":"(\d+)"/)?.[1] || 0) : 0;
+  } catch {
+    return 0;
+  }
+}
+
 export async function analyzeYoutubeVideo(input: {
   url: string;
   focusQuestion?: string;
@@ -120,67 +131,61 @@ export async function analyzeYoutubeVideo(input: {
     required: ["summary", "keyTakeaways", "chapters", "actionItems"],
   };
 
+  const length = await youtubeSeconds(metadata.url);
+  const seconds = length ? Math.min(length, MAX_SECONDS) : MAX_SECONDS;
+  const clipped = !length || length > MAX_SECONDS;
+  // 1,50 $ la milion la intrare; ieșirea, cu tot cu gândire, sub 4.000 de tokeni la 7,50 $ la milion.
+  assertAiBudget(seconds * TOKENS_PER_SECOND * 1.4e-6 + 0.028, `youtube:${metadata.videoId}`);
+
   const prompt = [
-    `Analizează videoclipul YouTube public de mai jos și oferă o fișă structurată în limba română.`,
+    `Urmărește videoclipul atașat (imagine și sunet) și fă o fișă structurată în limba română.`,
     `Titlu oficial: ${metadata.title}`,
     `Canal: ${metadata.authorName}`,
-    `Link oficial: ${metadata.url}`,
     focus ? `Întrebare specifică a utilizatorului: ${focus}` : "",
-    `Folosește Google Search pentru a verifica detalii publice reale despre acest videoclip/subiect, fără a inventa citate false. Dacă nu există transcriere publică completă, menționează onest că analiza se bazează pe metadatele și sursele publice disponibile.`,
+    `Scrie numai ce se vede sau se aude în videoclip. La „chapters”, pune în „label” minutul și tema, de exemplu „03:20 Prețuri”. „actionItems” rămâne listă goală dacă videoclipul nu îndeamnă la nimic concret.`,
   ]
     .filter(Boolean)
     .join("\n");
 
   let interaction: any;
   try {
-    interaction = await ai.interactions.create({
-      model: FREE_TIER_MODELS.TEXT_AND_GROUNDING,
-      input: prompt,
-      tools: [{ type: "google_search" }],
-      response_format: {
-        type: "text",
-        mime_type: "application/json",
-        schema,
-      },
-      store: false,
-    } as any);
+    interaction = await Promise.race([
+      ai.interactions.create({
+        model: EXPANSION_MODELS.YOUTUBE,
+        input: [
+          { type: "text", text: prompt },
+          {
+            type: "video",
+            uri: metadata.url,
+            resolution: "low",
+            processing: { type: "static", fps: FPS, ...(clipped ? { end_offset: `${MAX_SECONDS}s` } : {}) },
+          },
+        ],
+        generation_config: { thinking_level: "low" },
+        response_format: { type: "text", mime_type: "application/json", schema },
+        store: false,
+      }),
+      new Promise((_, reject) => setTimeout(() => reject(new Error("a durat prea mult")), 180_000).unref()),
+    ]);
   } catch (err) {
+    // Fără video nu inventăm o fișă din titlu: spunem ce s-a întâmplat.
     const msg = err instanceof Error ? err.message : String(err || "");
-    if (!/429|quota|rate[- ]?limit|RESOURCE_EXHAUSTED|not supported/i.test(msg)) {
-      throw err;
-    }
-    interaction = await ai.interactions.create({
-      model: FREE_TIER_MODELS.TEXT_AND_GROUNDING,
-      input: prompt,
-      response_format: {
-        type: "text",
-        mime_type: "application/json",
-        schema,
-      },
-      store: false,
-    } as any);
+    throw new Error(
+      /429|quota|rate[- ]?limit|RESOURCE_EXHAUSTED/i.test(msg)
+        ? "Cota Gemini pentru videoclipuri e atinsă acum. Încearcă mai târziu."
+        : `Helium nu a putut vedea videoclipul „${metadata.title}”: ${msg.slice(0, 200)}`
+    );
   }
+  trackAi(EXPANSION_MODELS.YOUTUBE, interactionUsage(interaction), `youtube:${metadata.videoId}`);
 
   const rawText = extractTextFromInteraction(interaction);
-  const citations = extractCitationsFromInteraction(interaction);
-
-  let parsed: {
+  const parsed: {
     summary?: string;
     keyTakeaways?: string[];
     chapters?: Array<{ label: string; detail: string }>;
     actionItems?: string[];
-  } = {};
-
-  try {
-    parsed = JSON.parse(rawText);
-  } catch {
-    parsed = {
-      summary: rawText || `Metadate preluate live pentru „${metadata.title}” (${metadata.authorName}).`,
-      keyTakeaways: [],
-      chapters: [],
-      actionItems: [],
-    };
-  }
+  } = parseJsonReply(rawText) || { summary: rawText };
+  if (!parsed.summary) throw new Error(`Helium nu a scris nimic despre „${metadata.title}”. Încearcă din nou.`);
 
   return {
     id: `yt-${metadata.videoId}-${Date.now().toString(36)}`,
@@ -198,8 +203,13 @@ export async function analyzeYoutubeVideo(input: {
     actionItems: Array.isArray(parsed.actionItems)
       ? parsed.actionItems.map((x) => String(x)).filter(Boolean).slice(0, 6)
       : [],
-    citations,
-    model: FREE_TIER_MODELS.TEXT_AND_GROUNDING,
+    citations: [{ title: metadata.title, url: metadata.url, domain: "youtube.com" }],
+    coverage: !clipped
+      ? "Fișa acoperă tot videoclipul."
+      : length
+        ? `Fișa acoperă primele ${MAX_SECONDS / 60} de minute din ${Math.round(length / 60)}.`
+        : `Fișa acoperă cel mult primele ${MAX_SECONDS / 60} de minute.`,
+    model: EXPANSION_MODELS.YOUTUBE,
     analyzedAt: new Date().toISOString(),
   };
 }

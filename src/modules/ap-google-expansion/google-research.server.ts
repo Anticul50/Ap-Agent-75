@@ -1,82 +1,34 @@
 /**
- * ITEM #2: Gemini Grounded Web Research & URL Context (0 EUR / Free-Tier)
- *
- * Uses `@google/genai` Interactions API with `gemini-helium`:
- * - Primary: Live Google Search grounding (`tools: [{ type: "google_search" }]`) / `url_context`
- * - Automatic 0-EUR Free-Tier Resilience Fallback:
- *   If Google Search / URL Context tool hits free-tier rate-limit (HTTP 429), automatically
- *   retrieves real live public sources (Wikipedia RO/EN REST search + direct SSRF-checked HTTPS
- *   page extraction for URL Context) and synthesizes verified grounded answers via `gemini-helium`.
- * - Strictly enforces `assertSafePublicHttpsUrl` on every URL and `store: false`.
+ * Cercetare web și analiza paginilor: căutarea și citirea le face serverul, gratuit; modelul din router doar scrie răspunsul.
+ * Fiecare adresă trece prin verificarea anti-SSRF.
  */
 
-import { assertSafePublicHttpsUrl, safeConnectorFetch } from "../../server/ap-connector-universal";
+import { askAi } from "../../lib/ai.server";
+import { readPdfText } from "../../lib/pdf-text.server";
+import { safeFetchPage } from "../../lib/safe-fetch.server";
+import { searchWebLive } from "../../lib/web-search.server";
+import { guardUntrustedContent } from "../../sdk/security-cost-guard";
+import { assertSafePublicHttpsUrl } from "../../server/ap-connector-universal";
 import type { GroundedResearchResult, GroundedSourceCitation } from "./contracts";
-import {
-  extractCitationsFromInteraction,
-  extractTextFromInteraction,
-  FREE_TIER_MODELS,
-  getGeminiClient,
-} from "./gemini-clients.server";
 
-function isQuotaOrToolRateLimitError(err: unknown): boolean {
-  const msg = err instanceof Error ? err.message : String(err || "");
-  return /429|quota|rate[- ]?limit|RESOURCE_EXHAUSTED|not supported/i.test(msg);
-}
+const PAGE_CHARS = 5000;
 
-function stripHtmlToText(html: string): string {
-  return html
-    .replace(/<script[\s\S]*?<\/script>/gi, " ")
-    .replace(/<style[\s\S]*?<\/style>/gi, " ")
-    .replace(/<[^>]+>/g, " ")
-    .replace(/&nbsp;/gi, " ")
-    .replace(/&amp;/gi, "&")
-    .replace(/&lt;/gi, "<")
-    .replace(/&gt;/gi, ">")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
-async function fetchPublicOpenWebSnippets(query: string): Promise<{
-  snippets: string[];
-  citations: GroundedSourceCitation[];
-}> {
-  const citations: GroundedSourceCitation[] = [];
-  const snippets: string[] = [];
-
-  // Query live Wikipedia RO & EN OpenSearch/Query API (0-key, reliable, fast)
-  const langs: Array<"ro" | "en"> = ["ro", "en"];
-  for (const lang of langs) {
-    try {
-      const apiUrl = `https://${lang}.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(
-        query.slice(0, 180)
-      )}&srlimit=3&utf8=1&format=json`;
-      const resp = await safeConnectorFetch(apiUrl, { headers: { Accept: "application/json" } });
-      if (!resp.ok) continue;
-      const data = (await resp.json()) as {
-        query?: { search?: Array<{ title?: string; snippet?: string }> };
-      };
-      for (const item of data.query?.search || []) {
-        if (!item?.title) continue;
-        const pageUrl = `https://${lang}.wikipedia.org/wiki/${encodeURIComponent(
-          item.title.replace(/\s+/g, "_")
-        )}`;
-        const cleanSnippet = stripHtmlToText(item.snippet || "");
-        snippets.push(`[${item.title} (${lang}.wikipedia.org)]: ${cleanSnippet}`);
-        if (!citations.some((c) => c.url === pageUrl)) {
-          citations.push({
-            title: `${item.title} — Wikipedia (${lang.toUpperCase()})`,
-            url: pageUrl,
-            domain: `${lang}.wikipedia.org`,
-          });
-        }
-      }
-    } catch {
-      // ignore individual language lookup errors
-    }
+function hostOf(url: string): string {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return url;
   }
+}
 
-  return { snippets: snippets.slice(0, 6), citations: citations.slice(0, 6) };
+/** Textul unei pagini sau al unui PDF public. Null când nu se poate citi. */
+async function readSource(url: string, taskId: string): Promise<string | null> {
+  try {
+    const page = await safeFetchPage(url, 10000);
+    return (page.pdf ? (await readPdfText(page.pdf, taskId)).text : page.text || "").trim() || null;
+  } catch {
+    return null;
+  }
 }
 
 export async function runGroundedWebResearch(input: {
@@ -97,68 +49,37 @@ export async function runGroundedWebResearch(input: {
         : "Oferă o analiză bine structurată cu secțiuni clare, date actualizate și concluzii acționabile.";
 
   const started = Date.now();
-  const ai = getGeminiClient();
-
-  try {
-    const interaction = await ai.interactions.create({
-      model: FREE_TIER_MODELS.TEXT_AND_GROUNDING,
-      input: [
-        `Ești analistul de cercetare AURA (limba română). Folosește căutarea Google live pentru fapte actuale și verificabile.`,
-        depthHint,
-        `Tema utilizatorului: ${query}`,
-      ].join("\n\n"),
-      tools: [{ type: "google_search" }],
-      store: false,
-    } as any);
-
-    const answer = extractTextFromInteraction(interaction);
-    const citations = extractCitationsFromInteraction(interaction);
-
-    if (answer) {
-      return {
-        id: `res-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
-        query,
-        mode: "google_search",
-        model: FREE_TIER_MODELS.TEXT_AND_GROUNDING,
-        answer,
-        citations,
-        generatedAt: new Date().toISOString(),
-        latencyMs: Date.now() - started,
-      };
-    }
-  } catch (err) {
-    if (!isQuotaOrToolRateLimitError(err)) {
-      throw err;
-    }
+  const results = await searchWebLive(query, true);
+  if (results.length === 0) {
+    throw new Error("Căutarea pe internet nu a găsit surse acum. Reformulează tema sau încearcă din nou peste puțin.");
   }
+  // Primele pagini se citesc și ele; din celelalte rămâne fragmentul din căutare.
+  const pages = await Promise.all(results.slice(0, depth === "concis" ? 2 : 3).map((r) => readSource(r.url, "research")));
+  const sources = results
+    .map((r, i) => `[${i + 1}] ${r.title}\n${r.url}\n${(pages[i] || r.snippet || "").slice(0, PAGE_CHARS)}`)
+    .join("\n\n");
 
-  // Automatic 0-EUR resilience fallback: live open-web snippets + free-tier gemini-helium synthesis
-  const liveRefs = await fetchPublicOpenWebSnippets(query);
-  const fallbackInteraction = await ai.interactions.create({
-    model: FREE_TIER_MODELS.TEXT_AND_GROUNDING,
-    input: [
-      `Ești analistul de cercetare AURA (limba română).`,
-      depthHint,
-      liveRefs.snippets.length > 0
-        ? `Surse publice verificate preluate live:\n${liveRefs.snippets.join("\n")}`
-        : `Nu au fost găsite extrase directe; bazează-te pe cunoștințele verificate și semnalează clar dacă datele pot varia în timp real.`,
-      `Tema utilizatorului: ${query}`,
-    ].join("\n\n"),
-    store: false,
-  } as any);
-
-  const fallbackAnswer = extractTextFromInteraction(fallbackInteraction);
-  if (!fallbackAnswer) {
-    throw new Error("Modelul nu a returnat un rezumat. Reformulează întrebarea și încearcă din nou.");
-  }
+  const out = await askAi({
+    systemInstruction: `Ești analistul de cercetare AURA. Răspunzi în limba română, numai pe baza surselor primite. ${depthHint} Pune numărul sursei, de exemplu [2], după fiecare fapt. Dacă sursele nu răspund la întrebare sau se contrazic, spune asta clar.`,
+    messages: [
+      {
+        role: "user",
+        content: `Tema: ${query}\nData de azi: ${new Date().toISOString().slice(0, 10)}\n\n${guardUntrustedContent(sources, "web_research", 24000).safeText}`,
+      },
+    ],
+    maxTokens: 2500,
+    refuseTruncated: true,
+    timeoutMs: 60000,
+    taskId: "research",
+  });
 
   return {
     id: `res-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
     query,
     mode: "google_search",
-    model: FREE_TIER_MODELS.TEXT_AND_GROUNDING,
-    answer: fallbackAnswer,
-    citations: liveRefs.citations,
+    model: out.model,
+    answer: out.text,
+    citations: results.map((r) => ({ title: r.title, url: r.url, domain: hostOf(r.url) })),
     generatedAt: new Date().toISOString(),
     latencyMs: Date.now() - started,
   };
@@ -191,99 +112,32 @@ export async function analyzeUrlsWithContext(input: {
     "Extrage ideile principale, datele concrete și acțiunile recomandate din paginile indicate.";
 
   const started = Date.now();
-  const ai = getGeminiClient();
-
-  const buildCitations = (extra: GroundedSourceCitation[] = []): GroundedSourceCitation[] => {
-    const list = [...extra];
-    for (const u of validatedUrls) {
-      if (!list.some((c) => c.url === u)) {
-        let domain = u;
-        try {
-          domain = new URL(u).hostname.replace(/^www\./, "");
-        } catch {
-          // ignore
-        }
-        list.push({ title: domain, url: u, domain });
-      }
-    }
-    return list;
-  };
-
-  try {
-    const interaction = await ai.interactions.create({
-      model: FREE_TIER_MODELS.TEXT_AND_GROUNDING,
-      input: [
-        `Analizează conținutul următoarelor pagini publice și răspunde în limba română:`,
-        ...validatedUrls.map((u, idx) => `${idx + 1}. ${u}`),
-        ``,
-        `Cerință: ${question}`,
-      ].join("\n"),
-      tools: [{ type: "url_context" }],
-      store: false,
-    } as any);
-
-    const answer = extractTextFromInteraction(interaction);
-    const extractedCitations = extractCitationsFromInteraction(interaction);
-    if (answer) {
-      return {
-        id: `url-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
-        query: question,
-        mode: "url_context",
-        model: FREE_TIER_MODELS.TEXT_AND_GROUNDING,
-        answer,
-        citations: buildCitations(extractedCitations),
-        analyzedUrls: validatedUrls,
-        generatedAt: new Date().toISOString(),
-        latencyMs: Date.now() - started,
-      };
-    }
-  } catch (err) {
-    if (!isQuotaOrToolRateLimitError(err)) {
-      throw err;
-    }
+  const texts = await Promise.all(validatedUrls.map((u) => readSource(u, "url-context")));
+  if (!texts.some(Boolean)) {
+    throw new Error("Nu am putut citi nicio adresă URL: pagina nu răspunde, cere cont sau nu are text.");
   }
+  const perPage = Math.floor(24000 / validatedUrls.length);
+  const pages = validatedUrls
+    .map((u, i) => `[${i + 1}] ${u}\n${texts[i]?.slice(0, perPage) || "[pagina nu a putut fi citită]"}`)
+    .join("\n\n---\n\n");
 
-  // Automatic 0-EUR fallback: directly fetch SSRF-verified public pages on server and analyze via gemini-helium
-  const extractedPages: string[] = [];
-  for (const u of validatedUrls) {
-    try {
-      const resp = await safeConnectorFetch(u, {
-        headers: { Accept: "text/html, text/plain, application/json;q=0.9" },
-      });
-      if (!resp.ok) {
-        extractedPages.push(`URL: ${u}\n[HTTP ${resp.status} — pagina nu a putut fi citită direct]`);
-        continue;
-      }
-      const raw = await resp.text();
-      const clean = stripHtmlToText(raw).slice(0, 6000);
-      extractedPages.push(`URL: ${u}\nConținut extras:\n${clean}`);
-    } catch {
-      extractedPages.push(`URL: ${u}\n[Nu s-a putut extrage conținutul la timp]`);
-    }
-  }
-
-  const fallbackInteraction = await ai.interactions.create({
-    model: FREE_TIER_MODELS.TEXT_AND_GROUNDING,
-    input: [
-      `Analizează în limba română conținutul extras live din următoarele pagini publice:`,
-      extractedPages.join("\n\n---\n\n"),
-      `Cerință utilizator: ${question}`,
-    ].join("\n\n"),
-    store: false,
-  } as any);
-
-  const fallbackAnswer = extractTextFromInteraction(fallbackInteraction);
-  if (!fallbackAnswer) {
-    throw new Error("Nu am putut extrage și sintetiza conținutul paginilor specificate.");
-  }
+  const out = await askAi({
+    systemInstruction:
+      "Analizezi pagini web în limba română, numai pe baza conținutului primit. Dacă o pagină nu a putut fi citită sau nu răspunde la cerință, spune asta clar.",
+    messages: [{ role: "user", content: `Cerință: ${question}\n\n${guardUntrustedContent(pages, "url_context", 25000).safeText}` }],
+    maxTokens: 2500,
+    refuseTruncated: true,
+    timeoutMs: 60000,
+    taskId: "url-context",
+  });
 
   return {
     id: `url-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
     query: question,
     mode: "url_context",
-    model: FREE_TIER_MODELS.TEXT_AND_GROUNDING,
-    answer: fallbackAnswer,
-    citations: buildCitations(),
+    model: out.model,
+    answer: out.text,
+    citations: validatedUrls.map((u): GroundedSourceCitation => ({ title: hostOf(u), url: u, domain: hostOf(u) })),
     analyzedUrls: validatedUrls,
     generatedAt: new Date().toISOString(),
     latencyMs: Date.now() - started,

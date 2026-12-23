@@ -99,6 +99,7 @@ export async function dispatchUnifiedCommand(rawCommand: string): Promise<Unifie
       focusQuestion: command.replace(url, "").trim() || undefined,
     });
     const details = [
+      yt.coverage,
       yt.summary,
       yt.keyTakeaways.length > 0 ? `\nIdei principale:\n${yt.keyTakeaways.map((k) => `- ${k}`).join("\n")}` : "",
       yt.actionItems.length > 0 ? `\nAcțiuni recomandate:\n${yt.actionItems.map((a) => `- ${a}`).join("\n")}` : "",
@@ -118,10 +119,7 @@ export async function dispatchUnifiedCommand(rawCommand: string): Promise<Unifie
       sourceUrl: yt.metadata.url,
       score: 0,
       archiveCategory: "youtube",
-      citations: [
-        { title: yt.metadata.title, url: yt.metadata.url, domain: "youtube.com" },
-        ...yt.citations,
-      ],
+      citations: yt.citations,
       executedAt: new Date().toISOString(),
       latencyMs: Date.now() - started,
     };

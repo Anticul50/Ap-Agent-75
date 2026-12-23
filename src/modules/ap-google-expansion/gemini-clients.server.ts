@@ -1,17 +1,14 @@
 /**
- * Shared server-side Google GenAI SDK clients for AP Google Expansion.
- *
- * Strictly enforces:
- * - Free-tier / 0-EUR compliant models only (gemini-helium, gemini-3.8-flash-lite-tts, gemini-3.5-transcribe)
- * - Dedicated `audioAi` client on `apiVersion: "v1beta"` for TTS & Transcription
- *   (required on @google/genai 3.x where default client uses `v1`).
- * - Server-side `process.env.GEMINI_API_KEY` only (never exposed to browser).
+ * Clienții Gemini ai suitei Google Expansion: YouTube, citire audio și transcriere.
+ * Textul, cercetarea și imaginile NU trec pe aici: folosesc routerul comun (askAi).
+ * Cheia stă numai pe server; fiecare apel se verifică și se numără în AP Cost Guard.
  */
 
 import { GoogleGenAI } from "@google/genai";
 
-export const FREE_TIER_MODELS = {
-  TEXT_AND_GROUNDING: "gemini-helium",
+export const EXPANSION_MODELS = {
+  /** Singurul loc aprobat pentru Helium: se uită la videoclipurile YouTube. */
+  YOUTUBE: "gemini-helium",
   AUDIO_TTS: "gemini-3.8-flash-lite-tts",
   AUDIO_TRANSCRIBE: "gemini-3.5-transcribe",
 } as const;
@@ -55,53 +52,13 @@ export function getGeminiAudioClient(): GoogleGenAI {
   return cachedAudioAi!;
 }
 
-/**
- * Extracts clickable grounded `url_citation` sources from an Interactions API response.
- */
-export function extractCitationsFromInteraction(interaction: any): Array<{
-  title: string;
-  url: string;
-  domain: string;
-}> {
-  const seen = new Set<string>();
-  const citations: Array<{ title: string; url: string; domain: string }> = [];
-
-  const pushUrl = (rawUrl?: string, rawTitle?: string) => {
-    if (!rawUrl || typeof rawUrl !== "string") return;
-    const trimmed = rawUrl.trim();
-    if (!/^https?:\/\//i.test(trimmed) || seen.has(trimmed)) return;
-    seen.add(trimmed);
-    let domain = trimmed;
-    try {
-      domain = new URL(trimmed).hostname.replace(/^www\./, "");
-    } catch {
-      // keep raw
-    }
-    citations.push({
-      title: (rawTitle && String(rawTitle).trim()) || domain,
-      url: trimmed,
-      domain,
-    });
+/** Consumul raportat de Interactions API, cu gândirea la ieșire. */
+export function interactionUsage(interaction: any): { tokensIn: number; tokensOut: number } {
+  const u = interaction?.usage || {};
+  return {
+    tokensIn: Number(u.total_input_tokens || 0),
+    tokensOut: Number(u.total_output_tokens || 0) + Number(u.total_thought_tokens || 0),
   };
-
-  const outputs = Array.isArray(interaction?.outputs) ? interaction.outputs : [];
-  for (const output of outputs) {
-    // Grounded search result blocks
-    if (output?.type === "google_search_result" && Array.isArray(output?.result)) {
-      for (const item of output.result) {
-        pushUrl(item?.url || item?.uri, item?.title);
-      }
-    }
-    // Text block annotations (url_citation)
-    const annotations = Array.isArray(output?.annotations) ? output.annotations : [];
-    for (const ann of annotations) {
-      if (ann?.type === "url_citation") {
-        pushUrl(ann?.url, ann?.title);
-      }
-    }
-  }
-
-  return citations.slice(0, 12);
 }
 
 /**

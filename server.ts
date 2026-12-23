@@ -22,6 +22,7 @@ import dotenv from "dotenv";
 import multer from "multer";
 import compression from "compression";
 import {
+  attachmentsForRouter,
   buildGeminiPartsForAttachments,
   getAttachmentRecord,
   ingestUploadedFile,
@@ -50,7 +51,9 @@ import { renderStyleForPrompt, resolveStyle } from "./src/sdk/response-styles";
 import { accessGuard, accessKeyConfigured, keyMatches } from "./src/lib/access-guard.server";
 import { waConfigured, waInbox, waIngest, waSend, waSignatureOk, waVerify } from "./src/lib/whatsapp-cloud.server";
 import { runTenders, setTenderKeywords, startTenderSchedule, tendersStatus } from "./src/lib/tenders.server";
-import { restoreLedger, scheduleLedgerSave } from "./src/lib/cost-ledger-admin.server";
+import { restoreLedger } from "./src/lib/cost-ledger-admin.server";
+import { askAi, assertAiBudget, parseJsonReply, saveSpend, shareRouter, trackAi } from "./src/lib/ai.server";
+import { readPdfText } from "./src/lib/pdf-text.server";
 import { runStrategy } from "./src/sdk/strategy";
 import firebaseAppletConfig from "./firebase-applet-config.json";
 import {
@@ -63,7 +66,7 @@ import {
 import { gatherAuditEvidence, scrapeWebDeep, type AuditType } from "./src/lib/audit-engine.server";
 import { searchCompanies } from "./src/lib/company-search.server";
 import { FIRESTORE_DATABASE_ID } from "./src/lib/firestore-database-id";
-import { adminDb } from "./src/lib/firestore-admin.server";
+import { adminDb, firestoreBlocked } from "./src/lib/firestore-admin.server";
 import { parseAgentReply, partialReply, textEmitter, type OnText } from "./src/sdk/reply-stream";
 import { durableFile, durableStatus, firestoreBackend, flushDurableData, saveBeforeResponse, startDurableData } from "./src/lib/durable-data.server";
 import { ecosystemIntegrationsRouter } from "./src/server/ecosystem-integrations-router";
@@ -154,7 +157,7 @@ app.use(compression());
 app.use(saveBeforeResponse);
 app.use(accessGuard);
 app.get("/api/health", (_req, res) => res.json({ ok: true }));
-app.get("/api/storage/status", (_req, res) => res.json(durableStatus()));
+app.get("/api/storage/status", (_req, res) => res.json({ ...durableStatus(), blocked: firestoreBlocked() }));
 app.get("/api/access/status", (_req, res) => res.json({ required: accessKeyConfigured() }));
 app.use(express.json({ limit: "35mb", verify: (req: any, _res, buf) => { if (req.url?.startsWith("/api/whatsapp/webhook") || req.url?.startsWith("/webhooks/whatsapp")) req.rawBody = buf; } }));
 app.use("/api/integrations", ecosystemIntegrationsRouter);
@@ -233,18 +236,8 @@ app.post("/api/extract-file", async (req, res) => {
   try {
     const { mimeType, data } = req.body || {};
     if (mimeType !== "application/pdf" || typeof data !== "string" || !data) return res.status(400).json({ error: "Trimite un PDF." });
-    if (!process.env.GEMINI_API_KEY) return res.status(503).json({ error: "Lipsește GEMINI_API_KEY." });
-    assertAiBudget(0.02, "extract-file");
-    const resp: any = await withTimeout(
-      ai.models.generateContent({
-        model: "gemini-3.5-flash-lite",
-        contents: [{ role: "user", parts: [{ inlineData: { mimeType, data } }, { text: "Extrage textul acestui PDF (fără comentarii), păstrând titlurile, articolele, tabelele și numerotarea." }] }],
-      }),
-      90000,
-      "extract-file"
-    );
-    trackAi("gemini-3.5-flash-lite", geminiUsage(resp), "text");
-    res.json({ text: String(resp.text || "") });
+    const { text } = await readPdfText(Buffer.from(data, "base64"), "extract-file");
+    res.json({ text });
   } catch (e: any) {
     res.status(500).json({ error: cleanErrorMessage(e) });
   }
@@ -306,7 +299,7 @@ const v1betaAi = new GoogleGenAI({
 });
 const ttsAi = v1betaAi;
 
-/** Singurul model Gemini pentru text: internet, documente și rezervă pentru Groq. Conversația vocală e separat, pe Gemini Live. */
+/** Gemini pentru text: căutarea Google și ultima rezervă, după Groq și GPT-6 Luna. Conversația vocală e separat, pe Gemini Live. */
 const GEMINI_TEXT_MODEL = "gemini-3.5-flash-lite";
 
 const geminiRouterAdapter: LlmProviderAdapter = {
@@ -315,11 +308,16 @@ const geminiRouterAdapter: LlmProviderAdapter = {
   isLocal: false,
   // Costul real se contorizează în generateWithTextFallback (tokeni din usageMetadata × prețul din pricing.config).
   costPer1MTokensEur: 0,
+  acceptsFile: (mimeType) => mimeType.startsWith("image/") || mimeType === "application/pdf",
   isConfigured: () => Boolean(process.env.GEMINI_API_KEY),
   async generate(req: LlmGenerateRequest) {
-    const contents = req.messages.map((m) => ({
+    const lastUser = req.messages.map((m) => m.role).lastIndexOf("user");
+    const contents = req.messages.map((m, i) => ({
       role: m.role === "assistant" ? "model" : "user",
-      parts: [{ text: m.content }],
+      parts: [
+        ...(i === lastUser ? (req.files || []).map((f) => ({ inlineData: { mimeType: f.mimeType, data: f.data } })) : []),
+        { text: m.content },
+      ],
     }));
     const cfg: Record<string, any> = {};
     if (req.systemInstruction) cfg.systemInstruction = req.systemInstruction;
@@ -337,12 +335,15 @@ const geminiRouterAdapter: LlmProviderAdapter = {
 };
 
 const hybridRouter = new HybridModelRouter({
-  adapters: [geminiRouterAdapter, ...createDefaultEnvProviders()],
+  // Ordinea rezervelor: GPT-6 Luna (dacă există OPENAI_API_KEY), apoi Gemini Flash-Lite. Groq se adaugă în față, mai jos.
+  adapters: [...createDefaultEnvProviders(), geminiRouterAdapter],
   circuits: defaultCircuitRegistry,
   budget: defaultBudgetGuard,
+  onSpend: saveSpend,
 });
+shareRouter(hybridRouter);
 
-// „Creierul” hibrid: Groq (modele open-source) primul pentru conversație, apoi Gemini, apoi modul degradat.
+// „Creierul” hibrid: Groq (modele open-source) primul pentru conversație, apoi Luna, apoi Gemini, apoi modul degradat.
 let groqReady = false;
 void createDefaultProviders()
   .then((list) => {
@@ -923,35 +924,6 @@ async function withTimeout<T>(promise: Promise<T>, ms: number, label: string): P
   }
 }
 
-/**
- * AP Cost Guard, verificarea ÎNAINTE de apel: orice apel AI plătit trece pe aici.
- * La limita lunară aruncă o eroare clară; apelanții cad pe modelul local / vocea locală / rezerva gratuită.
- */
-class BudgetExceededError extends Error {
-  budgetBlocked = true;
-  constructor(reason?: string) {
-    super(reason || "S-a atins limita de cost stabilită (AP Cost Guard). Folosesc variantele locale sau gratuite.");
-  }
-}
-function assertAiBudget(estimatedEur: number, taskId: string): void {
-  const check = defaultBudgetGuard.canSpend(estimatedEur, taskId);
-  if (!check.allowed) throw new BudgetExceededError(check.reason);
-}
-
-/** Contorizare costuri: fiecare apel AI se înregistrează cu modelul și consumul real (sau estimat). */
-function trackAi(
-  model: string,
-  usage: { tokensIn?: number; tokensOut?: number; audioInSeconds?: number; audioOutSeconds?: number },
-  taskId: string
-): void {
-  try {
-    defaultBudgetGuard.recordUsage({ model, ...usage, taskId, agentId: "AP Agent" });
-    scheduleLedgerSave(defaultBudgetGuard, (firebaseAppletConfig as any).projectId, FIRESTORE_DATABASE_ID);
-  } catch {
-    // contorizarea nu are voie să oprească răspunsul
-  }
-}
-
 function geminiUsage(resp: any): { tokensIn: number; tokensOut: number } {
   const u = resp?.usageMetadata || {};
   return {
@@ -1319,18 +1291,20 @@ async function runAgentTurnOnce({
     // Privire de ansamblu live asupra întregii aplicații (autorizată de utilizator, fără secrete).
     buildWholeAppAwarenessBlock(hybridRouter.listProviders());
 
-  // Conversația obișnuită merge întâi pe Groq; uneltele (web, documente, vreme) rămân pe Gemini.
-  // Routerul încearcă: Groq -> Gemini -> mod degradat. Același drum când Gemini lipsește sau bugetul e atins.
+  // Conversația obișnuită merge întâi pe Groq; uneltele (web, vreme, audit) rămân pe Gemini.
+  // Routerul încearcă: Groq -> Luna -> Gemini -> mod degradat. Același drum când Gemini lipsește sau bugetul e atins.
+  // Imaginile și documentele atașate merg pe GPT-6 Luna, când are cheie; video și audio rămân pe Gemini.
+  const routed = attachments.length > 0 && process.env.OPENAI_API_KEY ? attachmentsForRouter(attachments) : null;
   const groqFirst = forceRouter
     ? groqReady
-    : !forceWeb && groqReady && !needsGeminiTools(sanitizedMessage, attachments.length);
+    : !forceWeb && (routed ? !needsGeminiTools(sanitizedMessage, 0) : groqReady && !needsGeminiTools(sanitizedMessage, attachments.length));
   if (groqFirst || !process.env.GEMINI_API_KEY || !defaultBudgetGuard.canSpend(0.01).allowed) {
     const critique = runDeterministicCritique(sanitizedMessage, {
       blockedTasksCount: Array.isArray(tasks)
         ? tasks.filter((t: any) => !t.completed && t.status === "Blocată").length
         : 0,
     });
-    const routed = await hybridRouter.generate({
+    const answer = await hybridRouter.generate({
       messages: [
         ...(Array.isArray(history)
           ? history
@@ -1341,8 +1315,9 @@ async function runAgentTurnOnce({
                 content: sanitizeForAi(m.text).sanitizedText,
               }))
           : []),
-        { role: "user", content: `${sanitizedMessage}${attachmentContextSummary}` },
+        { role: "user", content: `${sanitizedMessage}${routed ? `\n\n${routed.text}` : attachmentContextSummary}` },
       ],
+      files: routed?.files,
       systemInstruction: dynamicInstruction + ROUTER_JSON_FORMAT,
       responseFormat: "json",
       onText,
@@ -1369,11 +1344,11 @@ async function runAgentTurnOnce({
           actions: [],
         }),
     });
-    const parsed = parseAgentReply(routed.text);
+    const parsed = parseAgentReply(answer.text);
     return {
       reply: parsed.reply || "Modelul a trimis un răspuns gol. Întreabă-mă din nou.",
       actions: parsed.actions,
-      provider: `${routed.provider}:${routed.model}`,
+      provider: `${answer.provider}:${answer.model}`,
     };
   }
 
@@ -2027,25 +2002,7 @@ async function deepLlm(prompt: string, opts: LlmOptions = {}): Promise<{ text: s
 async function deepReadUrl(url: string): Promise<{ title: string; text: string }> {
   const page = await safeFetchPage(url);
   if (page.pdf) {
-    assertAiBudget(0.02, "work-read-pdf");
-    const resp: any = await withTimeout(
-      ai.models.generateContent({
-        model: "gemini-3.5-flash-lite",
-        contents: [
-          {
-            role: "user",
-            parts: [
-              { inlineData: { mimeType: "application/pdf", data: page.pdf.toString("base64") } },
-              { text: "Extrage textul acestui PDF (fără comentarii), păstrând titlurile, articolele și numerotarea." },
-            ],
-          },
-        ],
-      }),
-      90000,
-      "deep-pdf"
-    );
-    trackAi("gemini-3.5-flash-lite", geminiUsage(resp), "text");
-    return { title: page.title, text: String(resp.text || "") };
+    return { title: page.title, text: (await readPdfText(page.pdf, "work-read-pdf")).text };
   }
   return { title: page.title, text: page.text || "" };
 }
@@ -3246,12 +3203,6 @@ app.post("/api/audit-url", async (req, res) => {
 // OCR Multimodal real pentru Scannerul de Documente & CUI (Facturi, Certificate ONRC, Extrase)
 app.post("/api/scan-document", async (req, res) => {
   try {
-    if (!process.env.GEMINI_API_KEY) {
-      return res.status(500).json({
-        error: "Cheia API Gemini nu este configurată pe server.",
-      });
-    }
-
     const rawImage = typeof req.body?.imageBase64 === "string" ? req.body.imageBase64.trim() : "";
     let mimeType = typeof req.body?.mimeType === "string" ? req.body.mimeType.trim().toLowerCase() : "image/jpeg";
 
@@ -3276,19 +3227,11 @@ app.post("/api/scan-document", async (req, res) => {
     // Normalize ANY image format (PNG, JPEG, WEBP, GIF, BMP, TIFF, SVG, AVIF, HEIC, HEIF, ICO)
     const normalized = await normalizeImageForVision(rawBuf, "scan-document", mimeType);
 
-    assertAiBudget(0.03, "ocr");
-    const response = await ai.models.generateContent({
-      model: GEMINI_TEXT_MODEL,
-      contents: {
-        parts: [
-          {
-            inlineData: {
-              mimeType: normalized.normalizedMimeType,
-              data: normalized.normalizedBase64,
-            },
-          },
-          {
-            text: `Efectuează OCR precis pe acest document fiscal sau comercial românesc (factură, certificat ONRC, bon, extras, contract).
+    const answer = await askAi({
+      messages: [
+        {
+          role: "user",
+          content: `Efectuează OCR precis pe acest document fiscal sau comercial românesc (factură, certificat ONRC, bon, extras, contract).
 Extrage strict datele vizibile real în imagine:
 - cui: doar cifrele CUI/CIF ale firmei emitente sau analizate (fără prefixul RO; dacă nu este vizibil niciun CUI clar, lasă gol "").
 - companyName: denumirea completă a companiei (dacă apare).
@@ -3297,30 +3240,18 @@ Extrage strict datele vizibile real în imagine:
 - issueDate: data documentului dacă este vizibilă.
 - rawText: textul principal extras prin OCR din document.
 - confidence: scor de încredere între 0 și 1.
-Nu inventa date care nu apar în imagine.`,
-          },
-        ],
-      },
-      config: {
-        responseMimeType: "application/json",
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            cui: { type: Type.STRING },
-            companyName: { type: Type.STRING },
-            iban: { type: Type.STRING },
-            totalRon: { type: Type.NUMBER },
-            issueDate: { type: Type.STRING },
-            rawText: { type: Type.STRING },
-            confidence: { type: Type.NUMBER },
-          },
-          required: ["rawText"],
+Nu inventa date care nu apar în imagine.
+Răspunde DOAR cu un obiect JSON cu exact aceste câmpuri: {"cui": "", "companyName": "", "iban": "", "totalRon": 0, "issueDate": "", "rawText": "", "confidence": 0}`,
         },
-      },
+      ],
+      files: [{ name: "document", mimeType: normalized.normalizedMimeType, data: normalized.normalizedBase64 }],
+      responseFormat: "json",
+      maxTokens: 6000,
+      timeoutMs: 60000,
+      taskId: "ocr",
     });
-    trackAi(GEMINI_TEXT_MODEL, geminiUsage(response), "ocr");
 
-    const parsed = JSON.parse(response.text || "{}");
+    const parsed = parseJsonReply<any>(answer.text) || { rawText: answer.text };
     const cleanCuiDigits = typeof parsed.cui === "string"
       ? parsed.cui.replace(/^RO/i, "").replace(/\D/g, "")
       : "";

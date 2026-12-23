@@ -15,11 +15,16 @@ export function AiModelsStatus() {
   }, []);
 
   const active = (id: string) => Boolean(providers?.some((p) => p.id === id && p.configured));
-  const flash = active("gemini") ? "Gemini Flash-Lite" : "niciun model (lipsește cheia Gemini de pe server)";
+  const chain = (ids: Array<[string, string]>) => ids.filter(([id]) => active(id)).map(([, name]) => name).join("; dacă nu răspunde, ") || "niciun model: lipsesc cheile de pe server";
+  const luna: [string, string] = ["openai", "GPT-6 Luna"];
+  const flash: [string, string] = ["gemini", "Gemini Flash-Lite"];
+  const needsGemini = (name: string) => (active("gemini") ? name : "oprit: lipsește cheia Gemini de pe server");
   const rows = [
-    ["Convorbirea vocală", active("gemini") ? "Gemini Live" : "oprită: lipsește cheia Gemini de pe server"],
-    ["Conversația scrisă și sarcinile lungi", active("groq") ? "Groq; dacă nu răspunde, Gemini Flash-Lite" : `${flash}. Groq nu e activ pe server.`],
-    ["Internet, fișiere atașate și documente scanate", flash],
+    ["Convorbirea vocală", needsGemini("Gemini Live")],
+    ["Conversația scrisă și sarcinile lungi", chain([["groq", "Groq"], luna, flash])],
+    ["Imagini și documente scanate", chain([luna, flash])],
+    ["Căutarea Google din chat și din sarcinile lungi", needsGemini("Gemini Flash-Lite")],
+    ["Videoclipuri YouTube", needsGemini("Gemini Helium")],
   ];
 
   return (

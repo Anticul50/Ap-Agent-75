@@ -11,6 +11,7 @@
  * - POST /mcp              (MCP JSON-RPC 2.0 interoperability bridge)
  */
 
+import { trackAi } from "../../lib/ai.server";
 import fs from "node:fs";
 import { Router } from "express";
 import * as Y from "yjs";
@@ -125,6 +126,7 @@ async function runWorkspaceSemanticSearch(
         model: "gemini-embedding-001",
         contents: batchTexts,
       });
+      trackAi("gemini-embedding-001", { tokensIn: Math.ceil(batchTexts.join("").length / 4) }, "workspace-search");
       const embeddings = response.embeddings || [];
       const queryVec = embeddings[0]?.values;
 

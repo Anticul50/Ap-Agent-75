@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-type Status = { mode: "firebase" | "disk" | "error"; error: string; files: Array<{ name: string; savedAt: string; pending: boolean; error: string }> };
+type Status = { mode: "firebase" | "disk" | "error"; error: string; blocked?: string; files: Array<{ name: string; savedAt: string; pending: boolean; error: string }> };
 
 /** Setări → Confidențialitate: unde stau datele serverului (WhatsApp, e-Factura, licitații, automatizări, sarcini). */
 export function ServerDataStatus() {
@@ -24,7 +24,7 @@ export function ServerDataStatus() {
         {!failed && !status && "Verific…"}
         {status?.mode === "firebase" &&
           `Păstrate în Firebase${last ? `; ultima verificare: ${new Date(last).toLocaleString("ro-RO", { dateStyle: "short", timeStyle: "short" })}` : ""}.`}
-        {status?.mode === "disk" && "Doar pe discul serverului: se pot pierde la republicare sau repornire."}
+        {status?.mode === "disk" && (status.blocked || "Doar pe discul serverului: se pot pierde la republicare sau repornire.")}
         {status?.mode === "error" && `Nu ajung în Firebase; stau pe discul serverului și reîncerc. Motiv: ${status.error}`}
       </p>
     </section>

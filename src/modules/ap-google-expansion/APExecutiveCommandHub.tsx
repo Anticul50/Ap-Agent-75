@@ -380,7 +380,7 @@ export function APExecutiveCommandHub({ onSelectSection }: APExecutiveCommandHub
     },
     {
       label: "Cercetare European Accessibility Act",
-      detail: "Sinteză live 0 € cu surse verificabile",
+      detail: "Sinteză live cu surse verificabile",
       command: "Care sunt obligațiile esențiale European Accessibility Act în România?",
     },
   ];

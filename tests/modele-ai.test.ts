@@ -1,4 +1,4 @@
-/** Modelele AI: doar cele aprobate de proprietar, Groq întâi pentru text, Flash-Lite pentru internet și documente. */
+/** Modelele AI: doar cele aprobate de proprietar. Text: Groq, apoi GPT-6 Luna, apoi Flash-Lite. Imagini: Luna. YouTube: Helium. */
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -18,25 +18,38 @@ const APPROVED = [
   "gemini-3.8-flash-lite-tts",
   "gemini-embedding-2",
   "gemini-decision-1",
+  "gemini-embedding-001", // căutarea după sens în notițe; era în cod dinaintea acestei liste
+  "gpt-6-luna", // imagini, PDF-uri scanate, rezerva chatului
 ];
+/** Helium e aprobat numai pentru YouTube. */
+const HELIUM_FILES = ["src/modules/ap-google-expansion/gemini-clients.server.ts", "src/sdk/pricing.config.ts"];
 
-test("serverul cheamă doar modele Gemini aprobate", () => {
-  const used = new Set(fs.readFileSync("server.ts", "utf8").match(/(?<=["'`])gemini-(?:\d|embedding|decision)[\w.-]*(?=["'`])/g));
-  assert.deepEqual([...used].filter((m) => !APPROVED.includes(m)), []);
-  assert.ok(used.has("gemini-4-live"));
+test("codul numește doar modele Gemini și OpenAI aprobate, iar Helium doar la YouTube", () => {
+  const files = ["server.ts", ...(fs.readdirSync("src", { recursive: true }) as string[]).filter((f) => /\.tsx?$/.test(f)).map((f) => path.posix.join("src", f))];
+  const bad: string[] = [];
+  for (const file of files) {
+    for (const m of fs.readFileSync(file, "utf8").match(/(?<=["'`])(?:gemini-(?:\d\.|\d-|embedding|decision|helium|hydrogen)|gpt-\d|o\d-)[\w.-]*(?=["'`])/g) || []) {
+      if (!APPROVED.includes(m) && !(m === "gemini-helium" && HELIUM_FILES.includes(file))) bad.push(`${file}: ${m}`);
+    }
+  }
+  assert.deepEqual(bad, []);
+  const users = files.filter((f) => /EXPANSION_MODELS\.YOUTUBE/.test(fs.readFileSync(f, "utf8")) && /interactions\.create/.test(fs.readFileSync(f, "utf8")));
+  assert.deepEqual(users, ["src/modules/ap-google-expansion/youtube-intelligence.server.ts"]);
 });
 
 test("plafonul de cost numără modelul de text Gemini", () => {
   const { costEur, isUnknown } = calculateCostEur("gemini-3.5-flash-lite", 1_000_000, 1_000_000);
   assert.equal(isUnknown, false);
   assert.ok(Math.abs(costEur! - 2.8 * 0.92) < 1e-6);
+  // Luna și Groq se numără și ele, și când furnizorul răspunde cu versiunea datată.
+  for (const m of ["gpt-6-luna", "gpt-6-luna-2026-09-22", "openai/gpt-oss-120b", "gemini-helium", "gemini-3.5-transcribe"]) assert.ok(calculateCostEur(m, 1000, 1000).costEur! > 0, m);
 });
 
 const PORT = 3981;
 const base = `http://127.0.0.1:${PORT}`;
 
 /** Pornește serverul cu Groq și Google înlocuite; întoarce lista modelelor chemate. */
-async function withServer(groq: "ok" | "cade" | "lipsă", run: (calls: () => string[]) => Promise<void>) {
+async function withServer(groq: "ok" | "cade" | "lipsă", run: (calls: () => string[]) => Promise<void>, extra: NodeJS.ProcessEnv = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ap-modele-"));
   const log = path.join(dir, "apeluri.txt");
   fs.writeFileSync(log, "");
@@ -62,6 +75,23 @@ globalThis.fetch = async (input, init) => {
     if (${groq === "ok"} && JSON.parse(init.body).stream) return slow([...'{"reply":"Unu doi trei patru cinci șase.","actions":[]}'].map((c) => ({ choices: [{ delta: { content: c } }] })), "groq-bucată");
     return ${groq === "cade"} ? json({ error: "cotă" }, 413) : json({ model: "gpt-oss-120b", choices: [{ finish_reason: "stop", message: { content: '{"reply":"de la groq","actions":[],"action":"chat"}' } }] });
   }
+  if (url.includes("api.openai.com")) {
+    const b = JSON.parse(init.body);
+    if (b.max_tokens !== undefined || b.temperature !== undefined) return json({ error: { message: "Unsupported parameter" } }, 400); // ca la OpenAI
+    const parts = b.messages.flatMap((m) => (Array.isArray(m.content) ? m.content.map((p) => p.type) : []));
+    fs.appendFileSync(${JSON.stringify(log)}, [b.model, ...parts.filter((t) => t !== "text")].join("+") + "\\n");
+    const text = '{"reply":"de la luna","actions":[],"rawText":"FACTURA 12","cui":"RO12345678","shortAlt":"o pisică"}';
+    if (b.stream) return slow([{ choices: [{ delta: { content: text } }] }]);
+    return json({ model: "gpt-6-luna-2026-09-22", choices: [{ finish_reason: "stop", message: { content: text } }], usage: { prompt_tokens: 1000, completion_tokens: 100 } });
+  }
+  if (url.includes("youtube.com/oembed")) return json({ title: "Clip de probă", author_name: "Canal" });
+  if (url.includes("youtube.com/watch")) return new Response('{"lengthSeconds":"3600"}');
+  if (url.includes("/interactions")) {
+    const b = JSON.parse(init?.body ?? (await input.text())); // SDK-ul trimite un Request
+    fs.appendFileSync(${JSON.stringify(log)}, b.model + " " + JSON.stringify(b.input?.find?.((p) => p.type === "video") || null) + "\\n");
+    return json({ id: "i", status: "completed", steps: [{ type: "model_output", content: [{ type: "text", text: '{"summary":"Un clip despre rampe.","keyTakeaways":[],"chapters":[],"actionItems":[]}' }] }], outputs: [{ type: "text", text: "{}" }], output_text: '{"summary":"Un clip despre rampe."}', usage: { total_input_tokens: 78000, total_output_tokens: 800 } });
+  }
+  if (url.includes("bing.com") || url.includes("news.google.com")) return new Response('<rss><channel><item><title>Rampe noi</title><link>https://example.com/a</link><description>Orașul are rampe noi.</description></item></channel></rss>');
   const s = url.match(/models\\/([^:]+):streamGenerateContent/);
   if (s) {
     fs.appendFileSync(${JSON.stringify(log)}, s[1] + "+flux\\n");
@@ -78,7 +108,7 @@ globalThis.fetch = async (input, init) => {
 };
 `
   );
-  const env: NodeJS.ProcessEnv = { ...process.env, PORT: String(PORT), NODE_ENV: "production", GEMINI_API_KEY: "cheie-test", GROQ_API_KEY: groq === "lipsă" ? "" : "cheie-test", AP_ACCESS_KEY: "" };
+  const env: NodeJS.ProcessEnv = { ...process.env, PORT: String(PORT), NODE_ENV: "production", GEMINI_API_KEY: "cheie-test", GROQ_API_KEY: groq === "lipsă" ? "" : "cheie-test", AP_ACCESS_KEY: "", OPENAI_API_KEY: "", AP_DAILY_BUDGET_EUR: "5", ...extra };
   const child = spawn(process.execPath, ["--import", preload, "--import", "tsx", "server.ts"], { env, stdio: "ignore" });
   try {
     for (let i = 0; i < 80 && !(await fetch(`${base}/api/health`).then((r) => r.ok, () => false)); i++) await new Promise((r) => setTimeout(r, 250));
@@ -119,6 +149,71 @@ for (const state of ["cade", "lipsă"] as const)
       assert.match((await post("/api/chat", { message: "Spune-mi o vorbă bună." })).reply, /de la gemini/);
       assert.equal(calls().at(-1), "gemini-3.5-flash-lite");
     }));
+
+const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+const LUNA = { OPENAI_API_KEY: "cheie-test" };
+const spent = () => fetch(`${base}/api/sdk/budget`).then((r) => r.json() as any);
+
+test("cu cheia OpenAI: imaginile merg pe Luna, chatul rămâne pe Groq, iar costul se numără", { timeout: 60_000 }, () =>
+  withServer("ok", async (calls) => {
+    const before = JSON.stringify(await spent());
+    const scan = await post("/api/scan-document", { imageBase64: PNG, mimeType: "image/png" });
+    assert.equal(scan.rawText, "FACTURA 12");
+    assert.equal(scan.cui, "12345678");
+    assert.equal(calls().at(-1), "gpt-6-luna+image_url");
+    const alt = await post("/api/integrations/google-expansion/media/alt-text", { base64Image: PNG, mimeType: "image/png" });
+    assert.equal(alt.result.shortAlt, "o pisică");
+    assert.notEqual(JSON.stringify(await spent()), before);
+    assert.equal((await post("/api/chat", { message: "Spune-mi o vorbă bună." })).reply, "de la groq");
+  }, LUNA));
+
+test("o poză atașată în chat merge pe Luna; fără cheia OpenAI, pe Gemini", { timeout: 90_000 }, async () => {
+  const ask = async () => {
+    const form = new FormData();
+    form.append("files", new Blob([Buffer.from(PNG, "base64")], { type: "image/png" }), "poza.png");
+    const up = (await fetch(`${base}/api/media/ingest`, { method: "POST", body: form }).then((r) => r.json())) as any;
+    return post("/api/chat", { message: "Ce se vede aici?", attachmentIds: up.attachments.map((a: any) => a.id) });
+  };
+  await withServer("ok", async (calls) => {
+    assert.equal((await ask()).reply, "de la luna");
+    assert.equal(calls().at(-1), "gpt-6-luna+image_url");
+  }, LUNA);
+  await withServer("ok", async (calls) => {
+    await ask();
+    assert.match(calls().at(-1)!, /^gemini-3\.5-flash-lite/);
+  });
+});
+
+test("când Groq refuză, chatul trece pe Luna, nu pe Gemini", { timeout: 60_000 }, () =>
+  withServer("cade", async (calls) => {
+    assert.equal((await post("/api/chat", { message: "Spune-mi o vorbă bună." })).reply, "de la luna");
+    assert.deepEqual(calls().filter((c) => c.startsWith("gemini")), []);
+  }, LUNA));
+
+test("cercetarea caută pe server și scrie pe Groq; YouTube trimite videoul la Helium", { timeout: 60_000 }, () =>
+  withServer("ok", async (calls) => {
+    const { result } = await post("/api/integrations/google-expansion/research/grounded", { query: "rampe accesibile", depth: "concis" });
+    assert.equal(result.citations[0].url, "https://example.com/a");
+    assert.deepEqual([...new Set(calls())], ["groq"]);
+
+    const yt = await post("/api/integrations/google-expansion/youtube/analyze", { url: "https://youtu.be/dQw4w9WgXcQ" });
+    assert.match(yt.result?.summary || JSON.stringify(yt), /rampe/);
+    assert.match(yt.result.coverage, /primele 20 de minute din 60/);
+    const call = calls().at(-1)!;
+    assert.match(call, /^gemini-helium /);
+    const video = JSON.parse(call.slice("gemini-helium ".length));
+    assert.equal(video.uri, "https://www.youtube.com/watch?v=dQw4w9WgXcQ");
+    assert.equal(video.processing.end_offset, "1200s");
+  }));
+
+test("backupul serverului cere cheia de acces", { timeout: 60_000 }, async () => {
+  const url = `${base}/api/integrations/google-expansion/backup/export`;
+  await withServer("lipsă", async () => assert.equal((await fetch(url)).status, 403));
+  await withServer("lipsă", async () => {
+    assert.equal((await fetch(url)).status, 401);
+    assert.equal((await fetch(url, { headers: { "x-ap-key": "parola" } })).status, 200);
+  }, { AP_ACCESS_KEY: "parola" });
+});
 
 /** Trimite un mesaj în flux; `stopAfter` închide conexiunea după atâtea bucăți de text. */
 async function stream(message: string, stopAfter = Infinity) {

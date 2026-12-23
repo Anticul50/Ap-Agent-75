@@ -8,7 +8,7 @@ const PORT = 3977;
 const base = `http://127.0.0.1:${PORT}`;
 
 async function start() {
-  const child = spawn("npm", ["start"], { env: { ...process.env, PORT: String(PORT), AP_FIRESTORE_ADMIN: "1" }, stdio: ["ignore", "pipe", "pipe"], detached: true });
+  const child = spawn("npm", ["start"], { env: { ...process.env, PORT: String(PORT), K_SERVICE: "test" }, stdio: ["ignore", "pipe", "pipe"], detached: true });
   let log = "";
   for (const s of [child.stdout, child.stderr]) s.on("data", (d) => (log += d));
   for (let i = 0; i < 120; i++) {

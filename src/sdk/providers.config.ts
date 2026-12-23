@@ -62,7 +62,9 @@ export async function createDefaultProviders() {
           id: "groq" as any,
           label: "Groq Cloud (modele open-source)",
           isLocal: false,
-          costPer1MTokensEur: 0,
+          // Pe planul gratuit Groq nu costă nimic: cu GROQ_FREE_PLAN=1 nu mai consumă din plafon.
+          costPer1MTokensEur: env("GROQ_FREE_PLAN") === "1" ? 0 : 0.4,
+          pricedByModel: env("GROQ_FREE_PLAN") !== "1",
           // Adresa completă: adaptorul adaugă altfel „/v1/chat/completions” peste „/openai/v1”.
           baseUrl: "https://api.groq.com/openai/v1/chat/completions",
           apiKey: groqApiKey,
