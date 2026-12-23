@@ -1,16 +1,15 @@
 /**
- * Real, lazy-loaded browser AI & local engines for AURA's Google Ecosystem:
- * - #05 MediaPipe Gesture Recognizer (@mediapipe/tasks-vision)
- * - #13 YAMNet Environmental Sound Classifier (@mediapipe/tasks-audio)
- * - #28 TensorFlow.js (@tensorflow/tfjs)
- * - #03 Gemini Nano (Chrome Built-in AI LanguageModel API)
- * - #20 Offline Browser Translator (Chrome Built-in Translator API)
- * - #02 Local Neural Embeddings (@huggingface/transformers / ONNX Runtime Web)
- * - #15 / #21 / #22 Persistent Local IndexedDB Knowledge Store
+ * Real, lazy-loaded browser AI engines for the verified official Google technologies:
+ * - MediaPipe Vision (@mediapipe/tasks-vision)
+ * - YAMNet Environmental Sound Classifier (@mediapipe/tasks-audio)
+ * - TensorFlow.js (@tensorflow/tfjs)
+ * - MediaPipe Text (@mediapipe/tasks-text: LanguageDetector, TextClassifier, TextEmbedder)
+ * - MediaPipe GenAI (@mediapipe/tasks-genai: LlmInference for Gemma / LiteRT Web models)
+ * - Google EmbeddingGemma 300M (onnx-community/embeddinggemma-300m-ONNX via @huggingface/transformers, dtype: q8)
  */
 
 // ============================================================================
-// #05 MediaPipe — Real GestureRecognizer (@mediapipe/tasks-vision)
+// #05 MediaPipe — Real GestureRecognizer, ObjectDetector, Face & Pose
 // ============================================================================
 
 let gestureRecognizerPromise: Promise<any> | null = null;
@@ -300,7 +299,6 @@ export async function runTensorFlowJsLocal(series: number[]): Promise<TensorFlow
   const tf = await import("@tensorflow/tfjs");
   await tf.ready();
 
-  // Real 256x256 tensor matrix multiplication timing
   const t0 = performance.now();
   tf.tidy(() => {
     const a = tf.randomNormal([256, 256]);
@@ -310,7 +308,6 @@ export async function runTensorFlowJsLocal(series: number[]): Promise<TensorFlow
   });
   const matmulMs = Number((performance.now() - t0).toFixed(1));
 
-  // Real gradient-descent linear fit via tf.train.adam
   const xsValues = clean.map((_, i) => i);
   const meanY = clean.reduce((acc, v) => acc + v, 0) / clean.length;
   const scaleY = Math.max(1, Math.max(...clean.map((v) => Math.abs(v - meanY))));
@@ -355,191 +352,282 @@ export async function runTensorFlowJsLocal(series: number[]): Promise<TensorFlow
 }
 
 // ============================================================================
-// #03 Gemini Nano — Real Chrome Built-in AI (LanguageModel API)
+// MediaPipe Text (@mediapipe/tasks-text) — Real Google Official WASM Tasks
 // ============================================================================
 
-export async function runChromeGeminiNanoPrompt(
-  prompt: string,
-  onDownloadProgress?: (pct: number) => void
-): Promise<string> {
-  const cleanPrompt = prompt.trim();
-  if (!cleanPrompt) throw new Error("Introdu un mesaj pentru Gemini Nano.");
+let textFilesetPromise: Promise<any> | null = null;
+let langDetectorPromise: Promise<any> | null = null;
+let textClassifierPromise: Promise<any> | null = null;
+let textEmbedderPromise: Promise<any> | null = null;
 
-  const w = window as any;
-  const lm = w.LanguageModel || w.ai?.languageModel;
-  if (!lm?.create) {
-    throw new Error(
-      "Chrome Built-in AI (Gemini Nano) nu este activat în acest browser. În Chrome desktop: chrome://flags → activează #prompt-api-for-gemini-nano și #optimization-guide-on-device-model."
-    );
-  }
-
-  const session = await lm.create({
-    monitor(m: any) {
-      m?.addEventListener?.("downloadprogress", (e: any) => {
-        if (typeof e?.loaded === "number") {
-          onDownloadProgress?.(Math.round(e.loaded * 100));
-        }
-      });
-    },
-  });
-
-  try {
-    const out = await session.prompt(cleanPrompt);
-    return String(out || "");
-  } finally {
-    session.destroy?.();
-  }
-}
-
-// ============================================================================
-// #20 Chrome Built-in Offline Translator API
-// ============================================================================
-
-export async function runChromeOfflineTranslation(
-  text: string,
-  sourceLanguage: string,
-  targetLanguage: string
-): Promise<string> {
-  const clean = text.trim();
-  if (!clean) throw new Error("Introdu textul de tradus.");
-  const w = window as any;
-  const TranslatorCtor = w.Translator || w.translation;
-  if (!TranslatorCtor?.create) {
-    throw new Error(
-      "API-ul nativ offline Translator nu este disponibil în acest browser (necesită Chrome desktop recent cu Translator API activat sau ML Kit pe Android)."
-    );
-  }
-  const translator = await TranslatorCtor.create({ sourceLanguage, targetLanguage });
-  try {
-    const result = await translator.translate(clean);
-    return String(result || "");
-  } finally {
-    translator.destroy?.();
-  }
-}
-
-// ============================================================================
-// #02 Neural Embeddings ONNX (@huggingface/transformers)
-// ============================================================================
-
-let embedderPromise: Promise<any> | null = null;
-
-async function getLocalNeuralEmbedder(onProgress?: (pct: number) => void): Promise<any> {
-  if (!embedderPromise) {
-    embedderPromise = (async () => {
-      const { pipeline } = await import("@huggingface/transformers");
-      return pipeline("feature-extraction", "Xenova/all-MiniLM-L6-v2", {
-        progress_callback: (info: any) => {
-          if (typeof info?.progress === "number") {
-            onProgress?.(Math.round(info.progress));
-          }
-        },
-      });
+async function getTextFileset() {
+  if (!textFilesetPromise) {
+    textFilesetPromise = (async () => {
+      const textMod = await import("@mediapipe/tasks-text");
+      const fileset = await textMod.FilesetResolver.forTextTasks(
+        "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-text/wasm"
+      );
+      return { textMod, fileset };
     })().catch((err) => {
-      embedderPromise = null;
+      textFilesetPromise = null;
       throw err;
     });
   }
-  return embedderPromise;
+  return textFilesetPromise;
 }
 
-export interface NeuralSearchHit {
+export interface MediaPipeLanguageHit {
+  languageCode: string;
+  probability: number;
+}
+
+export async function detectLanguageMediaPipe(input: string): Promise<MediaPipeLanguageHit[]> {
+  const clean = input.trim();
+  if (!clean) throw new Error("Introdu un text pentru detecția limbii.");
+  if (!langDetectorPromise) {
+    langDetectorPromise = (async () => {
+      const { textMod, fileset } = await getTextFileset();
+      return textMod.LanguageDetector.createFromOptions(fileset, {
+        baseOptions: {
+          modelAssetPath:
+            "https://storage.googleapis.com/mediapipe-models/language_detector/language_detector/float32/latest/language_detector.tflite",
+        },
+        maxResults: 5,
+      });
+    })().catch((err) => {
+      langDetectorPromise = null;
+      throw err;
+    });
+  }
+  const detector = await langDetectorPromise;
+  const result = detector.detect(clean);
+  return (result?.languages || []).map((l: any) => ({
+    languageCode: String(l.languageCode || "unknown"),
+    probability: Number(l.probability || 0),
+  }));
+}
+
+export interface MediaPipeTextClassHit {
+  categoryName: string;
+  score: number;
+}
+
+export async function classifyTextMediaPipe(input: string): Promise<MediaPipeTextClassHit[]> {
+  const clean = input.trim();
+  if (!clean) throw new Error("Introdu un text pentru clasificare (modelul BERT oficial este antrenat pentru engleză).");
+  if (!textClassifierPromise) {
+    textClassifierPromise = (async () => {
+      const { textMod, fileset } = await getTextFileset();
+      return textMod.TextClassifier.createFromOptions(fileset, {
+        baseOptions: {
+          modelAssetPath:
+            "https://storage.googleapis.com/mediapipe-models/text_classifier/bert_classifier/float32/latest/bert_classifier.tflite",
+        },
+      });
+    })().catch((err) => {
+      textClassifierPromise = null;
+      throw err;
+    });
+  }
+  const classifier = await textClassifierPromise;
+  const result = classifier.classify(clean);
+  const cats = result?.classifications?.[0]?.categories || [];
+  return cats.map((c: any) => ({
+    categoryName: String(c.categoryName || c.displayName || "unknown"),
+    score: Number(c.score || 0),
+  }));
+}
+
+export interface MediaPipeTextSimilarityHit {
   index: number;
   text: string;
   score: number;
 }
 
-export async function semanticNeuralSearchLocal(
+export async function compareTextsMediaPipe(
   query: string,
-  documents: string[],
-  onProgress?: (pct: number) => void
-): Promise<NeuralSearchHit[]> {
+  documents: string[]
+): Promise<MediaPipeTextSimilarityHit[]> {
   const cleanQuery = query.trim();
   const cleanDocs = documents.map((d) => d.trim()).filter(Boolean);
-  if (!cleanQuery || cleanDocs.length === 0) return [];
-
-  const extractor = await getLocalNeuralEmbedder(onProgress);
-  const qOut = await extractor(cleanQuery, { pooling: "mean", normalize: true });
-  const qVec: Float32Array = qOut.data;
-
-  const hits: NeuralSearchHit[] = [];
-  for (let i = 0; i < cleanDocs.length; i++) {
-    const dOut = await extractor(cleanDocs[i], { pooling: "mean", normalize: true });
-    const dVec: Float32Array = dOut.data;
-    let dot = 0;
-    for (let j = 0; j < qVec.length; j++) dot += qVec[j] * dVec[j];
-    hits.push({
-      index: i,
-      text: cleanDocs[i],
-      score: Number(dot.toFixed(3)),
+  if (!cleanQuery || cleanDocs.length === 0) {
+    throw new Error("Introdu o interogare și cel puțin un document.");
+  }
+  const { textMod, fileset } = await getTextFileset();
+  if (!textEmbedderPromise) {
+    textEmbedderPromise = textMod.TextEmbedder.createFromOptions(fileset, {
+      baseOptions: {
+        modelAssetPath:
+          "https://storage.googleapis.com/mediapipe-models/text_embedder/universal_sentence_encoder/float32/latest/universal_sentence_encoder.tflite",
+      },
+    }).catch((err: unknown) => {
+      textEmbedderPromise = null;
+      throw err;
     });
   }
+  const embedder = await textEmbedderPromise;
+  const qEmb = embedder.embed(cleanQuery).embeddings?.[0];
+  if (!qEmb) return [];
+  const hits: MediaPipeTextSimilarityHit[] = cleanDocs.map((text, index) => {
+    const dEmb = embedder.embed(text).embeddings?.[0];
+    const score = dEmb ? Number(textMod.TextEmbedder.cosineSimilarity(qEmb, dEmb).toFixed(4)) : 0;
+    return { index, text, score };
+  });
   return hits.sort((a, b) => b.score - a.score);
 }
 
 // ============================================================================
-// #15 / #21 / #22 Real Local Persistent IndexedDB Knowledge Store
+// Google EmbeddingGemma 300M (real ONNX weights via @huggingface/transformers)
 // ============================================================================
 
-const DB_NAME = "aura_google_local_db_v1";
-const STORE_NAME = "notes";
+const EMBEDDING_GEMMA_MODEL = "onnx-community/embeddinggemma-300m-ONNX";
+let embeddingGemmaPromise: Promise<any> | null = null;
 
-export interface LocalDbNote {
-  id: string;
-  title: string;
-  content: string;
-  createdAt: number;
-}
-
-function openLocalDb(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, 1);
-    req.onupgradeneeded = () => {
-      const db = req.result;
-      if (!db.objectStoreNames.contains(STORE_NAME)) {
-        db.createObjectStore(STORE_NAME, { keyPath: "id" });
+async function getEmbeddingGemmaPipeline(onProgress?: (pct: number) => void): Promise<any> {
+  if (!embeddingGemmaPromise) {
+    embeddingGemmaPromise = (async () => {
+      const { pipeline } = await import("@huggingface/transformers");
+      const supportsWebGpu = typeof navigator !== "undefined" && "gpu" in navigator;
+      const options: Record<string, unknown> = {
+        dtype: "q8", // EmbeddingGemma nu suportă fp16; q8 este recomandat oficial.
+        device: supportsWebGpu ? "webgpu" : "wasm",
+        progress_callback: (info: any) => {
+          if (typeof info?.progress === "number") {
+            onProgress?.(Math.round(info.progress));
+          }
+        },
+      };
+      try {
+        return await pipeline("feature-extraction", EMBEDDING_GEMMA_MODEL, options as any);
+      } catch {
+        // Dacă WebGPU e indisponibil pe GPU-ul curent, revenim curat pe WASM (același model real EmbeddingGemma).
+        return await pipeline("feature-extraction", EMBEDDING_GEMMA_MODEL, {
+          ...options,
+          device: "wasm",
+        } as any);
       }
-    };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error || new Error("IndexedDB indisponibil."));
-  });
+    })().catch((err) => {
+      embeddingGemmaPromise = null;
+      throw err;
+    });
+  }
+  return embeddingGemmaPromise;
 }
 
-export async function listLocalDbNotes(): Promise<LocalDbNote[]> {
-  const db = await openLocalDb();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE_NAME, "readonly");
-    const req = tx.objectStore(STORE_NAME).getAll();
-    req.onsuccess = () => {
-      const rows = (req.result as LocalDbNote[]) || [];
-      resolve(rows.sort((a, b) => b.createdAt - a.createdAt));
-    };
-    req.onerror = () => reject(req.error);
-  });
+export interface EmbeddingGemmaSearchResult {
+  model: string;
+  dimensions: number;
+  hits: Array<{ index: number; text: string; score: number }>;
 }
 
-export async function addLocalDbNote(title: string, content: string): Promise<LocalDbNote> {
-  const db = await openLocalDb();
-  const note: LocalDbNote = {
-    id: `note_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-    title: title.trim() || "Notiță fără titlu",
-    content: content.trim(),
-    createdAt: Date.now(),
+export async function searchEmbeddingGemmaLocal(
+  query: string,
+  documents: string[],
+  onProgress?: (pct: number) => void
+): Promise<EmbeddingGemmaSearchResult> {
+  const cleanQuery = query.trim();
+  const cleanDocs = documents.map((d) => d.trim()).filter(Boolean);
+  if (!cleanQuery || cleanDocs.length === 0) {
+    throw new Error("Introdu o întrebare și cel puțin un text pentru căutare.");
+  }
+  const extractor = await getEmbeddingGemmaPipeline(onProgress);
+  // Prefixe oficiale Google EmbeddingGemma pentru retrieval semantic:
+  const qOut = await extractor(`task: search result | query: ${cleanQuery}`, {
+    pooling: "mean",
+    normalize: true,
+  });
+  const qVec: Float32Array = qOut.data;
+  const hits: Array<{ index: number; text: string; score: number }> = [];
+  for (let i = 0; i < cleanDocs.length; i++) {
+    const dOut = await extractor(`title: none | text: ${cleanDocs[i]}`, {
+      pooling: "mean",
+      normalize: true,
+    });
+    const dVec: Float32Array = dOut.data;
+    let dot = 0;
+    for (let j = 0; j < qVec.length; j++) dot += qVec[j] * dVec[j];
+    hits.push({ index: i, text: cleanDocs[i], score: Number(dot.toFixed(4)) });
+  }
+  return {
+    model: EMBEDDING_GEMMA_MODEL,
+    dimensions: qVec.length,
+    hits: hits.sort((a, b) => b.score - a.score),
   };
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE_NAME, "readwrite");
-    tx.objectStore(STORE_NAME).put(note);
-    tx.oncomplete = () => resolve(note);
-    tx.onerror = () => reject(tx.error);
-  });
 }
 
-export async function deleteLocalDbNote(id: string): Promise<void> {
-  const db = await openLocalDb();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE_NAME, "readwrite");
-    tx.objectStore(STORE_NAME).delete(id);
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
-  });
+// ============================================================================
+// MediaPipe GenAI (@mediapipe/tasks-genai) — Real Gemma / LiteRT Web Runtime
+// ============================================================================
+
+let genAiInstance: any = null;
+let genAiLoadedKey: string | null = null;
+
+export async function runMediaPipeGenAiFromModel(
+  modelSource: { file?: File; url?: string },
+  prompt: string,
+  maxTokens = 256
+): Promise<string> {
+  const cleanPrompt = prompt.trim();
+  if (!cleanPrompt) throw new Error("Introdu un prompt pentru modelul local.");
+
+  let modelAssetPath = modelSource.url?.trim() || "";
+  let sourceKey = modelAssetPath;
+  let objectUrlToRevoke: string | null = null;
+
+  if (modelSource.file) {
+    sourceKey = `file:${modelSource.file.name}:${modelSource.file.size}:${modelSource.file.lastModified}`;
+    if (genAiLoadedKey !== sourceKey) {
+      objectUrlToRevoke = URL.createObjectURL(modelSource.file);
+      modelAssetPath = objectUrlToRevoke;
+    }
+  } else if (modelAssetPath) {
+    if (!/^https:\/\//i.test(modelAssetPath) && !modelAssetPath.startsWith("/")) {
+      throw new Error("URL-ul modelului trebuie să fie HTTPS sau un fișier local ales de pe dispozitiv.");
+    }
+  } else {
+    throw new Error("Alege un fișier local .task / .litertlm sau introdu un URL HTTPS valid.");
+  }
+
+  try {
+    if (!genAiInstance || genAiLoadedKey !== sourceKey) {
+      if (genAiInstance?.close) {
+        try {
+          genAiInstance.close();
+        } catch {}
+      }
+      genAiInstance = null;
+      genAiLoadedKey = null;
+
+      const genai = await import("@mediapipe/tasks-genai");
+      const fileset = await genai.FilesetResolver.forGenAiTasks(
+        "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-genai/wasm"
+      );
+      genAiInstance = await genai.LlmInference.createFromOptions(fileset, {
+        baseOptions: { modelAssetPath },
+        maxTokens: Math.max(64, Math.min(2048, maxTokens)),
+        topK: 40,
+        temperature: 0.7,
+      });
+      genAiLoadedKey = sourceKey;
+    }
+    const response = await genAiInstance.generateResponse(cleanPrompt);
+    return String(response || "");
+  } finally {
+    if (objectUrlToRevoke) {
+      // Lăsăm bufferul modelului încărcat; eliberăm URL-ul temporar doar dacă nu a reușit încărcarea.
+      if (genAiLoadedKey !== sourceKey) {
+        URL.revokeObjectURL(objectUrlToRevoke);
+      }
+    }
+  }
+}
+
+export function disposeMediaPipeGenAi(): void {
+  if (genAiInstance?.close) {
+    try {
+      genAiInstance.close();
+    } catch {}
+  }
+  genAiInstance = null;
+  genAiLoadedKey = null;
 }

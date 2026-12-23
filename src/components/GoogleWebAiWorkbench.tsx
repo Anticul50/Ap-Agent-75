@@ -4,11 +4,9 @@ import {
   Camera,
   CameraOff,
   Cpu,
-  Languages,
   Loader2,
   Mic,
   MicOff,
-  Sparkles,
 } from "lucide-react";
 import {
   classifyYamnetBuffer,
@@ -21,8 +19,6 @@ import {
   getMediaPipeObjectDetector,
   getMediaPipePoseLandmarker,
   getYamnetClassifier,
-  runChromeGeminiNanoPrompt,
-  runChromeOfflineTranslation,
   runTensorFlowJsLocal,
   type MediaPipeFaceSummary,
   type MediaPipeGestureHit,
@@ -61,20 +57,6 @@ export function GoogleWebAiWorkbench() {
   const [tfBusy, setTfBusy] = useState(false);
   const [tfResult, setTfResult] = useState<TensorFlowRunResult | null>(null);
   const [tfError, setTfError] = useState<string | null>(null);
-
-  // #03 Chrome Gemini Nano & #20 Chrome Offline Translator
-  const [nanoPrompt, setNanoPrompt] = useState("Rezumă în 2 propoziții de ce AI local e util pentru confidențialitate.");
-  const [nanoBusy, setNanoBusy] = useState(false);
-  const [nanoDownloadPct, setNanoDownloadPct] = useState<number | null>(null);
-  const [nanoOutput, setNanoOutput] = useState<string | null>(null);
-  const [nanoError, setNanoError] = useState<string | null>(null);
-
-  const [trSource, setTrSource] = useState("ro");
-  const [trTarget, setTrTarget] = useState("en");
-  const [trText, setTrText] = useState("Bună ziua, pregătim oferta tehnică pentru mâine.");
-  const [trBusy, setTrBusy] = useState(false);
-  const [trOutput, setTrOutput] = useState<string | null>(null);
-  const [trError, setTrError] = useState<string | null>(null);
 
   const stopMediaPipe = () => {
     if (mpRafRef.current) cancelAnimationFrame(mpRafRef.current);
@@ -219,35 +201,6 @@ export function GoogleWebAiWorkbench() {
       setTfError(err?.message || "Eroare la execuția TensorFlow.js.");
     } finally {
       setTfBusy(false);
-    }
-  };
-
-  const handleRunNano = async () => {
-    setNanoBusy(true);
-    setNanoError(null);
-    setNanoOutput(null);
-    setNanoDownloadPct(null);
-    try {
-      const out = await runChromeGeminiNanoPrompt(nanoPrompt, (pct) => setNanoDownloadPct(pct));
-      setNanoOutput(out);
-    } catch (err: any) {
-      setNanoError(err?.message || "Gemini Nano nu este disponibil în acest browser.");
-    } finally {
-      setNanoBusy(false);
-    }
-  };
-
-  const handleTranslateOffline = async () => {
-    setTrBusy(true);
-    setTrError(null);
-    setTrOutput(null);
-    try {
-      const out = await runChromeOfflineTranslation(trText, trSource, trTarget);
-      setTrOutput(out);
-    } catch (err: any) {
-      setTrError(err?.message || "Traducerea offline nativă nu este suportată în acest browser.");
-    } finally {
-      setTrBusy(false);
     }
   };
 
@@ -436,7 +389,7 @@ export function GoogleWebAiWorkbench() {
       </div>
 
       {/* #28 TensorFlow.js */}
-      <div className="p-4 bg-[#16122d] border border-purple-900/40 rounded-xl flex flex-col gap-3">
+      <div className="md:col-span-2 p-4 bg-[#16122d] border border-purple-900/40 rounded-xl flex flex-col gap-3">
         <h4 className="text-sm font-bold text-white flex items-center gap-2">
           <Cpu className="w-4 h-4 text-emerald-400" aria-hidden="true" />
           <span>#28 TensorFlow.js — Motor neural live în browser</span>
@@ -477,93 +430,6 @@ export function GoogleWebAiWorkbench() {
           </div>
         )}
         {tfError && <p className="text-xs text-rose-300">{tfError}</p>}
-      </div>
-
-      {/* #03 Gemini Nano (Chrome Built-in AI) & #20 Offline Translator */}
-      <div className="p-4 bg-[#16122d] border border-purple-900/40 rounded-xl flex flex-col gap-3">
-        <h4 className="text-sm font-bold text-white flex items-center gap-2">
-          <Sparkles className="w-4 h-4 text-indigo-400" aria-hidden="true" />
-          <span>#03 Gemini Nano (Chrome AI) &amp; #20 Traducere Offline</span>
-        </h4>
-        <div className="flex flex-col gap-2">
-          <textarea
-            rows={2}
-            value={nanoPrompt}
-            onChange={(e) => setNanoPrompt(e.target.value)}
-            placeholder="Prompt local pentru Gemini Nano..."
-            className="bg-[#120f24] border border-purple-900/60 rounded-lg p-2 text-xs text-white resize-none"
-          />
-          <button
-            type="button"
-            disabled={nanoBusy}
-            onClick={handleRunNano}
-            className="min-h-[36px] self-start px-3 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold flex items-center gap-1.5 disabled:opacity-50"
-          >
-            {nanoBusy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-            <span>Rulează Gemini Nano local</span>
-          </button>
-          {nanoDownloadPct !== null && nanoBusy && (
-            <p className="text-[11px] text-amber-300">Se descarcă modelul local: {nanoDownloadPct}%</p>
-          )}
-          {nanoOutput && (
-            <div className="p-2.5 rounded-lg bg-[#120f24] border border-emerald-500/30 text-xs text-purple-100 whitespace-pre-wrap">
-              {nanoOutput}
-            </div>
-          )}
-          {nanoError && <p className="text-[11px] text-amber-300">{nanoError}</p>}
-        </div>
-
-        <div className="border-t border-purple-900/40 pt-2.5 flex flex-col gap-2">
-          <div className="flex items-center gap-2 text-xs text-purple-200 font-semibold">
-            <Languages className="w-3.5 h-3.5 text-indigo-400" aria-hidden="true" />
-            <span>#20 Traducere offline (Chrome Translator API)</span>
-          </div>
-          <div className="flex gap-2">
-            <select
-              value={trSource}
-              onChange={(e) => setTrSource(e.target.value)}
-              aria-label="Limbă sursă"
-              className="bg-[#120f24] border border-purple-900/60 rounded-lg px-2 py-1 text-xs text-white"
-            >
-              <option value="ro">RO</option>
-              <option value="en">EN</option>
-              <option value="de">DE</option>
-              <option value="fr">FR</option>
-            </select>
-            <select
-              value={trTarget}
-              onChange={(e) => setTrTarget(e.target.value)}
-              aria-label="Limbă țintă"
-              className="bg-[#120f24] border border-purple-900/60 rounded-lg px-2 py-1 text-xs text-white"
-            >
-              <option value="en">EN</option>
-              <option value="ro">RO</option>
-              <option value="de">DE</option>
-              <option value="fr">FR</option>
-            </select>
-            <input
-              type="text"
-              value={trText}
-              aria-label="Text de tradus"
-              onChange={(e) => setTrText(e.target.value)}
-              className="flex-1 min-w-0 bg-[#120f24] border border-purple-900/60 rounded-lg px-2 py-1 text-xs text-white"
-            />
-            <button
-              type="button"
-              disabled={trBusy}
-              onClick={handleTranslateOffline}
-              className="min-h-[34px] px-2.5 rounded-lg border border-purple-700/60 text-xs text-purple-100 hover:bg-purple-950/60 disabled:opacity-50"
-            >
-              Tradu
-            </button>
-          </div>
-          {trOutput && (
-            <p className="text-xs text-emerald-200 bg-[#120f24] p-2 rounded-lg border border-emerald-500/30">
-              {trOutput}
-            </p>
-          )}
-          {trError && <p className="text-[11px] text-amber-300">{trError}</p>}
-        </div>
       </div>
     </div>
   );

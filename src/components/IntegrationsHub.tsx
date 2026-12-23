@@ -11,7 +11,6 @@ import {
   RefreshCw,
   Search,
   Shield,
-  Smartphone,
   Sparkles,
 } from "lucide-react";
 import { GoogleWorkspaceSuitePanel } from "./GoogleWorkspaceSuitePanel";
@@ -84,7 +83,7 @@ export function IntegrationsHub({
         <div>
           <h2 className="text-xl font-bold text-white">Integrări</h2>
           <p className="text-xs text-purple-300/70">
-            Google Workspace, primele 40 de tehnologii Google locale/Android, cloud sync, mesagerie, date publice și motoare AI.
+            Google Workspace, cele 14 tehnologii Google integrate real (browser + server), cloud sync, mesagerie, date publice și motoare AI.
           </p>
         </div>
         <button
@@ -111,7 +110,7 @@ export function IntegrationsHub({
             ["connectors", "Connection Manager"],
             ["nango", "AP Nango Adapter"],
             ["public_instant", "API-uri Publice Instant"],
-            ["google40", "40 Tehnologii Google"],
+            ["google40", "14 Tehnologii Google"],
             ["google", "Google Workspace"],
             ["external", "Business RO, Cloud & Extern"],
             ["ai", "AI Local, Bridge PC & PWA"],
@@ -164,7 +163,7 @@ export function IntegrationsHub({
       {/* API-uri Publice Instant (0 chei, funcționează live imediat) */}
       {showPublicInstant && <InstantPublicApisHub />}
 
-      {/* Primele 40 de tehnologii Google (local + Android) */}
+      {/* Cele 14 tehnologii Google integrate real (browser + server) */}
       {showGoogle40 && <Google40TechHub onNavigateView={onNavigateView} />}
 
       {/* Ecosistem Google Workspace unificat */}
@@ -429,28 +428,6 @@ export function IntegrationsHub({
               <p className="text-xs text-purple-200/75">
                 Activ automat dacă variabila server-side <code className="text-purple-200">GROQ_API_KEY</code> este configurată.
               </p>
-            </div>
-
-            <div className="p-5 bg-[#120f24] border border-purple-900/40 rounded-2xl flex flex-col gap-2">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2.5">
-                  <Smartphone className="w-5 h-5 text-purple-400" aria-hidden="true" />
-                  <h3 className="font-bold text-white text-sm">Google ADK (Android)</h3>
-                </div>
-                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full border bg-purple-950/60 text-purple-300 border-purple-800/40">
-                  Deferred
-                </span>
-              </div>
-              <p className="text-xs text-purple-200/75">
-                Arhitectură Android ADK disponibilă în modul dedicat.
-              </p>
-              <button
-                type="button"
-                onClick={() => onNavigateView("adk")}
-                className="min-h-[40px] self-start px-3.5 rounded-xl border border-purple-700/60 text-xs text-purple-100 hover:bg-purple-950/60"
-              >
-                Deschide Google ADK
-              </button>
             </div>
 
             <div className="p-5 bg-[#120f24] border border-purple-900/40 rounded-2xl flex flex-col gap-2">

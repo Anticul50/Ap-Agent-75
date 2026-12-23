@@ -110,7 +110,6 @@ const AgentMemoryEngine = lazyView<typeof import("./components/AgentMemoryEngine
 const RoutinesRemindersView = lazyView<typeof import("./components/RoutinesRemindersView").RoutinesRemindersView>(() => import("./components/RoutinesRemindersView"), "RoutinesRemindersView");
 const CustomVoiceCommandsView = lazyView<typeof import("./components/CustomVoiceCommandsView").CustomVoiceCommandsView>(() => import("./components/CustomVoiceCommandsView"), "CustomVoiceCommandsView");
 const VoiceNlpInspectorView = lazyView<typeof import("./components/VoiceNlpInspectorView").VoiceNlpInspectorView>(() => import("./components/VoiceNlpInspectorView"), "VoiceNlpInspectorView");
-const AdkKotlinView = lazyView<typeof import("./components/AdkKotlinView").AdkKotlinView>(() => import("./components/AdkKotlinView"), "AdkKotlinView");
 const FirebaseSyncPanel = lazyView<typeof import("./components/FirebaseSyncPanel").FirebaseSyncPanel>(() => import("./components/FirebaseSyncPanel"), "FirebaseSyncPanel");
 import {
   migrateLegacyMemories,
@@ -164,7 +163,6 @@ export default function App() {
     | "memory"
     | "library"
     | "settings"
-    | "adk"
     | "custom_commands"
     | "voice_nlp"
     | "executive_dashboard"
@@ -2938,17 +2936,6 @@ export default function App() {
                   <span>Setări</span>
                 </button>
 
-                {/* Google ADK după Setări */}
-                <button
-                  type="button"
-                  aria-current={activeView === "adk" ? "page" : undefined}
-                  onClick={() => { setActiveView("adk"); setSidebarOpen(false); }}
-                  className={`min-h-[44px] flex items-center gap-3 px-4 py-3 rounded-2xl text-left transition-all ${activeView === "adk" ? "bg-gradient-to-r from-purple-600 to-indigo-600 text-white font-semibold shadow-lg shadow-purple-600/20" : "text-purple-200/80 hover:bg-purple-950/40"}`}
-                >
-                  <Smartphone aria-hidden="true" className="w-4 h-4 shrink-0" />
-                  <span>Google ADK (Android)</span>
-                </button>
-
                 {/* Secțiune secundară: Ecosistem AP Agent & Avansat (păstrează tot ce aveam anterior) */}
                 <details
                   className="mt-3 border-t border-purple-900/30 pt-3"
@@ -4004,16 +3991,6 @@ export default function App() {
               </div>
             </div>
           </div>
-        )}
-
-        {activeView === "adk" && (
-          <AdkKotlinView
-            onBackHome={() => setActiveView("home")}
-            onSpeak={(txt) => {
-              unlockAudio();
-              void speakText(txt);
-            }}
-          />
         )}
 
         {activeView === "settings" && (

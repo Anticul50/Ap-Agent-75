@@ -14,9 +14,13 @@
   },
   "dependencies": {
     "@firebase/eslint-plugin-security-rules": "^0.0.2",
+    "@google/adk": "^2.7.0",
     "@google/genai": "^3.9.0",
+    "@google/model-viewer": "^4.4.0",
     "@huggingface/transformers": "^4.3.2",
     "@mediapipe/tasks-audio": "^1.5.0",
+    "@mediapipe/tasks-genai": "^0.10.30",
+    "@mediapipe/tasks-text": "^1.5.0",
     "@mediapipe/tasks-vision": "^1.5.0",
     "@mlc-ai/web-llm": "0.2.89",
     "@nangohq/frontend": "^0.72.10",
@@ -27,6 +31,7 @@
     "@tensorflow/tfjs": "^4.22.0",
     "@types/multer": "^2.3.0",
     "@types/pdf-parse": "^1.1.5",
+    "@types/three": "^0.188.0",
     "@types/ws": "^8.18.2",
     "@vitejs/plugin-react": "^6.1.1",
     "compression": "^1.8.1",
@@ -52,13 +57,15 @@
     "sharp": "^0.35.6",
     "sherpa-onnx-node": "1.13.8",
     "tesseract.js": "^7.0.0",
+    "three": "^0.188.0",
     "tsx": "^4.21.0",
     "unbzip2-stream": "^1.4.3",
     "vite": "^8.3.0",
     "ws": "^8.23.2",
     "xstate": "^5.33.5",
     "y-indexeddb": "^9.0.12",
-    "yjs": "^13.6.33"
+    "yjs": "^13.6.33",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/compression": "^1.8.1",

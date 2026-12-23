@@ -7,6 +7,7 @@ import { apAutomationFlowsRouter } from "../modules/ap-automation-flows/ap-autom
 import { apEfacturaRouter } from "../modules/ap-efactura-intelligence/ap-efactura-router.server";
 import { apOpenEcosystemRouter } from "../modules/ap-open-ecosystem/ap-open-ecosystem-router.server";
 import { apGoogleExpansionRouter } from "../modules/ap-google-expansion/ap-google-expansion-router.server";
+import { apGoogleOfficialRouter } from "../modules/ap-google-official/google-official-router.server";
 import {
   apConnectorUniversal,
   assertSafePublicHttpsUrl,
@@ -22,6 +23,7 @@ ecosystemIntegrationsRouter.use("/automation-flows", apAutomationFlowsRouter);
 ecosystemIntegrationsRouter.use("/efactura", apEfacturaRouter);
 ecosystemIntegrationsRouter.use("/open-ecosystem", apOpenEcosystemRouter);
 ecosystemIntegrationsRouter.use("/google-expansion", apGoogleExpansionRouter);
+ecosystemIntegrationsRouter.use("/google-official", apGoogleOfficialRouter);
 
 // ============================================================================
 // AP CONNECTOR UNIVERSAL — CONNECTION MANAGER ENDPOINTS
