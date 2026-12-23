@@ -15,11 +15,8 @@
 | `xstate` | `^5.33.5` | **MIT** | Yes | Voice lifecycle machine (`src/sdk/voice-machine.ts`) |
 | `firebase` | `^13.5.0` | **Apache-2.0** | Yes | Optional cloud sync & auth |
 | `tesseract.js` | `^7.0.0` | **Apache-2.0** | Yes | Client-side image OCR (`src/lib/local-ocr.ts`) |
-| `jspdf` | `^4.2.1` | **MIT** | Yes | UPA PDF report export |
 | `lucide-react` | `^0.546.0` | **ISC** | Yes | UI icons |
-| `motion` | `^12.23.24` | **MIT** | Yes | Orb & drawer animations |
 | `dotenv` | `^17.2.3` | **BSD-2-Clause** | Yes | Server env loading |
-| `rxdb` | `^17.6.0` | **Apache-2.0** (OSS core; premium storage plugins commercial) | OSS Core Yes | Installed; active client persistence currently uses native Web IndexedDB (`src/sdk/indexeddb-store.ts`) |
 | `@firebase/eslint-plugin-security-rules` | `^0.0.2` | **Apache-2.0** | Dev/Security Tool | Firestore rule audit plugin |
 | `vite`, `@vitejs/plugin-react`, `@tailwindcss/vite`, `tsx`, `typescript`, `vite-plugin-pwa` | Dev / Build | **MIT** / **Apache-2.0** | Yes | Build & dev toolchain |
 

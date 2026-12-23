@@ -3,6 +3,9 @@ import assert from "node:assert/strict";
 import express from "express";
 import type { AddressInfo } from "node:net";
 import { accessGuard } from "../src/lib/access-guard.server";
+import { markdownToDocx, safeFileName } from "../src/lib/doc-export";
+import { sanitizeForAi } from "../src/lib/privacy-filter";
+import { CostBudgetGuard } from "../src/sdk/security-cost-guard";
 
 test("parola de acces nu se ocolește scriind adresa cu litere mari", async () => {
   process.env.AP_ACCESS_KEY = "parola-de-proba";
@@ -57,4 +60,14 @@ test("facturile: clientul corect, nimic la întâmplare și niciun „Notat” f
   } finally {
     Object.defineProperty(globalThis, "localStorage", { configurable: true, value: before.ls });
   }
+});
+
+test("cheile din text sunt ascunse, plafonul nu crește fără acord, exportul Word merge", async () => {
+  const clean = sanitizeForAi("Cheie Groq gsk_1234567890abcdef și AIzaSyAbcdefghijklmnopqrstuvwxyz12");
+  assert.ok(clean.redactedCount >= 2);
+  const guard = new CostBudgetGuard({ monthlyCeilingEur: 6, maxApprovedMonthlyCeilingEur: 10, maxLiveVoiceSecondsPerDay: 600 });
+  assert.equal(guard.approveMonthlyCeiling(25, false).ok, false);
+  assert.equal(guard.getSnapshot().monthlyCeilingEur, 6);
+  assert.ok((await markdownToDocx("Titlu", "# Titlu\n- Element")).size > 0);
+  assert.equal(safeFileName("Raport: AURA/019"), "Raport AURA 019");
 });
