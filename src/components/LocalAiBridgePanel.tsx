@@ -260,7 +260,7 @@ export function LocalAiBridgePanel() {
             </p>
           </div>
           <span
-            className={`text-[10px] font-semibold px-2.5 py-1 rounded-full border shrink-0 ${
+            className={`text-xs font-semibold px-2.5 py-1 rounded-full border shrink-0 ${
               llmStatus === "ready"
                 ? "bg-emerald-950/60 text-emerald-300 border-emerald-500/30"
                 : llmStatus === "loading"
@@ -276,12 +276,12 @@ export function LocalAiBridgePanel() {
           <div className="p-3 rounded-xl bg-[#16122d] border border-purple-900/40 text-xs space-y-1">
             <div className="flex items-center justify-between text-purple-100">
               <span>WebGPU: {hwProbe.webgpuAvailable ? (hwProbe.compatible ? "Compatibil" : "Limitat") : "Indisponibil"}</span>
-              <span className="font-mono text-[11px] text-purple-300">
+              <span className="font-mono text-xs text-purple-300">
                 {hwProbe.deviceMemoryGB ? `RAM: ~${hwProbe.deviceMemoryGB} GB` : "RAM: N/A"}
                 {hwProbe.estimatedVRAMMB ? ` · VRAM ~${hwProbe.estimatedVRAMMB} MB` : ""}
               </span>
             </div>
-            <p className="text-[11px] text-purple-300/80">
+            <p className="text-xs text-purple-300/80">
               Model selectat: <strong className="text-white">{hwProbe.selectedModel}</strong>
               {hwProbe.incompatibilities.length > 0 ? ` — ${hwProbe.incompatibilities[0]}` : " — Pregătit pentru rulare locală"}
             </p>
@@ -294,7 +294,7 @@ export function LocalAiBridgePanel() {
               type="button"
               disabled={llmStatus === "loading" || !hwProbe?.compatible}
               onClick={() => void handleInitWebLLM()}
-              className="min-h-[40px] px-3.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
+              className="min-h-[44px] px-3.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
             >
               {llmStatus === "loading" ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -307,7 +307,7 @@ export function LocalAiBridgePanel() {
             <button
               type="button"
               onClick={() => void handleUnloadWebLLM()}
-              className="min-h-[40px] px-3.5 rounded-xl border border-rose-500/40 bg-rose-950/40 hover:bg-rose-950/70 text-rose-200 text-xs font-semibold inline-flex items-center gap-1.5"
+              className="min-h-[44px] px-3.5 rounded-xl border border-rose-500/40 bg-rose-950/40 hover:bg-rose-950/70 text-rose-200 text-xs font-semibold inline-flex items-center gap-1.5"
             >
               <Trash2 className="w-3.5 h-3.5" />
               <span>Eliberează memoria GPU</span>
@@ -320,7 +320,7 @@ export function LocalAiBridgePanel() {
             <div className="h-2 rounded-full bg-purple-950 overflow-hidden">
               <div className="h-full bg-emerald-400 transition-all" style={{ width: `${downloadPct}%` }} />
             </div>
-            <p className="text-[11px] text-purple-300/80 truncate">{downloadNote}</p>
+            <p className="text-xs text-purple-300/80 truncate">{downloadNote}</p>
           </div>
         )}
 
@@ -337,7 +337,7 @@ export function LocalAiBridgePanel() {
                         : "bg-[#16122d] text-emerald-100 mr-4"
                     }`}
                   >
-                    <span className="font-semibold block text-[10px] uppercase text-purple-300/80 mb-0.5">
+                    <span className="font-semibold block text-xs uppercase text-purple-300/80 mb-0.5">
                       {m.role === "user" ? "Tu" : "LLM Local"}
                     </span>
                     {m.content || "…"}
@@ -360,7 +360,7 @@ export function LocalAiBridgePanel() {
                 <button
                   type="button"
                   onClick={() => llmAbortRef.current?.abort()}
-                  className="min-h-[38px] px-3 rounded-xl bg-rose-600 text-white text-xs font-semibold inline-flex items-center gap-1"
+                  className="min-h-[44px] px-3 rounded-xl bg-rose-600 text-white text-xs font-semibold inline-flex items-center gap-1"
                 >
                   <Square className="w-3.5 h-3.5" />
                   <span>Stop</span>
@@ -369,7 +369,7 @@ export function LocalAiBridgePanel() {
                 <button
                   type="button"
                   onClick={() => void handleSendWebLLM()}
-                  className="min-h-[38px] px-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold inline-flex items-center gap-1"
+                  className="min-h-[44px] px-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold inline-flex items-center gap-1"
                 >
                   <Send className="w-3.5 h-3.5" />
                   <span>Trimite</span>
@@ -396,7 +396,7 @@ export function LocalAiBridgePanel() {
             </p>
           </div>
           <span
-            className={`text-[10px] font-semibold px-2.5 py-1 rounded-full border shrink-0 ${
+            className={`text-xs font-semibold px-2.5 py-1 rounded-full border shrink-0 ${
               bridgeConnected
                 ? "bg-emerald-950/60 text-emerald-300 border-emerald-500/30"
                 : "bg-purple-950/60 text-purple-300 border-purple-800/40"
@@ -418,7 +418,7 @@ export function LocalAiBridgePanel() {
               key={id}
               type="button"
               onClick={() => handleSelectPreset(id)}
-              className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border ${
+              className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border ${
                 bridgePreset === id
                   ? "bg-indigo-600 border-indigo-400 text-white"
                   : "bg-[#16122d] border-purple-900/50 text-purple-200 hover:bg-purple-950/50"
@@ -442,7 +442,7 @@ export function LocalAiBridgePanel() {
             type="button"
             disabled={bridgeConnecting}
             onClick={() => void handleDiscoverLocalModels()}
-            className="min-h-[38px] px-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
+            className="min-h-[44px] px-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
           >
             {bridgeConnecting ? (
               <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -485,7 +485,7 @@ export function LocalAiBridgePanel() {
                 type="button"
                 disabled={bridgeSending}
                 onClick={() => void handleSendLocalBridge()}
-                className="min-h-[38px] px-3.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
+                className="min-h-[44px] px-3.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
               >
                 {bridgeSending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5" />}
                 <span>Rulează</span>

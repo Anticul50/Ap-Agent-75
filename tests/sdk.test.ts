@@ -151,7 +151,7 @@ test("AP Hybrid Router: degrades cleanly to offline deterministic engine when ex
   assert.equal(result.estimatedCostEur, 0);
 });
 
-test("AP Knowledge Engine: selective ScaNN RAG, epistemic tagging, procedural learning, and JSON portability", () => {
+test("AP Knowledge Engine: selective RAG, epistemic tagging, procedural learning, and JSON portability", () => {
   const engine = new ApKnowledgeEngine();
   const baseMemories = migrateLegacyMemories([
     {

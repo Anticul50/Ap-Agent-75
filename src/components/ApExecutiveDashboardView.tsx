@@ -34,7 +34,7 @@ export function ApExecutiveDashboardView({ onNavigateView, onBackHome }: ApExecu
         <button
           type="button"
           onClick={onBackHome}
-          className="min-h-[40px] px-4 rounded-xl bg-purple-950/60 border border-purple-500/30 text-purple-200 hover:text-white text-xs font-semibold transition-colors"
+          className="min-h-[44px] px-4 rounded-xl bg-purple-950/60 border border-purple-500/30 text-purple-200 hover:text-white text-xs font-semibold transition-colors"
         >
           Înapoi Acasă
         </button>
@@ -53,7 +53,7 @@ export function ApExecutiveDashboardView({ onNavigateView, onBackHome }: ApExecu
           <button
             key={id}
             onClick={() => setActiveTab(id as any)}
-            className={`min-h-[42px] px-4 rounded-xl flex items-center gap-2 text-xs font-semibold transition-all ${
+            className={`min-h-[44px] px-4 rounded-xl flex items-center gap-2 text-xs font-semibold transition-all ${
               activeTab === id
                 ? "bg-purple-600 text-white shadow-lg shadow-purple-600/30 border border-purple-400"
                 : "bg-[#130f26] text-purple-200/80 border border-purple-900/40 hover:bg-purple-950/50"
@@ -75,7 +75,7 @@ export function ApExecutiveDashboardView({ onNavigateView, onBackHome }: ApExecu
                 <Compass className="w-5 h-5 text-indigo-300" />
                 <h3 className="font-bold text-white text-sm">AP Research V2.0</h3>
               </div>
-              <span className="text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-medium">
+              <span className="text-xs px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-medium">
                 {RESEARCH_CAPABILITIES_70.length} capabilități
               </span>
             </div>
@@ -85,7 +85,7 @@ export function ApExecutiveDashboardView({ onNavigateView, onBackHome }: ApExecu
             <button
               type="button"
               onClick={() => onNavigateView("control_center")}
-              className="mt-auto min-h-[38px] w-full rounded-xl bg-purple-950/50 border border-purple-500/30 text-purple-200 hover:text-white text-xs font-semibold flex items-center justify-center gap-2"
+              className="mt-auto min-h-[44px] w-full rounded-xl bg-purple-950/50 border border-purple-500/30 text-purple-200 hover:text-white text-xs font-semibold flex items-center justify-center gap-2"
             >
               <span>Accesează Controlul</span>
               <ArrowRight className="w-3.5 h-3.5" />
@@ -99,7 +99,7 @@ export function ApExecutiveDashboardView({ onNavigateView, onBackHome }: ApExecu
                 <Sparkles className="w-5 h-5 text-fuchsia-300" />
                 <h3 className="font-bold text-white text-sm">AP Creative V2.0</h3>
               </div>
-              <span className="text-[11px] px-2 py-0.5 rounded-full bg-fuchsia-500/20 text-fuchsia-300 font-medium">
+              <span className="text-xs px-2 py-0.5 rounded-full bg-fuchsia-500/20 text-fuchsia-300 font-medium">
                 {CREATIVE_CAPABILITIES_35.length} capabilități
               </span>
             </div>
@@ -109,7 +109,7 @@ export function ApExecutiveDashboardView({ onNavigateView, onBackHome }: ApExecu
             <button
               type="button"
               onClick={() => onNavigateView("control_center")}
-              className="mt-auto min-h-[38px] w-full rounded-xl bg-purple-950/50 border border-purple-500/30 text-purple-200 hover:text-white text-xs font-semibold flex items-center justify-center gap-2"
+              className="mt-auto min-h-[44px] w-full rounded-xl bg-purple-950/50 border border-purple-500/30 text-purple-200 hover:text-white text-xs font-semibold flex items-center justify-center gap-2"
             >
               <span>Accesează Controlul</span>
               <ArrowRight className="w-3.5 h-3.5" />
@@ -123,7 +123,7 @@ export function ApExecutiveDashboardView({ onNavigateView, onBackHome }: ApExecu
                 <Cpu className="w-5 h-5 text-purple-300" />
                 <h3 className="font-bold text-white text-sm">AP Strategic V2.0</h3>
               </div>
-              <span className="text-[11px] px-2 py-0.5 rounded-full bg-purple-500/20 text-purple-300 font-medium">
+              <span className="text-xs px-2 py-0.5 rounded-full bg-purple-500/20 text-purple-300 font-medium">
                 {STRATEGIC_CAPABILITIES_30.length} capabilități
               </span>
             </div>
@@ -133,7 +133,7 @@ export function ApExecutiveDashboardView({ onNavigateView, onBackHome }: ApExecu
             <button
               type="button"
               onClick={() => onNavigateView("control_center")}
-              className="mt-auto min-h-[38px] w-full rounded-xl bg-purple-950/50 border border-purple-500/30 text-purple-200 hover:text-white text-xs font-semibold flex items-center justify-center gap-2"
+              className="mt-auto min-h-[44px] w-full rounded-xl bg-purple-950/50 border border-purple-500/30 text-purple-200 hover:text-white text-xs font-semibold flex items-center justify-center gap-2"
             >
               <span>Accesează Controlul</span>
               <ArrowRight className="w-3.5 h-3.5" />
@@ -147,7 +147,7 @@ export function ApExecutiveDashboardView({ onNavigateView, onBackHome }: ApExecu
                 <Globe className="w-5 h-5 text-sky-300" />
                 <h3 className="font-bold text-white text-sm">AP Web Intelligence V2.0</h3>
               </div>
-              <span className="text-[11px] px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-300 font-medium">
+              <span className="text-xs px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-300 font-medium">
                 Sef/SSRF & SHA-256
               </span>
             </div>
@@ -157,7 +157,7 @@ export function ApExecutiveDashboardView({ onNavigateView, onBackHome }: ApExecu
             <button
               type="button"
               onClick={() => onNavigateView("library")}
-              className="mt-auto min-h-[38px] w-full rounded-xl bg-purple-950/50 border border-purple-500/30 text-purple-200 hover:text-white text-xs font-semibold flex items-center justify-center gap-2"
+              className="mt-auto min-h-[44px] w-full rounded-xl bg-purple-950/50 border border-purple-500/30 text-purple-200 hover:text-white text-xs font-semibold flex items-center justify-center gap-2"
             >
               <span>Vezi Biblioteca</span>
               <ArrowRight className="w-3.5 h-3.5" />
@@ -171,17 +171,17 @@ export function ApExecutiveDashboardView({ onNavigateView, onBackHome }: ApExecu
                 <Database className="w-5 h-5 text-emerald-300" />
                 <h3 className="font-bold text-white text-sm">Memory & Knowledge V2.0</h3>
               </div>
-              <span className="text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-medium">
+              <span className="text-xs px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-medium">
                 12 Niveluri Memorie
               </span>
             </div>
             <p className="text-xs text-slate-300">
-              Persistență trans-sesiune, căutare semantică vectorială (ScaNN) și consolidare de cunoștințe cu etichetare epistemică strictă.
+              Persistență trans-sesiune, căutare după sens, pe dispozitiv și consolidare de cunoștințe cu etichetare epistemică strictă.
             </p>
             <button
               type="button"
               onClick={() => onNavigateView("memory")}
-              className="mt-auto min-h-[38px] w-full rounded-xl bg-purple-950/50 border border-purple-500/30 text-purple-200 hover:text-white text-xs font-semibold flex items-center justify-center gap-2"
+              className="mt-auto min-h-[44px] w-full rounded-xl bg-purple-950/50 border border-purple-500/30 text-purple-200 hover:text-white text-xs font-semibold flex items-center justify-center gap-2"
             >
               <span>Vezi Memoria</span>
               <ArrowRight className="w-3.5 h-3.5" />
@@ -195,7 +195,7 @@ export function ApExecutiveDashboardView({ onNavigateView, onBackHome }: ApExecu
                 <Radio className="w-5 h-5 text-amber-300" />
                 <h3 className="font-bold text-white text-sm">Voice & WhatsApp Platform</h3>
               </div>
-              <span className="text-[11px] px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 font-medium">
+              <span className="text-xs px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 font-medium">
                 Cloud API & Live
               </span>
             </div>
@@ -205,7 +205,7 @@ export function ApExecutiveDashboardView({ onNavigateView, onBackHome }: ApExecu
             <button
               type="button"
               onClick={() => onNavigateView("voice_nlp")}
-              className="mt-auto min-h-[38px] w-full rounded-xl bg-purple-950/50 border border-purple-500/30 text-purple-200 hover:text-white text-xs font-semibold flex items-center justify-center gap-2"
+              className="mt-auto min-h-[44px] w-full rounded-xl bg-purple-950/50 border border-purple-500/30 text-purple-200 hover:text-white text-xs font-semibold flex items-center justify-center gap-2"
             >
               <span>Recunoaștere Vocală</span>
               <ArrowRight className="w-3.5 h-3.5" />
@@ -221,7 +221,7 @@ export function ApExecutiveDashboardView({ onNavigateView, onBackHome }: ApExecu
             {RESEARCH_CAPABILITIES_70.map((c) => (
               <div key={c.id} className="p-3 rounded-xl bg-[#1a1533] border border-purple-900/40 text-xs">
                 <div className="font-bold text-indigo-200">{String(c.id).padStart(2, "0")}. {c.name}</div>
-                <div className="text-[11px] text-slate-300 mt-1">Grup {c.group} · {c.note}</div>
+                <div className="text-xs text-slate-300 mt-1">Grup {c.group} · {c.note}</div>
               </div>
             ))}
           </div>
@@ -235,7 +235,7 @@ export function ApExecutiveDashboardView({ onNavigateView, onBackHome }: ApExecu
             {CREATIVE_CAPABILITIES_35.map((c) => (
               <div key={c.id} className="p-3 rounded-xl bg-[#1a1533] border border-purple-900/40 text-xs">
                 <div className="font-bold text-fuchsia-200">{String(c.id).padStart(2, "0")}. {c.name}</div>
-                <div className="text-[11px] text-slate-300 mt-1">{c.implementationSymbol}</div>
+                <div className="text-xs text-slate-300 mt-1">{c.implementationSymbol}</div>
               </div>
             ))}
           </div>
@@ -249,7 +249,7 @@ export function ApExecutiveDashboardView({ onNavigateView, onBackHome }: ApExecu
             {STRATEGIC_CAPABILITIES_30.map((c) => (
               <div key={c.id} className="p-3 rounded-xl bg-[#1a1533] border border-purple-900/40 text-xs">
                 <div className="font-bold text-purple-200">{String(c.id).padStart(2, "0")}. {c.name}</div>
-                <div className="text-[11px] text-slate-300 mt-1">{c.implementationSymbol}</div>
+                <div className="text-xs text-slate-300 mt-1">{c.implementationSymbol}</div>
               </div>
             ))}
           </div>
@@ -263,7 +263,7 @@ export function ApExecutiveDashboardView({ onNavigateView, onBackHome }: ApExecu
             {WEB_RED_TEAM_20.map((rt) => (
               <div key={rt.id} className="p-3 rounded-xl bg-[#1a1533] border border-sky-900/40 text-xs">
                 <div className="font-bold text-sky-200">{rt.id}. {rt.name}</div>
-                <div className="text-[11px] text-slate-300 mt-1">{rt.note}</div>
+                <div className="text-xs text-slate-300 mt-1">{rt.note}</div>
               </div>
             ))}
           </div>
@@ -277,7 +277,7 @@ export function ApExecutiveDashboardView({ onNavigateView, onBackHome }: ApExecu
             {MEMORY_KNOWLEDGE_RED_TEAM_20.map((rt) => (
               <div key={rt.id} className="p-3 rounded-xl bg-[#1a1533] border border-emerald-900/40 text-xs">
                 <div className="font-bold text-emerald-200">{rt.id}. {rt.name}</div>
-                <div className="text-[11px] text-slate-300 mt-1">{rt.note}</div>
+                <div className="text-xs text-slate-300 mt-1">{rt.note}</div>
               </div>
             ))}
           </div>

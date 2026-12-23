@@ -225,7 +225,7 @@ export function AtfAuditPanel({ onSpeak }: AtfAuditPanelProps) {
               <h2 className="text-base font-bold text-white">
                 Google Accessibility Test Framework (ATF) + Material Contrast
               </h2>
-              <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-950/80 text-emerald-300 border border-emerald-800/60 font-semibold">
+              <span className="text-xs font-mono px-2 py-0.5 rounded-full bg-emerald-950/80 text-emerald-300 border border-emerald-800/60 font-semibold">
                 WCAG 2.1 AAA & APS
               </span>
             </div>
@@ -269,7 +269,7 @@ export function AtfAuditPanel({ onSpeak }: AtfAuditPanelProps) {
                 <Globe className="w-4 h-4 text-indigo-400" />
                 <span>Crawler Automat Website (Introdu URL-ul Companiei)</span>
               </span>
-              <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-indigo-950/80 text-indigo-300 border border-indigo-800/60 font-semibold">
+              <span className="text-xs font-mono px-2 py-0.5 rounded bg-indigo-950/80 text-indigo-300 border border-indigo-800/60 font-semibold">
                 Audit la Distanță
               </span>
             </div>
@@ -313,7 +313,7 @@ export function AtfAuditPanel({ onSpeak }: AtfAuditPanelProps) {
                     setHtmlInput(SAMPLE_INACCESSIBLE_HTML);
                     handleRunAudit(SAMPLE_INACCESSIBLE_HTML, "Exemplu Firmă (Defecte Comune)");
                   }}
-                  className="px-2.5 py-1 rounded-lg bg-rose-950/40 border border-rose-800/40 text-rose-300 text-[11px] font-medium hover:bg-rose-900/50 transition-colors"
+                  className="px-2.5 py-1 rounded-lg bg-rose-950/40 border border-rose-800/40 text-rose-300 text-xs font-medium hover:bg-rose-900/50 transition-colors"
                 >
                   Exemplu Neconform
                 </button>
@@ -323,7 +323,7 @@ export function AtfAuditPanel({ onSpeak }: AtfAuditPanelProps) {
                     setHtmlInput(SAMPLE_ACCESSIBLE_HTML);
                     handleRunAudit(SAMPLE_ACCESSIBLE_HTML, "Exemplu Conform (APS & ATF)");
                   }}
-                  className="px-2.5 py-1 rounded-lg bg-emerald-950/40 border border-emerald-800/40 text-emerald-300 text-[11px] font-medium hover:bg-emerald-900/50 transition-colors"
+                  className="px-2.5 py-1 rounded-lg bg-emerald-950/40 border border-emerald-800/40 text-emerald-300 text-xs font-medium hover:bg-emerald-900/50 transition-colors"
                 >
                   Exemplu Conform
                 </button>
@@ -333,7 +333,7 @@ export function AtfAuditPanel({ onSpeak }: AtfAuditPanelProps) {
                     setHtmlInput("");
                     setReport(null);
                   }}
-                  className="px-2 py-1 rounded-lg bg-purple-950/30 text-purple-400 text-[11px] hover:text-white transition-colors"
+                  className="px-2 py-1 rounded-lg bg-purple-950/30 text-purple-400 text-xs hover:text-white transition-colors"
                   title="Golește editorul"
                 >
                   <RotateCcw className="w-3 h-3" />
@@ -350,7 +350,7 @@ export function AtfAuditPanel({ onSpeak }: AtfAuditPanelProps) {
             />
 
             <div className="flex items-center justify-between">
-              <span className="text-[11px] text-purple-300/80">
+              <span className="text-xs text-purple-300/80">
                 Verifică regulile: SpeakableText, TouchTargetSize (48dp), TextContrast, HeadingOrder, FormLabel, ImageAlt.
               </span>
               <button
@@ -372,7 +372,7 @@ export function AtfAuditPanel({ onSpeak }: AtfAuditPanelProps) {
                   <h3 className="text-sm font-bold text-white flex items-center gap-2">
                     Rezultate Audit: {report.targetUrlOrTitle}
                   </h3>
-                  <p className="text-[11px] text-purple-300/70 mt-0.5">
+                  <p className="text-xs text-purple-300/70 mt-0.5">
                     Testat la {new Date(report.testedAt).toLocaleTimeString("ro-RO")} · {report.totalChecks} verificări efectuate
                   </p>
                 </div>
@@ -425,7 +425,7 @@ export function AtfAuditPanel({ onSpeak }: AtfAuditPanelProps) {
                       : "bg-[#181433] border-purple-900/40 text-purple-300/80 hover:border-purple-700"
                   }`}
                 >
-                  <div className="text-[11px]">Toate Regulile</div>
+                  <div className="text-xs">Toate Regulile</div>
                   <div className="text-base font-bold font-mono text-purple-100">{report.issues.length} probleme</div>
                 </button>
                 <button
@@ -437,7 +437,7 @@ export function AtfAuditPanel({ onSpeak }: AtfAuditPanelProps) {
                       : "bg-[#181433] border-purple-900/40 text-rose-300/80 hover:border-rose-700"
                   }`}
                 >
-                  <div className="text-[11px] flex items-center gap-1">
+                  <div className="text-xs flex items-center gap-1">
                     <XCircle className="w-3 h-3 text-rose-400" />
                     Erori Critice
                   </div>
@@ -452,14 +452,14 @@ export function AtfAuditPanel({ onSpeak }: AtfAuditPanelProps) {
                       : "bg-[#181433] border-purple-900/40 text-amber-300/80 hover:border-amber-700"
                   }`}
                 >
-                  <div className="text-[11px] flex items-center gap-1">
+                  <div className="text-xs flex items-center gap-1">
                     <AlertTriangle className="w-3 h-3 text-amber-400" />
                     Avertismente
                   </div>
                   <div className="text-base font-bold font-mono text-amber-300">{report.warningCount}</div>
                 </button>
                 <div className="p-2.5 rounded-xl border border-emerald-900/40 bg-[#181433] text-left">
-                  <div className="text-[11px] flex items-center gap-1 text-emerald-300/80">
+                  <div className="text-xs flex items-center gap-1 text-emerald-300/80">
                     <CheckCircle2 className="w-3 h-3 text-emerald-400" />
                     Reguli Verificate
                   </div>
@@ -496,17 +496,17 @@ export function AtfAuditPanel({ onSpeak }: AtfAuditPanelProps) {
                           <div>
                             <div className="flex items-center flex-wrap gap-2">
                               <span className="text-xs font-bold text-white">{issue.checkName}</span>
-                              <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-purple-950/80 text-purple-300 border border-purple-800/60">
+                              <span className="text-xs font-mono px-2 py-0.5 rounded bg-purple-950/80 text-purple-300 border border-purple-800/60">
                                 {issue.ruleCode}
                               </span>
                               {issue.apsRequirementId && (
-                                <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-indigo-950/80 text-indigo-300 border border-indigo-800/60">
+                                <span className="text-xs font-mono px-2 py-0.5 rounded bg-indigo-950/80 text-indigo-300 border border-indigo-800/60">
                                   {issue.apsRequirementId}
                                 </span>
                               )}
                             </div>
                             <p className="text-xs text-slate-200 mt-1 leading-relaxed">{issue.description}</p>
-                            <div className="mt-2 text-[11px] font-mono text-purple-300/80 bg-[#16122c] px-2.5 py-1.5 rounded-lg border border-purple-900/50 break-all">
+                            <div className="mt-2 text-xs font-mono text-purple-300/80 bg-[#16122c] px-2.5 py-1.5 rounded-lg border border-purple-900/50 break-all">
                               Element: {issue.element}
                             </div>
                           </div>
@@ -515,7 +515,7 @@ export function AtfAuditPanel({ onSpeak }: AtfAuditPanelProps) {
                         <button
                           type="button"
                           onClick={() => handleCopy(issue.remediation, issue.id)}
-                          className="px-2.5 py-1.5 rounded-lg bg-purple-900/50 hover:bg-purple-800/80 text-purple-200 text-[11px] font-medium flex items-center gap-1 shrink-0 transition-colors"
+                          className="px-2.5 py-1.5 rounded-lg bg-purple-900/50 hover:bg-purple-800/80 text-purple-200 text-xs font-medium flex items-center gap-1 shrink-0 transition-colors"
                           title="Copiază recomandarea de remediere"
                         >
                           {copiedId === issue.id ? (
@@ -532,7 +532,7 @@ export function AtfAuditPanel({ onSpeak }: AtfAuditPanelProps) {
                         </button>
                       </div>
 
-                      <div className="mt-2.5 pl-6 text-[11px] text-emerald-300 flex items-start gap-1.5">
+                      <div className="mt-2.5 pl-6 text-xs text-emerald-300 flex items-start gap-1.5">
                         <span className="font-semibold text-emerald-400">Soluție:</span>
                         <span>{issue.remediation}</span>
                       </div>
@@ -551,14 +551,14 @@ export function AtfAuditPanel({ onSpeak }: AtfAuditPanelProps) {
               <Sliders className="w-4 h-4 text-purple-400" />
               <div>
                 <h3 className="text-xs font-bold text-white">Google Material Color Utilities</h3>
-                <p className="text-[11px] text-purple-300/70">Calculator Contrast & Luminanță WCAG 2.1</p>
+                <p className="text-xs text-purple-300/70">Calculator Contrast & Luminanță WCAG 2.1</p>
               </div>
             </div>
 
             {/* Color Pickers */}
             <div className="flex flex-col gap-3">
               <div>
-                <label className="text-[11px] text-purple-300/80 font-medium block mb-1">
+                <label className="text-xs text-purple-300/80 font-medium block mb-1">
                   Culoare Text (Foreground)
                 </label>
                 <div className="flex items-center gap-2">
@@ -579,7 +579,7 @@ export function AtfAuditPanel({ onSpeak }: AtfAuditPanelProps) {
               </div>
 
               <div>
-                <label className="text-[11px] text-purple-300/80 font-medium block mb-1">
+                <label className="text-xs text-purple-300/80 font-medium block mb-1">
                   Culoare Fundal (Background)
                 </label>
                 <div className="flex items-center gap-2">
@@ -605,7 +605,7 @@ export function AtfAuditPanel({ onSpeak }: AtfAuditPanelProps) {
               style={{ backgroundColor: contrastResult.bgHex, color: contrastResult.fgHex }}
               className="p-4 rounded-xl border border-purple-700/50 flex flex-col gap-1 transition-all shadow-inner"
             >
-              <span className="text-[10px] font-mono tracking-wider opacity-75">Previzualizare Live</span>
+              <span className="text-xs font-mono tracking-wider opacity-75">Previzualizare Live</span>
               <p className="text-sm font-bold">Text Normal (14px/16px)</p>
               <p className="text-xs opacity-90">
                 Verificare lizibilitate pentru utilizatori cu deficiențe de vedere conform EN 301 549.
@@ -615,7 +615,7 @@ export function AtfAuditPanel({ onSpeak }: AtfAuditPanelProps) {
             {/* Contrast Ratio Metric */}
             <div className="p-3.5 rounded-xl bg-[#181433] border border-purple-900/50 flex items-center justify-between">
               <div>
-                <div className="text-[10px] text-purple-400 uppercase font-mono tracking-wider">Raport Calculat</div>
+                <div className="text-xs text-purple-400 uppercase font-mono tracking-wider">Raport Calculat</div>
                 <div className="text-xl font-bold font-mono text-white">{contrastResult.ratio} : 1</div>
               </div>
               <div
@@ -632,25 +632,25 @@ export function AtfAuditPanel({ onSpeak }: AtfAuditPanelProps) {
             {/* Compliance Matrix */}
             <div className="grid grid-cols-2 gap-2 text-xs">
               <div className="p-2.5 rounded-lg bg-[#181433] border border-purple-900/40 flex flex-col gap-1">
-                <span className="text-[10px] text-purple-300/70 font-mono">WCAG AA Normal (&gt;= 4.5:1)</span>
+                <span className="text-xs text-purple-300/70 font-mono">WCAG AA Normal (&gt;= 4.5:1)</span>
                 <span className={`font-bold font-mono ${contrastResult.wcagAaNormal ? "text-emerald-400" : "text-rose-400"}`}>
                   {contrastResult.wcagAaNormal ? "✓ PASS" : "✗ FAIL"}
                 </span>
               </div>
               <div className="p-2.5 rounded-lg bg-[#181433] border border-purple-900/40 flex flex-col gap-1">
-                <span className="text-[10px] text-purple-300/70 font-mono">WCAG AA Mare (&gt;= 3.0:1)</span>
+                <span className="text-xs text-purple-300/70 font-mono">WCAG AA Mare (&gt;= 3.0:1)</span>
                 <span className={`font-bold font-mono ${contrastResult.wcagAaLarge ? "text-emerald-400" : "text-rose-400"}`}>
                   {contrastResult.wcagAaLarge ? "✓ PASS" : "✗ FAIL"}
                 </span>
               </div>
               <div className="p-2.5 rounded-lg bg-[#181433] border border-purple-900/40 flex flex-col gap-1">
-                <span className="text-[10px] text-purple-300/70 font-mono">WCAG AAA Normal (&gt;= 7.0:1)</span>
+                <span className="text-xs text-purple-300/70 font-mono">WCAG AAA Normal (&gt;= 7.0:1)</span>
                 <span className={`font-bold font-mono ${contrastResult.wcagAaaNormal ? "text-emerald-400" : "text-rose-400"}`}>
                   {contrastResult.wcagAaaNormal ? "✓ PASS" : "✗ FAIL"}
                 </span>
               </div>
               <div className="p-2.5 rounded-lg bg-[#181433] border border-purple-900/40 flex flex-col gap-1">
-                <span className="text-[10px] text-purple-300/70 font-mono">WCAG AAA Mare (&gt;= 4.5:1)</span>
+                <span className="text-xs text-purple-300/70 font-mono">WCAG AAA Mare (&gt;= 4.5:1)</span>
                 <span className={`font-bold font-mono ${contrastResult.wcagAaaLarge ? "text-emerald-400" : "text-rose-400"}`}>
                   {contrastResult.wcagAaaLarge ? "✓ PASS" : "✗ FAIL"}
                 </span>

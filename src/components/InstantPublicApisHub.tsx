@@ -254,7 +254,7 @@ export function InstantPublicApisHub() {
             Știri RO/Tech, Cercetare (arXiv / CrossRef / PubMed) și Open Food Facts.
           </p>
         </div>
-        <span className="text-[10px] font-semibold px-2.5 py-1 rounded-full border bg-emerald-950/60 text-emerald-300 border-emerald-500/30 shrink-0">
+        <span className="text-xs font-semibold px-2.5 py-1 rounded-full border bg-emerald-950/60 text-emerald-300 border-emerald-500/30 shrink-0">
           9 surse live · Fără API Key
         </span>
       </div>
@@ -275,7 +275,7 @@ export function InstantPublicApisHub() {
             role="tab"
             aria-selected={tab === id}
             onClick={() => setTab(id)}
-            className={`min-h-[38px] px-3.5 rounded-xl text-xs font-semibold border inline-flex items-center gap-1.5 transition-colors ${
+            className={`min-h-[44px] px-3.5 rounded-xl text-xs font-semibold border inline-flex items-center gap-1.5 transition-colors ${
               tab === id
                 ? "bg-emerald-700 border-emerald-400 text-white"
                 : "bg-[#16122d] border-purple-900/50 text-purple-200 hover:bg-purple-950/50"
@@ -296,7 +296,7 @@ export function InstantPublicApisHub() {
               <Gavel className="w-4 h-4 text-emerald-400" aria-hidden="true" />
               <span>Portalul Instanțelor de Judecată (portal.just.ro)</span>
             </h4>
-            <p className="text-[11px] text-purple-200/75">
+            <p className="text-xs text-purple-200/75">
               Caută live dosare în instanțele din România după numele firmei/persoanei sau numărul dosarului.
             </p>
             <div className="flex gap-2">
@@ -314,7 +314,7 @@ export function InstantPublicApisHub() {
                 type="button"
                 disabled={justLoading}
                 onClick={() => void handleJustSearch()}
-                className="min-h-[38px] px-3.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
+                className="min-h-[44px] px-3.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
               >
                 {justLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Search className="w-3.5 h-3.5" />}
                 <span>Caută</span>
@@ -322,7 +322,7 @@ export function InstantPublicApisHub() {
             </div>
             {justData && (
               <div role="region" aria-label="Dosare găsite" tabIndex={0} className="space-y-1.5 max-h-48 overflow-y-auto">
-                <p className="text-[11px] text-purple-300">
+                <p className="text-xs text-purple-300">
                   Rezultate găsite: <strong className="text-white">{justData.totalFound}</strong>
                 </p>
                 {justData.dosare.length === 0 ? (
@@ -334,7 +334,7 @@ export function InstantPublicApisHub() {
                         {d.numar} · {d.institutie}
                       </div>
                       {d.obiect && <div className="text-white">{d.obiect}</div>}
-                      <div className="text-[11px] text-purple-300/80">
+                      <div className="text-xs text-purple-300/80">
                         {d.categorieCaz} · {d.stadiuProcesual} · Data: {d.data}
                       </div>
                     </div>
@@ -351,7 +351,7 @@ export function InstantPublicApisHub() {
               <ShieldCheck className="w-4 h-4 text-emerald-400" aria-hidden="true" />
               <span>Validare TVA Intracomunitar UE (VIES)</span>
             </h4>
-            <p className="text-[11px] text-purple-200/75">
+            <p className="text-xs text-purple-200/75">
               Verifică oficial la Comisia Europeană dacă un cod de TVA din UE este valid pentru facturare intracomunitară.
             </p>
             <div className="flex gap-2">
@@ -381,7 +381,7 @@ export function InstantPublicApisHub() {
                 type="button"
                 disabled={viesLoading}
                 onClick={() => void handleViesCheck()}
-                className="min-h-[38px] px-3.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
+                className="min-h-[44px] px-3.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
               >
                 {viesLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ShieldCheck className="w-3.5 h-3.5" />}
                 <span>Validează</span>
@@ -400,7 +400,7 @@ export function InstantPublicApisHub() {
                   {viesData.vatNumber} — {viesData.isValid ? "VALID TVA Intracomunitar" : "INVALID / Neînregistrat VIES"}
                 </div>
                 {viesData.name && <div className="text-white">{viesData.name}</div>}
-                {viesData.address && <div className="text-[11px] opacity-85">{viesData.address}</div>}
+                {viesData.address && <div className="text-xs opacity-85">{viesData.address}</div>}
               </div>
             )}
             {viesError && <p className="text-xs text-amber-300">{viesError}</p>}
@@ -450,7 +450,7 @@ export function InstantPublicApisHub() {
                   {holData.holidays.map((h: any) => (
                     <div
                       key={`${h.date}-${h.localName}`}
-                      className={`p-2 rounded-lg border text-[11px] ${
+                      className={`p-2 rounded-lg border text-xs ${
                         h.isPast
                           ? "bg-[#120f24]/60 border-purple-900/30 text-purple-300/80"
                           : "bg-[#120f24] border-purple-800/50 text-purple-100"
@@ -491,7 +491,7 @@ export function InstantPublicApisHub() {
                 type="button"
                 disabled={weatherLoading}
                 onClick={() => void fetchWeather(city)}
-                className="min-h-[38px] px-3.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
+                className="min-h-[44px] px-3.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
               >
                 {weatherLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Search className="w-3.5 h-3.5" />}
                 <span>Verifică</span>
@@ -506,7 +506,7 @@ export function InstantPublicApisHub() {
                       {weatherData.location.country ? `, ${weatherData.location.country}` : ""}
                     </div>
                     <div className="text-xs text-emerald-300">{weatherData.current.condition}</div>
-                    <div className="text-[11px] text-purple-300/80">
+                    <div className="text-xs text-purple-300/80">
                       Resimțit {weatherData.current.feelsLikeC}°C · Umiditate {weatherData.current.humidity}% · Vânt{" "}
                       {weatherData.current.windKmh} km/h
                     </div>
@@ -514,7 +514,7 @@ export function InstantPublicApisHub() {
                   <div className="text-2xl font-bold font-mono text-white">{weatherData.current.tempC}°C</div>
                 </div>
                 {weatherData.airQuality && (
-                  <div className="p-2 rounded-lg bg-[#120f24] border border-purple-900/40 text-[11px] text-purple-200 flex flex-wrap gap-3">
+                  <div className="p-2 rounded-lg bg-[#120f24] border border-purple-900/40 text-xs text-purple-200 flex flex-wrap gap-3">
                     <span>
                       AQI Europa: <strong className="text-emerald-300">{weatherData.airQuality.europeanAqi}</strong>
                     </span>
@@ -527,7 +527,7 @@ export function InstantPublicApisHub() {
                   {weatherData.forecast.map((d: any) => (
                     <div
                       key={d.date}
-                      className="p-2 rounded-lg bg-[#120f24] border border-purple-900/40 text-center text-[10px]"
+                      className="p-2 rounded-lg bg-[#120f24] border border-purple-900/40 text-center text-xs"
                     >
                       <div className="font-mono text-purple-300">{d.date.slice(5)}</div>
                       <div className="font-bold text-white mt-0.5">
@@ -548,7 +548,7 @@ export function InstantPublicApisHub() {
               <MapIcon className="w-4 h-4 text-emerald-400" aria-hidden="true" />
               <span>Rute &amp; Distanțe OpenStreetMap (Nominatim + OSRM)</span>
             </h4>
-            <p className="text-[11px] text-purple-200/75">
+            <p className="text-xs text-purple-200/75">
               Alternativă open-source gratuită la Google Maps pentru calcul distanță, durată și deschidere rută.
             </p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -579,7 +579,7 @@ export function InstantPublicApisHub() {
                   key={p}
                   type="button"
                   onClick={() => setRouteProfile(p)}
-                  className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border ${
+                  className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border ${
                     routeProfile === p
                       ? "bg-emerald-700 border-emerald-400 text-white"
                       : "bg-[#120f24] border-purple-900/50 text-purple-200"
@@ -592,7 +592,7 @@ export function InstantPublicApisHub() {
                 type="button"
                 disabled={routeLoading}
                 onClick={() => void handleOsmRoute()}
-                className="min-h-[36px] ml-auto px-3.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
+                className="min-h-[44px] ml-auto px-3.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
               >
                 {routeLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <MapIcon className="w-3.5 h-3.5" />}
                 <span>Calculează ruta</span>
@@ -606,15 +606,15 @@ export function InstantPublicApisHub() {
                     ? `${Math.floor(routeData.durationMin / 60)}h ${routeData.durationMin % 60}m`
                     : `${routeData.durationMin} min`}
                 </div>
-                <div className="text-[11px] text-purple-200/80 line-clamp-1">De la: {routeData.origin.displayName}</div>
-                <div className="text-[11px] text-purple-200/80 line-clamp-1">
+                <div className="text-xs text-purple-200/80 line-clamp-1">De la: {routeData.origin.displayName}</div>
+                <div className="text-xs text-purple-200/80 line-clamp-1">
                   Către: {routeData.destination.displayName}
                 </div>
                 <a
                   href={routeData.osmMapUrl}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-1 text-emerald-300 hover:underline text-[11px] font-semibold"
+                  className="inline-flex items-center gap-1 text-emerald-300 hover:underline text-xs font-semibold"
                 >
                   <span>Deschide harta rutei pe OpenStreetMap</span>
                   <ExternalLink className="w-3 h-3" />
@@ -639,7 +639,7 @@ export function InstantPublicApisHub() {
               <button
                 type="button"
                 onClick={() => void fetchMarkets()}
-                className="text-[11px] text-purple-300 hover:text-white underline"
+                className="text-xs text-purple-300 hover:text-white underline"
               >
                 Actualizează
               </button>
@@ -662,7 +662,7 @@ export function InstantPublicApisHub() {
                       <div className="text-xs font-mono text-purple-100 mt-0.5">
                         €{c.eur.toLocaleString("ro-RO")}
                       </div>
-                      <div className="text-[10px] font-mono text-purple-300/75">
+                      <div className="text-xs font-mono text-purple-300/75">
                         {Math.round(c.ron).toLocaleString("ro-RO")} RON
                       </div>
                     </div>
@@ -670,8 +670,8 @@ export function InstantPublicApisHub() {
                 </div>
                 {marketsData.ecbHistory.length > 0 && (
                   <div className="p-2.5 rounded-lg bg-[#120f24] border border-purple-900/40 space-y-1">
-                    <div className="text-[11px] font-semibold text-purple-300">Istoric BCE (1 EUR → RON):</div>
-                    <div className="flex flex-wrap gap-2 text-[11px] font-mono text-emerald-300">
+                    <div className="text-xs font-semibold text-purple-300">Istoric BCE (1 EUR → RON):</div>
+                    <div className="flex flex-wrap gap-2 text-xs font-mono text-emerald-300">
                       {marketsData.ecbHistory.slice(-5).map((row: any) => (
                         <span key={row.date} className="bg-purple-950/60 px-2 py-0.5 rounded">
                           {row.date.slice(5)}: {row.RON}
@@ -707,7 +707,7 @@ export function InstantPublicApisHub() {
                       setNewsSource(id);
                       void fetchNews(id);
                     }}
-                    className={`px-2 py-1 rounded-md text-[10px] font-semibold border ${
+                    className={`px-2 py-1 rounded-md text-xs font-semibold border ${
                       newsSource === id
                         ? "bg-purple-600 border-purple-400 text-white"
                         : "bg-[#120f24] border-purple-900/50 text-purple-200"
@@ -737,7 +737,7 @@ export function InstantPublicApisHub() {
                       <ExternalLink className="w-3 h-3 text-purple-300 shrink-0 mt-0.5" />
                     </div>
                     {item.publishedAt && (
-                      <div className="text-[10px] text-purple-300/75 mt-0.5">{item.publishedAt}</div>
+                      <div className="text-xs text-purple-300/75 mt-0.5">{item.publishedAt}</div>
                     )}
                   </a>
                 ))}
@@ -777,7 +777,7 @@ export function InstantPublicApisHub() {
                 type="button"
                 disabled={resLoading}
                 onClick={() => void handleResearch()}
-                className="min-h-[38px] px-3.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
+                className="min-h-[44px] px-3.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
               >
                 {resLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Search className="w-3.5 h-3.5" />}
                 <span>Caută lucrări</span>
@@ -794,10 +794,10 @@ export function InstantPublicApisHub() {
                     className="p-2.5 rounded-lg bg-[#120f24] border border-purple-900/40 hover:border-purple-600/60 space-y-1"
                   >
                     <div className="text-xs font-semibold text-white line-clamp-2">{p.title}</div>
-                    <div className="text-[10px] text-emerald-300">
+                    <div className="text-xs text-emerald-300">
                       {p.published} {p.authors ? `· ${p.authors}` : ""}
                     </div>
-                    {p.summary && <p className="text-[11px] text-purple-200/70 line-clamp-2">{p.summary}</p>}
+                    {p.summary && <p className="text-xs text-purple-200/70 line-clamp-2">{p.summary}</p>}
                   </a>
                 ))}
               </div>
@@ -814,7 +814,7 @@ export function InstantPublicApisHub() {
             <Barcode className="w-4 h-4 text-emerald-400" aria-hidden="true" />
             <span>Open Food Facts — Verificare Nutrițională după Cod de Bare (EAN)</span>
           </h4>
-          <p className="text-[11px] text-purple-200/75">
+          <p className="text-xs text-purple-200/75">
             Introdu orice cod de bare de pe ambalaj (sau folosește un cod scanat din scannerul QR/Barcode) pentru
             Nutri-Score, procesare NOVA, calorii și alergeni.
           </p>
@@ -833,7 +833,7 @@ export function InstantPublicApisHub() {
               type="button"
               disabled={foodLoading}
               onClick={() => void handleFoodLookup()}
-              className="min-h-[38px] px-3.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
+              className="min-h-[44px] px-3.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
             >
               {foodLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Search className="w-3.5 h-3.5" />}
               <span>Analizează produs</span>
@@ -841,7 +841,7 @@ export function InstantPublicApisHub() {
             <button
               type="button"
               onClick={() => void handleFoodLookup("5449000000996")}
-              className="min-h-[38px] px-3 rounded-lg border border-purple-800/60 text-[11px] text-purple-200 hover:bg-purple-950/60"
+              className="min-h-[44px] px-3 rounded-lg border border-purple-800/60 text-xs text-purple-200 hover:bg-purple-950/60"
             >
               Exemplu Coca-Cola
             </button>
@@ -851,7 +851,7 @@ export function InstantPublicApisHub() {
               <div className="flex items-start justify-between gap-2 flex-wrap">
                 <div>
                   <div className="text-sm font-bold text-white">{foodData.name}</div>
-                  <div className="text-[11px] text-purple-300">
+                  <div className="text-xs text-purple-300">
                     {foodData.brands} {foodData.quantity ? `· ${foodData.quantity}` : ""} · EAN {foodData.barcode}
                   </div>
                 </div>
@@ -866,7 +866,7 @@ export function InstantPublicApisHub() {
                   )}
                 </div>
               </div>
-              <div className="flex flex-wrap gap-3 text-[11px] text-purple-100">
+              <div className="flex flex-wrap gap-3 text-xs text-purple-100">
                 {foodData.kcal100g !== null && <span>Energie: {Math.round(foodData.kcal100g)} kcal/100g</span>}
                 {foodData.proteins100g !== null && <span>Proteine: {foodData.proteins100g}g</span>}
                 {foodData.sugars100g !== null && <span>Zaharuri: {foodData.sugars100g}g</span>}
@@ -874,10 +874,10 @@ export function InstantPublicApisHub() {
                 {foodData.salt100g !== null && <span>Sare: {foodData.salt100g}g</span>}
               </div>
               {foodData.allergens && (
-                <div className="text-[11px] text-amber-300">Alergeni: {foodData.allergens}</div>
+                <div className="text-xs text-amber-300">Alergeni: {foodData.allergens}</div>
               )}
               {foodData.ingredients && (
-                <p className="text-[11px] text-purple-200/75 line-clamp-3">Ingrediente: {foodData.ingredients}</p>
+                <p className="text-xs text-purple-200/75 line-clamp-3">Ingrediente: {foodData.ingredients}</p>
               )}
             </div>
           )}

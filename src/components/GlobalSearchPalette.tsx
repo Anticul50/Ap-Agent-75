@@ -265,7 +265,7 @@ export function GlobalSearchPalette() {
       >
         <Search className="w-4 h-4 text-amber-300" aria-hidden="true" />
         <span className="sr-only sm:not-sr-only">Caută</span>
-        <kbd className="hidden md:inline-block px-1.5 py-0.5 rounded bg-purple-950 border border-purple-700/50 text-[10px] text-purple-200 font-mono">
+        <kbd className="hidden md:inline-block px-1.5 py-0.5 rounded bg-purple-950 border border-purple-700/50 text-xs text-purple-200 font-mono">
           Ctrl+K
         </kbd>
       </button>
@@ -291,14 +291,14 @@ export function GlobalSearchPalette() {
                 onChange={(e) => setQuery(e.target.value)}
                 onKeyDown={handleInputKeyDown}
                 placeholder="Caută în Workspace, e-Factura, Arhiva Cloud, Licitații, Fluxuri sau scrie o comandă..."
-                className="flex-1 bg-transparent text-sm text-white placeholder:text-purple-300/60 focus:outline-hidden min-h-[36px]"
+                className="flex-1 bg-transparent text-sm text-white placeholder:text-purple-300/60 focus:outline-hidden min-h-[44px]"
               />
               {(loading || execBusy) && <Loader2 className="w-4 h-4 text-purple-300 animate-spin shrink-0" aria-hidden="true" />}
               <button
                 type="button"
                 aria-label="Închide căutarea globală"
                 onClick={() => setOpen(false)}
-                className="min-h-[36px] min-w-[36px] rounded-lg hover:bg-purple-900/50 text-purple-200 flex items-center justify-center"
+                className="min-h-[44px] min-w-[36px] rounded-lg hover:bg-purple-900/50 text-purple-200 flex items-center justify-center"
               >
                 <X className="w-4 h-4" aria-hidden="true" />
               </button>
@@ -330,7 +330,7 @@ export function GlobalSearchPalette() {
                   </div>
                   <p className="text-xs text-emerald-200">{execFeedback.summary}</p>
                   {execFeedback.details && (
-                    <pre className="text-[11px] text-purple-100/90 whitespace-pre-wrap font-sans max-h-40 overflow-y-auto bg-[#120f24] p-2.5 rounded-lg">
+                    <pre className="text-xs text-purple-100/90 whitespace-pre-wrap font-sans max-h-40 overflow-y-auto bg-[#120f24] p-2.5 rounded-lg">
                       {execFeedback.details}
                     </pre>
                   )}
@@ -346,7 +346,7 @@ export function GlobalSearchPalette() {
                           sections: [{ heading: "Detalii", paragraphs: [execFeedback.details || execFeedback.summary] }],
                         })
                       }
-                      className="min-h-[36px] px-3 rounded-lg border border-amber-500/50 text-xs font-semibold text-amber-200 hover:bg-amber-950/40 inline-flex items-center gap-1.5"
+                      className="min-h-[44px] px-3 rounded-lg border border-amber-500/50 text-xs font-semibold text-amber-200 hover:bg-amber-950/40 inline-flex items-center gap-1.5"
                     >
                       <FileDown className="w-3.5 h-3.5" aria-hidden="true" />
                       <span>Raport HTML</span>
@@ -362,7 +362,7 @@ export function GlobalSearchPalette() {
                           sections: [{ heading: "Detalii", paragraphs: [execFeedback.details || execFeedback.summary] }],
                         })
                       }
-                      className="min-h-[36px] px-3 rounded-lg border border-purple-700/60 text-xs font-semibold text-purple-100 hover:bg-purple-950/50 inline-flex items-center gap-1.5"
+                      className="min-h-[44px] px-3 rounded-lg border border-purple-700/60 text-xs font-semibold text-purple-100 hover:bg-purple-950/50 inline-flex items-center gap-1.5"
                     >
                       <Printer className="w-3.5 h-3.5" aria-hidden="true" />
                       <span>Tipărește / PDF</span>
@@ -389,7 +389,7 @@ export function GlobalSearchPalette() {
                           actionPayload: query.trim(),
                         })
                       }
-                      className="min-h-[40px] px-4 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-semibold"
+                      className="min-h-[44px] px-4 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-semibold"
                     >
                       Execută ca și comandă inteligentă: „{query.trim().slice(0, 48)}”
                     </button>
@@ -415,13 +415,13 @@ export function GlobalSearchPalette() {
                         >
                           <div className="flex flex-col gap-0.5 min-w-0">
                             <div className="flex items-center gap-2 flex-wrap">
-                              <span className="text-[10px] font-semibold uppercase tracking-wide text-amber-300">
+                              <span className="text-xs font-semibold uppercase tracking-wide text-amber-300">
                                 {item.categoryLabel}
                               </span>
                               <span className="text-xs font-bold text-white truncate">{item.title}</span>
                             </div>
-                            <p className="text-[11px] text-purple-200/80 line-clamp-1">{item.snippet}</p>
-                            <span className="text-[10px] text-purple-300/70">{item.meta}</span>
+                            <p className="text-xs text-purple-200/80 line-clamp-1">{item.snippet}</p>
+                            <span className="text-xs text-purple-300/70">{item.meta}</span>
                           </div>
                           <span className="shrink-0 text-purple-200 mt-1">
                             {item.actionType === "run_command" || item.actionType === "run_flow" ? (
@@ -440,7 +440,7 @@ export function GlobalSearchPalette() {
               )}
             </div>
 
-            <footer className="px-4 py-2 border-t border-purple-900/40 flex items-center justify-between text-[10px] text-purple-300/70">
+            <footer className="px-4 py-2 border-t border-purple-900/40 flex items-center justify-between text-xs text-purple-300/70">
               <span>Navigare: ↑ ↓ · Enter execută · Esc închide</span>
               <span>{auth.currentUser ? "Arhivă Cloud conectată" : "Conectează-te cu Google pentru a include Arhiva Cloud"}</span>
             </footer>

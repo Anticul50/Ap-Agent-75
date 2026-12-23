@@ -74,13 +74,13 @@ export function GoogleModelViewerPanel() {
           </button>
         )}
       </div>
-      <p className="text-[11px] text-purple-200/75">
+      <p className="text-xs text-purple-200/75">
         Web Component oficial Google <code className="text-purple-200">@google/model-viewer</code> (cu{" "}
         <code className="text-purple-200">three</code>). Încarcă local orice model real <strong>.glb</strong> sau{" "}
         <strong>.gltf</strong> de pe dispozitivul tău pentru vizualizare 3D și AR.
       </p>
 
-      <label className="min-h-[38px] self-start px-3 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer">
+      <label className="min-h-[44px] self-start px-3 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer">
         <Upload className="w-3.5 h-3.5" aria-hidden="true" />
         <span>{fileName ? `Înlocuiește (${fileName})` : "Alege fișier .glb / .gltf"}</span>
         <input type="file" accept=".glb,.gltf" onChange={handleFile} className="hidden" />

@@ -285,7 +285,7 @@ export function RoutinesRemindersView({
         <div>
           <div className="flex items-center gap-2">
             <h2 className="text-xl font-bold text-white">Calendar, Mementouri & Rutine</h2>
-            <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-purple-500/20 text-purple-300 border border-purple-500/30">
+            <span className="text-xs uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-purple-500/20 text-purple-300 border border-purple-500/30">
               Control Vocal & UI
             </span>
           </div>
@@ -332,13 +332,13 @@ export function RoutinesRemindersView({
             onClick={onBackHome}
             className="px-3 py-1.5 rounded-xl bg-purple-950/60 border border-purple-900/60 text-xs text-purple-300 hover:text-white hover:bg-purple-900/50 transition-colors"
           >
-            Înapoi la Acasă
+            Înapoi
           </button>
         </div>
       </div>
 
       {/* Tabs */}
-      <div className="flex items-center gap-2 border-b border-purple-900/30 pb-1">
+      <div className="flex items-center gap-2 border-b border-purple-900/30 pb-1 flex-wrap">
         <button
           type="button"
           onClick={() => setActiveTab("calendar")}
@@ -350,7 +350,7 @@ export function RoutinesRemindersView({
         >
           <CalendarIcon className="w-4 h-4" />
           <span>Calendar</span>
-          <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-black/20 font-semibold">
+          <span className="text-xs px-1.5 py-0.5 rounded-full bg-black/20 font-semibold">
             {calendarEvents.length}
           </span>
         </button>
@@ -366,7 +366,7 @@ export function RoutinesRemindersView({
         >
           <Bell className="w-4 h-4" />
           <span>Mementouri</span>
-          <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-black/20 font-semibold">
+          <span className="text-xs px-1.5 py-0.5 rounded-full bg-black/20 font-semibold">
             {reminders.filter((r) => r.active && !r.fired).length}
           </span>
         </button>
@@ -382,7 +382,7 @@ export function RoutinesRemindersView({
         >
           <Repeat className="w-4 h-4" />
           <span>Rutine Automate</span>
-          <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-black/20 font-semibold">
+          <span className="text-xs px-1.5 py-0.5 rounded-full bg-black/20 font-semibold">
             {routines.length}
           </span>
         </button>
@@ -543,7 +543,7 @@ export function RoutinesRemindersView({
                             <div className="flex items-center gap-2 flex-wrap">
                               <p className="text-sm font-semibold text-white">{ev.title}</p>
                               {ev.googleEventId && (
-                                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-blue-900/40 text-blue-300 border border-blue-800/40">
+                                <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-blue-900/40 text-blue-300 border border-blue-800/40">
                                   Google Calendar
                                 </span>
                               )}
@@ -769,7 +769,7 @@ export function RoutinesRemindersView({
                               <button
                                 type="button"
                                 onClick={() => handlePostponeReminder(r, 15)}
-                                className="px-2 py-1 bg-purple-950/80 border border-purple-800/40 hover:bg-purple-900/60 text-purple-300 text-[10px] rounded-lg"
+                                className="px-2 py-1 bg-purple-950/80 border border-purple-800/40 hover:bg-purple-900/60 text-purple-300 text-xs rounded-lg"
                                 title="Amână cu 15 minute"
                               >
                                 +15m
@@ -839,7 +839,7 @@ export function RoutinesRemindersView({
                           </p>
                         </div>
                       </div>
-                      <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-purple-900/40 text-purple-300 border border-purple-800/40 shrink-0">
+                      <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-purple-900/40 text-purple-300 border border-purple-800/40 shrink-0">
                         {preset.badge}
                       </span>
                     </div>
@@ -961,12 +961,12 @@ export function RoutinesRemindersView({
                           <p className={`text-sm font-semibold ${rt.active ? "text-white" : "text-purple-300/80"}`}>
                             {rt.title}
                           </p>
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-purple-900/40 text-purple-300">
+                          <span className="text-xs font-bold px-2 py-0.5 rounded-md bg-purple-900/40 text-purple-300">
                             {rt.triggerTime}
                           </span>
-                          <span className="text-[10px] text-purple-300/85">{rt.days}</span>
+                          <span className="text-xs text-purple-300/85">{rt.days}</span>
                           {rt.lastRun && (
-                            <span className="text-[10px] text-emerald-400/90 font-medium">
+                            <span className="text-xs text-emerald-400/90 font-medium">
                               · Rulat recent ({rt.lastRun.replace("T", " ")})
                             </span>
                           )}

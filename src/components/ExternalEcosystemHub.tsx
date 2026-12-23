@@ -75,20 +75,20 @@ const KEY_CURRENCIES = ["EUR", "USD", "GBP", "CHF", "MDL", "PLN", "HUF"];
 function StatusBadge({ configured, publicApi }: { configured?: boolean; publicApi?: boolean }) {
   if (publicApi) {
     return (
-      <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full border bg-emerald-950/60 text-emerald-300 border-emerald-500/30 shrink-0">
+      <span className="text-xs font-semibold px-2 py-0.5 rounded-full border bg-emerald-950/60 text-emerald-300 border-emerald-500/30 shrink-0">
         API Public Live
       </span>
     );
   }
   if (configured) {
     return (
-      <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full border bg-emerald-950/60 text-emerald-300 border-emerald-500/30 shrink-0">
+      <span className="text-xs font-semibold px-2 py-0.5 rounded-full border bg-emerald-950/60 text-emerald-300 border-emerald-500/30 shrink-0">
         Configurat (Server)
       </span>
     );
   }
   return (
-    <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full border bg-purple-950/60 text-purple-300/80 border-purple-800/40 shrink-0">
+    <span className="text-xs font-semibold px-2 py-0.5 rounded-full border bg-purple-950/60 text-purple-300/80 border-purple-800/40 shrink-0">
       Necesită Secrets
     </span>
   );
@@ -364,7 +364,7 @@ export function ExternalEcosystemHub() {
           type="button"
           disabled={statusLoading}
           onClick={() => void loadStatus()}
-          className="min-h-[36px] px-3 rounded-xl border border-purple-800/60 text-xs text-purple-200 hover:bg-purple-950/60 inline-flex items-center gap-1.5"
+          className="min-h-[44px] px-3 rounded-xl border border-purple-800/60 text-xs text-purple-200 hover:bg-purple-950/60 inline-flex items-center gap-1.5"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${statusLoading ? "animate-spin" : ""}`} />
           <span>Actualizează status</span>
@@ -387,7 +387,7 @@ export function ExternalEcosystemHub() {
             role="tab"
             aria-selected={tab === id}
             onClick={() => setTab(id)}
-            className={`min-h-[38px] px-3.5 rounded-xl text-xs font-semibold border inline-flex items-center gap-1.5 transition-colors ${
+            className={`min-h-[44px] px-3.5 rounded-xl text-xs font-semibold border inline-flex items-center gap-1.5 transition-colors ${
               tab === id
                 ? "bg-purple-600 border-purple-400 text-white"
                 : "bg-[#16122d] border-purple-900/50 text-purple-200 hover:bg-purple-950/50"
@@ -404,7 +404,7 @@ export function ExternalEcosystemHub() {
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           {/* BNR Official Rates */}
           <div className="p-4 bg-[#16122d] border border-purple-900/40 rounded-xl flex flex-col gap-3">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h4 className="text-sm font-bold text-white flex items-center gap-2">
                 <Landmark className="w-4 h-4 text-emerald-400" aria-hidden="true" />
                 <span>Curs Oficial BNR (live)</span>
@@ -418,7 +418,7 @@ export function ExternalEcosystemHub() {
               </p>
             ) : bnr ? (
               <>
-                <div className="flex items-center justify-between text-[11px] text-purple-300/80">
+                <div className="flex items-center justify-between text-xs text-purple-300/80">
                   <span>Data publicării BNR: <strong className="text-white">{bnr.date}</strong></span>
                   <button
                     type="button"
@@ -443,7 +443,7 @@ export function ExternalEcosystemHub() {
                             : "bg-[#120f24] border-purple-900/40 hover:border-purple-700/60"
                         }`}
                       >
-                        <div className="text-[10px] font-bold text-purple-300">
+                        <div className="text-xs font-bold text-purple-300">
                           {item.multiplier > 1 ? `${item.multiplier} ${item.currency}` : `1 ${item.currency}`}
                         </div>
                         <div className="text-xs font-mono font-bold text-emerald-300">{item.value.toFixed(4)} RON</div>
@@ -478,7 +478,7 @@ export function ExternalEcosystemHub() {
                       <div>
                         {parsedAmount} {convCurrency} = <strong className="text-emerald-300">{convertedRon} RON</strong>
                       </div>
-                      <div className="text-[11px] text-purple-300/80">
+                      <div className="text-xs text-purple-300/80">
                         {parsedAmount} RON = {convertedForeign} {convCurrency}
                       </div>
                     </div>
@@ -491,14 +491,14 @@ export function ExternalEcosystemHub() {
 
           {/* ANAF CUI Verification */}
           <div className="p-4 bg-[#16122d] border border-purple-900/40 rounded-xl flex flex-col gap-3">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h4 className="text-sm font-bold text-white flex items-center gap-2">
                 <Search className="w-4 h-4 text-emerald-400" aria-hidden="true" />
                 <span>Verificare Firmă ANAF (CUI live)</span>
               </h4>
               <StatusBadge publicApi />
             </div>
-            <p className="text-[11px] text-purple-200/75">
+            <p className="text-xs text-purple-200/75">
               Interoghează direct Registrul contribuabililor ANAF v9 (stare fiscală, TVA, adresă, CAEN, bilanț anual).
             </p>
             <div className="flex gap-2">
@@ -517,7 +517,7 @@ export function ExternalEcosystemHub() {
                 type="button"
                 disabled={anafLoading}
                 onClick={() => void handleAnafLookup()}
-                className="min-h-[38px] px-3.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
+                className="min-h-[44px] px-3.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
               >
                 {anafLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Search className="w-3.5 h-3.5" />}
                 <span>Verifică</span>
@@ -537,7 +537,7 @@ export function ExternalEcosystemHub() {
                   </div>
                 )}
                 {Array.isArray(anafResult.financials) && anafResult.financials.length > 0 && (
-                  <div className="pt-1 border-t border-purple-900/40 text-[11px] text-purple-200">
+                  <div className="pt-1 border-t border-purple-900/40 text-xs text-purple-200">
                     Bilanț {anafResult.financials[0].year}: CA{" "}
                     {typeof anafResult.financials[0].turnover === "number"
                       ? `${anafResult.financials[0].turnover.toLocaleString("ro-RO")} RON`
@@ -557,13 +557,13 @@ export function ExternalEcosystemHub() {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h4 className="text-sm font-bold text-white">Facturare România: SmartBill &amp; Oblio</h4>
               <div className="flex items-center gap-2">
-                <span className="text-[11px] text-purple-300">SmartBill:</span>
+                <span className="text-xs text-purple-300">SmartBill:</span>
                 <StatusBadge configured={status?.romaniaBusiness.smartbill.configured} />
-                <span className="text-[11px] text-purple-300 ml-2">Oblio:</span>
+                <span className="text-xs text-purple-300 ml-2">Oblio:</span>
                 <StatusBadge configured={status?.romaniaBusiness.oblio.configured} />
               </div>
             </div>
-            <p className="text-[11px] text-purple-200/75">
+            <p className="text-xs text-purple-200/75">
               Credențialele de facturare rămân exclusiv pe server în <strong>Settings → Secrets</strong> (
               <code className="text-purple-200">SMARTBILL_USERNAME</code>,{" "}
               <code className="text-purple-200">SMARTBILL_TOKEN</code>,{" "}
@@ -576,7 +576,7 @@ export function ExternalEcosystemHub() {
                 type="button"
                 disabled={billingBusy !== null}
                 onClick={() => void handleTestBilling("smartbill")}
-                className="min-h-[38px] px-3.5 rounded-lg border border-purple-700/60 text-xs text-purple-100 hover:bg-purple-950/60 inline-flex items-center gap-1.5 disabled:opacity-50"
+                className="min-h-[44px] px-3.5 rounded-lg border border-purple-700/60 text-xs text-purple-100 hover:bg-purple-950/60 inline-flex items-center gap-1.5 disabled:opacity-50"
               >
                 {billingBusy === "smartbill" && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                 <span>Verifică serii SmartBill</span>
@@ -585,14 +585,14 @@ export function ExternalEcosystemHub() {
                 type="button"
                 disabled={billingBusy !== null}
                 onClick={() => void handleTestBilling("oblio")}
-                className="min-h-[38px] px-3.5 rounded-lg border border-purple-700/60 text-xs text-purple-100 hover:bg-purple-950/60 inline-flex items-center gap-1.5 disabled:opacity-50"
+                className="min-h-[44px] px-3.5 rounded-lg border border-purple-700/60 text-xs text-purple-100 hover:bg-purple-950/60 inline-flex items-center gap-1.5 disabled:opacity-50"
               >
                 {billingBusy === "oblio" && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                 <span>Verifică firme Oblio</span>
               </button>
             </div>
             {billingOutput && (
-              <pre className="p-2.5 rounded-lg bg-[#0b0914] border border-emerald-500/30 text-[11px] text-emerald-200 overflow-x-auto">
+              <pre className="p-2.5 rounded-lg bg-[#0b0914] border border-emerald-500/30 text-xs text-emerald-200 overflow-x-auto">
                 {billingOutput}
               </pre>
             )}
@@ -621,7 +621,7 @@ export function ExternalEcosystemHub() {
                   <span className="text-xs font-bold text-white">{name}</span>
                   <StatusBadge configured={configured} />
                 </div>
-                <span className="text-[10px] font-mono text-purple-300/75 truncate">{envHint}</span>
+                <span className="text-xs font-mono text-purple-300/75 truncate">{envHint}</span>
               </div>
             ))}
           </div>
@@ -641,7 +641,7 @@ export function ExternalEcosystemHub() {
                 type="button"
                 disabled={commBusy !== null}
                 onClick={() => requestOutboundMessage("telegram", "Telegram")}
-                className="min-h-[38px] px-3.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
+                className="min-h-[44px] px-3.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
               >
                 <Send className="w-3.5 h-3.5" />
                 <span>Trimite pe Telegram</span>
@@ -650,7 +650,7 @@ export function ExternalEcosystemHub() {
                 type="button"
                 disabled={commBusy !== null}
                 onClick={() => requestOutboundMessage("slack", "Slack")}
-                className="min-h-[38px] px-3.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
+                className="min-h-[44px] px-3.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
               >
                 <Send className="w-3.5 h-3.5" />
                 <span>Trimite în Slack</span>
@@ -659,7 +659,7 @@ export function ExternalEcosystemHub() {
                 type="button"
                 disabled={commBusy !== null}
                 onClick={() => requestOutboundMessage("discord", "Discord")}
-                className="min-h-[38px] px-3.5 rounded-lg border border-purple-700/60 text-xs text-purple-100 hover:bg-purple-950/60 inline-flex items-center gap-1.5 disabled:opacity-50"
+                className="min-h-[44px] px-3.5 rounded-lg border border-purple-700/60 text-xs text-purple-100 hover:bg-purple-950/60 inline-flex items-center gap-1.5 disabled:opacity-50"
               >
                 <Send className="w-3.5 h-3.5" />
                 <span>Trimite în Discord</span>
@@ -668,7 +668,7 @@ export function ExternalEcosystemHub() {
                 type="button"
                 disabled={commBusy !== null}
                 onClick={() => void handleMicrosoftProfile()}
-                className="min-h-[38px] px-3.5 rounded-lg border border-purple-700/60 text-xs text-purple-100 hover:bg-purple-950/60 inline-flex items-center gap-1.5 disabled:opacity-50"
+                className="min-h-[44px] px-3.5 rounded-lg border border-purple-700/60 text-xs text-purple-100 hover:bg-purple-950/60 inline-flex items-center gap-1.5 disabled:opacity-50"
               >
                 {commBusy === "microsoft" && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                 <span>Verifică profil Microsoft 365</span>
@@ -699,14 +699,14 @@ export function ExternalEcosystemHub() {
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           {/* GitHub Live Explorer */}
           <div className="p-4 bg-[#16122d] border border-purple-900/40 rounded-xl flex flex-col gap-3">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h4 className="text-sm font-bold text-white">GitHub Repositories (live)</h4>
               <StatusBadge
                 configured={status?.productivity.github.configured}
                 publicApi={!status?.productivity.github.configured}
               />
             </div>
-            <p className="text-[11px] text-purple-200/75">
+            <p className="text-xs text-purple-200/75">
               Citește live depozite publice după username (sau propriile repo-uri private dacă setezi{" "}
               <code className="text-purple-200">GITHUB_TOKEN</code> în Secrets).
             </p>
@@ -725,7 +725,7 @@ export function ExternalEcosystemHub() {
                 type="button"
                 disabled={ghLoading}
                 onClick={() => void handleFetchGithub()}
-                className="min-h-[38px] px-3.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
+                className="min-h-[44px] px-3.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
               >
                 {ghLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Search className="w-3.5 h-3.5" />}
                 <span>Încarcă</span>
@@ -741,14 +741,14 @@ export function ExternalEcosystemHub() {
                     rel="noreferrer"
                     className="block p-2.5 rounded-lg bg-[#120f24] border border-purple-900/40 hover:border-purple-600/60 transition-colors"
                   >
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="text-xs font-semibold text-white truncate">{repo.fullName}</span>
                       <ExternalLink className="w-3 h-3 text-purple-300 shrink-0" />
                     </div>
                     {repo.description && (
-                      <p className="text-[11px] text-purple-200/70 line-clamp-1 mt-0.5">{repo.description}</p>
+                      <p className="text-xs text-purple-200/70 line-clamp-1 mt-0.5">{repo.description}</p>
                     )}
-                    <div className="text-[10px] text-purple-300/80 mt-1">
+                    <div className="text-xs text-purple-300/80 mt-1">
                       {repo.language} · ★ {repo.stars}
                     </div>
                   </a>
@@ -787,7 +787,7 @@ export function ExternalEcosystemHub() {
                 type="button"
                 disabled={prodBusy !== null}
                 onClick={() => void handleProductivityQuery("notion")}
-                className="min-h-[36px] px-3 rounded-lg border border-purple-700/60 text-xs text-purple-100 hover:bg-purple-950/60"
+                className="min-h-[44px] px-3 rounded-lg border border-purple-700/60 text-xs text-purple-100 hover:bg-purple-950/60"
               >
                 {prodBusy === "notion" ? "…" : "Caută Notion"}
               </button>
@@ -797,7 +797,7 @@ export function ExternalEcosystemHub() {
                 type="button"
                 disabled={prodBusy !== null}
                 onClick={() => void handleProductivityQuery("trello")}
-                className="min-h-[36px] px-3 rounded-lg border border-purple-700/60 text-xs text-purple-100 hover:bg-purple-950/60"
+                className="min-h-[44px] px-3 rounded-lg border border-purple-700/60 text-xs text-purple-100 hover:bg-purple-950/60"
               >
                 {prodBusy === "trello" ? "Se încarcă…" : "Listează board-uri Trello"}
               </button>
@@ -805,13 +805,13 @@ export function ExternalEcosystemHub() {
                 type="button"
                 disabled={prodBusy !== null}
                 onClick={() => void handleProductivityQuery("jira")}
-                className="min-h-[36px] px-3 rounded-lg border border-purple-700/60 text-xs text-purple-100 hover:bg-purple-950/60"
+                className="min-h-[44px] px-3 rounded-lg border border-purple-700/60 text-xs text-purple-100 hover:bg-purple-950/60"
               >
                 {prodBusy === "jira" ? "Se încarcă…" : "Listează proiecte Jira"}
               </button>
             </div>
             {prodOutput && (
-              <pre className="p-2.5 rounded-lg bg-[#0b0914] border border-emerald-500/30 text-[11px] text-emerald-200 max-h-40 overflow-auto">
+              <pre className="p-2.5 rounded-lg bg-[#0b0914] border border-emerald-500/30 text-xs text-emerald-200 max-h-40 overflow-auto">
                 {prodOutput}
               </pre>
             )}
@@ -833,7 +833,7 @@ export function ExternalEcosystemHub() {
               publicApi={!status?.automation.webhookDefaultConfigured}
             />
           </div>
-          <p className="text-[11px] text-purple-200/75">
+          <p className="text-xs text-purple-200/75">
             Declanșează fluxuri automate către orice adresă HTTPS publică (sau folosește implicit{" "}
             <code className="text-purple-200">AUTOMATION_WEBHOOK_URL</code> din Secrets). Adresele locale sau private
             sunt blocate automat pe server.
@@ -867,7 +867,7 @@ export function ExternalEcosystemHub() {
             <button
               type="button"
               onClick={requestWebhookFire}
-              className="min-h-[40px] px-4 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold inline-flex items-center gap-1.5"
+              className="min-h-[44px] px-4 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold inline-flex items-center gap-1.5"
             >
               <Webhook className="w-3.5 h-3.5" />
               <span>Declanșează Webhook</span>
@@ -895,7 +895,7 @@ export function ExternalEcosystemHub() {
           className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4"
         >
           <div className="w-full max-w-md bg-[#120f24] border border-purple-700/60 rounded-2xl p-5 flex flex-col gap-3 shadow-2xl">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h4 className="text-sm font-bold text-white">{pendingConfirm.title}</h4>
               <button
                 type="button"
@@ -912,7 +912,7 @@ export function ExternalEcosystemHub() {
                 type="button"
                 disabled={confirmBusy}
                 onClick={() => setPendingConfirm(null)}
-                className="min-h-[38px] px-3.5 rounded-xl border border-purple-800/60 text-xs text-purple-200 hover:bg-purple-950/60"
+                className="min-h-[44px] px-3.5 rounded-xl border border-purple-800/60 text-xs text-purple-200 hover:bg-purple-950/60"
               >
                 Anulează
               </button>
@@ -928,7 +928,7 @@ export function ExternalEcosystemHub() {
                     setPendingConfirm(null);
                   }
                 }}
-                className="min-h-[38px] px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
+                className="min-h-[44px] px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
               >
                 {confirmBusy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                 <span>Confirmă și trimite</span>

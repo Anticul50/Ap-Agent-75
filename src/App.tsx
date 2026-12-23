@@ -110,6 +110,7 @@ const AgentMemoryEngine = lazyView<typeof import("./components/AgentMemoryEngine
 const RoutinesRemindersView = lazyView<typeof import("./components/RoutinesRemindersView").RoutinesRemindersView>(() => import("./components/RoutinesRemindersView"), "RoutinesRemindersView");
 const CustomVoiceCommandsView = lazyView<typeof import("./components/CustomVoiceCommandsView").CustomVoiceCommandsView>(() => import("./components/CustomVoiceCommandsView"), "CustomVoiceCommandsView");
 const VoiceNlpInspectorView = lazyView<typeof import("./components/VoiceNlpInspectorView").VoiceNlpInspectorView>(() => import("./components/VoiceNlpInspectorView"), "VoiceNlpInspectorView");
+const ProjectsView = lazyView<typeof import("./components/ProjectsView").ProjectsView>(() => import("./components/ProjectsView"), "ProjectsView");
 const FirebaseSyncPanel = lazyView<typeof import("./components/FirebaseSyncPanel").FirebaseSyncPanel>(() => import("./components/FirebaseSyncPanel"), "FirebaseSyncPanel");
 import {
   migrateLegacyMemories,
@@ -214,6 +215,12 @@ export default function App() {
   const chatAbortRef = useRef<AbortController | null>(null);
   const [showKeyboard, setShowKeyboard] = useState(false);
   const [lastCompanySearch, setLastCompanySearch] = useState<CompanySearchResponse | null>(null);
+  // n crește la fiecare deschidere din meniu, ca Integrări să pornească mereu de la secțiunea cerută.
+  const [integrations, setIntegrations] = useState({ section: "", n: 0 });
+  const openIntegrations = (section = "") => {
+    setIntegrations((prev) => ({ section, n: prev.n + 1 }));
+    setActiveView("integrations");
+  };
   const [settingsSection, setSettingsSection] = useState<
     | "assistant"
     | "voice"
@@ -2891,7 +2898,7 @@ export default function App() {
                   </div>
                   <div>
                     <h2 className="font-bold text-white text-base">{assistantName}</h2>
-                    <p className="text-[11px] text-purple-300/70">Personal Operational Intelligence</p>
+                    <p className="text-xs text-purple-300/70">Personal Operational Intelligence</p>
                   </div>
                 </div>
                 <button
@@ -2928,7 +2935,7 @@ export default function App() {
                     key={view}
                     type="button"
                     aria-current={activeView === view ? "page" : undefined}
-                    onClick={() => { setActiveView(view as any); setSidebarOpen(false); }}
+                    onClick={() => { if (view === "integrations") openIntegrations(); else setActiveView(view as any); setSidebarOpen(false); }}
                     className={`min-h-[44px] flex items-center justify-between px-4 py-3 rounded-2xl text-left transition-all ${activeView === view ? "bg-gradient-to-r from-purple-600 to-indigo-600 text-white font-semibold shadow-lg shadow-purple-600/20" : "text-purple-200/80 hover:bg-purple-950/40"}`}
                   >
                     <div className="flex items-center gap-3">
@@ -2936,7 +2943,7 @@ export default function App() {
                       <span>{label}</span>
                     </div>
                     {badge && (
-                      <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded-full bg-purple-900/60 text-purple-300 border border-purple-700/40">
+                      <span className="text-xs uppercase font-bold px-2 py-0.5 rounded-full bg-purple-900/60 text-purple-300 border border-purple-700/40">
                         {badge}
                       </span>
                     )}
@@ -2959,7 +2966,7 @@ export default function App() {
                   className="mt-3 border-t border-purple-900/30 pt-3"
                   open={["tenders"].includes(activeView)}
                 >
-                  <summary className="min-h-[40px] flex items-center gap-3 px-4 cursor-pointer text-purple-300 font-medium text-xs uppercase tracking-wider hover:text-white">
+                  <summary className="min-h-[44px] flex items-center gap-3 px-4 cursor-pointer text-purple-300 font-medium text-xs uppercase tracking-wider hover:text-white">
                     <Shield aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
                     Ecosistem AP Agent & Avansat
                   </summary>
@@ -2974,7 +2981,7 @@ export default function App() {
                         type="button"
                         aria-current={activeView === view ? "page" : undefined}
                         onClick={() => { setActiveView(view as any); setSidebarOpen(false); }}
-                        className={`min-h-[40px] flex items-center gap-3 px-4 py-2.5 rounded-xl text-left text-xs transition-all ${activeView === view ? "bg-gradient-to-r from-purple-600 to-indigo-600 text-white font-semibold shadow-md shadow-purple-600/20" : "text-purple-300/70 hover:bg-purple-950/40 hover:text-white"}`}
+                        className={`min-h-[44px] flex items-center gap-3 px-4 py-2.5 rounded-xl text-left text-xs transition-all ${activeView === view ? "bg-gradient-to-r from-purple-600 to-indigo-600 text-white font-semibold shadow-md shadow-purple-600/20" : "text-purple-300/70 hover:bg-purple-950/40 hover:text-white"}`}
                       >
                         <Icon aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
                         <span>{label}</span>
@@ -3029,7 +3036,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => { setSettingsSection("privacy"); setActiveView("settings"); }}
-              className="hidden sm:flex items-center gap-1 text-[11px] text-emerald-300 bg-emerald-950/40 border border-emerald-500/30 px-2.5 py-1 rounded-full"
+              className="hidden sm:flex items-center gap-1 text-xs text-emerald-300 bg-emerald-950/40 border border-emerald-500/30 px-2.5 py-1 rounded-full"
               title="Filtru confidențialitate activ"
             >
               <Shield className="w-3 h-3" />
@@ -3055,7 +3062,7 @@ export default function App() {
           </button>
           <button
             type="button"
-            onClick={() => setActiveView("integrations")}
+            onClick={() => openIntegrations()}
             className="min-h-[44px] flex items-center gap-1.5 text-xs text-purple-300 bg-purple-950/40 border border-purple-500/30 px-3 py-1.5 rounded-full hover:bg-purple-900/40 transition-colors"
           >
             <Share2 className="w-3.5 h-3.5 text-purple-400" />
@@ -3234,17 +3241,17 @@ export default function App() {
               >
                 <Mic className="w-9 h-9 text-white" strokeWidth={1.8} />
                 {listening && (
-                  <span className="text-[11px] font-mono text-rose-200 mt-1 tabular-nums">
+                  <span className="text-xs font-mono text-rose-200 mt-1 tabular-nums">
                     {Math.floor(recordingSeconds / 60)}:{String(recordingSeconds % 60).padStart(2, "0")}
                   </span>
                 )}
                 {liveConnecting && !liveActive && (
-                  <span className="text-[10px] font-bold text-indigo-300 mt-1 tracking-wider uppercase">
+                  <span className="text-xs font-bold text-indigo-300 mt-1 tracking-wider uppercase">
                     Conectare...
                   </span>
                 )}
                 {liveActive && !listening && (
-                  <span className="text-[10px] font-bold text-emerald-300 mt-1 tracking-wider uppercase">
+                  <span className="text-xs font-bold text-emerald-300 mt-1 tracking-wider uppercase">
                     {liveActiveMode === "translate" ? `Traducere · ${liveTargetLang.toUpperCase()}` : "Live"}
                   </span>
                 )}
@@ -3550,7 +3557,7 @@ export default function App() {
                 <p className="text-xs text-purple-300/70">Cei {TEAM.length} agenți specializați pe departamente, programul lor și evidența PFA.</p>
               </div>
               <button type="button" onClick={() => setActiveView("home")} className="min-h-[44px] px-2 text-xs text-purple-400 hover:text-white">
-                Înapoi la Acasă
+                Înapoi
               </button>
             </div>
             <TeamPanel defaultOpen onReport={(name, text) => postTeamReport(name, text)} />
@@ -3565,7 +3572,7 @@ export default function App() {
                 <p className="text-xs text-purple-300/70">Potrivirile din SEAP/SICAP și TED după cuvintele tale cheie.</p>
               </div>
               <button type="button" onClick={() => setActiveView("home")} className="min-h-[44px] px-2 text-xs text-purple-400 hover:text-white">
-                Înapoi la Acasă
+                Înapoi
               </button>
             </div>
             <TendersPanel defaultOpen />
@@ -3729,7 +3736,7 @@ export default function App() {
                 <h2 className="text-xl font-bold text-white">Registrul Universal de Task-uri</h2>
                 <p className="text-xs text-purple-300/70">Gestionare operațională și motor de execuție persistent.</p>
               </div>
-              <button onClick={() => setActiveView("home")} className="text-xs text-purple-400 hover:text-white">Înapoi la Acasă</button>
+              <button onClick={() => setActiveView("home")} className="text-xs text-purple-400 hover:text-white">Înapoi</button>
             </div>
 
             <form onSubmit={handleAddTask} className="bg-[#120f24] border border-purple-900/40 p-4 rounded-2xl flex flex-col md:flex-row gap-3">
@@ -3866,6 +3873,8 @@ export default function App() {
 
         {activeView === "integrations" && (
           <IntegrationsHub
+            key={integrations.n}
+            initialSection={integrations.section}
             firebasePanel={
               <FirebaseSyncPanel
                 memories={memoryItems}
@@ -3979,39 +3988,7 @@ export default function App() {
         )}
 
         {activeView === "projects" && (
-          <div className="flex-1 w-full flex flex-col gap-4 py-4 max-w-3xl mx-auto">
-            <div className="flex items-center justify-between border-b border-purple-900/30 pb-3">
-              <div>
-                <h2 className="text-xl font-bold text-white">Proiecte AP</h2>
-                <p className="text-xs text-purple-300/70">Proiecte active, portofoliu și stadiu de execuție AP Agent</p>
-              </div>
-              <button onClick={() => setActiveView("home")} className="text-xs text-purple-400 hover:text-white">Înapoi</button>
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="p-6 bg-[#120f24] border border-purple-900/40 rounded-2xl flex flex-col gap-3">
-                <div className="flex items-center justify-between">
-                  <h3 className="font-bold text-white text-base">AURA V3.5 Operational Release</h3>
-                  <span className="text-xs px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">Active</span>
-                </div>
-                <p className="text-xs text-purple-300/80">Centru vocal nativ web, Piper Mihai local WASM/IndexedDB, 217 teste trecute, protecție P0.</p>
-                <div className="flex items-center gap-2 mt-2">
-                  <button onClick={() => setActiveView("chat")} className="px-3 py-1.5 bg-purple-600 hover:bg-purple-500 text-white rounded-xl text-xs font-semibold">Conversație</button>
-                  <button onClick={() => setActiveView("modules")} className="px-3 py-1.5 bg-purple-950/80 hover:bg-purple-900 text-purple-200 border border-purple-800/40 rounded-xl text-xs">Module AP</button>
-                </div>
-              </div>
-              <div className="p-6 bg-[#120f24] border border-purple-900/40 rounded-2xl flex flex-col gap-3">
-                <div className="flex items-center justify-between">
-                  <h3 className="font-bold text-white text-base">Access Power Ecosystem</h3>
-                  <span className="text-xs px-2.5 py-1 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">Strategic</span>
-                </div>
-                <p className="text-xs text-purple-300/80">Ecosistem integrat 2027-2030, agenți autonomi, memorie persistentă și unelte executive.</p>
-                <div className="flex items-center gap-2 mt-2">
-                  <button onClick={() => setActiveView("team")} className="px-3 py-1.5 bg-purple-600 hover:bg-purple-500 text-white rounded-xl text-xs font-semibold">Echipa AP</button>
-                  <button onClick={() => setActiveView("memory")} className="px-3 py-1.5 bg-purple-950/80 hover:bg-purple-900 text-purple-200 border border-purple-800/40 rounded-xl text-xs">Memorie</button>
-                </div>
-              </div>
-            </div>
-          </div>
+          <ProjectsView onBack={() => setActiveView("home")} onOpenWorkspace={() => openIntegrations("knowledge_workspace")} />
         )}
 
         {activeView === "settings" && (
@@ -4195,7 +4172,7 @@ export default function App() {
                     placeholder="Ex: AP Agent, Atlas..."
                     className="bg-[#1a1533] border border-purple-900/60 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-hidden"
                   />
-                  <p className="text-[11px] text-purple-300/85">
+                  <p className="text-xs text-purple-300/85">
                     Arhitectura internă rulează în backend; numele introdus aici personalizează interfața și modul de adresare.
                   </p>
                 </div>
@@ -4439,7 +4416,7 @@ export default function App() {
                           <summary className="cursor-pointer min-h-[44px] flex items-center text-xs text-purple-300">Când și cum o folosește</summary>
                           <p className="text-xs text-purple-200/80 mb-1">{sk.l1}</p>
                           <pre className="text-xs text-slate-200 whitespace-pre-wrap font-sans">{sk.body}</pre>
-                          <p className="text-[11px] text-slate-400 mt-1">{sk.source === "adaptat-ultron" ? "Adaptată după rolurile folosite de Ultron (agency-agents)." : sk.source === "extern" ? `Externă, din ${sk.origin}. Verific-o înainte s-o pornești.` : "Competență proprie AP Agent."}</p>
+                          <p className="text-xs text-slate-400 mt-1">{sk.source === "adaptat-ultron" ? "Adaptată după rolurile folosite de Ultron (agency-agents)." : sk.source === "extern" ? `Externă, din ${sk.origin}. Verific-o înainte s-o pornești.` : "Competență proprie AP Agent."}</p>
                         </details>
                       </li>
                     );
@@ -4548,7 +4525,7 @@ export default function App() {
                               customBlockedTerms: p.customBlockedTerms.filter((t) => t !== term),
                             }))
                           }
-                          className="text-[11px] bg-purple-950 border border-purple-700/50 text-purple-200 px-2.5 py-1 rounded-full hover:border-rose-500"
+                          className="text-xs bg-purple-950 border border-purple-700/50 text-purple-200 px-2.5 py-1 rounded-full hover:border-rose-500"
                         >
                           {term} ×
                         </button>
@@ -4563,7 +4540,7 @@ export default function App() {
       </main>
 
       {/* Bottom Navigation Bar */}
-      <nav aria-label="Bară rapidă" className="lg:hidden h-16 px-4 bg-[#0b0914] border-t border-purple-900/40 flex items-center justify-around z-30">
+      <nav aria-label="Bară rapidă" className="lg:hidden sticky bottom-0 h-16 px-4 bg-[#0b0914] border-t border-purple-900/40 flex items-center justify-around z-30">
 
 
         <button

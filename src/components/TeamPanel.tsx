@@ -49,7 +49,7 @@ export function TeamPanel({ onReport, defaultOpen = false }: { onReport: (agentN
   return (
     <section aria-label="Echipa AP Agent" className="bg-[#120f24] border border-purple-900/40 p-4 rounded-2xl flex flex-col gap-3">
       {defaultOpen ? (
-        <div className="min-h-[36px] flex items-center justify-between text-left border-b border-purple-900/30 pb-2">
+        <div className="min-h-[44px] flex items-center justify-between text-left border-b border-purple-900/30 pb-2">
           <span className="text-base font-bold text-white">Echipa AP Agent</span>
           <span className="text-sm text-purple-200">
             {onCount} agenți activi din {TEAM.length}
@@ -80,7 +80,7 @@ export function TeamPanel({ onReport, defaultOpen = false }: { onReport: (agentN
                   } catch {}
                   window.APNative?.setTeamBackground?.(e.target.checked);
                 }}
-                className="w-5 h-5"
+                className=" w-6 h-6"
               />
               Lucrează și cu aplicația închisă (o dată pe oră, când Android permite)
             </label>
@@ -111,7 +111,7 @@ export function TeamPanel({ onReport, defaultOpen = false }: { onReport: (agentN
                             s.on[a.id] = e.target.checked;
                             saveTeamState(s);
                           }}
-                          className="w-5 h-5"
+                          className=" w-6 h-6"
                           aria-label={`${a.name}: ${on ? "pornit" : "oprit"}`}
                         />
                         {on ? "Pornit" : "Oprit"}

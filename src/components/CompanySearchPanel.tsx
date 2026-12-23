@@ -91,7 +91,7 @@ export function CompanySearchPanel({
           onClick={onBackHome}
           className="min-h-[44px] px-2 text-xs text-purple-400 hover:text-white"
         >
-          Înapoi la Acasă
+          Înapoi
         </button>
       </div>
 
@@ -127,7 +127,7 @@ export function CompanySearchPanel({
             setQuery("14399840");
             void handleSearch(undefined, "14399840");
           }}
-          className="min-h-[36px] px-3 rounded-xl border border-purple-800/50 text-purple-200 hover:border-purple-400"
+          className="min-h-[44px] px-3 rounded-xl border border-purple-800/50 text-purple-200 hover:border-purple-400"
         >
           Exemplu CUI: 14399840
         </button>
@@ -137,7 +137,7 @@ export function CompanySearchPanel({
             setQuery("Dedeman");
             void handleSearch(undefined, "Dedeman");
           }}
-          className="min-h-[36px] px-3 rounded-xl border border-purple-800/50 text-purple-200 hover:border-purple-400"
+          className="min-h-[44px] px-3 rounded-xl border border-purple-800/50 text-purple-200 hover:border-purple-400"
         >
           Exemplu nume: Dedeman
         </button>
@@ -160,7 +160,7 @@ export function CompanySearchPanel({
       {data && (
         <div className="flex flex-col gap-4">
           {data.sources.length > 0 && (
-            <div className="flex flex-wrap gap-2 text-[11px]">
+            <div className="flex flex-wrap gap-2 text-xs">
               {data.sources.map((s) => (
                 <span
                   key={s.name}
@@ -268,7 +268,7 @@ export function CompanySearchPanel({
                     <p className="text-xs text-slate-300 leading-relaxed">{company.summary}</p>
                   )}
 
-                  <div className="flex items-center justify-between text-[11px] text-purple-300/80 border-t border-purple-900/30 pt-2">
+                  <div className="flex items-center justify-between text-xs text-purple-300/80 border-t border-purple-900/30 pt-2">
                     <span>Sursă: {company.sourceName}</span>
                     <a
                       href={company.sourceUrl}

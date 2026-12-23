@@ -224,7 +224,7 @@ export function CustomVoiceCommandsView({
               <Mic className="w-4 h-4 text-white" />
             </div>
             <h2 className="text-xl font-bold text-white">Comenzi Vocale Personalizate</h2>
-            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+            <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
               Active
             </span>
           </div>
@@ -270,7 +270,7 @@ export function CustomVoiceCommandsView({
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <div className="bg-[#120f24] border border-purple-900/40 p-3.5 rounded-2xl flex items-center justify-between">
           <div>
-            <p className="text-[11px] text-purple-300/70">Total comenzi</p>
+            <p className="text-xs text-purple-300/70">Total comenzi</p>
             <p className="text-lg font-bold text-white mt-0.5">{commands.length}</p>
           </div>
           <div className="w-8 h-8 rounded-xl bg-purple-900/30 flex items-center justify-center text-purple-400">
@@ -280,7 +280,7 @@ export function CustomVoiceCommandsView({
 
         <div className="bg-[#120f24] border border-purple-900/40 p-3.5 rounded-2xl flex items-center justify-between">
           <div>
-            <p className="text-[11px] text-purple-300/70">Comenzi active</p>
+            <p className="text-xs text-purple-300/70">Comenzi active</p>
             <p className="text-lg font-bold text-emerald-400 mt-0.5">
               {commands.filter((c) => c.active).length}
             </p>
@@ -292,7 +292,7 @@ export function CustomVoiceCommandsView({
 
         <div className="bg-[#120f24] border border-purple-900/40 p-3.5 rounded-2xl flex items-center justify-between">
           <div>
-            <p className="text-[11px] text-purple-300/70">Declanșări totale</p>
+            <p className="text-xs text-purple-300/70">Declanșări totale</p>
             <p className="text-lg font-bold text-purple-300 mt-0.5">{totalExecutions}</p>
           </div>
           <div className="w-8 h-8 rounded-xl bg-indigo-950/30 flex items-center justify-center text-indigo-400">
@@ -302,7 +302,7 @@ export function CustomVoiceCommandsView({
 
         <div className="bg-[#120f24] border border-purple-900/40 p-3.5 rounded-2xl flex items-center justify-between">
           <div>
-            <p className="text-[11px] text-purple-300/70">Latență de răspuns</p>
+            <p className="text-xs text-purple-300/70">Latență de răspuns</p>
             <p className="text-lg font-bold text-amber-300 mt-0.5">0 ms (Local)</p>
           </div>
           <div className="w-8 h-8 rounded-xl bg-amber-950/30 flex items-center justify-center text-amber-400">
@@ -319,7 +319,7 @@ export function CustomVoiceCommandsView({
               <Zap className="w-4 h-4 text-amber-400" />
               <h3 className="text-sm font-bold text-white">Simulator de Recunoaștere în Timp Real</h3>
             </div>
-            <span className="text-[11px] text-purple-300/70">
+            <span className="text-xs text-purple-300/70">
               Scrie sau rostește o frază pentru a verifica ce comandă se declanșează
             </span>
           </div>
@@ -348,21 +348,21 @@ export function CustomVoiceCommandsView({
               <button
                 type="button"
                 onClick={() => setSimulatedInput("sunt la birou")}
-                className="px-2.5 py-1 rounded-lg bg-purple-950/60 border border-purple-800/40 text-[11px] text-purple-300 hover:text-white"
+                className="px-2.5 py-1 rounded-lg bg-purple-950/60 border border-purple-800/40 text-xs text-purple-300 hover:text-white"
               >
                 „sunt la birou”
               </button>
               <button
                 type="button"
                 onClick={() => setSimulatedInput("mod conferință")}
-                className="px-2.5 py-1 rounded-lg bg-purple-950/60 border border-purple-800/40 text-[11px] text-purple-300 hover:text-white"
+                className="px-2.5 py-1 rounded-lg bg-purple-950/60 border border-purple-800/40 text-xs text-purple-300 hover:text-white"
               >
                 „mod conferință”
               </button>
               <button
                 type="button"
                 onClick={() => setSimulatedInput("iau o pauză")}
-                className="px-2.5 py-1 rounded-lg bg-purple-950/60 border border-purple-800/40 text-[11px] text-purple-300 hover:text-white"
+                className="px-2.5 py-1 rounded-lg bg-purple-950/60 border border-purple-800/40 text-xs text-purple-300 hover:text-white"
               >
                 „iau o pauză”
               </button>
@@ -383,7 +383,7 @@ export function CustomVoiceCommandsView({
                         <span className="text-xs font-bold text-white">
                           Potrivire identificată: {simulationDiagnostics.matchResult.command.title}
                         </span>
-                        <span className="text-[10px] px-2 py-0.5 rounded-full bg-purple-900/60 text-purple-300">
+                        <span className="text-xs px-2 py-0.5 rounded-full bg-purple-900/60 text-purple-300">
                           {simulationDiagnostics.matchResult.matchType}
                         </span>
                       </div>
@@ -521,14 +521,14 @@ export function CustomVoiceCommandsView({
                 <div className="flex flex-col gap-1.5 min-w-0 flex-1">
                   <div className="flex items-center gap-2 flex-wrap">
                     <h4 className="text-sm font-bold text-white">{cmd.title}</h4>
-                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-purple-900/40 text-purple-300 border border-purple-800/40">
+                    <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-purple-900/40 text-purple-300 border border-purple-800/40">
                       {cmd.category}
                     </span>
-                    <span className="text-[10px] font-mono px-1.5 py-0.5 rounded-md bg-[#1a1533] text-purple-400">
+                    <span className="text-xs font-mono px-1.5 py-0.5 rounded-md bg-[#1a1533] text-purple-400">
                       {cmd.matchType === "exact" ? "Exact" : cmd.matchType === "regex" ? "Regex" : "Conține"}
                     </span>
                     {cmd.executionCount > 0 && (
-                      <span className="text-[10px] text-emerald-400 font-medium">
+                      <span className="text-xs text-emerald-400 font-medium">
                         · Rulată de {cmd.executionCount} {cmd.executionCount === 1 ? "dată" : "ori"}
                       </span>
                     )}
@@ -542,7 +542,7 @@ export function CustomVoiceCommandsView({
                     </span>
 
                     {cmd.aliases && cmd.aliases.length > 0 && (
-                      <span className="text-purple-300/85 text-[11px] flex items-center gap-1">
+                      <span className="text-purple-300/85 text-xs flex items-center gap-1">
                         sau {cmd.aliases.map((a) => `„${a}”`).join(", ")}
                       </span>
                     )}
@@ -673,7 +673,7 @@ export function CustomVoiceCommandsView({
                 <div className="sm:col-span-2 flex flex-col gap-1.5">
                   <label className="text-xs font-semibold text-purple-300 flex items-center justify-between">
                     <span>Declanșator Vocal Principal *</span>
-                    <span className="text-[10px] text-purple-400">Ce îi spui asistentului</span>
+                    <span className="text-xs text-purple-400">Ce îi spui asistentului</span>
                   </label>
                   <input
                     type="text"
@@ -703,7 +703,7 @@ export function CustomVoiceCommandsView({
               <div className="flex flex-col gap-1.5">
                 <label className="text-xs font-semibold text-purple-300 flex items-center justify-between">
                   <span>Aliasuri alternative (opțional)</span>
-                  <span className="text-[10px] text-purple-300/85">Separate prin virgulă</span>
+                  <span className="text-xs text-purple-300/85">Separate prin virgulă</span>
                 </label>
                 <input
                   type="text"
@@ -721,7 +721,7 @@ export function CustomVoiceCommandsView({
                     <Zap className="w-3.5 h-3.5 text-amber-400" />
                     Acțiuni Asociate Declanșatorului
                   </span>
-                  <span className="text-[10px] text-purple-400">Poți combina răspuns vocal și prompt AI</span>
+                  <span className="text-xs text-purple-400">Poți combina răspuns vocal și prompt AI</span>
                 </div>
 
                 {/* Speak Text (TTS) */}

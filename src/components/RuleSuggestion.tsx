@@ -6,7 +6,7 @@ export function RuleSuggestion({ initial }: { initial: string }) {
   const [text, setText] = useState(initial);
   const [done, setDone] = useState("");
   const project = getActiveProject();
-  if (done) return <p role="status" className="text-[11px] text-emerald-300/90 mt-1">{done}</p>;
+  if (done) return <p role="status" className="text-xs text-emerald-300/90 mt-1">{done}</p>;
 
   const save = (scope: "general" | "proiect") => {
     const p = addPreference({ text, scope, project, source: "corectie" });

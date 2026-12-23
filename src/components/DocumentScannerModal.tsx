@@ -187,7 +187,7 @@ export function DocumentScannerModal({
               <h3 className="text-sm font-bold text-white flex items-center gap-2">
                 Scanner Documente &amp; CUI
               </h3>
-              <span className="text-[10px] text-purple-300/70">
+              <span className="text-xs text-purple-300/70">
                 OCR Real Multimodal (Facturi, Certificate ONRC, CUI)
               </span>
             </div>
@@ -228,7 +228,7 @@ export function DocumentScannerModal({
                 />
                 <div className="absolute inset-8 border-2 border-purple-400/60 rounded-2xl pointer-events-none flex items-center justify-center">
                   <div className="w-full h-0.5 bg-gradient-to-r from-transparent via-purple-400 to-transparent animate-pulse" />
-                  <span className="absolute bottom-2 text-[10px] font-mono text-purple-200/80 bg-black/60 px-2 py-0.5 rounded">
+                  <span className="absolute bottom-2 text-xs font-mono text-purple-200/80 bg-black/60 px-2 py-0.5 rounded">
                     Încadrează CUI-ul, IBAN-ul sau factura
                   </span>
                 </div>
@@ -329,13 +329,13 @@ export function DocumentScannerModal({
                   <button
                     type="button"
                     onClick={() => setShowRawText((v) => !v)}
-                    className="text-[11px] text-purple-300 hover:text-white flex items-center gap-1"
+                    className="text-xs text-purple-300 hover:text-white flex items-center gap-1"
                   >
                     <FileText className="w-3 h-3" />
                     <span>{showRawText ? "Ascunde textul OCR brut" : "Vezi textul OCR extras"}</span>
                   </button>
                   {showRawText && (
-                    <pre className="mt-1.5 p-2.5 rounded-xl bg-[#0e0b1d] border border-purple-900/50 text-[11px] text-purple-200 whitespace-pre-wrap max-h-32 overflow-y-auto font-mono">
+                    <pre className="mt-1.5 p-2.5 rounded-xl bg-[#0e0b1d] border border-purple-900/50 text-xs text-purple-200 whitespace-pre-wrap max-h-32 overflow-y-auto font-mono">
                       {scannedResult.rawText}
                     </pre>
                   )}

@@ -206,7 +206,7 @@ export function Google40TechHub(_props: Google40TechHubProps) {
           <button
             type="button"
             onClick={runProbe}
-            className="min-h-[40px] px-3.5 rounded-xl border border-purple-700/60 text-xs text-purple-100 hover:bg-purple-950/60 flex items-center gap-1.5 shrink-0 self-start"
+            className="min-h-[44px] px-3.5 rounded-xl border border-purple-700/60 text-xs text-purple-100 hover:bg-purple-950/60 flex items-center gap-1.5 shrink-0 self-start"
           >
             <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
             <span>Verifică dispozitivul</span>
@@ -216,7 +216,7 @@ export function Google40TechHub(_props: Google40TechHubProps) {
         <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs">
           <div className="p-3 rounded-xl bg-[#16122d] border border-emerald-500/30">
             <p className="text-lg font-bold text-emerald-300">{GOOGLE_40_TECHNOLOGIES.length}</p>
-            <p className="text-[11px] text-purple-200/80">Integrate real</p>
+            <p className="text-xs text-purple-200/80">Integrate real</p>
           </div>
           {capabilities && (
             <>
@@ -224,25 +224,25 @@ export function Google40TechHub(_props: Google40TechHubProps) {
                 <p className={`text-sm font-bold ${capabilities.webAudioDsp ? "text-emerald-300" : "text-rose-300"}`}>
                   {capabilities.webAudioDsp ? "Activ" : "Indisponibil"}
                 </p>
-                <p className="text-[11px] text-purple-200/80">Web Audio DSP</p>
+                <p className="text-xs text-purple-200/80">Web Audio DSP</p>
               </div>
               <div className="p-3 rounded-xl bg-[#16122d] border border-purple-900/40">
                 <p className={`text-sm font-bold ${capabilities.barcodeDetector ? "text-emerald-300" : "text-amber-300"}`}>
                   {capabilities.barcodeDetector ? "Activ" : "Nesuportat"}
                 </p>
-                <p className="text-[11px] text-purple-200/80">BarcodeDetector</p>
+                <p className="text-xs text-purple-200/80">BarcodeDetector</p>
               </div>
               <div className="p-3 rounded-xl bg-[#16122d] border border-purple-900/40">
                 <p className={`text-sm font-bold ${capabilities.webAssembly ? "text-emerald-300" : "text-rose-300"}`}>
                   {capabilities.webAssembly ? "Activ" : "Indisponibil"}
                 </p>
-                <p className="text-[11px] text-purple-200/80">WASM · {capabilities.webGpu ? "WebGPU" : "WebGL"}</p>
+                <p className="text-xs text-purple-200/80">WASM · {capabilities.webGpu ? "WebGPU" : "WebGL"}</p>
               </div>
               <div className="p-3 rounded-xl bg-[#16122d] border border-purple-900/40 col-span-2 sm:col-span-1">
                 <p className={`text-sm font-bold ${capabilities.serviceWorker ? "text-emerald-300" : "text-amber-300"}`}>
                   {capabilities.serviceWorker ? "Activ" : "Indisponibil"}
                 </p>
-                <p className="text-[11px] text-purple-200/80">Workbox PWA</p>
+                <p className="text-xs text-purple-200/80">Workbox PWA</p>
               </div>
             </>
           )}
@@ -282,7 +282,7 @@ export function Google40TechHub(_props: Google40TechHubProps) {
               role="tab"
               aria-selected={workbenchTab === id}
               onClick={() => setWorkbenchTab(id)}
-              className={`min-h-[38px] px-3 rounded-xl text-xs font-semibold border transition-colors ${
+              className={`min-h-[44px] px-3 rounded-xl text-xs font-semibold border transition-colors ${
                 workbenchTab === id
                   ? "bg-purple-600 border-purple-400 text-white"
                   : "bg-[#16122d] border-purple-900/50 text-purple-200 hover:bg-purple-950/60"
@@ -365,7 +365,7 @@ export function Google40TechHub(_props: Google40TechHubProps) {
                   <button
                     type="button"
                     onClick={startDspTest}
-                    className="min-h-[38px] px-3 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold flex items-center gap-1.5"
+                    className="min-h-[44px] px-3 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold flex items-center gap-1.5"
                   >
                     <Mic className="w-3.5 h-3.5" aria-hidden="true" />
                     <span>Pornește test microfon DSP</span>
@@ -374,7 +374,7 @@ export function Google40TechHub(_props: Google40TechHubProps) {
                   <button
                     type="button"
                     onClick={stopDspTest}
-                    className="min-h-[38px] px-3 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold flex items-center gap-1.5"
+                    className="min-h-[44px] px-3 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold flex items-center gap-1.5"
                   >
                     <MicOff className="w-3.5 h-3.5" aria-hidden="true" />
                     <span>Oprește testul</span>
@@ -390,7 +390,7 @@ export function Google40TechHub(_props: Google40TechHubProps) {
                     />
                   </div>
                   {dspSettings && (
-                    <p className="text-[11px] text-purple-200/80">
+                    <p className="text-xs text-purple-200/80">
                       Hardware raportat: AEC={String(dspSettings.echoCancellation ?? "?")} · NS=
                       {String(dspSettings.noiseSuppression ?? "?")} · AGC=
                       {String(dspSettings.autoGainControl ?? "?")}
@@ -472,7 +472,7 @@ export function Google40TechHub(_props: Google40TechHubProps) {
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="flex items-center gap-2 min-w-0">
-                          <span className="text-[11px] font-mono font-bold px-1.5 py-0.5 rounded bg-purple-950 text-purple-300 border border-purple-800/50 shrink-0">
+                          <span className="text-xs font-mono font-bold px-1.5 py-0.5 rounded bg-purple-950 text-purple-300 border border-purple-800/50 shrink-0">
                             {tech.nr}
                           </span>
                           <div className="min-w-0">
@@ -480,15 +480,15 @@ export function Google40TechHub(_props: Google40TechHubProps) {
                             <p className="text-xs text-purple-300/90">{tech.functionality}</p>
                           </div>
                         </div>
-                        <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full border shrink-0 bg-emerald-950/70 text-emerald-300 border-emerald-500/40">
+                        <span className="text-xs font-semibold px-2 py-0.5 rounded-full border shrink-0 bg-emerald-950/70 text-emerald-300 border-emerald-500/40">
                           {tech.runtimeStatus === "active_server" ? "Server oficial" : "Integrat real"}
                         </span>
                       </div>
 
-                      <p className="text-[11px] text-purple-200/75 leading-relaxed">{tech.auraNotes}</p>
+                      <p className="text-xs text-purple-200/75 leading-relaxed">{tech.auraNotes}</p>
 
                       <div className="flex items-center justify-between gap-2 pt-1 flex-wrap">
-                        <div className="flex items-center gap-2 text-[10px] text-purple-300/80">
+                        <div className="flex items-center gap-2 text-xs text-purple-300/80">
                           {tech.localExecution ? (
                             <span className="inline-flex items-center gap-1">
                               <CheckCircle2 className="w-3 h-3 text-emerald-400" aria-hidden="true" />
@@ -512,7 +512,7 @@ export function Google40TechHub(_props: Google40TechHubProps) {
                           <button
                             type="button"
                             onClick={() => jumpToWorkbench(tech.workbenchTab!)}
-                            className="text-[11px] font-semibold text-purple-300 hover:text-white underline"
+                            className="text-xs font-semibold text-purple-300 hover:text-white underline"
                           >
                             Deschide în atelier
                           </button>

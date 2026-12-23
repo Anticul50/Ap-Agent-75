@@ -217,7 +217,7 @@ export function APEfacturaPanel() {
           <a
             href="/api/integrations/efactura/export/csv"
             download
-            className="min-h-[40px] px-3.5 rounded-lg border border-purple-800/60 hover:bg-purple-950/60 text-xs font-medium text-purple-100 flex items-center gap-1.5 whitespace-nowrap shrink-0"
+            className="min-h-[44px] px-3.5 rounded-lg border border-purple-800/60 hover:bg-purple-950/60 text-xs font-medium text-purple-100 flex items-center gap-1.5 whitespace-nowrap shrink-0"
           >
             <FileSpreadsheet className="w-3.5 h-3.5" aria-hidden="true" />
             <span>Export CSV Contabil</span>
@@ -226,7 +226,7 @@ export function APEfacturaPanel() {
             type="button"
             onClick={loadStatus}
             disabled={loading}
-            className="min-h-[40px] px-3.5 rounded-lg border border-purple-800/60 hover:bg-purple-950/60 text-xs text-purple-100 flex items-center gap-1.5 whitespace-nowrap shrink-0"
+            className="min-h-[44px] px-3.5 rounded-lg border border-purple-800/60 hover:bg-purple-950/60 text-xs text-purple-100 flex items-center gap-1.5 whitespace-nowrap shrink-0"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
             <span>Actualizează</span>
@@ -329,7 +329,7 @@ export function APEfacturaPanel() {
               aria-label="Nume document"
               value={pasteName}
               onChange={(e) => setPasteName(e.target.value)}
-              className="w-36 min-h-[30px] px-2 rounded bg-[#120f24] border border-purple-900/50 text-[11px] text-white"
+              className="w-36 min-h-[44px] px-2 rounded bg-[#120f24] border border-purple-900/50 text-xs text-white"
             />
           </div>
           <textarea
@@ -344,7 +344,7 @@ export function APEfacturaPanel() {
             <button
               type="submit"
               disabled={busy || !pasteText.trim()}
-              className="min-h-[40px] px-4 rounded-lg bg-purple-600 hover:bg-purple-500 disabled:opacity-40 text-xs font-semibold text-white whitespace-nowrap"
+              className="min-h-[44px] px-4 rounded-lg bg-purple-600 hover:bg-purple-500 disabled:opacity-40 text-xs font-semibold text-white whitespace-nowrap"
             >
               Analizează documentul
             </button>
@@ -377,7 +377,7 @@ export function APEfacturaPanel() {
                   <div className="text-xs font-semibold truncate">
                     {rec.invoiceNumber} · {rec.supplier.name}
                   </div>
-                  <div className="text-[11px] text-purple-300/70 mt-0.5 tabular-nums font-mono">
+                  <div className="text-xs text-purple-300/70 mt-0.5 tabular-nums font-mono">
                     {rec.payableAmount.toFixed(2)} {rec.currency} · scad. {rec.dueDate}
                   </div>
                 </button>
@@ -407,7 +407,7 @@ export function APEfacturaPanel() {
                     type="button"
                     disabled={busy}
                     onClick={() => handleSaveToWorkspace(activeRecord)}
-                    className="min-h-[40px] px-3.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-xs font-semibold text-white flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                    className="min-h-[44px] px-3.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-xs font-semibold text-white flex items-center gap-1.5 whitespace-nowrap shrink-0"
                   >
                     <BookOpen className="w-3.5 h-3.5" aria-hidden="true" />
                     <span>
@@ -420,7 +420,7 @@ export function APEfacturaPanel() {
                     type="button"
                     onClick={() => handleDeleteRecord(activeRecord)}
                     aria-label={`Șterge ${activeRecord.invoiceNumber}`}
-                    className="min-h-[40px] min-w-[40px] rounded-lg border border-rose-900/50 text-rose-300 hover:bg-rose-950/40 flex items-center justify-center shrink-0"
+                    className="min-h-[44px] min-w-[40px] rounded-lg border border-rose-900/50 text-rose-300 hover:bg-rose-950/40 flex items-center justify-center shrink-0"
                   >
                     <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                   </button>

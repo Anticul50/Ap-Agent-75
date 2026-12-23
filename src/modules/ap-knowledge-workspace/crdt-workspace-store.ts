@@ -116,7 +116,7 @@ export class APKnowledgeWorkspaceStore {
   public isIndexedDbReady = false;
   public readonly persistenceMode: "indexeddb" | "memory-only";
 
-  constructor(options?: { dbName?: string; enableIndexedDb?: boolean; seedInitial?: boolean }) {
+  constructor(options?: { dbName?: string; enableIndexedDb?: boolean }) {
     this.ydoc = new Y.Doc();
     this.docsMap = this.ydoc.getMap<string>("pkw_documents");
     this.projectsMap = this.ydoc.getMap<string>("pkw_projects");
@@ -134,17 +134,11 @@ export class APKnowledgeWorkspaceStore {
       this.persistence = new IndexeddbPersistence(options?.dbName || DEFAULT_DB_NAME, this.ydoc);
       this.persistence.whenSynced.then(() => {
         this.isIndexedDbReady = true;
-        if ((options?.seedInitial ?? true) && this.docsMap.size === 0 && this.projectsMap.size === 0) {
-          this.seedDefaultStarterWorkspace();
-        }
         this.emitChange();
       });
     } else {
       this.persistenceMode = "memory-only";
       this.isIndexedDbReady = true;
-      if (options?.seedInitial) {
-        this.seedDefaultStarterWorkspace();
-      }
     }
 
     this.ydoc.on("update", () => {
@@ -169,188 +163,6 @@ export class APKnowledgeWorkspaceStore {
     this.persistence?.destroy();
     this.ydoc.destroy();
     this.listeners.clear();
-  }
-
-  private seedDefaultStarterWorkspace(): void {
-    const now = new Date().toISOString();
-    const projProf: WorkspaceProject = {
-      id: "proj-ap-standard",
-      name: "Access Power Standard & Strategii",
-      description: "Documentație operațională, decizii strategice și proiecte profesionale AURA.",
-      space: "profesional",
-      status: "activ",
-      createdAt: now,
-      updatedAt: now,
-    };
-    const projPersonal: WorkspaceProject = {
-      id: "proj-personal-hub",
-      name: "Obiective & Notițe Personale",
-      description: "Jurnal de idei, planuri personale, lecturi și capturi rapide prin voce.",
-      space: "personal",
-      status: "activ",
-      createdAt: now,
-      updatedAt: now,
-    };
-
-    const doc1: WorkspaceDocument = {
-      id: "doc-welcome-pkw",
-      title: "Ghid AP Personal Knowledge Workspace",
-      space: "profesional",
-      projectId: projProf.id,
-      tags: ["arhitectura", "local-first", "yjs"],
-      linkedDocIds: ["doc-voice-workflow"],
-      pinned: true,
-      createdAt: now,
-      updatedAt: now,
-      blocks: [
-        {
-          id: createId("blk"),
-          type: "heading",
-          text: "Spațiu Local-First pe nucleul CRDT Yjs (MIT)",
-          createdAt: now,
-          source: "manual",
-        },
-        {
-          id: createId("blk"),
-          type: "paragraph",
-          text: "Toate notițele, proiectele și hărțile conceptuale se salvează imediat în IndexedDB local, fără dependență de servere proprietare. Conectează documente scriind [[Flux Comenzi Vocale & Memorie AURA]].",
-          createdAt: now,
-          source: "manual",
-        },
-        {
-          id: createId("blk"),
-          type: "todo",
-          text: "Testează comanda vocală: „actualizează documentul Ghid AP Personal Knowledge Workspace cu O nouă idee”",
-          checked: false,
-          createdAt: now,
-          source: "manual",
-        },
-        {
-          id: createId("blk"),
-          type: "callout",
-          text: "Datele tale rămân portabile: poți exporta oricând în Markdown (.md), JSON-LD, HTML5, Mermaid sau CSV.",
-          createdAt: now,
-          source: "manual",
-        },
-      ],
-    };
-
-    const doc2: WorkspaceDocument = {
-      id: "doc-voice-workflow",
-      title: "Flux Comenzi Vocale & Memorie AURA",
-      space: "personal",
-      projectId: projPersonal.id,
-      tags: ["voce", "memorie", "aura"],
-      linkedDocIds: ["doc-welcome-pkw"],
-      createdAt: now,
-      updatedAt: now,
-      blocks: [
-        {
-          id: createId("blk"),
-          type: "heading",
-          text: "Captură vocală și integrare cu memoria persistentă",
-          createdAt: now,
-          source: "manual",
-        },
-        {
-          id: createId("blk"),
-          type: "paragraph",
-          text: "Poți salva fragmente din conversațiile vocale AURA și poți dicta comenzi directe pentru a crea, consulta sau actualiza documente legate de [[Ghid AP Personal Knowledge Workspace]].",
-          createdAt: now,
-          source: "manual",
-        },
-        {
-          id: createId("blk"),
-          type: "quote",
-          text: "Cunoașterea personală aparține utilizatorului: local-first, accesibilă și verificabilă.",
-          createdAt: now,
-          source: "manual",
-        },
-      ],
-    };
-
-    const task1: WorkspaceTask = {
-      id: "task-export-open",
-      title: "Verifică exportul deschis Markdown & JSON-LD al spațiului de lucru",
-      projectId: projProf.id,
-      documentId: doc1.id,
-      space: "profesional",
-      priority: "ridicată",
-      status: "in_lucru",
-      dueDate: now.slice(0, 10),
-      source: "manual",
-      createdAt: now,
-      updatedAt: now,
-    };
-
-    this.ydoc.transact(() => {
-      this.projectsMap.set(projProf.id, JSON.stringify(projProf));
-      this.projectsMap.set(projPersonal.id, JSON.stringify(projPersonal));
-      this.docsMap.set(doc1.id, JSON.stringify(doc1));
-      this.docsMap.set(doc2.id, JSON.stringify(doc2));
-      this.tasksMap.set(task1.id, JSON.stringify(task1));
-
-      this.nodesMap.set(
-        `node-${doc1.id}`,
-        JSON.stringify({
-          id: `node-${doc1.id}`,
-          label: doc1.title,
-          kind: "document",
-          refId: doc1.id,
-          space: doc1.space,
-          x: 110,
-          y: 120,
-          summary: "Document central local-first pe CRDT Yjs.",
-        } satisfies ConceptMapNode)
-      );
-      this.nodesMap.set(
-        `node-${doc2.id}`,
-        JSON.stringify({
-          id: `node-${doc2.id}`,
-          label: doc2.title,
-          kind: "document",
-          refId: doc2.id,
-          space: doc2.space,
-          x: 470,
-          y: 230,
-          summary: "Captură vocală și punte spre memoria AURA.",
-        } satisfies ConceptMapNode)
-      );
-      this.nodesMap.set(
-        "node-concept-sovereignty",
-        JSON.stringify({
-          id: "node-concept-sovereignty",
-          label: "Suveranitate & Formate Deschise",
-          kind: "concept",
-          refId: null,
-          space: "profesional",
-          x: 470,
-          y: 65,
-          summary: "Markdown, JSON-LD, Mermaid, CSV și criptare AEAD.",
-        } satisfies ConceptMapNode)
-      );
-
-      this.edgesMap.set(
-        "edge-starter-1",
-        JSON.stringify({
-          id: "edge-starter-1",
-          fromId: `node-${doc1.id}`,
-          toId: `node-${doc2.id}`,
-          relation: "integrează",
-          origin: "wikilink",
-        } satisfies ConceptMapEdge)
-      );
-      this.edgesMap.set(
-        "edge-starter-2",
-        JSON.stringify({
-          id: "edge-starter-2",
-          fromId: `node-${doc1.id}`,
-          toId: "node-concept-sovereignty",
-          relation: "garantează",
-          origin: "manual",
-        } satisfies ConceptMapEdge)
-      );
-    });
   }
 
   // ───────────────────────── Readers ─────────────────────────
@@ -1385,7 +1197,6 @@ export function getSharedKnowledgeWorkspaceStore(): APKnowledgeWorkspaceStore {
     sharedBrowserStore = new APKnowledgeWorkspaceStore({
       dbName: DEFAULT_DB_NAME,
       enableIndexedDb: true,
-      seedInitial: true,
     });
   }
   return sharedBrowserStore;

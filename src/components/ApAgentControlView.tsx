@@ -424,7 +424,7 @@ export function ApAgentControlView({
           onClick={onBackHome}
           className="min-h-[44px] px-2 text-xs text-purple-400 hover:text-white"
         >
-          Înapoi la Acasă
+          Înapoi
         </button>
       </div>
 
@@ -442,7 +442,7 @@ export function ApAgentControlView({
         <p className="text-xs text-slate-300">
           Nivel selectat: <strong className="text-white">{hybrid.selectedTier.rank}. {hybrid.selectedTier.label}</strong> — {hybrid.reason}
         </p>
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-[11px]">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-xs">
           {COST_GUARD_TIERS.map((t) => (
             <div
               key={t.id}
@@ -510,7 +510,7 @@ export function ApAgentControlView({
           <button
             type="button"
             onClick={exportPersonalModel}
-            className="min-h-[40px] px-3 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold flex items-center gap-1.5"
+            className="min-h-[44px] px-3 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold flex items-center gap-1.5"
           >
             <Download className="w-3.5 h-3.5" />
             <span>Exportă JSON</span>
@@ -537,7 +537,7 @@ export function ApAgentControlView({
           </h3>
           <span className="text-xs text-purple-200">{populatedTiers}/20 populate</span>
         </div>
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-[11px]">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-xs">
           {tiers.map((tier) => (
             <div
               key={tier.id}
@@ -565,7 +565,7 @@ export function ApAgentControlView({
                 <span>{horizons[h.id].length}</span>
               </div>
               {horizons[h.id].slice(0, 2).map((it) => (
-                <div key={it.id} className="text-[11px] text-slate-300 truncate">• {it.title}</div>
+                <div key={it.id} className="text-xs text-slate-300 truncate">• {it.title}</div>
               ))}
             </div>
           ))}
@@ -578,7 +578,7 @@ export function ApAgentControlView({
           <Activity className="w-4 h-4 text-purple-400" />
           <span>Continuitate, execuție (10 pași) &amp; ciclu cognitiv (15 etape)</span>
         </h3>
-        <p className="text-[11px] text-purple-300/80 break-words">
+        <p className="text-xs text-purple-300/80 break-words">
           {COGNITIVE_STAGES.join(" → ")}
         </p>
         {continuity.resumeSuggestion && (
@@ -612,7 +612,7 @@ export function ApAgentControlView({
                   <button
                     type="button"
                     onClick={() => advanceRecord(r)}
-                    className="min-h-[36px] px-3 rounded-lg border border-purple-500/50 text-purple-100 hover:bg-purple-900/40 shrink-0"
+                    className="min-h-[44px] px-3 rounded-lg border border-purple-500/50 text-purple-100 hover:bg-purple-900/40 shrink-0"
                   >
                     +25%
                   </button>
@@ -626,7 +626,7 @@ export function ApAgentControlView({
             <CheckCircle2 className="w-4 h-4 text-emerald-400" />
             <span>Autoverificare curentă: {Math.round(sampleVerify.score * 100)}%</span>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5 text-[11px]">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5 text-xs">
             {sampleVerify.checks.map((c) => (
               <div key={c.id} className={`px-2 py-1 rounded-md ${c.ok ? "bg-emerald-950/40 text-emerald-200" : "bg-amber-950/40 text-amber-200"}`}>
                 {c.ok ? "✓" : "○"} {c.question}
@@ -652,7 +652,7 @@ export function ApAgentControlView({
             <div><strong className="text-purple-300">Clasă:</strong> {remediation.errorClass}</div>
             <div><strong className="text-purple-300">Strategie:</strong> {remediation.strategy}</div>
             <div><strong className="text-purple-300">Fallback:</strong> {remediation.fallbackAction}</div>
-            <div className="text-[11px] text-slate-400 mt-1">{remediation.steps.join(" → ")}</div>
+            <div className="text-xs text-slate-400 mt-1">{remediation.steps.join(" → ")}</div>
           </div>
         )}
       </section>
@@ -664,11 +664,11 @@ export function ApAgentControlView({
             <Brain className="w-4 h-4 text-fuchsia-400" />
             <span>AP Cognitive Engine V1.0</span>
           </h3>
-          <span className="text-[11px] px-2.5 py-1 rounded-full bg-fuchsia-950/50 border border-fuchsia-500/40 text-fuchsia-200 font-semibold">
+          <span className="text-xs px-2.5 py-1 rounded-full bg-fuchsia-950/50 border border-fuchsia-500/40 text-fuchsia-200 font-semibold">
             Independent de LLM · {cognitive.durationMs} ms
           </span>
         </div>
-        <p className="text-[11px] text-purple-300/85 break-words">
+        <p className="text-xs text-purple-300/85 break-words">
           Ciclu continuu (17 etape): {COGNITIVE_LOOP_17.join(" → ")}
         </p>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
@@ -693,7 +693,7 @@ export function ApAgentControlView({
           {REASONING_MODES.map((m) => (
             <span
               key={m}
-              className={`px-2 py-0.5 rounded-md border text-[11px] ${
+              className={`px-2 py-0.5 rounded-md border text-xs ${
                 cognitive.reasoningModes.includes(m)
                   ? "bg-purple-700/50 border-purple-400 text-white font-semibold"
                   : "bg-[#1a1533] border-purple-900/40 text-purple-300/70"
@@ -710,7 +710,7 @@ export function ApAgentControlView({
                 <span>Scenariu {s.name}</span>
                 <span>{s.estimatedOutcomePct}%</span>
               </div>
-              <p className="text-[11px] text-purple-300/80 mt-1">{s.confidenceNote}</p>
+              <p className="text-xs text-purple-300/80 mt-1">{s.confidenceNote}</p>
             </div>
           ))}
         </div>
@@ -737,21 +737,21 @@ export function ApAgentControlView({
             value={procName}
             onChange={(e) => setProcName(e.target.value)}
             placeholder="Nume procedură învățată..."
-            className="min-h-[40px] bg-[#1a1533] border border-purple-900/60 rounded-xl px-3 text-xs text-white sm:w-48"
+            className="min-h-[44px] bg-[#1a1533] border border-purple-900/60 rounded-xl px-3 text-xs text-white sm:w-48"
           />
           <input
             type="text"
             value={procStep}
             onChange={(e) => setProcStep(e.target.value)}
             placeholder="Pași separați prin ;"
-            className="flex-1 min-h-[40px] bg-[#1a1533] border border-purple-900/60 rounded-xl px-3 text-xs text-white"
+            className="flex-1 min-h-[44px] bg-[#1a1533] border border-purple-900/60 rounded-xl px-3 text-xs text-white"
           />
-          <button type="submit" className="min-h-[40px] px-3 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold">
+          <button type="submit" className="min-h-[44px] px-3 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold">
             Salvează v+1
           </button>
         </form>
         {procedures.length > 0 && (
-          <ul className="flex flex-col gap-1.5 text-[11px]">
+          <ul className="flex flex-col gap-1.5 text-xs">
             {procedures.slice().reverse().slice(0, 5).map((p, idx) => (
               <li key={`${p.name}-${p.version}-${idx}`} className="flex items-center justify-between bg-[#1a1533] px-3 py-1.5 rounded-lg">
                 <span className="text-slate-200 truncate"><strong>{p.name}</strong> v{p.version} ({p.note}): {p.steps.join(" → ")}</span>
@@ -780,11 +780,11 @@ export function ApAgentControlView({
             <MessageSquare className="w-4 h-4 text-cyan-400" />
             <span>Conversation Intelligence Engine (30 subsisteme)</span>
           </h3>
-          <span className="text-[11px] px-2.5 py-1 rounded-full bg-cyan-950/50 border border-cyan-500/40 text-cyan-200 font-semibold">
+          <span className="text-xs px-2.5 py-1 rounded-full bg-cyan-950/50 border border-cyan-500/40 text-cyan-200 font-semibold">
             Flux 10 etape · {convPipeline.durationMs} ms · {convPipeline.language.toUpperCase()}
           </span>
         </div>
-        <p className="text-[11px] text-cyan-200/80 break-words">
+        <p className="text-xs text-cyan-200/80 break-words">
           {CONVERSATION_PIPELINE_STEPS.join(" → ")}
         </p>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
@@ -825,7 +825,7 @@ export function ApAgentControlView({
                 clearRecoveryCheckpoint();
                 setRecovery(null);
               }}
-              className="text-[11px] underline shrink-0 hover:text-white"
+              className="text-xs underline shrink-0 hover:text-white"
             >
               Șterge
             </button>
@@ -847,14 +847,14 @@ export function ApAgentControlView({
             onChange={(e) => setNewThreadTitle(e.target.value)}
             placeholder="Creează un fir nou de conversație (multi-thread)..."
             aria-label="Titlu fir conversație nou"
-            className="flex-1 min-h-[40px] bg-[#1a1533] border border-purple-900/60 rounded-xl px-3 text-xs text-white"
+            className="flex-1 min-h-[44px] bg-[#1a1533] border border-purple-900/60 rounded-xl px-3 text-xs text-white"
           />
-          <button type="submit" className="min-h-[40px] px-3 rounded-xl bg-cyan-700 hover:bg-cyan-600 text-white text-xs font-semibold">
+          <button type="submit" className="min-h-[44px] px-3 rounded-xl bg-cyan-700 hover:bg-cyan-600 text-white text-xs font-semibold">
             Adaugă fir
           </button>
         </form>
         {threads.length > 0 && (
-          <ul className="flex flex-col gap-1.5 text-[11px]">
+          <ul className="flex flex-col gap-1.5 text-xs">
             {threads.slice().reverse().slice(0, 5).map((t) => (
               <li key={t.id} className="bg-[#1a1533] border border-purple-900/40 rounded-lg px-3 py-1.5 flex items-center justify-between gap-2">
                 <span className="text-slate-200 truncate"><strong>{t.title}</strong> ({t.messages.length} mesaje)</span>
@@ -888,17 +888,17 @@ export function ApAgentControlView({
           onChange={(e) => setCrossQuery(e.target.value)}
           placeholder="Căutare cross-conversație în firele locale..."
           aria-label="Căutare între firele de conversație"
-          className="min-h-[40px] bg-[#1a1533] border border-purple-900/60 rounded-xl px-3 text-xs text-white"
+          className="min-h-[44px] bg-[#1a1533] border border-purple-900/60 rounded-xl px-3 text-xs text-white"
         />
         {crossResults.length > 0 && (
-          <div className="text-[11px] bg-[#1a1533] rounded-lg p-2.5 flex flex-col gap-1 text-slate-200">
+          <div className="text-xs bg-[#1a1533] rounded-lg p-2.5 flex flex-col gap-1 text-slate-200">
             {crossResults.map((r) => (
               <div key={r.threadId}>• <strong>{r.threadTitle}</strong>: {r.snippet}</div>
             ))}
           </div>
         )}
         <div className="flex items-center justify-between flex-wrap gap-2">
-          <div className="flex items-center gap-2 text-[11px]">
+          <div className="flex items-center gap-2 text-xs">
             <span className="text-purple-300">Feedback învățare ({feedbackLog.length}):</span>
             <button
               type="button"
@@ -924,7 +924,7 @@ export function ApAgentControlView({
           </button>
         </div>
         {showSubsystems && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[11px] max-h-72 overflow-y-auto pr-1">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-xs max-h-72 overflow-y-auto pr-1">
             {CONVERSATION_SUBSYSTEMS_30.map((s) => (
               <div
                 key={s.id}
@@ -938,9 +938,9 @@ export function ApAgentControlView({
               >
                 <div className="flex justify-between gap-2 font-semibold">
                   <span className="truncate">{s.id}. {s.name}</span>
-                  <span className="uppercase text-[10px] shrink-0">{s.status}</span>
+                  <span className="uppercase text-xs shrink-0">{s.status}</span>
                 </div>
-                <div className="text-[10px] text-slate-300/90 mt-0.5">{s.note}</div>
+                <div className="text-xs text-slate-300/90 mt-0.5">{s.note}</div>
               </div>
             ))}
           </div>
@@ -954,11 +954,11 @@ export function ApAgentControlView({
             <Network className="w-4 h-4 text-indigo-400" />
             <span>Context Intelligence Engine (40 subsisteme)</span>
           </h3>
-          <span className="text-[11px] px-2.5 py-1 rounded-full bg-indigo-950/60 border border-indigo-500/40 text-indigo-200 font-semibold">
+          <span className="text-xs px-2.5 py-1 rounded-full bg-indigo-950/60 border border-indigo-500/40 text-indigo-200 font-semibold">
             APS-CTX-v1 · {ctxPipeline.durationMs} ms · {ctxPipeline.domain}
           </span>
         </div>
-        <p className="text-[11px] text-indigo-200/80 break-words">
+        <p className="text-xs text-indigo-200/80 break-words">
           {CONTEXT_PIPELINE_13.join(" → ")}
         </p>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
@@ -1025,22 +1025,22 @@ export function ApAgentControlView({
             onChange={(e) => setNewProjectLabel(e.target.value)}
             placeholder="Proiect nou în Context Graph..."
             aria-label="Nume proiect contextual nou"
-            className="flex-1 min-h-[40px] bg-[#1a1533] border border-purple-900/60 rounded-xl px-3 text-xs text-white"
+            className="flex-1 min-h-[44px] bg-[#1a1533] border border-purple-900/60 rounded-xl px-3 text-xs text-white"
           />
           <select
             value={newProjectDomain}
             onChange={(e) => setNewProjectDomain(e.target.value as "profesional" | "personal")}
             aria-label="Domeniu proiect contextual"
-            className="min-h-[40px] bg-[#1a1533] border border-purple-900/60 rounded-xl px-3 text-xs text-white"
+            className="min-h-[44px] bg-[#1a1533] border border-purple-900/60 rounded-xl px-3 text-xs text-white"
           >
             <option value="profesional">Profesional</option>
             <option value="personal">Personal</option>
           </select>
-          <button type="submit" className="min-h-[40px] px-3 rounded-xl bg-indigo-700 hover:bg-indigo-600 text-white text-xs font-semibold">
+          <button type="submit" className="min-h-[44px] px-3 rounded-xl bg-indigo-700 hover:bg-indigo-600 text-white text-xs font-semibold">
             Adaugă
           </button>
         </form>
-        <div className="flex flex-wrap items-center gap-2 text-[11px]">
+        <div className="flex flex-wrap items-center gap-2 text-xs">
           <button
             type="button"
             onClick={() => {
@@ -1084,7 +1084,7 @@ export function ApAgentControlView({
             onChange={(e) => setExportPassphrase(e.target.value)}
             placeholder="Parolă export criptat (min 4)"
             aria-label="Parolă pentru export criptat AES-256-GCM"
-            className="min-h-[32px] bg-[#1a1533] border border-purple-900/60 rounded-lg px-2.5 text-[11px] text-white w-44"
+            className="min-h-[44px] bg-[#1a1533] border border-purple-900/60 rounded-lg px-2.5 text-xs text-white w-44"
           />
           <button
             type="button"
@@ -1109,9 +1109,9 @@ export function ApAgentControlView({
             {showContextSubsystems ? "Ascunde matricea 40 subsisteme" : "Arată matricea 40 subsisteme"}
           </button>
         </div>
-        {ctxStatusNote && <p className="text-[11px] text-emerald-200">{ctxStatusNote}</p>}
+        {ctxStatusNote && <p className="text-xs text-emerald-200">{ctxStatusNote}</p>}
         {showContextSubsystems && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[11px] max-h-72 overflow-y-auto pr-1">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-xs max-h-72 overflow-y-auto pr-1">
             {CONTEXT_SUBSYSTEMS_40.map((s) => (
               <div
                 key={s.id}
@@ -1125,9 +1125,9 @@ export function ApAgentControlView({
               >
                 <div className="flex justify-between gap-2 font-semibold">
                   <span className="truncate">{s.id} [{s.group}]. {s.name}</span>
-                  <span className="uppercase text-[10px] shrink-0">{s.status}</span>
+                  <span className="uppercase text-xs shrink-0">{s.status}</span>
                 </div>
-                <div className="text-[10px] text-slate-300/90 mt-0.5">{s.note}</div>
+                <div className="text-xs text-slate-300/90 mt-0.5">{s.note}</div>
               </div>
             ))}
           </div>
@@ -1141,7 +1141,7 @@ export function ApAgentControlView({
             <Database className="w-4 h-4 text-violet-400" />
             <span>Memory Intelligence Engine (50 subsisteme)</span>
           </h3>
-          <span className="text-[11px] px-2.5 py-1 rounded-full bg-violet-950/60 border border-violet-500/40 text-violet-200 font-semibold">
+          <span className="text-xs px-2.5 py-1 rounded-full bg-violet-950/60 border border-violet-500/40 text-violet-200 font-semibold">
             APS-MEM-v1 · L0–L11 · Independent de model
           </span>
         </div>
@@ -1163,7 +1163,7 @@ export function ApAgentControlView({
             <div className="text-white font-bold">{unifiedMemories.length} / {sensoryCount} / {memBridge.linkedCount}</div>
           </div>
         </div>
-        <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5 text-[11px]">
+        <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5 text-xs">
           {MEMORY_LEVELS_12.map((lvl) => (
             <div key={lvl.id} className="bg-[#1a1533] border border-purple-900/40 rounded-lg px-2 py-1.5 flex items-center justify-between gap-1">
               <span className="text-violet-200 truncate" title={lvl.name}>{lvl.id}</span>
@@ -1177,14 +1177,14 @@ export function ApAgentControlView({
           onChange={(e) => setMemRecallQuery(e.target.value)}
           placeholder="Recuperare vocală / hibridă din memorie (ex: buget, ANAF, preferințe)..."
           aria-label="Interogare memorie cognitivă"
-          className="min-h-[40px] bg-[#1a1533] border border-purple-900/60 rounded-xl px-3 text-xs text-white"
+          className="min-h-[44px] bg-[#1a1533] border border-purple-900/60 rounded-xl px-3 text-xs text-white"
         />
         {memRecallText && (
           <p className="text-xs bg-[#1a1533] border border-violet-700/40 rounded-lg p-2.5 text-slate-200">
             {memRecallText}
           </p>
         )}
-        <div className="flex flex-wrap items-center gap-2 text-[11px]">
+        <div className="flex flex-wrap items-center gap-2 text-xs">
           <button
             type="button"
             onClick={() => {
@@ -1227,9 +1227,9 @@ export function ApAgentControlView({
             {showMemorySubsystems ? "Ascunde matricea 50 subsisteme" : "Arată matricea 50 subsisteme"}
           </button>
         </div>
-        {memNote && <p className="text-[11px] text-emerald-200">{memNote}</p>}
+        {memNote && <p className="text-xs text-emerald-200">{memNote}</p>}
         {showMemorySubsystems && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[11px] max-h-72 overflow-y-auto pr-1">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-xs max-h-72 overflow-y-auto pr-1">
             {MEMORY_SUBSYSTEMS_50.map((s) => (
               <div
                 key={s.id}
@@ -1243,9 +1243,9 @@ export function ApAgentControlView({
               >
                 <div className="flex justify-between gap-2 font-semibold">
                   <span className="truncate">{s.id} [{s.group}]. {s.name}</span>
-                  <span className="uppercase text-[10px] shrink-0">{s.status}</span>
+                  <span className="uppercase text-xs shrink-0">{s.status}</span>
                 </div>
-                <div className="text-[10px] text-slate-300/90 mt-0.5">{s.note}</div>
+                <div className="text-xs text-slate-300/90 mt-0.5">{s.note}</div>
               </div>
             ))}
           </div>
@@ -1259,7 +1259,7 @@ export function ApAgentControlView({
             <BookOpen className="w-4 h-4 text-emerald-400" />
             <span>Knowledge Intelligence Engine (60 subsisteme)</span>
           </h3>
-          <span className="text-[11px] px-2.5 py-1 rounded-full bg-emerald-950/60 border border-emerald-500/40 text-emerald-200 font-semibold">
+          <span className="text-xs px-2.5 py-1 rounded-full bg-emerald-950/60 border border-emerald-500/40 text-emerald-200 font-semibold">
             APS-KNOW-v1 · {knowledgeDomainsCount} biblioteci · 5/20 (25%)
           </span>
         </div>
@@ -1287,14 +1287,14 @@ export function ApAgentControlView({
           onChange={(e) => setKnowledgeQuery(e.target.value)}
           placeholder="Căutare vocală / hibridă în baza de cunoaștere (ex: Legea 448, accesibilitate)..."
           aria-label="Interogare bază de cunoaștere"
-          className="min-h-[40px] bg-[#1a1533] border border-purple-900/60 rounded-xl px-3 text-xs text-white"
+          className="min-h-[44px] bg-[#1a1533] border border-purple-900/60 rounded-xl px-3 text-xs text-white"
         />
         {voiceKnowledgeText && (
           <p className="text-xs bg-[#1a1533] border border-emerald-700/40 rounded-lg p-2.5 text-slate-200">
             {voiceKnowledgeText}
           </p>
         )}
-        <div className="flex flex-wrap items-center gap-2 text-[11px]">
+        <div className="flex flex-wrap items-center gap-2 text-xs">
           <button
             type="button"
             onClick={() => {
@@ -1396,9 +1396,9 @@ export function ApAgentControlView({
             {showKnowledgeSubsystems ? "Ascunde matricea 60 subsisteme" : "Arată matricea 60 subsisteme"}
           </button>
         </div>
-        {knowledgeNote && <p className="text-[11px] text-emerald-200">{knowledgeNote}</p>}
+        {knowledgeNote && <p className="text-xs text-emerald-200">{knowledgeNote}</p>}
         {showKnowledgeSubsystems && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[11px] max-h-72 overflow-y-auto pr-1">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-xs max-h-72 overflow-y-auto pr-1">
             {KNOWLEDGE_SUBSYSTEMS_60.map((s) => (
               <div
                 key={s.id}
@@ -1412,9 +1412,9 @@ export function ApAgentControlView({
               >
                 <div className="flex justify-between gap-2 font-semibold">
                   <span className="truncate">{s.id} [{s.group}]. {s.name}</span>
-                  <span className="uppercase text-[10px] shrink-0">{s.status}</span>
+                  <span className="uppercase text-xs shrink-0">{s.status}</span>
                 </div>
-                <div className="text-[10px] text-slate-300/90 mt-0.5">{s.note}</div>
+                <div className="text-xs text-slate-300/90 mt-0.5">{s.note}</div>
               </div>
             ))}
           </div>
@@ -1428,13 +1428,13 @@ export function ApAgentControlView({
           <button
             type="button"
             onClick={() => setUiMap(buildOperationalUiMap())}
-            className="min-h-[40px] px-3 rounded-xl border border-purple-600/60 text-purple-100 text-xs font-semibold flex items-center gap-1.5 hover:bg-purple-900/40"
+            className="min-h-[44px] px-3 rounded-xl border border-purple-600/60 text-purple-100 text-xs font-semibold flex items-center gap-1.5 hover:bg-purple-900/40"
           >
             <RefreshCw className="w-3.5 h-3.5" />
             <span>Scanează interfața</span>
           </button>
         </div>
-        <p className="text-[11px] text-purple-300/75">
+        <p className="text-xs text-purple-300/75">
           Scanează strict interfața web curentă a aplicației AP Agent (controlul altor aplicații Android/desktop cere servicii native de accesibilitate separate).
         </p>
         {uiMap && (
@@ -1444,7 +1444,7 @@ export function ApAgentControlView({
               <span>Etichete lipsă: <strong className={uiMap.missingLabels > 0 ? "text-amber-300" : "text-emerald-300"}>{uiMap.missingLabels}</strong></span>
               <span>Dialoguri active: <strong>{uiMap.activeDialogs}</strong></span>
             </div>
-            <div className="text-[11px] text-purple-300/80">Titluri vizibile: {uiMap.headings.join(" · ") || "—"}</div>
+            <div className="text-xs text-purple-300/80">Titluri vizibile: {uiMap.headings.join(" · ") || "—"}</div>
           </div>
         )}
       </section>
@@ -1544,13 +1544,13 @@ export function ApAgentControlView({
             onChange={(e) => setResearchObjective(e.target.value)}
             placeholder="Obiectiv de cercetare (ex: Legea 448/2006 cota 4%, arhitectură AP Memory)..."
             aria-label="Obiectiv cercetare AP Research V2"
-            className="flex-1 min-h-[40px] bg-[#1a1533] border border-purple-900/60 rounded-xl px-3 text-xs text-white"
+            className="flex-1 min-h-[44px] bg-[#1a1533] border border-purple-900/60 rounded-xl px-3 text-xs text-white"
           />
           <select
             value={researchProfile}
             onChange={(e) => setResearchProfile(e.target.value as ResearchProfileId)}
             aria-label="Profil execuție cercetare"
-            className="min-h-[40px] bg-[#1a1533] border border-purple-900/60 rounded-xl px-2.5 text-xs text-white shrink-0"
+            className="min-h-[44px] bg-[#1a1533] border border-purple-900/60 rounded-xl px-2.5 text-xs text-white shrink-0"
           >
             <option value="instant">Instant (2 iterații)</option>
             <option value="standard">Standard (5 iterații)</option>
@@ -1561,7 +1561,7 @@ export function ApAgentControlView({
             value={researchMode}
             onChange={(e) => setResearchMode(e.target.value as "hybrid" | "local")}
             aria-label="Mod runtime cercetare"
-            className="min-h-[40px] bg-[#1a1533] border border-purple-900/60 rounded-xl px-2.5 text-xs text-white shrink-0"
+            className="min-h-[44px] bg-[#1a1533] border border-purple-900/60 rounded-xl px-2.5 text-xs text-white shrink-0"
           >
             <option value="hybrid">Hibrid (0 EUR)</option>
             <option value="local">Local strict</option>
@@ -1569,7 +1569,7 @@ export function ApAgentControlView({
           <button
             type="submit"
             disabled={researchBusy || researchObjective.trim().length < 3}
-            className="min-h-[40px] px-3.5 rounded-xl bg-sky-700 hover:bg-sky-600 text-white text-xs font-semibold whitespace-nowrap shrink-0 disabled:opacity-50"
+            className="min-h-[44px] px-3.5 rounded-xl bg-sky-700 hover:bg-sky-600 text-white text-xs font-semibold whitespace-nowrap shrink-0 disabled:opacity-50"
           >
             {researchBusy ? "Se cercetează..." : "Pornește cercetare"}
           </button>
@@ -1724,7 +1724,7 @@ export function ApAgentControlView({
         })()}
 
         {showResearchMatrix && (
-          <div className="flex flex-col gap-3 max-h-80 overflow-y-auto pr-1 text-[11px]">
+          <div className="flex flex-col gap-3 max-h-80 overflow-y-auto pr-1 text-xs">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
               {RESEARCH_RED_TEAM_20.map((rt) => (
                 <div key={rt.id} className="p-2 rounded-lg border border-rose-500/30 bg-[#1a1533] text-slate-200">
@@ -1732,7 +1732,7 @@ export function ApAgentControlView({
                     <span>{rt.id}. {rt.name}</span>
                     <span className="text-emerald-300 shrink-0">{rt.status}</span>
                   </div>
-                  <div className="text-[10px] text-slate-300/85 mt-0.5">{rt.note}</div>
+                  <div className="text-xs text-slate-300/85 mt-0.5">{rt.note}</div>
                 </div>
               ))}
             </div>
@@ -1743,7 +1743,7 @@ export function ApAgentControlView({
                     <span className="truncate">{cap.id} [{cap.group}]. {cap.name}</span>
                     <span className="text-sky-300 shrink-0">{cap.status}</span>
                   </div>
-                  <div className="text-[10px] text-slate-300/85 mt-0.5">{cap.note}</div>
+                  <div className="text-xs text-slate-300/85 mt-0.5">{cap.note}</div>
                 </div>
               ))}
             </div>
@@ -1836,7 +1836,7 @@ export function ApAgentControlView({
               onChange={(e) => setCreativeObjective(e.target.value)}
               placeholder="Obiectiv creativ (ex: aplicație vocală accesibilă pentru persoane nevăzătoare la cost 0 EUR)..."
               aria-label="Obiectiv creativ AP Creative V2"
-              className="flex-1 min-h-[40px] bg-[#1a1533] border border-purple-900/60 rounded-xl px-3 text-xs text-white"
+              className="flex-1 min-h-[44px] bg-[#1a1533] border border-purple-900/60 rounded-xl px-3 text-xs text-white"
             />
             <input
               type="text"
@@ -1844,7 +1844,7 @@ export function ApAgentControlView({
               onChange={(e) => setCreativeProject(e.target.value)}
               placeholder="project_id izolat"
               aria-label="ID proiect izolat H10"
-              className="sm:w-36 min-h-[40px] bg-[#1a1533] border border-purple-900/60 rounded-xl px-2.5 text-xs text-white shrink-0"
+              className="sm:w-36 min-h-[44px] bg-[#1a1533] border border-purple-900/60 rounded-xl px-2.5 text-xs text-white shrink-0"
             />
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -1852,7 +1852,7 @@ export function ApAgentControlView({
               value={creativeLevel}
               onChange={(e) => setCreativeLevel(e.target.value as CreativeAutonomyLevel)}
               aria-label="Nivel autonomie creativă"
-              className="min-h-[38px] bg-[#1a1533] border border-purple-900/60 rounded-xl px-2.5 text-xs text-white shrink-0"
+              className="min-h-[44px] bg-[#1a1533] border border-purple-900/60 rounded-xl px-2.5 text-xs text-white shrink-0"
             >
               {(Object.keys(CREATIVE_AUTONOMY_LEVELS) as CreativeAutonomyLevel[]).map((lvl) => (
                 <option key={lvl} value={lvl}>
@@ -1864,7 +1864,7 @@ export function ApAgentControlView({
               value={creativeMode}
               onChange={(e) => setCreativeMode(e.target.value as "hybrid" | "local")}
               aria-label="Mod runtime creativ"
-              className="min-h-[38px] bg-[#1a1533] border border-purple-900/60 rounded-xl px-2.5 text-xs text-white shrink-0"
+              className="min-h-[44px] bg-[#1a1533] border border-purple-900/60 rounded-xl px-2.5 text-xs text-white shrink-0"
             >
               <option value="hybrid">Hibrid (APS + OSS + Știință · 0 EUR)</option>
               <option value="local">Local strict</option>
@@ -1881,7 +1881,7 @@ export function ApAgentControlView({
             <button
               type="submit"
               disabled={creativeBusy || creativeObjective.trim().length < 3}
-              className="ml-auto min-h-[38px] px-3.5 rounded-xl bg-fuchsia-700 hover:bg-fuchsia-600 text-white text-xs font-semibold whitespace-nowrap shrink-0 disabled:opacity-50"
+              className="ml-auto min-h-[44px] px-3.5 rounded-xl bg-fuchsia-700 hover:bg-fuchsia-600 text-white text-xs font-semibold whitespace-nowrap shrink-0 disabled:opacity-50"
             >
               {creativeBusy ? "Se generează..." : "Explorează creativ"}
             </button>
@@ -1924,7 +1924,7 @@ export function ApAgentControlView({
               {latest.ideas.length > 0 && (
                 <div className="flex flex-col gap-1 text-slate-200">
                   <strong>Direcții divergente ({latest.ideas.length}):</strong>
-                  <ul className="list-disc pl-4 space-y-0.5 text-[11px] text-slate-300">
+                  <ul className="list-disc pl-4 space-y-0.5 text-xs text-slate-300">
                     {latest.ideas.slice(0, 4).map((idea) => (
                       <li key={idea.idea_id}>
                         <span className="text-white font-medium">{idea.title}</span> [{idea.epistemic_status}]: {idea.summary}
@@ -1935,14 +1935,14 @@ export function ApAgentControlView({
               )}
 
               {latest.combinations.length > 0 && (
-                <div className="text-emerald-200 text-[11px]">
+                <div className="text-emerald-200 text-xs">
                   <strong>Combinație emergentă ({latest.combinations[0]!.cross_domain_bridge}):</strong>{" "}
                   {latest.combinations[0]!.emergent_principle}
                 </div>
               )}
 
               {latest.limitations.length > 0 && (
-                <div className="text-amber-200 text-[11px]">
+                <div className="text-amber-200 text-xs">
                   <strong>Avertismente / Limite (H06–H15):</strong> {latest.limitations.join(" | ")}
                 </div>
               )}
@@ -2046,7 +2046,7 @@ export function ApAgentControlView({
         })()}
 
         {showCreativeMatrix && (
-          <div className="flex flex-col gap-3 max-h-80 overflow-y-auto pr-1 text-[11px]">
+          <div className="flex flex-col gap-3 max-h-80 overflow-y-auto pr-1 text-xs">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
               {CREATIVE_RED_TEAM_20.map((rt) => (
                 <div key={rt.id} className="p-2 rounded-lg border border-rose-500/30 bg-[#1a1533] text-slate-200">
@@ -2054,7 +2054,7 @@ export function ApAgentControlView({
                     <span>{rt.id}. {rt.name}</span>
                     <span className="text-emerald-300 shrink-0">{rt.status}</span>
                   </div>
-                  <div className="text-[10px] text-slate-300/85 mt-0.5">{rt.note}</div>
+                  <div className="text-xs text-slate-300/85 mt-0.5">{rt.note}</div>
                 </div>
               ))}
             </div>
@@ -2063,9 +2063,8 @@ export function ApAgentControlView({
                 <div key={cap.id} className="p-2 rounded-lg border border-purple-900/40 bg-[#1a1533] text-slate-200">
                   <div className="flex justify-between gap-2 font-semibold">
                     <span className="truncate">{String(cap.id).padStart(2, "0")}. {cap.name}</span>
-                    <span className="text-fuchsia-300 shrink-0">{cap.verificationStatus}</span>
                   </div>
-                  <div className="text-[10px] text-slate-300/85 mt-0.5">
+                  <div className="text-xs text-slate-300/85 mt-0.5">
                     {cap.implementationSymbol} · {cap.operationalLimit}
                   </div>
                 </div>

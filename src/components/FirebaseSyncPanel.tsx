@@ -303,7 +303,7 @@ export function FirebaseSyncPanel({
                   >
                     <div className="min-w-0">
                       <p className="font-semibold text-white truncate">{h.companyName}</p>
-                      <p className="text-[11px] text-purple-300/70">
+                      <p className="text-xs text-purple-300/70">
                         CUI {h.cui} · {h.employees} angajați · {h.county}
                       </p>
                     </div>
@@ -311,7 +311,7 @@ export function FirebaseSyncPanel({
                       <button
                         type="button"
                         onClick={() => onOpenCuiInHunter(h.cui)}
-                        className="px-2.5 py-1 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-[11px] font-semibold flex items-center gap-1 shrink-0"
+                        className="px-2.5 py-1 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold flex items-center gap-1 shrink-0"
                       >
                         <Search className="w-3 h-3" />
                         <span>Deschide</span>

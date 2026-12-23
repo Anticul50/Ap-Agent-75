@@ -702,7 +702,7 @@ export function APGoogleExpansionPanel() {
                           href={c.url}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="text-xs text-amber-300 hover:text-amber-200 underline inline-flex items-center gap-1.5 min-h-[32px]"
+                          className="text-xs text-amber-300 hover:text-amber-200 underline inline-flex items-center gap-1.5 min-h-[44px]"
                         >
                           <ExternalLink className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                           <span>
@@ -1054,12 +1054,12 @@ export function APGoogleExpansionPanel() {
                   >
                     <div className="min-w-0">
                       <p className="text-xs font-semibold text-white truncate">{item.title}</p>
-                      <p className="text-[11px] text-purple-300/80 truncate">{item.channelTitle}</p>
+                      <p className="text-xs text-purple-300/80 truncate">{item.channelTitle}</p>
                     </div>
                     <button
                       type="button"
                       onClick={() => setYtUrl(item.url)}
-                      className="min-h-[40px] px-2.5 rounded-lg border border-purple-700/60 text-[11px] text-amber-300 hover:bg-purple-950/60 shrink-0"
+                      className="min-h-[44px] px-2.5 rounded-lg border border-purple-700/60 text-xs text-amber-300 hover:bg-purple-950/60 shrink-0"
                     >
                       Preia
                     </button>
@@ -1131,7 +1131,7 @@ export function APGoogleExpansionPanel() {
                   <a
                     href={ttsAudioDataUrl}
                     download={`aura-voce-${ttsResult.voice.toLowerCase()}.wav`}
-                    className="min-h-[36px] inline-flex items-center gap-1.5 text-amber-300 hover:underline"
+                    className="min-h-[44px] inline-flex items-center gap-1.5 text-amber-300 hover:underline"
                   >
                     <Download className="w-3.5 h-3.5" aria-hidden="true" />
                     <span>Descarcă WAV</span>
@@ -1355,7 +1355,7 @@ export function APGoogleExpansionPanel() {
                     key={label}
                     className="p-3 rounded-xl bg-[#120f24] border border-purple-900/50 flex flex-col gap-1"
                   >
-                    <span className="text-[11px] text-purple-300">{label}</span>
+                    <span className="text-xs text-purple-300">{label}</span>
                     <span className="text-2xl font-bold text-white tabular-nums">
                       {score !== null ? `${score}` : "—"}
                       <span className="text-xs font-normal text-purple-400">/100</span>
@@ -1367,10 +1367,10 @@ export function APGoogleExpansionPanel() {
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5">
                 {psiReport.vitals.map((v) => (
                   <div key={v.id} className="p-3 rounded-xl bg-[#120f24] border border-purple-900/40">
-                    <p className="text-[11px] text-purple-300">{v.label}</p>
+                    <p className="text-xs text-purple-300">{v.label}</p>
                     <p className="text-sm font-bold text-white tabular-nums mt-0.5">{v.displayValue}</p>
                     <p
-                      className={`text-[11px] mt-0.5 font-medium ${
+                      className={`text-xs mt-0.5 font-medium ${
                         v.status === "bun"
                           ? "text-emerald-300"
                           : v.status === "imbunatatire"
@@ -1665,7 +1665,7 @@ export function APGoogleExpansionPanel() {
                     id="ge-archive-filter"
                     value={archiveFilter}
                     onChange={(e) => setArchiveFilter(e.target.value as any)}
-                    className="min-h-[40px] bg-[#181330] border border-purple-800/60 rounded-xl px-3 text-xs text-white"
+                    className="min-h-[44px] bg-[#181330] border border-purple-800/60 rounded-xl px-3 text-xs text-white"
                   >
                     <option value="all">Toate categoriile</option>
                     {(Object.keys(CATEGORY_LABELS) as BusinessArchiveCategory[]).map((k) => (
@@ -1704,7 +1704,7 @@ export function APGoogleExpansionPanel() {
                         });
                         flashNotice("Raportul accesibil HTML al Arhivei Cloud a fost descărcat.");
                       }}
-                      className="min-h-[40px] px-3 rounded-xl border border-amber-500/50 text-xs font-semibold text-amber-200 hover:bg-amber-950/40 inline-flex items-center gap-1.5"
+                      className="min-h-[44px] px-3 rounded-xl border border-amber-500/50 text-xs font-semibold text-amber-200 hover:bg-amber-950/40 inline-flex items-center gap-1.5"
                     >
                       <FileDown className="w-3.5 h-3.5" aria-hidden="true" />
                       <span>Raport HTML</span>
@@ -1734,7 +1734,7 @@ export function APGoogleExpansionPanel() {
                           })),
                         })
                       }
-                      className="min-h-[40px] px-3 rounded-xl border border-purple-700/70 text-xs font-semibold text-purple-100 hover:bg-purple-950/60 inline-flex items-center gap-1.5"
+                      className="min-h-[44px] px-3 rounded-xl border border-purple-700/70 text-xs font-semibold text-purple-100 hover:bg-purple-950/60 inline-flex items-center gap-1.5"
                     >
                       <Printer className="w-3.5 h-3.5" aria-hidden="true" />
                       <span>Tipărește / PDF</span>
@@ -1748,7 +1748,7 @@ export function APGoogleExpansionPanel() {
                           "text/csv;charset=utf-8"
                         )
                       }
-                      className="min-h-[40px] px-3 rounded-xl border border-purple-700/70 text-xs text-purple-100 hover:bg-purple-950/60"
+                      className="min-h-[44px] px-3 rounded-xl border border-purple-700/70 text-xs text-purple-100 hover:bg-purple-950/60"
                     >
                       Export CSV
                     </button>
@@ -1761,7 +1761,7 @@ export function APGoogleExpansionPanel() {
                           "application/json;charset=utf-8"
                         )
                       }
-                      className="min-h-[40px] px-3 rounded-xl border border-purple-700/70 text-xs text-purple-100 hover:bg-purple-950/60"
+                      className="min-h-[44px] px-3 rounded-xl border border-purple-700/70 text-xs text-purple-100 hover:bg-purple-950/60"
                     >
                       Export JSON
                     </button>
@@ -1784,13 +1784,13 @@ export function APGoogleExpansionPanel() {
                     >
                       <div className="flex flex-col gap-1 min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
-                          <span className="text-[11px] font-semibold text-amber-300">
+                          <span className="text-xs font-semibold text-amber-300">
                             {CATEGORY_LABELS[rec.category]}
                           </span>
                           <h5 className="text-sm font-bold text-white">{rec.title}</h5>
                         </div>
                         <p className="text-xs text-purple-100/90 whitespace-pre-wrap">{rec.summary}</p>
-                        <div className="flex items-center gap-3 flex-wrap text-[11px] text-purple-300 tabular-nums">
+                        <div className="flex items-center gap-3 flex-wrap text-xs text-purple-300 tabular-nums">
                           {rec.score > 0 && <span>Scor: {rec.score}/100</span>}
                           {rec.amountEur > 0 && <span>Valoare: {rec.amountEur} EUR</span>}
                           {rec.sourceUrl && (

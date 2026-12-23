@@ -121,13 +121,14 @@ export function GoogleTextAndEmbeddingWorkbench() {
           <Languages className="w-4 h-4 text-emerald-400" aria-hidden="true" />
           <span>MediaPipe Text (@mediapipe/tasks-text)</span>
         </h4>
-        <p className="text-[11px] text-purple-200/75">
+        <p className="text-xs text-purple-200/75">
           Modele oficiale Google <code className="text-purple-200">.tflite</code> în browser (WASM): detecție limbă
           (110+ limbi), clasificare BERT (EN) și similaritate Universal Sentence Encoder.
         </p>
         <textarea
           rows={2}
           value={mpText}
+          aria-label="Text de analizat"
           onChange={(e) => setMpText(e.target.value)}
           className="bg-[#120f24] border border-purple-900/60 rounded-lg p-2 text-xs text-white resize-none"
         />
@@ -136,7 +137,7 @@ export function GoogleTextAndEmbeddingWorkbench() {
             type="button"
             disabled={mpLangBusy}
             onClick={handleLangDetect}
-            className="min-h-[36px] px-3 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
+            className="min-h-[44px] px-3 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
           >
             {mpLangBusy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
             <span>Detectează limba</span>
@@ -145,7 +146,7 @@ export function GoogleTextAndEmbeddingWorkbench() {
             type="button"
             disabled={mpClassBusy}
             onClick={handleTextClassify}
-            className="min-h-[36px] px-3 rounded-lg border border-purple-700/60 text-purple-100 hover:bg-purple-950/60 text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
+            className="min-h-[44px] px-3 rounded-lg border border-purple-700/60 text-purple-100 hover:bg-purple-950/60 text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
           >
             {mpClassBusy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
             <span>Clasifică BERT (EN)</span>
@@ -173,18 +174,20 @@ export function GoogleTextAndEmbeddingWorkbench() {
         )}
 
         <div className="border-t border-purple-900/40 pt-3 flex flex-col gap-2">
-          <p className="text-[11px] font-semibold text-purple-200">
+          <p className="text-xs font-semibold text-purple-200">
             TextEmbedder — Universal Sentence Encoder (cosinus real)
           </p>
           <input
             type="text"
             value={useQuery}
+            aria-label="Text de comparat"
             onChange={(e) => setUseQuery(e.target.value)}
             className="bg-[#120f24] border border-purple-900/60 rounded-lg px-2.5 py-1.5 text-xs text-white"
           />
           <textarea
             rows={3}
             value={useCorpus}
+            aria-label="Texte cu care se compară, câte unul pe linie"
             onChange={(e) => setUseCorpus(e.target.value)}
             className="bg-[#120f24] border border-purple-900/60 rounded-lg p-2 text-xs text-white resize-none"
           />
@@ -192,7 +195,7 @@ export function GoogleTextAndEmbeddingWorkbench() {
             type="button"
             disabled={useBusy}
             onClick={handleUseEmbed}
-            className="min-h-[34px] self-start px-3 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
+            className="min-h-[44px] self-start px-3 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
           >
             {useBusy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
             <span>Compară semantic (USE)</span>
@@ -220,7 +223,7 @@ export function GoogleTextAndEmbeddingWorkbench() {
           <Brain className="w-4 h-4 text-emerald-400" aria-hidden="true" />
           <span>Google EmbeddingGemma 300M (ONNX q8)</span>
         </h4>
-        <p className="text-[11px] text-purple-200/75">
+        <p className="text-xs text-purple-200/75">
           Rulează modelul real <code className="text-purple-200">onnx-community/embeddinggemma-300m-ONNX</code> ({" "}
           <strong>dtype: q8</strong>, WebGPU cu fallback WASM) prin{" "}
           <code className="text-purple-200">@huggingface/transformers</code>, cu prefixele oficiale Google. Prima
@@ -244,18 +247,18 @@ export function GoogleTextAndEmbeddingWorkbench() {
           type="button"
           disabled={egBusy}
           onClick={handleEmbeddingGemma}
-          className="min-h-[38px] self-start px-3 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
+          className="min-h-[44px] self-start px-3 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
         >
           {egBusy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
           <span>{egBusy ? "Se încarcă EmbeddingGemma…" : "Rulează EmbeddingGemma 300M"}</span>
         </button>
         {egBusy && egPct !== null && (
-          <p className="text-[11px] text-amber-300">Descărcare model ONNX: {egPct}%</p>
+          <p className="text-xs text-amber-300">Descărcare model ONNX: {egPct}%</p>
         )}
         {egError && <p className="text-xs text-rose-300">{egError}</p>}
         {egResult && (
           <div className="space-y-1.5">
-            <p className="text-[11px] text-emerald-300">
+            <p className="text-xs text-emerald-300">
               Model real activ: {egResult.model} · {egResult.dimensions}D
             </p>
             {egResult.hits.map((h) => (
@@ -312,13 +315,13 @@ export function GoogleGenAiAnd3dWorkbench() {
           <Cpu className="w-4 h-4 text-emerald-400" aria-hidden="true" />
           <span>MediaPipe GenAI (@mediapipe/tasks-genai)</span>
         </h4>
-        <p className="text-[11px] text-purple-200/75">
+        <p className="text-xs text-purple-200/75">
           Runtime oficial Google (WebGPU/WASM) pentru modele <strong>Gemma / LiteRT</strong> locale. Încarcă un fișier{" "}
           <code className="text-purple-200">.task</code> sau <code className="text-purple-200">.litertlm</code> real de
           pe dispozitiv (sau un URL HTTPS). Nu trimite date în cloud.
         </p>
 
-        <label className="min-h-[38px] self-start px-3 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer">
+        <label className="min-h-[44px] self-start px-3 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer">
           <Upload className="w-3.5 h-3.5" aria-hidden="true" />
           <span>{modelFile ? modelFile.name : "Alege fișier .task / .litertlm"}</span>
           <input
@@ -350,7 +353,7 @@ export function GoogleGenAiAnd3dWorkbench() {
           type="button"
           disabled={busy || (!modelFile && !modelUrl.trim())}
           onClick={handleRun}
-          className="min-h-[38px] self-start px-3 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
+          className="min-h-[44px] self-start px-3 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
         >
           {busy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
           <span>{busy ? "Se încarcă și generează…" : "Rulează modelul local"}</span>
@@ -511,7 +514,7 @@ export function GoogleAdkAndApisWorkbench() {
           </h4>
           {status && (
             <span
-              className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${
+              className={`text-xs font-semibold px-2 py-0.5 rounded-full border ${
                 status.adk.configured
                   ? "bg-emerald-950/70 text-emerald-300 border-emerald-500/40"
                   : "bg-amber-950/70 text-amber-300 border-amber-500/40"
@@ -521,7 +524,7 @@ export function GoogleAdkAndApisWorkbench() {
             </span>
           )}
         </div>
-        <p className="text-[11px] text-purple-200/75">
+        <p className="text-xs text-purple-200/75">
           Rulează oficial <code className="text-purple-200">LlmAgent</code> +{" "}
           <code className="text-purple-200">FunctionTool</code> +{" "}
           <code className="text-purple-200">InMemoryRunner</code> pe server (unelte:{" "}
@@ -532,6 +535,7 @@ export function GoogleAdkAndApisWorkbench() {
         <textarea
           rows={3}
           value={adkPrompt}
+          aria-label="Întrebare pentru agentul ADK"
           onChange={(e) => setAdkPrompt(e.target.value)}
           className="bg-[#120f24] border border-purple-900/60 rounded-lg p-2 text-xs text-white resize-none"
         />
@@ -539,14 +543,14 @@ export function GoogleAdkAndApisWorkbench() {
           type="button"
           disabled={adkBusy}
           onClick={runAdk}
-          className="min-h-[38px] self-start px-3 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
+          className="min-h-[44px] self-start px-3 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
         >
           {adkBusy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
           <span>{adkBusy ? "Rulez agentul ADK…" : "Execută agentul ADK"}</span>
         </button>
         {adkResult && (
           <div className="p-3 rounded-lg bg-[#120f24] border border-emerald-500/30 text-xs space-y-1.5">
-            <p className="text-[11px] text-emerald-300 flex items-center gap-1">
+            <p className="text-xs text-emerald-300 flex items-center gap-1">
               <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
               Model: {adkResult.model}
               {adkResult.toolCalls.length > 0 ? ` · Unelte apelate: ${adkResult.toolCalls.join(", ")}` : ""}
@@ -571,7 +575,7 @@ export function GoogleAdkAndApisWorkbench() {
               <BookOpen className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
               Google Books API
             </span>
-            <span className="text-[10px] text-purple-300/80">
+            <span className="text-xs text-purple-300/80">
               {status?.books.keyConfigured ? "Cheie dedicată activă" : "Cotă partajată / opțional cheie"}
             </span>
           </div>
@@ -579,6 +583,7 @@ export function GoogleAdkAndApisWorkbench() {
             <input
               type="text"
               value={booksQuery}
+              aria-label="Caută o carte"
               onChange={(e) => setBooksQuery(e.target.value)}
               className="flex-1 min-w-0 bg-[#120f24] border border-purple-900/60 rounded-lg px-2.5 py-1.5 text-xs text-white"
             />
@@ -586,15 +591,15 @@ export function GoogleAdkAndApisWorkbench() {
               type="button"
               disabled={booksBusy}
               onClick={searchBooks}
-              className="min-h-[34px] px-3 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold inline-flex items-center gap-1 disabled:opacity-50"
+              className="min-h-[44px] px-3 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold inline-flex items-center gap-1 disabled:opacity-50"
             >
               <Search className="w-3 h-3" aria-hidden="true" />
               <span>Caută</span>
             </button>
           </div>
-          {booksError && <p className="text-[11px] text-amber-300">{booksError}</p>}
+          {booksError && <p className="text-xs text-amber-300">{booksError}</p>}
           {books.length > 0 && (
-            <ul className="space-y-1 max-h-28 overflow-y-auto text-[11px]">
+            <ul className="space-y-1 max-h-28 overflow-y-auto text-xs">
               {books.slice(0, 5).map((b) => (
                 <li key={b.id} className="p-1.5 rounded bg-[#120f24] flex items-center justify-between gap-2">
                   <span className="text-purple-100 truncate">
@@ -624,7 +629,7 @@ export function GoogleAdkAndApisWorkbench() {
               <ShieldCheck className="w-3.5 h-3.5 text-indigo-400" aria-hidden="true" />
               Safe Browsing API v4
             </span>
-            <span className="text-[10px] text-amber-300/90">
+            <span className="text-xs text-amber-300/90">
               {status?.safeBrowsing.configured ? "Configurat" : "Opțional: GOOGLE_SAFE_BROWSING_API_KEY"}
             </span>
           </div>
@@ -632,6 +637,7 @@ export function GoogleAdkAndApisWorkbench() {
             <input
               type="url"
               value={safeUrl}
+              aria-label="Adresa de verificat"
               onChange={(e) => setSafeUrl(e.target.value)}
               className="flex-1 min-w-0 bg-[#120f24] border border-purple-900/60 rounded-lg px-2.5 py-1.5 text-xs text-white"
             />
@@ -639,21 +645,21 @@ export function GoogleAdkAndApisWorkbench() {
               type="button"
               disabled={safeBusy}
               onClick={checkSafeBrowsing}
-              className="min-h-[34px] px-3 rounded-lg border border-purple-700/60 text-xs text-purple-100 hover:bg-purple-950/60"
+              className="min-h-[44px] px-3 rounded-lg border border-purple-700/60 text-xs text-purple-100 hover:bg-purple-950/60"
             >
               Verifică
             </button>
           </div>
-          {safeOut && <p className="text-[11px] text-emerald-300">{safeOut}</p>}
-          {safeError && <p className="text-[11px] text-amber-300">{safeError}</p>}
+          {safeOut && <p className="text-xs text-emerald-300">{safeOut}</p>}
+          {safeError && <p className="text-xs text-amber-300">{safeError}</p>}
         </div>
 
         {/* Knowledge Graph & Fact Check */}
         <div className="border-t border-purple-900/40 pt-2 grid grid-cols-1 sm:grid-cols-2 gap-2">
           <div className="space-y-1">
-            <p className="text-[11px] text-purple-200 font-semibold">
+            <p className="text-xs text-purple-200 font-semibold">
               Knowledge Graph{" "}
-              <span className="text-[10px] font-normal text-amber-300/80">
+              <span className="text-xs font-normal text-amber-300/80">
                 ({status?.knowledgeGraph.configured ? "Activ" : "fără cheie"})
               </span>
             </p>
@@ -661,28 +667,29 @@ export function GoogleAdkAndApisWorkbench() {
               <input
                 type="text"
                 value={kgQuery}
+                aria-label="Caută în Knowledge Graph"
                 onChange={(e) => setKgQuery(e.target.value)}
-                className="flex-1 min-w-0 bg-[#120f24] border border-purple-900/60 rounded-lg px-2 py-1 text-[11px] text-white"
+                className="flex-1 min-w-0 bg-[#120f24] border border-purple-900/60 rounded-lg px-2 py-1 text-xs text-white"
               />
               <button
                 type="button"
                 onClick={searchKg}
-                className="px-2 rounded-lg border border-purple-700/60 text-[11px] text-purple-100"
+                className="px-2 rounded-lg border border-purple-700/60 text-xs text-purple-100"
               >
                 OK
               </button>
             </div>
-            {kgError && <p className="text-[10px] text-amber-300">{kgError}</p>}
+            {kgError && <p className="text-xs text-amber-300">{kgError}</p>}
             {kgOut.map((k, idx) => (
-              <p key={idx} className="text-[10px] text-emerald-200 truncate">
+              <p key={idx} className="text-xs text-emerald-200 truncate">
                 • {k.name} {k.description ? `(${k.description})` : ""}
               </p>
             ))}
           </div>
           <div className="space-y-1">
-            <p className="text-[11px] text-purple-200 font-semibold">
+            <p className="text-xs text-purple-200 font-semibold">
               Fact Check Tools{" "}
-              <span className="text-[10px] font-normal text-amber-300/80">
+              <span className="text-xs font-normal text-amber-300/80">
                 ({status?.factCheck.configured ? "Activ" : "fără cheie"})
               </span>
             </p>
@@ -690,20 +697,21 @@ export function GoogleAdkAndApisWorkbench() {
               <input
                 type="text"
                 value={fcQuery}
+                aria-label="Afirmația de verificat"
                 onChange={(e) => setFcQuery(e.target.value)}
-                className="flex-1 min-w-0 bg-[#120f24] border border-purple-900/60 rounded-lg px-2 py-1 text-[11px] text-white"
+                className="flex-1 min-w-0 bg-[#120f24] border border-purple-900/60 rounded-lg px-2 py-1 text-xs text-white"
               />
               <button
                 type="button"
                 onClick={searchFc}
-                className="px-2 rounded-lg border border-purple-700/60 text-[11px] text-purple-100"
+                className="px-2 rounded-lg border border-purple-700/60 text-xs text-purple-100"
               >
                 OK
               </button>
             </div>
-            {fcError && <p className="text-[10px] text-amber-300">{fcError}</p>}
+            {fcError && <p className="text-xs text-amber-300">{fcError}</p>}
             {fcOut.map((f, idx) => (
-              <p key={idx} className="text-[10px] text-emerald-200 truncate">
+              <p key={idx} className="text-xs text-emerald-200 truncate">
                 • [{f.rating}] {f.text}
               </p>
             ))}

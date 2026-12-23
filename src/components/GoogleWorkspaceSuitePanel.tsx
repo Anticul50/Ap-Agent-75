@@ -739,7 +739,7 @@ export function GoogleWorkspaceSuitePanel() {
             type="button"
             onClick={handleSignIn}
             disabled={isLoggingIn}
-            className="min-h-[40px] px-3 rounded-xl border border-purple-700/60 text-xs text-purple-100 hover:bg-purple-950/60 flex items-center gap-1.5"
+            className="min-h-[44px] px-3 rounded-xl border border-purple-700/60 text-xs text-purple-100 hover:bg-purple-950/60 flex items-center gap-1.5"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${isLoggingIn ? "animate-spin" : ""}`} aria-hidden="true" />
             <span>Reînnoiește sesiunea</span>
@@ -747,7 +747,7 @@ export function GoogleWorkspaceSuitePanel() {
           <button
             type="button"
             onClick={handleLogout}
-            className="min-h-[40px] px-3 rounded-xl border border-rose-500/40 text-xs text-rose-200 hover:bg-rose-950/40 flex items-center gap-1.5"
+            className="min-h-[44px] px-3 rounded-xl border border-rose-500/40 text-xs text-rose-200 hover:bg-rose-950/40 flex items-center gap-1.5"
           >
             <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
             <span>Deconectează</span>
@@ -791,7 +791,7 @@ export function GoogleWorkspaceSuitePanel() {
             role="tab"
             aria-selected={activeTab === id}
             onClick={() => setActiveTab(id)}
-            className={`min-h-[40px] px-3.5 rounded-xl text-xs font-semibold border transition-colors ${
+            className={`min-h-[44px] px-3.5 rounded-xl text-xs font-semibold border transition-colors ${
               activeTab === id
                 ? "bg-purple-600 border-purple-400 text-white"
                 : "bg-[#16122d] border-purple-900/50 text-purple-200 hover:bg-purple-950/50"
@@ -816,7 +816,7 @@ export function GoogleWorkspaceSuitePanel() {
                 type="button"
                 disabled={busyKey === "calendar"}
                 onClick={loadCalendarEvents}
-                className="min-h-[36px] px-3 rounded-lg border border-purple-700/60 text-xs text-purple-100 hover:bg-purple-950/60 disabled:opacity-50"
+                className="min-h-[44px] px-3 rounded-lg border border-purple-700/60 text-xs text-purple-100 hover:bg-purple-950/60 disabled:opacity-50"
               >
                 {busyKey === "calendar" ? "Se încarcă…" : "Încarcă agenda"}
               </button>
@@ -836,7 +836,7 @@ export function GoogleWorkspaceSuitePanel() {
                     className="p-2.5 rounded-lg bg-[#120f24] border border-purple-900/40 text-xs text-purple-100"
                   >
                     <p className="font-semibold text-white">{ev.title}</p>
-                    <p className="text-[11px] text-purple-300/80">{formatEventDate(ev.start, ev.allDay)}</p>
+                    <p className="text-xs text-purple-300/80">{formatEventDate(ev.start, ev.allDay)}</p>
                   </li>
                 ))}
               </ul>
@@ -873,7 +873,7 @@ export function GoogleWorkspaceSuitePanel() {
                 type="button"
                 disabled={!eventTitle.trim() || !eventStart.trim()}
                 onClick={requestCreateEvent}
-                className="min-h-[38px] px-3 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold flex items-center justify-center gap-1.5 disabled:opacity-40"
+                className="min-h-[44px] px-3 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold flex items-center justify-center gap-1.5 disabled:opacity-40"
               >
                 <Plus className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Adaugă în Calendar</span>
@@ -916,7 +916,7 @@ export function GoogleWorkspaceSuitePanel() {
                 type="button"
                 disabled={!mailSubject.trim() && !mailBody.trim()}
                 onClick={requestCreateDraft}
-                className="min-h-[38px] flex-1 px-3 rounded-lg border border-purple-600/70 text-purple-100 hover:bg-purple-950/60 text-xs font-semibold disabled:opacity-40"
+                className="min-h-[44px] flex-1 px-3 rounded-lg border border-purple-600/70 text-purple-100 hover:bg-purple-950/60 text-xs font-semibold disabled:opacity-40"
               >
                 Salvează ciornă
               </button>
@@ -924,7 +924,7 @@ export function GoogleWorkspaceSuitePanel() {
                 type="button"
                 disabled={!mailTo.trim() || !mailSubject.trim()}
                 onClick={requestSendEmail}
-                className="min-h-[38px] flex-1 px-3 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold flex items-center justify-center gap-1.5 disabled:opacity-40"
+                className="min-h-[44px] flex-1 px-3 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold flex items-center justify-center gap-1.5 disabled:opacity-40"
               >
                 <Send className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Trimite e-mail</span>
@@ -955,7 +955,7 @@ export function GoogleWorkspaceSuitePanel() {
                 type="button"
                 disabled={busyKey === "drive"}
                 onClick={loadDriveFiles}
-                className="min-h-[38px] px-3 rounded-lg border border-purple-700/60 text-xs text-purple-100 hover:bg-purple-950/60 flex items-center gap-1.5 disabled:opacity-50"
+                className="min-h-[44px] px-3 rounded-lg border border-purple-700/60 text-xs text-purple-100 hover:bg-purple-950/60 flex items-center gap-1.5 disabled:opacity-50"
               >
                 <Search className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>{busyKey === "drive" ? "Caut…" : "Caută"}</span>
@@ -966,7 +966,7 @@ export function GoogleWorkspaceSuitePanel() {
               type="button"
               disabled={busyKey === "picker"}
               onClick={handleOpenPicker}
-              className="min-h-[38px] px-3 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold flex items-center justify-center gap-1.5 disabled:opacity-50"
+              className="min-h-[44px] px-3 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold flex items-center justify-center gap-1.5 disabled:opacity-50"
             >
               <FolderOpen className="w-3.5 h-3.5" aria-hidden="true" />
               <span>{busyKey === "picker" ? "Se deschide Picker…" : "Selectează fișier cu Google Picker"}</span>
@@ -1046,7 +1046,7 @@ export function GoogleWorkspaceSuitePanel() {
               type="button"
               disabled={!docTitle.trim()}
               onClick={requestCreateDoc}
-              className="min-h-[38px] px-3 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold disabled:opacity-40"
+              className="min-h-[44px] px-3 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold disabled:opacity-40"
             >
               Creează Google Doc
             </button>
@@ -1063,7 +1063,7 @@ export function GoogleWorkspaceSuitePanel() {
                 type="button"
                 disabled={!docReadId.trim() || busyKey === "doc_read"}
                 onClick={handleReadDoc}
-                className="min-h-[36px] px-3 rounded-lg border border-purple-700/60 text-xs text-purple-100 hover:bg-purple-950/60 disabled:opacity-40"
+                className="min-h-[44px] px-3 rounded-lg border border-purple-700/60 text-xs text-purple-100 hover:bg-purple-950/60 disabled:opacity-40"
               >
                 {busyKey === "doc_read" ? "Citesc…" : "Citește"}
               </button>
@@ -1107,7 +1107,7 @@ export function GoogleWorkspaceSuitePanel() {
                 type="button"
                 disabled={!sheetTitle.trim()}
                 onClick={requestCreateSheet}
-                className="min-h-[38px] px-3 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold disabled:opacity-40"
+                className="min-h-[44px] px-3 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold disabled:opacity-40"
               >
                 Creează
               </button>
@@ -1141,7 +1141,7 @@ export function GoogleWorkspaceSuitePanel() {
                 type="button"
                 disabled={!sheetId.trim() || busyKey === "sheet_read"}
                 onClick={handleReadSheet}
-                className="min-h-[36px] px-2.5 rounded-lg border border-purple-700/60 text-xs text-purple-100 hover:bg-purple-950/60 disabled:opacity-40"
+                className="min-h-[44px] px-2.5 rounded-lg border border-purple-700/60 text-xs text-purple-100 hover:bg-purple-950/60 disabled:opacity-40"
               >
                 Citește
               </button>
@@ -1159,7 +1159,7 @@ export function GoogleWorkspaceSuitePanel() {
                 type="button"
                 disabled={!sheetId.trim() || !sheetRowCsv.trim()}
                 onClick={requestAppendSheetRow}
-                className="min-h-[36px] px-2.5 rounded-lg bg-purple-600/80 hover:bg-purple-500 text-xs text-white font-semibold disabled:opacity-40"
+                className="min-h-[44px] px-2.5 rounded-lg bg-purple-600/80 hover:bg-purple-500 text-xs text-white font-semibold disabled:opacity-40"
               >
                 Adaugă rând
               </button>
@@ -1169,7 +1169,7 @@ export function GoogleWorkspaceSuitePanel() {
               sheetRows.length === 0 ? (
                 <p className="text-xs text-purple-300/70">Intervalul selectat este gol.</p>
               ) : (
-                <div className="max-h-32 overflow-auto bg-[#120f24] rounded-lg p-2 border border-purple-900/40 text-[11px] text-purple-100 space-y-1">
+                <div className="max-h-32 overflow-auto bg-[#120f24] rounded-lg p-2 border border-purple-900/40 text-xs text-purple-100 space-y-1">
                   {sheetRows.slice(0, 8).map((row, idx) => (
                     <div key={idx} className="truncate">
                       {row.join(" · ")}
@@ -1201,7 +1201,7 @@ export function GoogleWorkspaceSuitePanel() {
                 type="button"
                 disabled={!slidesTitle.trim()}
                 onClick={requestCreateSlides}
-                className="min-h-[38px] px-3 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold disabled:opacity-40"
+                className="min-h-[44px] px-3 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold disabled:opacity-40"
               >
                 Creează
               </button>
@@ -1232,7 +1232,7 @@ export function GoogleWorkspaceSuitePanel() {
                 type="button"
                 disabled={busyKey === "tasks"}
                 onClick={loadTasks}
-                className="min-h-[36px] px-3 rounded-lg border border-purple-700/60 text-xs text-purple-100 hover:bg-purple-950/60 disabled:opacity-50"
+                className="min-h-[44px] px-3 rounded-lg border border-purple-700/60 text-xs text-purple-100 hover:bg-purple-950/60 disabled:opacity-50"
               >
                 {busyKey === "tasks" ? "Citesc…" : "Încarcă sarcini"}
               </button>
@@ -1271,7 +1271,7 @@ export function GoogleWorkspaceSuitePanel() {
                 type="button"
                 disabled={!taskTitle.trim()}
                 onClick={requestCreateTask}
-                className="min-h-[38px] px-3 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold disabled:opacity-40"
+                className="min-h-[44px] px-3 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold disabled:opacity-40"
               >
                 Adaugă sarcină
               </button>
@@ -1296,7 +1296,7 @@ export function GoogleWorkspaceSuitePanel() {
                 type="button"
                 disabled={busyKey === "contacts"}
                 onClick={loadContacts}
-                className="min-h-[38px] px-3 rounded-lg border border-purple-700/60 text-xs text-purple-100 hover:bg-purple-950/60 disabled:opacity-50"
+                className="min-h-[44px] px-3 rounded-lg border border-purple-700/60 text-xs text-purple-100 hover:bg-purple-950/60 disabled:opacity-50"
               >
                 {busyKey === "contacts" ? "Caut…" : "Caută"}
               </button>
@@ -1313,7 +1313,7 @@ export function GoogleWorkspaceSuitePanel() {
                       className="p-2 rounded-lg bg-[#120f24] border border-purple-900/40 text-xs text-purple-100"
                     >
                       <p className="font-semibold text-white">{c.name}</p>
-                      <p className="text-[11px] text-purple-300/80">
+                      <p className="text-xs text-purple-300/80">
                         {[c.email, c.phone].filter(Boolean).join(" · ") || "Fără e-mail / telefon"}
                       </p>
                     </li>
@@ -1338,7 +1338,7 @@ export function GoogleWorkspaceSuitePanel() {
               <button
                 type="button"
                 onClick={requestCreateMeetSpace}
-                className="min-h-[38px] px-3 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold"
+                className="min-h-[44px] px-3 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold"
               >
                 Creează cameră Meet
               </button>
@@ -1346,7 +1346,7 @@ export function GoogleWorkspaceSuitePanel() {
                 type="button"
                 disabled={busyKey === "meet_list"}
                 onClick={loadMeetRecords}
-                className="min-h-[38px] px-3 rounded-lg border border-purple-700/60 text-xs text-purple-100 hover:bg-purple-950/60 disabled:opacity-50"
+                className="min-h-[44px] px-3 rounded-lg border border-purple-700/60 text-xs text-purple-100 hover:bg-purple-950/60 disabled:opacity-50"
               >
                 {busyKey === "meet_list" ? "Citesc…" : "Istoric conferințe"}
               </button>
@@ -1399,7 +1399,7 @@ export function GoogleWorkspaceSuitePanel() {
                 type="button"
                 disabled={!formTitle.trim()}
                 onClick={requestCreateForm}
-                className="min-h-[38px] px-3 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold disabled:opacity-40"
+                className="min-h-[44px] px-3 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold disabled:opacity-40"
               >
                 Creează
               </button>
@@ -1417,7 +1417,7 @@ export function GoogleWorkspaceSuitePanel() {
                 type="button"
                 disabled={!formIdInput.trim() || busyKey === "forms_read"}
                 onClick={handleInspectForm}
-                className="min-h-[36px] px-3 rounded-lg border border-purple-700/60 text-xs text-purple-100 hover:bg-purple-950/60 disabled:opacity-40"
+                className="min-h-[44px] px-3 rounded-lg border border-purple-700/60 text-xs text-purple-100 hover:bg-purple-950/60 disabled:opacity-40"
               >
                 {busyKey === "forms_read" ? "Citesc…" : "Răspunsuri"}
               </button>
@@ -1452,14 +1452,14 @@ export function GoogleWorkspaceSuitePanel() {
                 type="button"
                 disabled={busyKey === "chat_list"}
                 onClick={loadChatSpaces}
-                className="min-h-[36px] px-3 rounded-lg border border-purple-700/60 text-xs text-purple-100 hover:bg-purple-950/60 disabled:opacity-50"
+                className="min-h-[44px] px-3 rounded-lg border border-purple-700/60 text-xs text-purple-100 hover:bg-purple-950/60 disabled:opacity-50"
               >
                 {busyKey === "chat_list" ? "Citesc…" : "Listează spații"}
               </button>
             </div>
 
             {chatConfigNeeded && (
-              <div className="p-2.5 rounded-lg bg-amber-950/40 border border-amber-500/30 text-[11px] text-amber-200 space-y-1">
+              <div className="p-2.5 rounded-lg bg-amber-950/40 border border-amber-500/30 text-xs text-amber-200 space-y-1">
                 <p>
                   Google Chat necesită un cont Google Workspace Business/Enterprise și configurarea aplicației Chat în
                   Google Cloud Console.
@@ -1509,7 +1509,7 @@ export function GoogleWorkspaceSuitePanel() {
                 type="button"
                 disabled={!chatSpaceName.trim() || !chatText.trim()}
                 onClick={requestPostChatMessage}
-                className="min-h-[36px] px-3 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold disabled:opacity-40"
+                className="min-h-[44px] px-3 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold disabled:opacity-40"
               >
                 Trimite
               </button>
@@ -1527,7 +1527,7 @@ export function GoogleWorkspaceSuitePanel() {
                 type="button"
                 disabled={busyKey === "classroom"}
                 onClick={loadClassroomCourses}
-                className="min-h-[36px] px-3 rounded-lg border border-purple-700/60 text-xs text-purple-100 hover:bg-purple-950/60 disabled:opacity-50"
+                className="min-h-[44px] px-3 rounded-lg border border-purple-700/60 text-xs text-purple-100 hover:bg-purple-950/60 disabled:opacity-50"
               >
                 {busyKey === "classroom" ? "Citesc…" : "Listează cursuri"}
               </button>
@@ -1552,7 +1552,7 @@ export function GoogleWorkspaceSuitePanel() {
               <StickyNote className="w-4 h-4 text-amber-300 shrink-0 mt-0.5" aria-hidden="true" />
               <div>
                 <p className="font-semibold text-white">Google Keep (Enterprise)</p>
-                <p className="text-[11px] text-purple-300/75 mt-0.5">
+                <p className="text-xs text-purple-300/75 mt-0.5">
                   API-ul oficial Google Keep este restricționat de Google exclusiv la conturi Google Workspace
                   Enterprise cu delegare la nivel de domeniu. Pentru notițe rapide pe conturi personale, poți folosi
                   Google Docs sau Google Tasks de mai sus.
@@ -1597,7 +1597,7 @@ export function GoogleWorkspaceSuitePanel() {
                 type="button"
                 disabled={confirmBusy}
                 onClick={() => setPendingAction(null)}
-                className="min-h-[42px] px-4 rounded-xl border border-purple-700/60 text-xs font-semibold text-purple-200 hover:bg-purple-950/60 disabled:opacity-50"
+                className="min-h-[44px] px-4 rounded-xl border border-purple-700/60 text-xs font-semibold text-purple-200 hover:bg-purple-950/60 disabled:opacity-50"
               >
                 Anulează
               </button>
@@ -1605,7 +1605,7 @@ export function GoogleWorkspaceSuitePanel() {
                 type="button"
                 disabled={confirmBusy}
                 onClick={executeConfirmedAction}
-                className="min-h-[42px] px-4 rounded-xl bg-purple-600 hover:bg-purple-500 text-xs font-semibold text-white flex items-center gap-2 disabled:opacity-50"
+                className="min-h-[44px] px-4 rounded-xl bg-purple-600 hover:bg-purple-500 text-xs font-semibold text-white flex items-center gap-2 disabled:opacity-50"
               >
                 {confirmBusy && <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />}
                 <span>{pendingAction.confirmLabel}</span>

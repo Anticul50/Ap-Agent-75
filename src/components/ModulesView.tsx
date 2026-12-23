@@ -55,12 +55,12 @@ export function ModulesView({ onOpenHunter, onBack }: { onOpenHunter: () => void
                   <span className="font-bold text-white block">{def.name}</span>
                   <span className="text-xs text-purple-300/70 block">{def.desc}</span>
                   {def.id !== "hunter" && (openSteps.length > 0 || due > 0) && (
-                    <span className={`text-[11px] block mt-1 ${due ? "text-amber-300" : "text-purple-300/80"}`}>
+                    <span className={`text-xs block mt-1 ${due ? "text-amber-300" : "text-purple-300/80"}`}>
                       {openSteps.length} pași deschiși{due ? `, ${due} cu termen azi sau depășit` : ""}
                     </span>
                   )}
                 </span>
-                <span className="text-[10px] bg-purple-950/80 border border-purple-800/40 px-2.5 py-1 rounded-full text-purple-300 shrink-0">
+                <span className="text-xs bg-purple-950/80 border border-purple-800/40 px-2.5 py-1 rounded-full text-purple-300 shrink-0">
                   {def.id === "hunter" ? "deschide" : st.status || def.defaultStatus}
                 </span>
               </button>
@@ -170,7 +170,7 @@ export function ModulesView({ onOpenHunter, onBack }: { onOpenHunter: () => void
                             />
                             <span className={x.done ? "line-through text-purple-300/50" : x.date && x.date <= today ? "text-amber-200" : ""}>
                               {x.text}
-                              {x.date ? <span className="text-[11px] text-purple-300/70"> · {x.date}</span> : null}
+                              {x.date ? <span className="text-xs text-purple-300/70"> · {x.date}</span> : null}
                             </span>
                           </label>
                           <button

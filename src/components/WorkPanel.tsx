@@ -86,7 +86,7 @@ export function WorkPanel({ onDone }: { onDone: (job: WorkJob) => void }) {
                   )}
                   <span className="flex-1">
                     <span className="block font-medium">{j.title}</span>
-                    <span className="block text-[11px] text-purple-300/80" aria-live="polite">
+                    <span className="block text-xs text-purple-300/80" aria-live="polite">
                       {j.state === "running" ? `${j.phase} · ${done}/${j.steps.length || "?"} pași` : j.state === "done" ? "Gata" : `Oprit: ${j.error || ""}`}
                     </span>
                   </span>

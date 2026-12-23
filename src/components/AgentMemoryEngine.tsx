@@ -587,7 +587,7 @@ export function AgentMemoryEngine({
                     }`}
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex flex-wrap items-center gap-2 text-[11px] text-purple-300/80 tabular-nums">
+                      <div className="flex flex-wrap items-center gap-2 text-xs text-purple-300/80 tabular-nums">
                         <span className="font-mono font-bold text-purple-300">
                           #{typeMeta.code} {typeMeta.label}
                         </span>
@@ -664,7 +664,7 @@ export function AgentMemoryEngine({
                       <p className="text-sm text-slate-100 leading-relaxed">{m.value}</p>
                     )}
 
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-purple-300/85 pt-1">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-purple-300/85 pt-1">
                       <span>MCP autorizat: {m.sharedWith.join(", ")}</span>
                       <span className="tabular-nums">
                         Actualizat: {new Date(m.updatedAt).toLocaleString("ro-RO")}
@@ -673,7 +673,7 @@ export function AgentMemoryEngine({
                     </div>
 
                     {itemEdges.length > 0 && (
-                      <div className="mt-1 pt-2 border-t border-purple-900/30 flex flex-col gap-1 text-[11px] text-indigo-300/90">
+                      <div className="mt-1 pt-2 border-t border-purple-900/30 flex flex-col gap-1 text-xs text-indigo-300/90">
                         {itemEdges.map((edge) => (
                           <div key={edge.id} className="flex items-center gap-1.5">
                             <GitBranch className="w-3 h-3 shrink-0" />
@@ -994,7 +994,7 @@ export function AgentMemoryEngine({
               <div>
                 <div className="flex items-center gap-2">
                   <h3 className="text-base font-bold text-white">Index Vectorial Local & Cache Cheie-Valoare</h3>
-                  <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-indigo-950/80 text-indigo-300 border border-indigo-800/60 font-semibold">
+                  <span className="text-xs font-mono px-2 py-0.5 rounded-full bg-indigo-950/80 text-indigo-300 border border-indigo-800/60 font-semibold">
                     64-dim Cosinus · Exhaustiv
                   </span>
                 </div>
@@ -1034,30 +1034,30 @@ export function AgentMemoryEngine({
           {/* Engine Metrics Grid */}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
             <div className="bg-[#120f24] border border-purple-900/40 rounded-2xl p-4 flex flex-col gap-1">
-              <span className="text-[11px] text-purple-300/70 font-mono">Vectori Indexați Local</span>
+              <span className="text-xs text-purple-300/70 font-mono">Vectori Indexați Local</span>
               <span className="text-xl font-bold font-mono text-white">{vectorIndex.size()} vectori</span>
-              <span className="text-[10px] text-purple-300/80">64 dimensiuni / float32</span>
+              <span className="text-xs text-purple-300/80">64 dimensiuni / float32</span>
             </div>
             <div className="bg-[#120f24] border border-purple-900/40 rounded-2xl p-4 flex flex-col gap-1">
-              <span className="text-[11px] text-purple-300/70 font-mono">Latență Ultima Interogare</span>
+              <span className="text-xs text-purple-300/70 font-mono">Latență Ultima Interogare</span>
               <span className="text-xl font-bold font-mono text-emerald-400">
                 {vectorSearchResults.latencyMs > 0 ? `${vectorSearchResults.latencyMs} ms` : "< 0.20 ms"}
               </span>
-              <span className="text-[10px] text-purple-300/80">Scanare cosinus exhaustivă</span>
+              <span className="text-xs text-purple-300/80">Scanare cosinus exhaustivă</span>
             </div>
             <div className="bg-[#120f24] border border-purple-900/40 rounded-2xl p-4 flex flex-col gap-1">
-              <span className="text-[11px] text-purple-300/70 font-mono">Cache Cheie-Valoare</span>
+              <span className="text-xs text-purple-300/70 font-mono">Cache Cheie-Valoare</span>
               <span className="text-xl font-bold font-mono text-indigo-300">
                 {memoryLevelCache.size()} chei
               </span>
-              <span className="text-[10px] text-purple-300/80">In-memory O(1) Cache</span>
+              <span className="text-xs text-purple-300/80">In-memory O(1) Cache</span>
             </div>
             <div className="bg-[#120f24] border border-purple-900/40 rounded-2xl p-4 flex flex-col gap-1">
-              <span className="text-[11px] text-purple-300/70 font-mono">Benchmark Index Local</span>
+              <span className="text-xs text-purple-300/70 font-mono">Benchmark Index Local</span>
               <span className="text-xl font-bold font-mono text-purple-200">
                 {benchStats ? `${benchStats.qps.toLocaleString()} QPS` : "Gata de test"}
               </span>
-              <span className="text-[10px] text-purple-300/80">
+              <span className="text-xs text-purple-300/80">
                 {benchStats ? `Medie: ${benchStats.avgLatencyMs} ms` : "100 interogări"}
               </span>
             </div>
@@ -1071,7 +1071,7 @@ export function AgentMemoryEngine({
                   <Search className="w-4 h-4 text-purple-400" />
                   Căutare Semantică Vectorială & Potrivire Similaritate
                 </h4>
-                <p className="text-[11px] text-purple-300/70">
+                <p className="text-xs text-purple-300/70">
                   Embeddings dense generate cu <span className="text-purple-300 font-mono">gemini-embedding-2</span> și potrivire cosinus pe indexul vectorial local.
                 </p>
               </div>
@@ -1081,7 +1081,7 @@ export function AgentMemoryEngine({
                 <button
                   type="button"
                   onClick={() => setEngineType("gemini-embedding-2")}
-                  className={`text-[11px] font-mono px-2.5 py-1 rounded-lg transition-all ${
+                  className={`text-xs font-mono px-2.5 py-1 rounded-lg transition-all ${
                     engineType === "gemini-embedding-2"
                       ? "bg-purple-600 text-white font-bold shadow-[0_0_12px_rgba(168,85,247,0.4)]"
                       : "text-purple-300/70 hover:text-white"
@@ -1092,7 +1092,7 @@ export function AgentMemoryEngine({
                 <button
                   type="button"
                   onClick={() => setEngineType("local-vector")}
-                  className={`text-[11px] font-mono px-2.5 py-1 rounded-lg transition-all ${
+                  className={`text-xs font-mono px-2.5 py-1 rounded-lg transition-all ${
                     engineType === "local-vector"
                       ? "bg-purple-600 text-white font-bold shadow-[0_0_12px_rgba(168,85,247,0.4)]"
                       : "text-purple-300/70 hover:text-white"
@@ -1104,7 +1104,7 @@ export function AgentMemoryEngine({
             </div>
 
             <div className="flex items-center justify-between gap-2 text-xs font-mono text-purple-300">
-              <span className="text-[11px] text-purple-300/70">
+              <span className="text-xs text-purple-300/70">
                 {engineType === "gemini-embedding-2"
                   ? geminiDims > 0
                     ? `Vectori ${geminiDims}D · Latență ${geminiLatencyMs} ms`
@@ -1112,7 +1112,7 @@ export function AgentMemoryEngine({
                   : `Latență similaritate cosinus: ${vectorSearchResults.latencyMs} ms`}
               </span>
               {geminiLoading && (
-                <span className="text-[11px] text-purple-300 animate-pulse">Se calculează vectorul embedding...</span>
+                <span className="text-xs text-purple-300 animate-pulse">Se calculează vectorul embedding...</span>
               )}
             </div>
 
@@ -1147,7 +1147,7 @@ export function AgentMemoryEngine({
                         <div>
                           <div className="flex items-center gap-2">
                             <span className="text-xs font-bold text-white">{res.metadata?.key || res.id}</span>
-                            <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-purple-950 text-purple-300 border border-purple-800/50">
+                            <span className="text-xs font-mono px-2 py-0.5 rounded bg-purple-950 text-purple-300 border border-purple-800/50">
                               {res.metadata?.memoryType || "gemini-2"}
                             </span>
                           </div>
@@ -1158,7 +1158,7 @@ export function AgentMemoryEngine({
                       </div>
 
                       <div className="flex sm:flex-col items-center sm:items-end justify-between gap-1 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-purple-900/30">
-                        <span className="text-[10px] text-purple-400 font-mono">Similaritate cosinus</span>
+                        <span className="text-xs text-purple-400 font-mono">Similaritate cosinus</span>
                         <div className="flex items-center gap-2">
                           <div className="w-16 h-2 rounded-full bg-purple-950 overflow-hidden border border-purple-900/60">
                             <div
@@ -1191,7 +1191,7 @@ export function AgentMemoryEngine({
                       <div>
                         <div className="flex items-center gap-2">
                           <span className="text-xs font-bold text-white">{res.metadata?.key || res.id}</span>
-                          <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-purple-950 text-purple-300 border border-purple-800/50">
+                          <span className="text-xs font-mono px-2 py-0.5 rounded bg-purple-950 text-purple-300 border border-purple-800/50">
                             {res.metadata?.memoryType || "vector"}
                           </span>
                         </div>
@@ -1200,7 +1200,7 @@ export function AgentMemoryEngine({
                     </div>
 
                     <div className="flex sm:flex-col items-center sm:items-end justify-between gap-1 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-purple-900/30">
-                      <span className="text-[10px] text-purple-400 font-mono">Similaritate cosinus</span>
+                      <span className="text-xs text-purple-400 font-mono">Similaritate cosinus</span>
                       <div className="flex items-center gap-2">
                         <div className="w-16 h-2 rounded-full bg-purple-950 overflow-hidden border border-purple-900/60">
                           <div

@@ -1,1 +1,13 @@
 @import "tailwindcss";
+
+/* Pe ecran tactil, orice buton sau câmp are cel puțin 44 px înălțime: ținta recomandată pentru deget. */
+@layer base {
+  @media (pointer: coarse) {
+    button,
+    select,
+    summary,
+    input:not([type="checkbox"], [type="radio"], [type="range"], [type="hidden"]) {
+      min-height: 44px;
+    }
+  }
+}

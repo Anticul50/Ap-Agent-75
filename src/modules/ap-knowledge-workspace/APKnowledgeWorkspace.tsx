@@ -858,7 +858,7 @@ export function APKnowledgeWorkspace({
               role="tab"
               aria-selected={activeTab === id}
               onClick={() => setActiveTab(id)}
-              className={`min-h-[40px] px-3.5 py-2 rounded-lg text-xs font-medium transition-colors flex items-center gap-2 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-purple-400 ${
+              className={`min-h-[44px] px-3.5 py-2 rounded-lg text-xs font-medium transition-colors flex items-center gap-2 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-purple-400 ${
                 activeTab === id
                   ? "bg-purple-600 text-white"
                   : "text-purple-200/80 hover:text-white hover:bg-purple-950/50"
@@ -887,7 +887,7 @@ export function APKnowledgeWorkspace({
               key={id}
               type="button"
               onClick={() => setSpaceFilter(id)}
-              className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+              className={`min-h-[44px] px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                 spaceFilter === id
                   ? "bg-slate-100 text-slate-950"
                   : "text-purple-200/75 hover:text-white"
@@ -917,7 +917,7 @@ export function APKnowledgeWorkspace({
               setStatusNotice("");
               setStatusError("");
             }}
-            className="text-xs underline shrink-0 min-h-[32px] px-2"
+            className="text-xs underline shrink-0 min-h-[44px] px-2"
           >
             Închide
           </button>
@@ -943,12 +943,12 @@ export function APKnowledgeWorkspace({
                   value={newDocTitle}
                   onChange={(e) => setNewDocTitle(e.target.value)}
                   placeholder="Titlu notiță sau document..."
-                  className="flex-1 min-w-0 min-h-[40px] px-3 rounded-lg bg-[#0b0917] border border-purple-900/50 text-xs text-white placeholder:text-purple-300/45 focus:outline-none focus:border-purple-400"
+                  className="flex-1 min-w-0 min-h-[44px] px-3 rounded-lg bg-[#0b0917] border border-purple-900/50 text-xs text-white placeholder:text-purple-300/45 focus:outline-none focus:border-purple-400"
                 />
                 <button
                   type="submit"
                   aria-label="Creează document"
-                  className="min-h-[40px] min-w-[40px] px-2.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white flex items-center justify-center shrink-0"
+                  className="min-h-[44px] min-w-[40px] px-2.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white flex items-center justify-center shrink-0"
                 >
                   <Plus className="w-4 h-4" aria-hidden="true" />
                 </button>
@@ -975,7 +975,7 @@ export function APKnowledgeWorkspace({
                       }`}
                     >
                       <div className="text-xs font-semibold truncate">{doc.title}</div>
-                      <div className="text-[11px] text-purple-300/80 mt-0.5 tabular-nums truncate">
+                      <div className="text-xs text-purple-300/80 mt-0.5 tabular-nums truncate">
                         <span>{doc.space === "personal" ? "Personal" : "Profesional"}</span>
                         <span aria-hidden="true"> · </span>
                         <span>{doc.blocks.length} blocuri</span>
@@ -1022,7 +1022,7 @@ export function APKnowledgeWorkspace({
                           )
                         }
                         aria-label="Citește documentul cu voce tare"
-                        className="min-h-[40px] px-3 rounded-lg border border-purple-800/50 text-xs text-purple-100 hover:bg-purple-950/60 flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                        className="min-h-[44px] px-3 rounded-lg border border-purple-800/50 text-xs text-purple-100 hover:bg-purple-950/60 flex items-center gap-1.5 whitespace-nowrap shrink-0"
                       >
                         <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />
                         <span>Citește</span>
@@ -1030,7 +1030,7 @@ export function APKnowledgeWorkspace({
                       <button
                         type="button"
                         onClick={handlePushDocToMemory}
-                        className="min-h-[40px] px-3 rounded-lg bg-purple-600/90 hover:bg-purple-500 text-xs font-medium text-white whitespace-nowrap shrink-0"
+                        className="min-h-[44px] px-3 rounded-lg bg-purple-600/90 hover:bg-purple-500 text-xs font-medium text-white whitespace-nowrap shrink-0"
                       >
                         Salvează în Memoria AURA
                       </button>
@@ -1041,7 +1041,7 @@ export function APKnowledgeWorkspace({
                           announce(`Documentul „${activeDoc.title}” a fost șters local.`);
                         }}
                         aria-label="Șterge documentul curent"
-                        className="min-h-[40px] min-w-[40px] rounded-lg border border-rose-900/50 text-rose-300 hover:bg-rose-950/50 flex items-center justify-center shrink-0"
+                        className="min-h-[44px] min-w-[40px] rounded-lg border border-rose-900/50 text-rose-300 hover:bg-rose-950/50 flex items-center justify-center shrink-0"
                       >
                         <Trash2 className="w-4 h-4" aria-hidden="true" />
                       </button>
@@ -1059,7 +1059,7 @@ export function APKnowledgeWorkspace({
                             space: e.target.value as KnowledgeSpace,
                           })
                         }
-                        className="min-h-[34px] px-2 rounded-md bg-[#0b0917] border border-purple-900/50 text-xs text-white"
+                        className="min-h-[44px] px-2 rounded-md bg-[#0b0917] border border-purple-900/50 text-xs text-white"
                       >
                         <option value="profesional">Profesional</option>
                         <option value="personal">Personal</option>
@@ -1075,7 +1075,7 @@ export function APKnowledgeWorkspace({
                             projectId: e.target.value || null,
                           })
                         }
-                        className="min-h-[34px] px-2 rounded-md bg-[#0b0917] border border-purple-900/50 text-xs text-white"
+                        className="min-h-[44px] px-2 rounded-md bg-[#0b0917] border border-purple-900/50 text-xs text-white"
                       >
                         <option value="">Fără proiect</option>
                         {projects.map((p) => (
@@ -1128,12 +1128,12 @@ export function APKnowledgeWorkspace({
                         }}
                         placeholder="+ etichetă"
                         aria-label="Adaugă etichetă"
-                        className="w-28 min-h-[30px] px-2 rounded bg-[#0b0917] border border-purple-900/50 text-xs text-white"
+                        className="w-28 min-h-[44px] px-2 rounded bg-[#0b0917] border border-purple-900/50 text-xs text-white"
                       />
                       <button
                         type="button"
                         onClick={handleAddTag}
-                        className="min-h-[30px] px-2 rounded border border-purple-800/50 text-xs text-purple-200 hover:text-white"
+                        className="min-h-[44px] px-2 rounded border border-purple-800/50 text-xs text-purple-200 hover:text-white"
                       >
                         Adaugă
                       </button>
@@ -1148,7 +1148,7 @@ export function APKnowledgeWorkspace({
                       key={block.id}
                       className="group flex items-start gap-2.5 py-2 border-b border-purple-900/20 last:border-b-0"
                     >
-                      <div className="w-24 shrink-0 pt-1.5 text-[11px] text-purple-300/80">
+                      <div className="w-24 shrink-0 pt-1.5 text-xs text-purple-300/80">
                         {BLOCK_TYPE_LABELS[block.type]}
                       </div>
 
@@ -1182,7 +1182,7 @@ export function APKnowledgeWorkspace({
                         type="button"
                         onClick={() => handleDeleteBlock(block.id)}
                         aria-label="Șterge blocul"
-                        className="min-h-[36px] min-w-[36px] rounded-lg text-purple-300/80 hover:text-rose-300 hover:bg-rose-950/30 flex items-center justify-center shrink-0"
+                        className="min-h-[44px] min-w-[36px] rounded-lg text-purple-300/80 hover:text-rose-300 hover:bg-rose-950/30 flex items-center justify-center shrink-0"
                       >
                         <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                       </button>
@@ -1235,7 +1235,7 @@ export function APKnowledgeWorkspace({
                         aria-label="Alege document de conectat"
                         value={linkTargetDocId}
                         onChange={(e) => setLinkTargetDocId(e.target.value)}
-                        className="min-h-[38px] px-2.5 rounded-lg bg-[#0b0917] border border-purple-900/50 text-xs text-white"
+                        className="min-h-[44px] px-2.5 rounded-lg bg-[#0b0917] border border-purple-900/50 text-xs text-white"
                       >
                         <option value="">Conectează cu alt document...</option>
                         {documents
@@ -1250,7 +1250,7 @@ export function APKnowledgeWorkspace({
                         type="button"
                         onClick={handleLinkToDocument}
                         disabled={!linkTargetDocId}
-                        className="min-h-[38px] px-3 rounded-lg border border-purple-700/60 text-xs text-purple-100 hover:bg-purple-950/60 disabled:opacity-40 whitespace-nowrap shrink-0"
+                        className="min-h-[44px] px-3 rounded-lg border border-purple-700/60 text-xs text-purple-100 hover:bg-purple-950/60 disabled:opacity-40 whitespace-nowrap shrink-0"
                       >
                         Conectează
                       </button>
@@ -1308,7 +1308,7 @@ export function APKnowledgeWorkspace({
                               >
                                 {bl.fromDocTitle}
                               </button>
-                              <p className="text-[11px] text-purple-300/80 truncate">{bl.snippet}</p>
+                              <p className="text-xs text-purple-300/80 truncate">{bl.snippet}</p>
                             </li>
                           ))}
                         </ul>
@@ -1337,13 +1337,13 @@ export function APKnowledgeWorkspace({
                   onChange={(e) => setNewProjName(e.target.value)}
                   placeholder="Nume proiect..."
                   aria-label="Nume proiect nou"
-                  className="flex-1 min-w-[160px] min-h-[42px] px-3 rounded-lg bg-[#0b0917] border border-purple-900/50 text-xs text-white"
+                  className="flex-1 min-w-[160px] min-h-[44px] px-3 rounded-lg bg-[#0b0917] border border-purple-900/50 text-xs text-white"
                 />
                 <select
                   aria-label="Spațiu proiect"
                   value={newProjSpace}
                   onChange={(e) => setNewProjSpace(e.target.value as KnowledgeSpace)}
-                  className="min-h-[42px] px-3 rounded-lg bg-[#0b0917] border border-purple-900/50 text-xs text-white"
+                  className="min-h-[44px] px-3 rounded-lg bg-[#0b0917] border border-purple-900/50 text-xs text-white"
                 >
                   <option value="profesional">Profesional</option>
                   <option value="personal">Personal</option>
@@ -1356,11 +1356,11 @@ export function APKnowledgeWorkspace({
                   onChange={(e) => setNewProjDesc(e.target.value)}
                   placeholder="Descriere scurtă proiect..."
                   aria-label="Descriere proiect"
-                  className="flex-1 min-w-0 min-h-[42px] px-3 rounded-lg bg-[#0b0917] border border-purple-900/50 text-xs text-white"
+                  className="flex-1 min-w-0 min-h-[44px] px-3 rounded-lg bg-[#0b0917] border border-purple-900/50 text-xs text-white"
                 />
                 <button
                   type="submit"
-                  className="min-h-[42px] px-4 rounded-lg bg-purple-600 hover:bg-purple-500 text-xs font-semibold text-white whitespace-nowrap shrink-0"
+                  className="min-h-[44px] px-4 rounded-lg bg-purple-600 hover:bg-purple-500 text-xs font-semibold text-white whitespace-nowrap shrink-0"
                 >
                   Creează proiect
                 </button>
@@ -1381,7 +1381,7 @@ export function APKnowledgeWorkspace({
                         {proj.description && (
                           <p className="text-xs text-purple-200/70 mt-0.5">{proj.description}</p>
                         )}
-                        <p className="text-[11px] text-purple-300/80 mt-1 tabular-nums">
+                        <p className="text-xs text-purple-300/80 mt-1 tabular-nums">
                           <span>{proj.space === "personal" ? "Personal" : "Profesional"}</span>
                           <span aria-hidden="true"> · </span>
                           <span>{projDocs} documente</span>
@@ -1393,7 +1393,7 @@ export function APKnowledgeWorkspace({
                         type="button"
                         onClick={() => store.deleteProject(proj.id)}
                         aria-label={`Șterge proiectul ${proj.name}`}
-                        className="min-h-[36px] min-w-[36px] rounded-lg text-purple-300/80 hover:text-rose-300 flex items-center justify-center shrink-0"
+                        className="min-h-[44px] min-w-[36px] rounded-lg text-purple-300/80 hover:text-rose-300 flex items-center justify-center shrink-0"
                       >
                         <Trash2 className="w-4 h-4" aria-hidden="true" />
                       </button>
@@ -1414,14 +1414,14 @@ export function APKnowledgeWorkspace({
                 onChange={(e) => setNewTaskTitle(e.target.value)}
                 placeholder="Titlu sarcină nouă..."
                 aria-label="Titlu sarcină nouă"
-                className="w-full min-h-[42px] px-3 rounded-lg bg-[#0b0917] border border-purple-900/50 text-xs text-white"
+                className="w-full min-h-[44px] px-3 rounded-lg bg-[#0b0917] border border-purple-900/50 text-xs text-white"
               />
               <div className="flex flex-wrap gap-2">
                 <select
                   aria-label="Proiect asociat sarcinii"
                   value={newTaskProjId}
                   onChange={(e) => setNewTaskProjId(e.target.value)}
-                  className="flex-1 min-w-[140px] min-h-[40px] px-2.5 rounded-lg bg-[#0b0917] border border-purple-900/50 text-xs text-white"
+                  className="flex-1 min-w-[140px] min-h-[44px] px-2.5 rounded-lg bg-[#0b0917] border border-purple-900/50 text-xs text-white"
                 >
                   <option value="">Fără proiect</option>
                   {projects.map((p) => (
@@ -1434,7 +1434,7 @@ export function APKnowledgeWorkspace({
                   aria-label="Prioritate sarcină"
                   value={newTaskPriority}
                   onChange={(e) => setNewTaskPriority(e.target.value as WorkspaceTaskPriority)}
-                  className="min-h-[40px] px-2.5 rounded-lg bg-[#0b0917] border border-purple-900/50 text-xs text-white"
+                  className="min-h-[44px] px-2.5 rounded-lg bg-[#0b0917] border border-purple-900/50 text-xs text-white"
                 >
                   <option value="ridicată">Prioritate ridicată</option>
                   <option value="medie">Prioritate medie</option>
@@ -1445,11 +1445,11 @@ export function APKnowledgeWorkspace({
                   aria-label="Termen sarcină"
                   value={newTaskDue}
                   onChange={(e) => setNewTaskDue(e.target.value)}
-                  className="min-h-[40px] px-2.5 rounded-lg bg-[#0b0917] border border-purple-900/50 text-xs text-white tabular-nums"
+                  className="min-h-[44px] px-2.5 rounded-lg bg-[#0b0917] border border-purple-900/50 text-xs text-white tabular-nums"
                 />
                 <button
                   type="submit"
-                  className="min-h-[40px] px-4 rounded-lg bg-purple-600 hover:bg-purple-500 text-xs font-semibold text-white whitespace-nowrap shrink-0"
+                  className="min-h-[44px] px-4 rounded-lg bg-purple-600 hover:bg-purple-500 text-xs font-semibold text-white whitespace-nowrap shrink-0"
                 >
                   Adaugă sarcină
                 </button>
@@ -1488,7 +1488,7 @@ export function APKnowledgeWorkspace({
                           >
                             {task.title}
                           </p>
-                          <p className="text-[11px] text-purple-300/80 mt-0.5 tabular-nums">
+                          <p className="text-xs text-purple-300/80 mt-0.5 tabular-nums">
                             <span>{TASK_STATUS_LABELS[task.status]}</span>
                             <span aria-hidden="true"> · </span>
                             <span>Prioritate {task.priority}</span>
@@ -1508,7 +1508,7 @@ export function APKnowledgeWorkspace({
                         type="button"
                         onClick={() => store.deleteTask(task.id)}
                         aria-label={`Șterge sarcina ${task.title}`}
-                        className="min-h-[36px] min-w-[36px] rounded-lg text-purple-300/80 hover:text-rose-300 flex items-center justify-center shrink-0"
+                        className="min-h-[44px] min-w-[36px] rounded-lg text-purple-300/80 hover:text-rose-300 flex items-center justify-center shrink-0"
                       >
                         <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                       </button>
@@ -1535,7 +1535,7 @@ export function APKnowledgeWorkspace({
             <button
               type="button"
               onClick={() => handleExportOpenFormat("mermaid")}
-              className="min-h-[40px] px-3.5 rounded-lg border border-purple-700/60 text-xs font-medium text-purple-100 hover:bg-purple-950/60 flex items-center gap-1.5 whitespace-nowrap shrink-0"
+              className="min-h-[44px] px-3.5 rounded-lg border border-purple-700/60 text-xs font-medium text-purple-100 hover:bg-purple-950/60 flex items-center gap-1.5 whitespace-nowrap shrink-0"
             >
               <Download className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Exportă Mermaid (.mmd)</span>
@@ -1551,7 +1551,7 @@ export function APKnowledgeWorkspace({
                 onChange={(e) => setNewConceptLabel(e.target.value)}
                 placeholder="Concept nou pe hartă..."
                 aria-label="Nume concept nou"
-                className="flex-1 min-w-[140px] min-h-[40px] px-3 rounded-lg bg-[#0b0917] border border-purple-900/50 text-xs text-white"
+                className="flex-1 min-w-[140px] min-h-[44px] px-3 rounded-lg bg-[#0b0917] border border-purple-900/50 text-xs text-white"
               />
               <input
                 type="text"
@@ -1559,11 +1559,11 @@ export function APKnowledgeWorkspace({
                 onChange={(e) => setNewConceptSummary(e.target.value)}
                 placeholder="Descriere scurtă..."
                 aria-label="Descriere concept"
-                className="flex-1 min-w-[130px] min-h-[40px] px-3 rounded-lg bg-[#0b0917] border border-purple-900/50 text-xs text-white"
+                className="flex-1 min-w-[130px] min-h-[44px] px-3 rounded-lg bg-[#0b0917] border border-purple-900/50 text-xs text-white"
               />
               <button
                 type="submit"
-                className="min-h-[40px] px-3.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-xs font-semibold text-white whitespace-nowrap shrink-0"
+                className="min-h-[44px] px-3.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-xs font-semibold text-white whitespace-nowrap shrink-0"
               >
                 Adaugă nod
               </button>
@@ -1574,7 +1574,7 @@ export function APKnowledgeWorkspace({
                 aria-label="Nod sursă"
                 value={edgeFromId}
                 onChange={(e) => setEdgeFromId(e.target.value)}
-                className="flex-1 min-w-[120px] min-h-[40px] px-2.5 rounded-lg bg-[#0b0917] border border-purple-900/50 text-xs text-white"
+                className="flex-1 min-w-[120px] min-h-[44px] px-2.5 rounded-lg bg-[#0b0917] border border-purple-900/50 text-xs text-white"
               >
                 <option value="">De la nod...</option>
                 {conceptNodes.map((n) => (
@@ -1589,13 +1589,13 @@ export function APKnowledgeWorkspace({
                 onChange={(e) => setEdgeRelation(e.target.value)}
                 placeholder="Relație"
                 aria-label="Nume relație"
-                className="w-28 min-h-[40px] px-2.5 rounded-lg bg-[#0b0917] border border-purple-900/50 text-xs text-white"
+                className="w-28 min-h-[44px] px-2.5 rounded-lg bg-[#0b0917] border border-purple-900/50 text-xs text-white"
               />
               <select
                 aria-label="Nod țintă"
                 value={edgeToId}
                 onChange={(e) => setEdgeToId(e.target.value)}
-                className="flex-1 min-w-[120px] min-h-[40px] px-2.5 rounded-lg bg-[#0b0917] border border-purple-900/50 text-xs text-white"
+                className="flex-1 min-w-[120px] min-h-[44px] px-2.5 rounded-lg bg-[#0b0917] border border-purple-900/50 text-xs text-white"
               >
                 <option value="">Către nod...</option>
                 {conceptNodes.map((n) => (
@@ -1606,7 +1606,7 @@ export function APKnowledgeWorkspace({
               </select>
               <button
                 type="submit"
-                className="min-h-[40px] px-3.5 rounded-lg border border-purple-700/60 text-xs font-medium text-purple-100 hover:bg-purple-950/60 whitespace-nowrap shrink-0"
+                className="min-h-[44px] px-3.5 rounded-lg border border-purple-700/60 text-xs font-medium text-purple-100 hover:bg-purple-950/60 whitespace-nowrap shrink-0"
               >
                 Leagă
               </button>
@@ -1683,7 +1683,7 @@ export function APKnowledgeWorkspace({
                     </button>
                   )}
                 </div>
-                <p className="text-[11px] text-purple-300/80 mt-1">
+                <p className="text-xs text-purple-300/80 mt-1">
                   {node.kind === "document" ? "Document" : "Concept"} · {node.space}
                 </p>
                 {node.refId && (
@@ -1694,7 +1694,7 @@ export function APKnowledgeWorkspace({
                       setSelectedDocId(node.refId!);
                       setActiveTab("documents");
                     }}
-                    className="mt-1.5 text-[11px] text-purple-300 hover:text-white underline"
+                    className="mt-1.5 text-xs text-purple-300 hover:text-white underline"
                   >
                     Deschide document
                   </button>
@@ -1821,7 +1821,7 @@ export function APKnowledgeWorkspace({
                     setVoiceInput(example);
                     handleExecuteVoiceCommand(example);
                   }}
-                  className="text-left text-[11px] px-2.5 py-1.5 rounded-lg bg-[#0b0917] border border-purple-900/40 text-purple-200 hover:border-purple-500 hover:text-white transition-colors"
+                  className="text-left text-xs px-2.5 py-1.5 rounded-lg bg-[#0b0917] border border-purple-900/40 text-purple-200 hover:border-purple-500 hover:text-white transition-colors"
                 >
                   „{example}”
                 </button>
@@ -1858,7 +1858,7 @@ export function APKnowledgeWorkspace({
                 <button
                   type="button"
                   onClick={() => setRecentConversations(readRecentAuraConversations())}
-                  className="text-[11px] text-purple-300 hover:text-white underline"
+                  className="text-xs text-purple-300 hover:text-white underline"
                 >
                   Reîmprospătează istoric
                 </button>
@@ -1871,13 +1871,13 @@ export function APKnowledgeWorkspace({
                   onChange={(e) => setVoiceCaptureText(e.target.value)}
                   placeholder="Lipește sau scrie un rezumat din conversația vocală pentru salvare..."
                   aria-label="Text captură conversație vocală"
-                  className="flex-1 min-w-0 min-h-[40px] px-3 rounded-lg bg-[#0b0917] border border-purple-900/50 text-xs text-white"
+                  className="flex-1 min-w-0 min-h-[44px] px-3 rounded-lg bg-[#0b0917] border border-purple-900/50 text-xs text-white"
                 />
                 <button
                   type="button"
                   onClick={() => handleCaptureConversationExcerpt(voiceCaptureText)}
                   disabled={!voiceCaptureText.trim()}
-                  className="min-h-[40px] px-3.5 rounded-lg bg-purple-600 hover:bg-purple-500 disabled:opacity-40 text-xs font-semibold text-white whitespace-nowrap shrink-0"
+                  className="min-h-[44px] px-3.5 rounded-lg bg-purple-600 hover:bg-purple-500 disabled:opacity-40 text-xs font-semibold text-white whitespace-nowrap shrink-0"
                 >
                   Salvează
                 </button>
@@ -1891,7 +1891,7 @@ export function APKnowledgeWorkspace({
                       className="p-2.5 rounded-lg bg-[#0b0917] border border-purple-900/35 flex items-start justify-between gap-2"
                     >
                       <div className="min-w-0">
-                        <p className="text-[11px] text-purple-300/70">{msg.role}</p>
+                        <p className="text-xs text-purple-300/70">{msg.role}</p>
                         <p className="text-xs text-slate-200 line-clamp-2">{msg.text}</p>
                       </div>
                       <button
@@ -1902,7 +1902,7 @@ export function APKnowledgeWorkspace({
                             `Captură ${msg.role} ${new Date().toLocaleDateString("ro-RO")}`
                           )
                         }
-                        className="text-[11px] text-purple-300 hover:text-white underline shrink-0"
+                        className="text-xs text-purple-300 hover:text-white underline shrink-0"
                       >
                         Salvează
                       </button>
@@ -1959,7 +1959,7 @@ export function APKnowledgeWorkspace({
             </div>
 
             {searchMeta && (
-              <p className="text-[11px] text-purple-300/75 tabular-nums">
+              <p className="text-xs text-purple-300/75 tabular-nums">
                 Motor activ: {searchMeta.engine} · Latență: {searchMeta.latencyMs} ms ·{" "}
                 {semanticResults.length} rezultate
               </p>
@@ -1978,7 +1978,7 @@ export function APKnowledgeWorkspace({
                       <p className="text-xs text-purple-200/75 mt-0.5 line-clamp-2">
                         {match.snippet}
                       </p>
-                      <p className="text-[11px] text-purple-300/80 mt-1 tabular-nums">
+                      <p className="text-xs text-purple-300/80 mt-1 tabular-nums">
                         <span>
                           {match.kind === "document"
                             ? "Document"
@@ -1997,7 +1997,7 @@ export function APKnowledgeWorkspace({
                           setSelectedDocId(match.id);
                           setActiveTab("documents");
                         }}
-                        className="text-xs text-purple-300 hover:text-white underline shrink-0 min-h-[36px]"
+                        className="text-xs text-purple-300 hover:text-white underline shrink-0 min-h-[44px]"
                       >
                         Deschide
                       </button>
@@ -2079,12 +2079,12 @@ export function APKnowledgeWorkspace({
                     )}
                   </button>
                 </div>
-                <code className="block px-3 py-2 rounded-lg bg-[#0b0917] border border-purple-900/40 text-[11px] font-mono text-purple-200 break-all">
+                <code className="block px-3 py-2 rounded-lg bg-[#0b0917] border border-purple-900/40 text-xs font-mono text-purple-200 break-all">
                   {mcpEndpointUrl}
                 </code>
 
                 {backendStatus?.costGuard && (
-                  <p className="text-[11px] text-purple-300/75 tabular-nums pt-1">
+                  <p className="text-xs text-purple-300/75 tabular-nums pt-1">
                     AP Cost Guard activ · Cheltuit azi:{" "}
                     <span className="font-mono">{backendStatus.costGuard.dailySpentEur} EUR</span> ·
                     Buget zilnic rămas:{" "}
@@ -2111,7 +2111,7 @@ export function APKnowledgeWorkspace({
                     key={fmt.id}
                     type="button"
                     onClick={() => handleExportOpenFormat(fmt.id)}
-                    className="min-h-[42px] px-3.5 rounded-lg bg-[#0b0917] border border-purple-900/50 hover:border-purple-500 text-xs text-purple-100 flex items-center justify-between gap-2 text-left"
+                    className="min-h-[44px] px-3.5 rounded-lg bg-[#0b0917] border border-purple-900/50 hover:border-purple-500 text-xs text-purple-100 flex items-center justify-between gap-2 text-left"
                   >
                     <span>{fmt.label}</span>
                     <Download className="w-3.5 h-3.5 text-purple-400 shrink-0" aria-hidden="true" />
@@ -2135,16 +2135,16 @@ export function APKnowledgeWorkspace({
                     value={backupPassphrase}
                     onChange={(e) => setBackupPassphrase(e.target.value)}
                     placeholder="Parolă criptare/decriptare (min. 4 caractere)"
-                    className="flex-1 min-w-[180px] min-h-[40px] px-3 rounded-lg bg-[#0b0917] border border-purple-900/50 text-xs text-white"
+                    className="flex-1 min-w-[180px] min-h-[44px] px-3 rounded-lg bg-[#0b0917] border border-purple-900/50 text-xs text-white"
                   />
                   <button
                     type="button"
                     onClick={handleExportEncrypted}
-                    className="min-h-[40px] px-3.5 rounded-lg border border-purple-700/60 hover:bg-purple-950/60 text-xs text-purple-100 whitespace-nowrap shrink-0"
+                    className="min-h-[44px] px-3.5 rounded-lg border border-purple-700/60 hover:bg-purple-950/60 text-xs text-purple-100 whitespace-nowrap shrink-0"
                   >
                     Exportă Criptat
                   </button>
-                  <label className="min-h-[40px] px-3.5 rounded-lg border border-purple-700/60 hover:bg-purple-950/60 text-xs text-purple-100 flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0">
+                  <label className="min-h-[44px] px-3.5 rounded-lg border border-purple-700/60 hover:bg-purple-950/60 text-xs text-purple-100 flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0">
                     <Upload className="w-3.5 h-3.5" aria-hidden="true" />
                     <span>Importă fișier</span>
                     <input
@@ -2190,7 +2190,7 @@ export function APKnowledgeWorkspace({
                   {AP_AFFINE_COMPONENT_AUDIT.map((entry) => (
                     <tr key={entry.component} className="align-top">
                       <td className="py-2.5 pr-4 font-medium text-white">{entry.component}</td>
-                      <td className="py-2.5 pr-4 font-mono text-[11px] text-purple-200/85">
+                      <td className="py-2.5 pr-4 font-mono text-xs text-purple-200/85">
                         {entry.packageName}
                       </td>
                       <td className="py-2.5 pr-4 text-purple-200/85">{entry.license}</td>

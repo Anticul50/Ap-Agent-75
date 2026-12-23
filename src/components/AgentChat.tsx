@@ -80,7 +80,7 @@ export function AgentChat({
           <div className="flex items-center gap-2">
             <h2 className="text-lg font-bold text-white">Conversație {assistantName}</h2>
             {privacyEnabled && (
-              <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-950/60 border border-emerald-500/30 text-emerald-300 flex items-center gap-1">
+              <span className="text-xs px-2 py-0.5 rounded-full bg-emerald-950/60 border border-emerald-500/30 text-emerald-300 flex items-center gap-1">
                 <Shield className="w-3 h-3" />
                 <span>Filtru activ</span>
               </span>
@@ -116,7 +116,7 @@ export function AgentChat({
           <button
             type="button"
             onClick={onToggleAutoSpeak}
-            className={`text-[11px] px-2.5 py-1.5 rounded-full border flex items-center gap-1.5 transition-colors ${
+            className={`text-xs px-2.5 py-1.5 rounded-full border flex items-center gap-1.5 transition-colors ${
               autoSpeak
                 ? "bg-purple-950/60 border-purple-500/40 text-purple-200 hover:text-white"
                 : "bg-[#16122d] border-purple-900/40 text-slate-400 hover:text-white"
@@ -130,7 +130,7 @@ export function AgentChat({
             <button
               type="button"
               onClick={onToggleLive}
-              className={`text-[11px] px-2.5 py-1.5 rounded-full border flex items-center gap-1.5 transition-colors ${
+              className={`text-xs px-2.5 py-1.5 rounded-full border flex items-center gap-1.5 transition-colors ${
                 liveActive
                   ? "bg-emerald-950/70 border-emerald-500/50 text-emerald-300"
                   : "bg-[#16122d] border-purple-900/40 text-purple-300 hover:text-white"
@@ -158,7 +158,7 @@ export function AgentChat({
                   {m.attachments.map((att) => (
                     <span
                       key={att.id}
-                      className="text-[11px] bg-purple-950/70 border border-purple-500/40 text-purple-200 px-2.5 py-0.5 rounded-full flex items-center gap-1.5"
+                      className="text-xs bg-purple-950/70 border border-purple-500/40 text-purple-200 px-2.5 py-0.5 rounded-full flex items-center gap-1.5"
                     >
                       {att.kind === "image" ? (
                         <ImageIcon className="w-3 h-3 text-purple-300 shrink-0" />
@@ -168,7 +168,7 @@ export function AgentChat({
                         <FileText className="w-3 h-3 text-indigo-300 shrink-0" />
                       )}
                       <span className="truncate max-w-[160px]">{att.name}</span>
-                      <span className="text-[9px] uppercase text-purple-300/80">{att.detectedFormat}</span>
+                      <span className="text-xs uppercase text-purple-300/80">{att.detectedFormat}</span>
                     </span>
                   ))}
                 </div>
@@ -179,7 +179,7 @@ export function AgentChat({
               </div>
 
               {m.privacyNotice && (
-                <span className="text-[10px] text-emerald-400/90 flex items-center gap-1">
+                <span className="text-xs text-emerald-400/90 flex items-center gap-1">
                   <Shield className="w-3 h-3" />
                   <span>{m.privacyNotice}</span>
                 </span>
@@ -190,7 +190,7 @@ export function AgentChat({
                   {m.executedActions.map((act, idx) => (
                     <span
                       key={idx}
-                      className="text-[11px] bg-emerald-950/60 border border-emerald-500/30 text-emerald-300 px-2.5 py-0.5 rounded-full flex items-center gap-1"
+                      className="text-xs bg-emerald-950/60 border border-emerald-500/30 text-emerald-300 px-2.5 py-0.5 rounded-full flex items-center gap-1"
                     >
                       <Check className="w-3 h-3" />
                       <span>{act}</span>
@@ -200,10 +200,10 @@ export function AgentChat({
               )}
 
               {m.engineNote && (
-                <p className="text-[11px] text-slate-400 mt-1">{m.engineNote}</p>
+                <p className="text-xs text-slate-400 mt-1">{m.engineNote}</p>
               )}
               {m.skillsUsed && m.skillsUsed.length > 0 && (
-                <p className="text-[11px] text-purple-300/70 mt-1">Competențe folosite: {m.skillsUsed.join(", ")}</p>
+                <p className="text-xs text-purple-300/70 mt-1">Competențe folosite: {m.skillsUsed.join(", ")}</p>
               )}
               {m.role === "model" &&
                 (() => {
@@ -234,7 +234,7 @@ export function AgentChat({
                         href={src.url}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="text-[11px] bg-indigo-950/60 border border-indigo-500/30 text-indigo-200 hover:text-white hover:border-indigo-400 px-2.5 py-1 rounded-full flex items-center gap-1 max-w-[230px]"
+                        className="text-xs bg-indigo-950/60 border border-indigo-500/30 text-indigo-200 hover:text-white hover:border-indigo-400 px-2.5 py-1 rounded-full flex items-center gap-1 max-w-[230px]"
                       >
                         <ExternalLink className="w-3 h-3 shrink-0" />
                         <span className="truncate">{src.title}</span>
@@ -246,7 +246,7 @@ export function AgentChat({
               {m.role === "model" && (
                 <button
                   onClick={() => onToggleSpeaking(m.text, m.audioBase64)}
-                  className="text-[11px] text-purple-400 hover:text-white flex items-center gap-1"
+                  className="text-xs text-purple-400 hover:text-white flex items-center gap-1"
                 >
                   {speaking ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
                   <span>{speaking ? "Oprește vocea" : "Ascultă"}</span>

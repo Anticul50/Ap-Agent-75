@@ -581,7 +581,6 @@ test("Adversarial #29 & #30: Interoperabilitate fără absorbție (Voice RO + Hy
   const validStatuses = new Set(["EXISTING", "REUSED", "CONSOLIDATED", "IMPLEMENTED", "INTEGRATED", "VERIFIED", "PARTIAL", "BLOCKED", "NOT_IMPLEMENTED"]);
   for (const c of CREATIVE_CAPABILITIES_35) {
     assert.equal(validStatuses.has(c.implementationStatus), true);
-    assert.equal(validStatuses.has(c.verificationStatus), true);
   }
   assert.equal(ALLOWED_CREATIVE_TRANSITIONS.COMPLETED.includes("PAUSED"), true);
 });

@@ -163,7 +163,7 @@ export function ResponseStyleSettings() {
               placeholder="Ex.: Răspunde scurt, cu un exemplu concret, și încheie cu următorul pas."
               className="rounded-lg bg-[#0b0918] border border-purple-900 p-3 text-sm text-white"
             />
-            <span className="text-[11px] text-slate-400">{draftText.length} / {MAX_STYLE_INSTRUCTIONS} caractere</span>
+            <span className="text-xs text-slate-400">{draftText.length} / {MAX_STYLE_INSTRUCTIONS} caractere</span>
           </label>
           <div className="flex gap-2">
             <button type="submit" className="min-h-[44px] px-4 rounded-lg bg-purple-600 text-white text-sm font-semibold">Salvează</button>

@@ -28,7 +28,7 @@ export function PWAInstallButton({ compact = false }: { compact?: boolean }) {
         onClick={handleClick}
         className={`flex items-center gap-1.5 rounded-full border transition-colors ${
           compact
-            ? "px-2.5 py-1 text-[11px] bg-indigo-950/50 border-indigo-500/40 text-indigo-200 hover:bg-indigo-900/50"
+            ? "px-2.5 py-1 text-xs bg-indigo-950/50 border-indigo-500/40 text-indigo-200 hover:bg-indigo-900/50"
             : "px-3 py-1.5 text-xs bg-indigo-950/60 border-indigo-500/40 text-indigo-200 hover:bg-indigo-900/60 font-semibold"
         }`}
         title="Instalează aplicația nativ pe telefon sau desktop"

@@ -55,7 +55,7 @@ export function TendersPanel({ defaultOpen = false }: { defaultOpen?: boolean })
   return (
     <section aria-label="Licitații" className="bg-[#120f24] border border-purple-900/40 p-4 rounded-2xl flex flex-col gap-3">
       {defaultOpen ? (
-        <div className="min-h-[36px] flex items-center justify-between text-left border-b border-purple-900/30 pb-2">
+        <div className="min-h-[44px] flex items-center justify-between text-left border-b border-purple-900/30 pb-2">
           <span className="text-base font-bold text-white">Licitații</span>
           <span className="text-sm text-purple-200">
             {fresh > 0 ? `${fresh} noi` : `${c.items.length} găsite`}

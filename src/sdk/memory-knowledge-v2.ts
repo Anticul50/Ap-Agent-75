@@ -3,7 +3,7 @@
  * Security Profile: Red Team Hardened (Mk01–Mk20) · Standard: APS (Access Power Standard)
  *
  * Implements the 50 Memory Subsystems (12 Levels) and 60 Knowledge Subsystems,
- * vector indexing, ScaNN retrieval, consolidation cycles, epistemic tagging,
+ * vector indexing, local cosine retrieval, consolidation cycles, epistemic tagging,
  * partition isolation, and zero-cost local execution (0 EUR).
  */
 
@@ -92,7 +92,7 @@ export const MEMORY_KNOWLEDGE_RED_TEAM_20 = [
   { id: "Mk03", name: "Project Context Isolation", status: "IMPLEMENTED", note: "Izolare strictă pe projectId împotriva scurgerilor cross-project." },
   { id: "Mk04", name: "Memory Compression & Decay", status: "IMPLEMENTED", note: "Gestionarea automată a relevanței și curățarea înregistrărilor obsolete." },
   { id: "Mk05", name: "PII & Secret Redaction", status: "IMPLEMENTED", note: "Filtrare automată a datelor personale și secretelor înainte de stocare." },
-  { id: "Mk06", name: "Vector Index ScaNN Guard", status: "IMPLEMENTED", note: "Indexare cosine similarity locală rapidă și sigură." },
+  { id: "Mk06", name: "Vector Index Guard", status: "IMPLEMENTED", note: "Indexare cosine similarity locală rapidă și sigură." },
   { id: "Mk07", name: "Knowledge Verification Gate", status: "IMPLEMENTED", note: "Niciun concept nou nu intră în baza de cunoștințe fără validare." },
   { id: "Mk08", name: "Zero-Cost Execution Guard", status: "IMPLEMENTED", note: "Garantat 0 EUR cost extern pentru căutare și indexare." },
 ];

@@ -212,7 +212,7 @@ export function GoogleWebAiWorkbench() {
           <Camera className="w-4 h-4 text-emerald-400" aria-hidden="true" />
           <span>#05 MediaPipe Full Vision (live)</span>
         </h4>
-        <p className="text-[11px] text-purple-200/75">
+        <p className="text-xs text-purple-200/75">
           Rulează oficial Google <code className="text-purple-200">@mediapipe/tasks-vision</code> (WASM + GPU) direct
           în browser: gesturi, obiecte, expresii faciale și postură.
         </p>
@@ -232,7 +232,7 @@ export function GoogleWebAiWorkbench() {
                 if (mpActive) void startMediaPipe(modeId);
                 else setMpMode(modeId);
               }}
-              className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors ${
+              className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors ${
                 mpMode === modeId
                   ? "bg-emerald-700 border-emerald-400 text-white"
                   : "bg-[#120f24] border-purple-900/50 text-purple-200 hover:bg-purple-950/60"
@@ -248,7 +248,7 @@ export function GoogleWebAiWorkbench() {
               type="button"
               disabled={mpLoading}
               onClick={() => void startMediaPipe(mpMode)}
-              className="min-h-[38px] px-3 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold flex items-center gap-1.5 disabled:opacity-50"
+              className="min-h-[44px] px-3 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold flex items-center gap-1.5 disabled:opacity-50"
             >
               {mpLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Camera className="w-3.5 h-3.5" />}
               <span>{mpLoading ? "Încarc modelul MediaPipe…" : "Pornește camera MediaPipe"}</span>
@@ -257,7 +257,7 @@ export function GoogleWebAiWorkbench() {
             <button
               type="button"
               onClick={stopMediaPipe}
-              className="min-h-[38px] px-3 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold flex items-center gap-1.5"
+              className="min-h-[44px] px-3 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold flex items-center gap-1.5"
             >
               <CameraOff className="w-3.5 h-3.5" />
               <span>Oprește camera</span>
@@ -319,7 +319,7 @@ export function GoogleWebAiWorkbench() {
                 ) : (
                   <div className="space-y-0.5 text-emerald-300 font-semibold">
                     <div>{mpPose.postureHint}</div>
-                    <div className="text-[11px] text-purple-300 font-normal">
+                    <div className="text-xs text-purple-300 font-normal">
                       Puncte corporale vizibile: {mpPose.visibleKeypoints} / 33
                     </div>
                   </div>
@@ -336,7 +336,7 @@ export function GoogleWebAiWorkbench() {
           <AudioLines className="w-4 h-4 text-emerald-400" aria-hidden="true" />
           <span>#13 YAMNet — Clasificare sunete ambientale (live)</span>
         </h4>
-        <p className="text-[11px] text-purple-200/75">
+        <p className="text-xs text-purple-200/75">
           Rulează oficial Google <code className="text-purple-200">yamnet.tflite</code> prin{" "}
           <code className="text-purple-200">@mediapipe/tasks-audio</code> (521 clase de sunete: voce, muzică, aplauze,
           tastare, alarme…).
@@ -347,7 +347,7 @@ export function GoogleWebAiWorkbench() {
               type="button"
               disabled={yamLoading}
               onClick={startYamnet}
-              className="min-h-[38px] px-3 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold flex items-center gap-1.5 disabled:opacity-50"
+              className="min-h-[44px] px-3 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold flex items-center gap-1.5 disabled:opacity-50"
             >
               {yamLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Mic className="w-3.5 h-3.5" />}
               <span>{yamLoading ? "Încarc YAMNet…" : "Pornește recunoaștere sunete"}</span>
@@ -356,7 +356,7 @@ export function GoogleWebAiWorkbench() {
             <button
               type="button"
               onClick={stopYamnet}
-              className="min-h-[38px] px-3 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold flex items-center gap-1.5"
+              className="min-h-[44px] px-3 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold flex items-center gap-1.5"
             >
               <MicOff className="w-3.5 h-3.5" />
               <span>Oprește YAMNet</span>
@@ -394,7 +394,7 @@ export function GoogleWebAiWorkbench() {
           <Cpu className="w-4 h-4 text-emerald-400" aria-hidden="true" />
           <span>#28 TensorFlow.js — Motor neural live în browser</span>
         </h4>
-        <p className="text-[11px] text-purple-200/75">
+        <p className="text-xs text-purple-200/75">
           Rulează real <code className="text-purple-200">@tensorflow/tfjs</code> pe GPU/CPU: benchmark matriceal 256×256
           + antrenare regresie Adam (80 pași) pe seria ta.
         </p>
@@ -410,7 +410,7 @@ export function GoogleWebAiWorkbench() {
             type="button"
             disabled={tfBusy}
             onClick={handleRunTensorFlow}
-            className="min-h-[38px] px-3 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold flex items-center gap-1.5 disabled:opacity-50"
+            className="min-h-[44px] px-3 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold flex items-center gap-1.5 disabled:opacity-50"
           >
             {tfBusy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
             <span>Rulează TF.js</span>
@@ -426,7 +426,7 @@ export function GoogleWebAiWorkbench() {
               Predicție pas următor: <strong className="text-white">{tfResult.predictedNext}</strong> (pantă{" "}
               {tfResult.slope}, intercept {tfResult.intercept})
             </p>
-            <p className="text-[11px] text-purple-300/75">Tensori rămași în memorie: {tfResult.activeTensors}</p>
+            <p className="text-xs text-purple-300/75">Tensori rămași în memorie: {tfResult.activeTensors}</p>
           </div>
         )}
         {tfError && <p className="text-xs text-rose-300">{tfError}</p>}

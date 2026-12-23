@@ -637,13 +637,13 @@ export function APOpenEcosystemPanel() {
                               url: ds.url,
                             })
                           }
-                          className="min-h-[36px] px-2.5 rounded-lg border border-purple-800/60 text-[11px] text-purple-200 hover:bg-purple-950/60 inline-flex items-center gap-1 shrink-0"
+                          className="min-h-[44px] px-2.5 rounded-lg border border-purple-800/60 text-xs text-purple-200 hover:bg-purple-950/60 inline-flex items-center gap-1 shrink-0"
                         >
                           <BookmarkPlus className="w-3.5 h-3.5" aria-hidden="true" />
                           <span>Salvează</span>
                         </button>
                       </div>
-                      <p className="text-[11px] text-purple-300/80">
+                      <p className="text-xs text-purple-300/80">
                         {ds.organization} · {ds.resourcesCount} resurse {ds.formats.length > 0 ? `(${ds.formats.join(", ")})` : ""}
                       </p>
                     </div>
@@ -727,13 +727,13 @@ export function APOpenEcosystemPanel() {
                               url: t.url,
                             })
                           }
-                          className="min-h-[36px] px-2.5 rounded-lg border border-purple-800/60 text-[11px] text-purple-200 hover:bg-purple-950/60 inline-flex items-center gap-1 shrink-0"
+                          className="min-h-[44px] px-2.5 rounded-lg border border-purple-800/60 text-xs text-purple-200 hover:bg-purple-950/60 inline-flex items-center gap-1 shrink-0"
                         >
                           <BookmarkPlus className="w-3.5 h-3.5" aria-hidden="true" />
                           <span>Salvează</span>
                         </button>
                       </div>
-                      <p className="text-[11px] text-purple-300/80 tabular-nums">
+                      <p className="text-xs text-purple-300/80 tabular-nums">
                         {t.buyerName} · Publicat: {t.publicationDate || "n/a"} · Termen: {t.deadlineDate || "n/a"}
                       </p>
                     </div>
@@ -752,14 +752,14 @@ export function APOpenEcosystemPanel() {
               {directives.map((d) => (
                 <article key={d.celex} className="p-3.5 rounded-xl bg-[#120f24] border border-purple-900/50 flex flex-col gap-2">
                   <div className="text-xs font-bold text-white">{d.title}</div>
-                  <div className="text-[11px] text-emerald-300 font-medium">{d.status}</div>
+                  <div className="text-xs text-emerald-300 font-medium">{d.status}</div>
                   <p className="text-xs text-purple-200/80">{d.summaryRo}</p>
                   <div className="flex items-center gap-3 flex-wrap pt-1 text-xs">
                     <a
                       href={d.officialEurLexUrl}
                       target="_blank"
                       rel="noreferrer"
-                      className="text-purple-300 hover:text-white underline inline-flex items-center gap-1"
+                      className="text-purple-300 hover:text-white underline inline-flex items-center gap-1 min-h-[44px]"
                     >
                       <span>EUR-Lex ({d.celex})</span>
                       <ExternalLink className="w-3 h-3" aria-hidden="true" />
@@ -768,7 +768,7 @@ export function APOpenEcosystemPanel() {
                       href={d.romaniaTranspositionUrl}
                       target="_blank"
                       rel="noreferrer"
-                      className="text-purple-300 hover:text-white underline inline-flex items-center gap-1"
+                      className="text-purple-300 hover:text-white underline inline-flex items-center gap-1 min-h-[44px]"
                     >
                       <span>Legislație RO</span>
                       <ExternalLink className="w-3 h-3" aria-hidden="true" />
@@ -848,7 +848,7 @@ export function APOpenEcosystemPanel() {
                     <div className="text-2xl font-bold text-white">
                       {auditReport.score}/100 <span className="text-purple-300">({auditReport.grade})</span>
                     </div>
-                    <div className="text-[11px] text-purple-200/80">
+                    <div className="text-xs text-purple-200/80">
                       {auditReport.summary.passed} conforme · {auditReport.summary.failed} neconforme
                     </div>
                   </div>
@@ -938,22 +938,22 @@ export function APOpenEcosystemPanel() {
                     <div className="flex items-start justify-between gap-2">
                       <div className="text-xs font-bold text-white">{chk.title}</div>
                       {chk.passed ? (
-                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-300 shrink-0">
+                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-300 shrink-0">
                           <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
                           Conform
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-300 shrink-0">
+                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-rose-300 shrink-0">
                           <XCircle className="w-3.5 h-3.5" aria-hidden="true" />
                           {chk.severity === "critical" ? "Critic" : chk.severity === "serious" ? "Serios" : "Moderat"}
                         </span>
                       )}
                     </div>
-                    <div className="text-[11px] text-purple-300/80">
+                    <div className="text-xs text-purple-300/80">
                       {chk.criterion} · {chk.standard}
                     </div>
                     <p className="text-xs text-purple-100/90">{chk.detail}</p>
-                    {!chk.passed && <p className="text-[11px] text-amber-200/90">Recomandare: {chk.recommendation}</p>}
+                    {!chk.passed && <p className="text-xs text-amber-200/90">Recomandare: {chk.recommendation}</p>}
                   </div>
                 ))}
               </div>
@@ -979,7 +979,7 @@ export function APOpenEcosystemPanel() {
                     type="button"
                     disabled={!c.configured}
                     onClick={() => void handleTestConnector(c.id)}
-                    className="min-h-[40px] px-3 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold disabled:opacity-40"
+                    className="min-h-[44px] px-3 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold disabled:opacity-40"
                   >
                     Testează live
                   </button>
@@ -988,13 +988,13 @@ export function APOpenEcosystemPanel() {
                       type="button"
                       disabled={!c.configured}
                       onClick={() => void handleProbeCalDav()}
-                      className="min-h-[40px] px-3 rounded-xl bg-[#120f24] border border-purple-800/60 text-xs text-purple-100 disabled:opacity-40"
+                      className="min-h-[44px] px-3 rounded-xl bg-[#120f24] border border-purple-800/60 text-xs text-purple-100 disabled:opacity-40"
                     >
                       Citește calendare CalDAV
                     </button>
                   )}
                 </div>
-                <p className="text-[11px] font-mono text-purple-300/75">
+                <p className="text-xs font-mono text-purple-300/75">
                   Env server opțional: {(c.requiredEnv || []).join(", ")}
                 </p>
               </div>
@@ -1087,7 +1087,7 @@ export function APOpenEcosystemPanel() {
                   value={rawIcsInput}
                   onChange={(e) => setRawIcsInput(e.target.value)}
                   placeholder="Lipește aici un fișier BEGIN:VCALENDAR..."
-                  className="p-3 rounded-xl bg-[#120f24] border border-purple-800/60 text-[11px] font-mono text-purple-100"
+                  className="p-3 rounded-xl bg-[#120f24] border border-purple-800/60 text-xs font-mono text-purple-100"
                 />
               </label>
               {parsedEvents.length > 0 && (
@@ -1189,16 +1189,16 @@ export function APOpenEcosystemPanel() {
                   <h4 className="text-sm font-bold text-white">{p.name}</h4>
                 </div>
                 <StateIndicator state={p.state} />
-                <div className="text-[11px] text-purple-300/80">
+                <div className="text-xs text-purple-300/80">
                   Model implicit: <span className="font-mono text-purple-100">{p.defaultModel}</span>
                 </div>
-                <p className="text-[11px] text-purple-200/75">{p.statusMessage}</p>
-                <div className="text-[10px] font-mono text-purple-300/70">Env: {p.requiredEnv.join(", ")}</div>
+                <p className="text-xs text-purple-200/75">{p.statusMessage}</p>
+                <div className="text-xs font-mono text-purple-300/70">Env: {p.requiredEnv.join(", ")}</div>
                 <button
                   type="button"
                   disabled={!p.configured}
                   onClick={() => void handleTestConnector(p.id)}
-                  className="mt-auto min-h-[40px] px-3 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold disabled:opacity-40"
+                  className="mt-auto min-h-[44px] px-3 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold disabled:opacity-40"
                 >
                   Testează conexiunea live
                 </button>
@@ -1219,7 +1219,7 @@ export function APOpenEcosystemPanel() {
                     id="llm-pref-select"
                     value={llmPrefs.preferredProvider}
                     onChange={(e) => void handleSaveLlmPrefs({ preferredProvider: e.target.value as any })}
-                    className="min-h-[40px] px-3 rounded-xl bg-[#120f24] border border-purple-800/60 text-xs text-white"
+                    className="min-h-[44px] px-3 rounded-xl bg-[#120f24] border border-purple-800/60 text-xs text-white"
                   >
                     <option value="auto_local_first">Auto (Local 0 € prioritar)</option>
                     <option value="ollama">Ollama (Local)</option>
@@ -1292,14 +1292,14 @@ export function APOpenEcosystemPanel() {
               <article key={p.id} className="p-4 rounded-xl bg-[#16122d] border border-purple-900/50 flex flex-col gap-2">
                 <h4 className="text-sm font-bold text-white">{p.name}</h4>
                 <StateIndicator state={p.state} />
-                <p className="text-[11px] text-purple-200/80">{p.statusMessage}</p>
-                <div className="text-[10px] font-mono text-purple-300/75">Env: {p.requiredEnv.join(", ")}</div>
+                <p className="text-xs text-purple-200/80">{p.statusMessage}</p>
+                <div className="text-xs font-mono text-purple-300/75">Env: {p.requiredEnv.join(", ")}</div>
                 <div className="flex gap-2 mt-auto pt-1 flex-wrap">
                   <button
                     type="button"
                     disabled={!p.configured}
                     onClick={() => void handleTestConnector(p.id)}
-                    className="min-h-[40px] px-3 rounded-xl bg-[#120f24] border border-purple-800/60 text-xs text-purple-100 disabled:opacity-40"
+                    className="min-h-[44px] px-3 rounded-xl bg-[#120f24] border border-purple-800/60 text-xs text-purple-100 disabled:opacity-40"
                   >
                     Testează live
                   </button>
@@ -1307,7 +1307,7 @@ export function APOpenEcosystemPanel() {
                     type="button"
                     disabled={!p.configured || bizBusy === p.id}
                     onClick={() => void handleQueryBusiness(p.id)}
-                    className="min-h-[40px] px-3 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold disabled:opacity-40"
+                    className="min-h-[44px] px-3 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold disabled:opacity-40"
                   >
                     {bizBusy === p.id ? "Se încarcă..." : "Încarcă date live"}
                   </button>
@@ -1319,7 +1319,7 @@ export function APOpenEcosystemPanel() {
           {bizOutput && (
             <div className="p-4 rounded-xl bg-[#16122d] border border-purple-900/50">
               <h5 className="text-xs font-bold text-white mb-2">Răspuns live ({bizOutput.provider})</h5>
-              <pre className="text-[11px] font-mono text-purple-100 overflow-x-auto bg-[#120f24] p-3 rounded-lg">
+              <pre className="text-xs font-mono text-purple-100 overflow-x-auto bg-[#120f24] p-3 rounded-lg">
                 {JSON.stringify(bizOutput, null, 2)}
               </pre>
             </div>
@@ -1338,13 +1338,13 @@ export function APOpenEcosystemPanel() {
                   <StateIndicator state={c.state} />
                 </div>
                 <p className="text-xs text-purple-200/80">{c.statusMessage}</p>
-                <div className="text-[10px] font-mono text-purple-300/75">Env: {(c.requiredEnv || []).join(", ")}</div>
+                <div className="text-xs font-mono text-purple-300/75">Env: {(c.requiredEnv || []).join(", ")}</div>
                 <div className="flex gap-2 pt-1 flex-wrap">
                   <button
                     type="button"
                     disabled={!c.configured}
                     onClick={() => void handleTestConnector(c.id)}
-                    className="min-h-[40px] px-3 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold disabled:opacity-40"
+                    className="min-h-[44px] px-3 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold disabled:opacity-40"
                   >
                     Testează live
                   </button>
@@ -1353,7 +1353,7 @@ export function APOpenEcosystemPanel() {
                       type="button"
                       disabled={!c.configured || shBusy === "entities"}
                       onClick={() => void handleLoadHaEntities()}
-                      className="min-h-[40px] px-3 rounded-xl bg-[#120f24] border border-purple-800/60 text-xs text-purple-100 disabled:opacity-40"
+                      className="min-h-[44px] px-3 rounded-xl bg-[#120f24] border border-purple-800/60 text-xs text-purple-100 disabled:opacity-40"
                     >
                       Citește entități
                     </button>
@@ -1386,8 +1386,8 @@ export function APOpenEcosystemPanel() {
               {scenes.map((sc) => (
                 <div key={sc.id} className="p-3.5 rounded-xl bg-[#120f24] border border-purple-900/50 flex flex-col gap-2">
                   <div className="text-xs font-bold text-white">{sc.name}</div>
-                  <div className="text-[11px] text-purple-300/90">„{sc.voicePhrase}”</div>
-                  <div className="text-[10px] font-mono text-purple-300/70">
+                  <div className="text-xs text-purple-300/90">„{sc.voicePhrase}”</div>
+                  <div className="text-xs font-mono text-purple-300/70">
                     {sc.target === "home_assistant" ? `HA: ${sc.entityId || `${sc.domain}.${sc.service}`}` : "MQTT Webhook"}
                   </div>
                   <div className="flex items-center gap-2 mt-auto pt-1">
@@ -1395,7 +1395,7 @@ export function APOpenEcosystemPanel() {
                       type="button"
                       disabled={shBusy === `run:${sc.id}`}
                       onClick={() => void handleRunScene(sc.id)}
-                      className="min-h-[38px] px-3 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold inline-flex items-center gap-1"
+                      className="min-h-[44px] px-3 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold inline-flex items-center gap-1"
                     >
                       <Play className="w-3.5 h-3.5" aria-hidden="true" />
                       <span>Rulează</span>
@@ -1404,7 +1404,7 @@ export function APOpenEcosystemPanel() {
                       type="button"
                       aria-label={`Șterge scena ${sc.name}`}
                       onClick={() => void handleDeleteScene(sc.id)}
-                      className="min-h-[38px] px-2.5 rounded-lg border border-purple-800/60 text-purple-300 hover:text-rose-300 ml-auto"
+                      className="min-h-[44px] px-2.5 rounded-lg border border-purple-800/60 text-purple-300 hover:text-rose-300 ml-auto"
                     >
                       <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                     </button>

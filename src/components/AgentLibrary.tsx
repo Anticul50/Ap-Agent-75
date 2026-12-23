@@ -424,10 +424,10 @@ export function AgentLibrary({
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-bold text-sm text-white">{law.short}</span>
-                    <span className="text-[11px] text-purple-300/75">{law.status}</span>
+                    <span className="text-xs text-purple-300/75">{law.status}</span>
                   </div>
                   <p className="text-xs text-purple-200/80 line-clamp-2">{law.about}</p>
-                  <p className="text-[11px] text-purple-300/85 truncate">
+                  <p className="text-xs text-purple-300/85 truncate">
                     {law.topics.join(" · ")}
                   </p>
                 </button>

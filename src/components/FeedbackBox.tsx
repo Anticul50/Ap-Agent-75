@@ -17,7 +17,7 @@ export function FeedbackBox({ request, response, engineNote }: { request: string
   const [done, setDone] = useState("");
   const project = getActiveProject();
 
-  if (done) return <p className="text-[11px] text-emerald-300/90 mt-1" role="status">{done}</p>;
+  if (done) return <p className="text-xs text-emerald-300/90 mt-1" role="status">{done}</p>;
 
   const save = () => {
     const effectiveScope: FeedbackScope = scope === "proiect" && !project ? "doar-aici" : scope;

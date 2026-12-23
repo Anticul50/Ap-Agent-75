@@ -473,7 +473,7 @@ export function ComposerBox({
                       <FileText className={`w-3.5 h-3.5 shrink-0 ${tagColor}`} />
                     )}
                     <span className="truncate max-w-[170px] font-medium">{att.name}</span>
-                    <span className={`text-[10px] font-semibold uppercase shrink-0 ${tagColor}`}>
+                    <span className={`text-xs font-semibold uppercase shrink-0 ${tagColor}`}>
                       {att.detectedFormat}
                     </span>
                     {onRemoveAttachment && (
@@ -499,7 +499,7 @@ export function ComposerBox({
                   onChange("Rezumă punctele cheie și concluziile esențiale din document.");
                   window.setTimeout(() => textareaRef.current?.focus(), 40);
                 }}
-                className="text-[11px] px-2 py-0.5 rounded-lg bg-purple-500/15 border border-purple-500/30 text-purple-200 hover:bg-purple-500/25 transition-colors"
+                className="text-xs px-2 py-0.5 rounded-lg bg-purple-500/15 border border-purple-500/30 text-purple-200 hover:bg-purple-500/25 transition-colors"
               >
                 📝 Rezumă punctele cheie
               </button>
@@ -509,7 +509,7 @@ export function ComposerBox({
                   onChange("Extrage datele structurate (tabele, sume, cifre, date calendaristice, CUI, IBAN).");
                   window.setTimeout(() => textareaRef.current?.focus(), 40);
                 }}
-                className="text-[11px] px-2 py-0.5 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-200 hover:bg-emerald-500/25 transition-colors"
+                className="text-xs px-2 py-0.5 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-200 hover:bg-emerald-500/25 transition-colors"
               >
                 📊 Extrage date structurate
               </button>
@@ -519,7 +519,7 @@ export function ComposerBox({
                   onChange("Ce riscuri, obligații, clauze sau termene critice apar în acest fișier?");
                   window.setTimeout(() => textareaRef.current?.focus(), 40);
                 }}
-                className="text-[11px] px-2 py-0.5 rounded-lg bg-blue-500/15 border border-blue-500/30 text-blue-200 hover:bg-blue-500/25 transition-colors"
+                className="text-xs px-2 py-0.5 rounded-lg bg-blue-500/15 border border-blue-500/30 text-blue-200 hover:bg-blue-500/25 transition-colors"
               >
                 🔍 Întreabă grounded
               </button>

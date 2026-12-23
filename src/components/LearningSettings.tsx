@@ -115,7 +115,7 @@ export function LearningSettings() {
           {prefs.map((p) => (
             <li key={p.id} className="flex items-start justify-between gap-2 bg-[#1a1533] border border-purple-900/50 rounded-xl p-3">
               <span className="text-sm">
-                <span className="text-[10px] uppercase text-purple-400 block">{p.scope === "general" ? "General" : `Proiect: ${p.project}`}</span>
+                <span className="text-xs uppercase text-purple-400 block">{p.scope === "general" ? "General" : `Proiect: ${p.project}`}</span>
                 {p.text}
               </span>
               <button type="button" aria-label={`Șterge regula: ${p.text}`} onClick={() => { removePreference(p.id); refresh(); }} className="min-h-[44px] min-w-[44px] flex items-center justify-center text-purple-300 hover:text-red-300">
@@ -147,7 +147,7 @@ export function LearningSettings() {
             {examples.map((e) => (
               <li key={e.id} className="flex items-start justify-between gap-2 bg-[#1a1533] border border-purple-900/50 rounded-xl p-3 text-xs">
                 <span>
-                  <span className="text-[10px] uppercase text-purple-400 block">
+                  <span className="text-xs uppercase text-purple-400 block">
                     {e.verdict === "bun" ? "Bun" : "Slab"} · {e.destination} · {new Date(e.createdAt).toLocaleDateString("ro-RO")}
                   </span>
                   {e.request.slice(0, 140) || "(fără cerere)"}

@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   AlertCircle,
   Briefcase,
@@ -32,6 +32,8 @@ import { WhatsappSettings } from "./WhatsappSettings";
 import { ServerSettings } from "./ServerSettings";
 
 interface IntegrationsHubProps {
+  /** Secțiunea cu care se deschide; gol = lista de categorii. */
+  initialSection?: string;
   firebasePanel: React.ReactNode;
   googleToken: string;
   onGoogleTokenChange: (token: string) => void;
@@ -45,7 +47,24 @@ interface IntegrationsHubProps {
   onOpenSettingsSection: (section: string) => void;
 }
 
-type FilterKey = "all" | "command_hub" | "backup" | "google_expansion" | "open_ecosystem" | "efactura" | "automation_flows" | "knowledge_workspace" | "connectors" | "nango" | "public_instant" | "google" | "google40" | "external" | "ai";
+/** O categorie pe rând: toate deodată însemnau 37 de ecrane de derulat pe telefon. */
+const SECTIONS = [
+  ["command_hub", "Centru de comandă", "Comenzi, scurtături și rapoarte"],
+  ["google", "Google Workspace", "Gmail, Calendar, Drive și hărți"],
+  ["google_expansion", "Cercetare și YouTube", "Căutare pe internet, videoclipuri, audit de site"],
+  ["google40", "14 tehnologii Google", "Instrumente oficiale, pe dispozitiv și pe server"],
+  ["efactura", "e-Factura și contracte", "Citește facturi XML, ZIP și PDF"],
+  ["automation_flows", "Automatizări", "Fluxuri care leagă instrumentele între ele"],
+  ["knowledge_workspace", "Notițe și sarcini", "Knowledge Workspace: documente, proiecte, hartă"],
+  ["public_instant", "Date publice, fără cheie", "Instanțe, TVA european, vreme, rute, știri"],
+  ["open_ecosystem", "Legi, licitații, calendar deschis", "EUR-Lex, TED, data.gov.ro, WCAG, plăți, casă"],
+  ["external", "Firme, cloud și mesagerie", "ANAF, BNR, facturare, Slack, Telegram și altele"],
+  ["connectors", "Toate conexiunile", "Ce e conectat și ce cere o cheie"],
+  ["nango", "Conectări OAuth (Nango)", "Pentru servicii care cer autorizare"],
+  ["ai", "AI pe dispozitiv și instalare", "Model local, legătura cu PC-ul, aplicația instalată"],
+  ["backup", "Backup criptat", "Export și restaurare"],
+] as const;
+type FilterKey = "" | (typeof SECTIONS)[number][0];
 
 export function IntegrationsHub({
   firebasePanel,
@@ -59,79 +78,71 @@ export function IntegrationsHub({
   gmailMessages,
   onNavigateView,
   onOpenSettingsSection,
+  initialSection = "",
 }: IntegrationsHubProps) {
-  const [filter, setFilter] = useState<FilterKey>("all");
+  const [filter, setFilter] = useState<FilterKey>(initialSection as FilterKey);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const firstRender = useRef(true);
+  // După schimbarea secțiunii, pagina și cititorul de ecran pornesc de la titlul ei.
+  useEffect(() => {
+    if (firstRender.current) {
+      firstRender.current = false;
+      return;
+    }
+    window.scrollTo({ top: 0 });
+    headingRef.current?.focus({ preventScroll: true });
+  }, [filter]);
+  const current = SECTIONS.find(([id]) => id === filter);
 
-  const showCommandHub = filter === "all" || filter === "command_hub";
-  const showBackup = filter === "all" || filter === "command_hub" || filter === "backup";
-  const showGoogleExpansion = filter === "all" || filter === "google_expansion" || filter === "google";
-  const showOpenEcosystem = filter === "all" || filter === "open_ecosystem" || filter === "external";
-  const showEfactura = filter === "all" || filter === "efactura";
-  const showAutomationFlows = filter === "all" || filter === "automation_flows";
-  const showKnowledgeWorkspace = filter === "all" || filter === "knowledge_workspace";
-  const showConnectors = filter === "all" || filter === "connectors" || filter === "external";
-  const showNango = filter === "all" || filter === "connectors" || filter === "nango";
-  const showPublicInstant = filter === "all" || filter === "public_instant" || filter === "external";
-  const showGoogle = filter === "all" || filter === "google";
-  const showGoogle40 = filter === "all" || filter === "google" || filter === "google40";
-  const showExternal = filter === "all" || filter === "external";
-  const showAi = filter === "all" || filter === "ai";
+  const showCommandHub = filter === "command_hub";
+  const showBackup = filter === "backup";
+  const showGoogleExpansion = filter === "google_expansion";
+  const showOpenEcosystem = filter === "open_ecosystem";
+  const showEfactura = filter === "efactura";
+  const showAutomationFlows = filter === "automation_flows";
+  const showKnowledgeWorkspace = filter === "knowledge_workspace";
+  const showConnectors = filter === "connectors";
+  const showNango = filter === "nango";
+  const showPublicInstant = filter === "public_instant";
+  const showGoogle = filter === "google";
+  const showGoogle40 = filter === "google40";
+  const showExternal = filter === "external";
+  const showAi = filter === "ai";
 
   return (
     <div className="flex-1 w-full flex flex-col gap-6 py-4 max-w-4xl mx-auto">
       <div className="flex items-start justify-between gap-4 border-b border-purple-900/30 pb-3">
         <div>
-          <h2 className="text-xl font-bold text-white">Integrări</h2>
-          <p className="text-xs text-purple-300/70">
-            Google Workspace, cele 14 tehnologii Google integrate real (browser + server), cloud sync, mesagerie, date publice și motoare AI.
-          </p>
+          <h2 ref={headingRef} tabIndex={-1} className="text-xl font-bold text-white focus:outline-none">
+            {current ? current[1] : "Integrări"}
+          </h2>
+          <p className="text-xs text-purple-300/85">{current ? current[2] : "Alege o categorie"}</p>
         </div>
         <button
           type="button"
-          onClick={() => onNavigateView("home")}
-          className="min-h-[44px] px-3 text-xs text-purple-400 hover:text-white shrink-0"
+          onClick={() => (current ? setFilter("") : onNavigateView("home"))}
+          className="min-h-[44px] px-3 text-sm text-purple-300 hover:text-white shrink-0"
         >
-          Înapoi
+          {current ? "Toate categoriile" : "Înapoi"}
         </button>
       </div>
 
-      {/* Filtre rapide */}
-      <div role="tablist" aria-label="Categorii integrări" className="flex gap-2 flex-wrap">
-        {(
-          [
-            ["all", "Toate"],
-            ["command_hub", "Centru Comandă"],
-            ["backup", "Backup Criptat"],
-            ["google_expansion", "Google Expansion (2–6)"],
-            ["open_ecosystem", "Ecosistem Non-Google (6)"],
-            ["efactura", "AP e-Factura & Contracte"],
-            ["automation_flows", "AP Automation Flows"],
-            ["knowledge_workspace", "Knowledge Workspace"],
-            ["connectors", "Connection Manager"],
-            ["nango", "AP Nango Adapter"],
-            ["public_instant", "API-uri Publice Instant"],
-            ["google40", "14 Tehnologii Google"],
-            ["google", "Google Workspace"],
-            ["external", "Business RO, Cloud & Extern"],
-            ["ai", "AI Local, Bridge PC & PWA"],
-          ] as const
-        ).map(([id, label]) => (
-          <button
-            key={id}
-            type="button"
-            role="tab"
-            aria-selected={filter === id}
-            onClick={() => setFilter(id)}
-            className={`min-h-[44px] px-4 rounded-xl text-xs font-semibold border transition-colors ${
-              filter === id
-                ? "bg-purple-600 border-purple-400 text-white"
-                : "bg-[#120f24] border-purple-900/50 text-purple-200 hover:bg-purple-950/40"
-            }`}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      {!current && (
+        <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          {SECTIONS.map(([id, label, about]) => (
+            <li key={id}>
+              <button
+                type="button"
+                onClick={() => setFilter(id)}
+                className="w-full h-full min-h-[60px] px-4 py-3 rounded-2xl text-left border border-purple-900/50 bg-[#120f24] hover:bg-purple-950/40"
+              >
+                <span className="block text-sm font-semibold text-white">{label}</span>
+                <span className="block text-xs text-purple-200/85 mt-0.5">{about}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
 
       {/* Centru de Comandă Unificat — Comenzi Vocale/Text, Scurtături 1-Click, Rapoarte Accesibile & Arhivă Cloud */}
       {showCommandHub && <APExecutiveCommandHub onSelectSection={(sec) => setFilter(sec)} />}
@@ -193,7 +204,7 @@ export function IntegrationsHub({
                 </p>
               </div>
             </div>
-            <span className="text-[10px] font-semibold px-2.5 py-1 rounded-full border bg-purple-950/60 text-purple-300/80 border-purple-800/40 shrink-0">
+            <span className="text-xs font-semibold px-2.5 py-1 rounded-full border bg-purple-950/60 text-purple-300/80 border-purple-800/40 shrink-0">
               Neactivat
             </span>
           </section>
@@ -271,13 +282,13 @@ export function IntegrationsHub({
                     >
                       <div>
                         <p className="font-semibold text-white text-xs">{ev.title || ev.summary || "Fără titlu"}</p>
-                        <p className="text-[11px] text-purple-300/70">
+                        <p className="text-xs text-purple-300/70">
                           {ev.startIso || ev.start?.dateTime
                             ? new Date(ev.startIso || ev.start.dateTime).toLocaleString()
                             : "Toată ziua"}
                         </p>
                       </div>
-                      <span className="text-[10px] bg-purple-950 text-purple-300 border border-purple-800/40 px-2 py-0.5 rounded-md">
+                      <span className="text-xs bg-purple-950 text-purple-300 border border-purple-800/40 px-2 py-0.5 rounded-md">
                         Calendar
                       </span>
                     </div>
@@ -298,9 +309,9 @@ export function IntegrationsHub({
                     >
                       <div>
                         <p className="font-semibold text-white text-xs">ID Mesaj: {msg.id}</p>
-                        <p className="text-[11px] text-purple-300/70">Thread: {msg.threadId}</p>
+                        <p className="text-xs text-purple-300/70">Thread: {msg.threadId}</p>
                       </div>
-                      <span className="text-[10px] bg-blue-950 text-blue-300 border border-blue-800/40 px-2 py-0.5 rounded-md">
+                      <span className="text-xs bg-blue-950 text-blue-300 border border-blue-800/40 px-2 py-0.5 rounded-md">
                         Gmail
                       </span>
                     </div>
@@ -333,7 +344,7 @@ export function IntegrationsHub({
                   <Briefcase className="w-5 h-5 text-purple-400" aria-hidden="true" />
                   <h3 className="font-bold text-white text-sm">SEAP / SICAP &amp; TED</h3>
                 </div>
-                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full border bg-emerald-950/60 text-emerald-300 border-emerald-500/30">
+                <span className="text-xs font-semibold px-2 py-0.5 rounded-full border bg-emerald-950/60 text-emerald-300 border-emerald-500/30">
                   Integrat
                 </span>
               </div>
@@ -343,7 +354,7 @@ export function IntegrationsHub({
               <button
                 type="button"
                 onClick={() => onNavigateView("tenders")}
-                className="min-h-[40px] self-start px-3.5 rounded-xl border border-purple-700/60 text-xs text-purple-100 hover:bg-purple-950/60"
+                className="min-h-[44px] self-start px-3.5 rounded-xl border border-purple-700/60 text-xs text-purple-100 hover:bg-purple-950/60"
               >
                 Deschide Licitații
               </button>
@@ -355,7 +366,7 @@ export function IntegrationsHub({
                   <Search className="w-5 h-5 text-purple-400" aria-hidden="true" />
                   <h3 className="font-bold text-white text-sm">Hunter (Căutare firme)</h3>
                 </div>
-                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full border bg-emerald-950/60 text-emerald-300 border-emerald-500/30">
+                <span className="text-xs font-semibold px-2 py-0.5 rounded-full border bg-emerald-950/60 text-emerald-300 border-emerald-500/30">
                   Integrat
                 </span>
               </div>
@@ -365,7 +376,7 @@ export function IntegrationsHub({
               <button
                 type="button"
                 onClick={() => onNavigateView("hunter")}
-                className="min-h-[40px] self-start px-3.5 rounded-xl border border-purple-700/60 text-xs text-purple-100 hover:bg-purple-950/60"
+                className="min-h-[44px] self-start px-3.5 rounded-xl border border-purple-700/60 text-xs text-purple-100 hover:bg-purple-950/60"
               >
                 Deschide Hunter
               </button>
@@ -405,7 +416,7 @@ export function IntegrationsHub({
                   <Sparkles className="w-5 h-5 text-purple-400" aria-hidden="true" />
                   <h3 className="font-bold text-white text-sm">Gemini Live &amp; Gemini API</h3>
                 </div>
-                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full border bg-emerald-950/60 text-emerald-300 border-emerald-500/30 flex items-center gap-1">
+                <span className="text-xs font-semibold px-2 py-0.5 rounded-full border bg-emerald-950/60 text-emerald-300 border-emerald-500/30 flex items-center gap-1">
                   <CheckCircle2 className="w-3 h-3" aria-hidden="true" />
                   P0 Activ
                 </span>
@@ -421,7 +432,7 @@ export function IntegrationsHub({
                   <Cpu className="w-5 h-5 text-purple-400" aria-hidden="true" />
                   <h3 className="font-bold text-white text-sm">Groq Whisper &amp; Fallback</h3>
                 </div>
-                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full border bg-indigo-950/60 text-indigo-300 border-indigo-500/30">
+                <span className="text-xs font-semibold px-2 py-0.5 rounded-full border bg-indigo-950/60 text-indigo-300 border-indigo-500/30">
                   Server opțional
                 </span>
               </div>
@@ -436,7 +447,7 @@ export function IntegrationsHub({
                   <Shield className="w-5 h-5 text-purple-400" aria-hidden="true" />
                   <h3 className="font-bold text-white text-sm">Cheie de acces &amp; Permisiuni</h3>
                 </div>
-                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full border bg-emerald-950/60 text-emerald-300 border-emerald-500/30">
+                <span className="text-xs font-semibold px-2 py-0.5 rounded-full border bg-emerald-950/60 text-emerald-300 border-emerald-500/30">
                   Securizat
                 </span>
               </div>
@@ -446,7 +457,7 @@ export function IntegrationsHub({
               <button
                 type="button"
                 onClick={() => onOpenSettingsSection("privacy")}
-                className="min-h-[40px] self-start px-3.5 rounded-xl border border-purple-700/60 text-xs text-purple-100 hover:bg-purple-950/60"
+                className="min-h-[44px] self-start px-3.5 rounded-xl border border-purple-700/60 text-xs text-purple-100 hover:bg-purple-950/60"
               >
                 Deschide Confidențialitate
               </button>

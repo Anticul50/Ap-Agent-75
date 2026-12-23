@@ -295,10 +295,10 @@ export function APNangoAdapterPanel() {
               <Server className="w-4 h-4 text-indigo-400" aria-hidden="true" />
               <span>AP Nango Adapter</span>
             </h3>
-            <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-indigo-950 border border-indigo-700/50 text-indigo-200">
+            <span className="text-xs font-mono px-2 py-0.5 rounded bg-indigo-950 border border-indigo-700/50 text-indigo-200">
               Extractibil → AP Connector Universal
             </span>
-            <span className={`text-[10px] font-semibold px-2.5 py-0.5 rounded-full border ${badge.cls}`}>
+            <span className={`text-xs font-semibold px-2.5 py-0.5 rounded-full border ${badge.cls}`}>
               {badge.label}
             </span>
           </div>
@@ -314,7 +314,7 @@ export function APNangoAdapterPanel() {
             type="button"
             disabled={healthBusy}
             onClick={() => void handleHealthCheck()}
-            className="min-h-[38px] px-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
+            className="min-h-[44px] px-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
           >
             {healthBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Activity className="w-3.5 h-3.5" />}
             <span>Testează Nango live</span>
@@ -324,7 +324,7 @@ export function APNangoAdapterPanel() {
             disabled={loading}
             onClick={() => void loadStatus()}
             aria-label="Reîmprospătează statusul AP Nango Adapter"
-            className="min-h-[38px] px-3 rounded-xl border border-purple-800/60 text-xs text-purple-200 hover:bg-purple-950/60 inline-flex items-center gap-1.5"
+            className="min-h-[44px] px-3 rounded-xl border border-purple-800/60 text-xs text-purple-200 hover:bg-purple-950/60 inline-flex items-center gap-1.5"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
           </button>
@@ -346,7 +346,7 @@ export function APNangoAdapterPanel() {
                 )}
                 <span>Stare server Nango</span>
               </span>
-              <span className="text-[10px] font-mono text-indigo-200 bg-indigo-950/70 px-2 py-0.5 rounded border border-indigo-800/50">
+              <span className="text-xs font-mono text-indigo-200 bg-indigo-950/70 px-2 py-0.5 rounded border border-indigo-800/50">
                 {status.hostMode === "self-hosted-local"
                   ? "Self-Hosted Local"
                   : status.hostMode === "self-hosted-remote"
@@ -354,8 +354,8 @@ export function APNangoAdapterPanel() {
                     : "Nango Host"}
               </span>
             </div>
-            <p className="text-[11px] text-purple-200/85">{status.statusMessage}</p>
-            <div className="text-[10px] font-mono text-purple-300/75 break-all">
+            <p className="text-xs text-purple-200/85">{status.statusMessage}</p>
+            <div className="text-xs font-mono text-purple-300/75 break-all">
               Host activ: {status.host} · HMAC Webhook:{" "}
               {status.webhookSigningConfigured ? "Configurat" : "Opțional"}
             </div>
@@ -366,14 +366,14 @@ export function APNangoAdapterPanel() {
               <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
               <span>AP Cost Guard &amp; Audit Licență ({status.licenseAudit.licenseSpdx})</span>
             </div>
-            <p className="text-[11px] text-purple-200/85">
+            <p className="text-xs text-purple-200/85">
               Cost suplimentar AURA: <strong className="text-emerald-300">0 €</strong> · Plafon AP Cost Guard:{" "}
               <span className="font-mono text-white">
                 {status.costGuard.monthlySpentEur.toFixed(2)} / {status.costGuard.monthlyCeilingEur.toFixed(2)} €
               </span>
               . Self-hosted gratuit include OAuth 2.0, token refresh, Request Proxy și Webhooks HMAC.
             </p>
-            <p className="text-[10px] text-purple-300/75">{status.licenseAudit.commercialRestrictions}</p>
+            <p className="text-xs text-purple-300/75">{status.licenseAudit.commercialRestrictions}</p>
           </div>
         </div>
       )}
@@ -399,7 +399,7 @@ export function APNangoAdapterPanel() {
             <Link2 className="w-3.5 h-3.5 text-indigo-400" />
             <span>Conectare individuală OAuth 2.0 (Nango Connect UI)</span>
           </h4>
-          <p className="text-[11px] text-purple-200/75">
+          <p className="text-xs text-purple-200/75">
             Creează un token de sesiune temporar pe server și deschide fluxul OAuth doar pentru integrarea aleasă.
             Secretele nu părăsesc niciodată serverul.
           </p>
@@ -432,7 +432,7 @@ export function APNangoAdapterPanel() {
               type="button"
               disabled={connectBusy || !status?.configured}
               onClick={() => void handleOpenOAuthConnect()}
-              className="min-h-[38px] px-3.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-40"
+              className="min-h-[44px] px-3.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-40"
             >
               {connectBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <PlugZap className="w-3.5 h-3.5" />}
               <span>Conectează OAuth</span>
@@ -451,14 +451,14 @@ export function APNangoAdapterPanel() {
               type="button"
               disabled={mcpBusy}
               onClick={() => void handleTestMcp()}
-              className="px-2.5 py-1 rounded-lg border border-emerald-500/40 text-[11px] text-emerald-200 hover:bg-emerald-950/50 inline-flex items-center gap-1"
+              className="px-2.5 py-1 rounded-lg border border-emerald-500/40 text-xs text-emerald-200 hover:bg-emerald-950/50 inline-flex items-center gap-1"
             >
               {mcpBusy && <Loader2 className="w-3 h-3 animate-spin" />}
               <span>Testează MCP (tools/list)</span>
             </button>
           </div>
 
-          <div className="space-y-1.5 text-[10px] font-mono">
+          <div className="space-y-1.5 text-xs font-mono">
             <div className="flex items-center justify-between gap-2 p-2 rounded-lg bg-[#120f24] border border-purple-900/40">
               <span className="text-purple-200 truncate">Webhook: {webhookUrl}</span>
               <button
@@ -484,7 +484,7 @@ export function APNangoAdapterPanel() {
           </div>
 
           {mcpTools && (
-            <div className="p-2 rounded-lg bg-emerald-950/30 border border-emerald-500/30 text-[11px] text-emerald-200">
+            <div className="p-2 rounded-lg bg-emerald-950/30 border border-emerald-500/30 text-xs text-emerald-200">
               MCP live: <strong>{mcpTools.length} tool-uri active</strong> (
               {mcpTools.map((t) => t.name).join(", ")})
             </div>
@@ -511,14 +511,14 @@ export function APNangoAdapterPanel() {
                   <div className="flex items-start justify-between gap-2">
                     <div>
                       <div className="font-bold text-white">{conn.providerConfigKey}</div>
-                      <div className="text-[10px] font-mono text-purple-300/80">ID: {conn.connectionId}</div>
+                      <div className="text-xs font-mono text-purple-300/80">ID: {conn.connectionId}</div>
                     </div>
-                    <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${cBadge.cls}`}>
+                    <span className={`text-xs font-semibold px-2 py-0.5 rounded-full border ${cBadge.cls}`}>
                       {cBadge.label}
                     </span>
                   </div>
                   {conn.lastTestDetail && (
-                    <p className="text-[11px] text-purple-200/80">{conn.lastTestDetail}</p>
+                    <p className="text-xs text-purple-200/80">{conn.lastTestDetail}</p>
                   )}
 
                   {/* Granular permissions */}
@@ -539,7 +539,7 @@ export function APNangoAdapterPanel() {
                           key={field}
                           type="button"
                           onClick={() => void handleTogglePermission(conn.providerConfigKey, field, !active)}
-                          className={`px-2 py-1 rounded text-[10px] font-semibold border transition-colors ${
+                          className={`px-2 py-1 rounded text-xs font-semibold border transition-colors ${
                             active
                               ? "bg-emerald-950/60 border-emerald-500/40 text-emerald-200"
                               : "bg-[#120f24] border-purple-900/50 text-purple-300/70"
@@ -556,7 +556,7 @@ export function APNangoAdapterPanel() {
                       type="button"
                       disabled={testing || refreshing}
                       onClick={() => void handleTestConnection(conn)}
-                      className="min-h-[34px] px-3 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-[11px] font-semibold inline-flex items-center gap-1 disabled:opacity-40"
+                      className="min-h-[44px] px-3 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold inline-flex items-center gap-1 disabled:opacity-40"
                     >
                       {testing && <Loader2 className="w-3 h-3 animate-spin" />}
                       <span>Testează conexiunea</span>
@@ -565,7 +565,7 @@ export function APNangoAdapterPanel() {
                       type="button"
                       disabled={testing || refreshing || !conn.permissions.allowTokenRefresh}
                       onClick={() => void handleRefreshToken(conn)}
-                      className="min-h-[34px] px-3 rounded-lg border border-purple-700/60 text-[11px] text-purple-100 hover:bg-purple-950/60 inline-flex items-center gap-1 disabled:opacity-40"
+                      className="min-h-[44px] px-3 rounded-lg border border-purple-700/60 text-xs text-purple-100 hover:bg-purple-950/60 inline-flex items-center gap-1 disabled:opacity-40"
                     >
                       {refreshing && <Loader2 className="w-3 h-3 animate-spin" />}
                       <span>Reînnoiește token</span>
@@ -585,7 +585,7 @@ export function APNangoAdapterPanel() {
             <KeyRound className="w-3.5 h-3.5 text-indigo-400" />
             <span>Configurare opțională Nango (Local Self-Hosted sau Cloud)</span>
           </summary>
-          <div className="mt-2.5 space-y-2 text-[11px] text-purple-200/80">
+          <div className="mt-2.5 space-y-2 text-xs text-purple-200/80">
             <p>
               Toate secretele se setează <strong>exclusiv pe server</strong> (Settings → Secrets). Nango este 100%
               opțional.
@@ -596,7 +596,7 @@ export function APNangoAdapterPanel() {
                   key={envVar}
                   type="button"
                   onClick={() => void copyText(envVar, envVar)}
-                  className="px-2 py-1 rounded bg-[#120f24] border border-purple-800/50 font-mono text-[10px] text-emerald-200 inline-flex items-center gap-1"
+                  className="px-2 py-1 rounded bg-[#120f24] border border-purple-800/50 font-mono text-xs text-emerald-200 inline-flex items-center gap-1"
                 >
                   <span>{envVar}</span>
                   <Copy className="w-2.5 h-2.5" />
@@ -604,7 +604,7 @@ export function APNangoAdapterPanel() {
                 </button>
               ))}
             </div>
-            <p className="text-[10px] text-purple-300/75">
+            <p className="text-xs text-purple-300/75">
               Self-hosted local: pornește Nango cu Docker (<code className="text-purple-200">http://localhost:3003</code>
               ) și setează <code className="text-purple-200">NANGO_HOST</code> +{" "}
               <code className="text-purple-200">NANGO_SECRET_KEY</code>.
@@ -619,12 +619,12 @@ export function APNangoAdapterPanel() {
           </summary>
           <div className="mt-2.5 space-y-1.5 max-h-40 overflow-y-auto">
             {!status?.auditLog.length ? (
-              <p className="text-[11px] text-purple-300/75">Nu există încă operațiuni înregistrate.</p>
+              <p className="text-xs text-purple-300/75">Nu există încă operațiuni înregistrate.</p>
             ) : (
               status.auditLog.map((entry) => (
                 <div
                   key={entry.id}
-                  className="p-2 rounded-lg bg-[#120f24] border border-purple-900/40 text-[10px] flex flex-col gap-0.5"
+                  className="p-2 rounded-lg bg-[#120f24] border border-purple-900/40 text-xs flex flex-col gap-0.5"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-mono font-semibold text-purple-200">{entry.action}</span>

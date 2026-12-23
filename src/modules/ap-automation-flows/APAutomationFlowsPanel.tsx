@@ -327,7 +327,7 @@ export function APAutomationFlowsPanel() {
           type="button"
           onClick={loadStatus}
           disabled={loading}
-          className="min-h-[40px] px-3.5 rounded-lg border border-purple-800/60 hover:bg-purple-950/60 text-xs font-medium text-purple-100 flex items-center gap-1.5 whitespace-nowrap shrink-0"
+          className="min-h-[44px] px-3.5 rounded-lg border border-purple-800/60 hover:bg-purple-950/60 text-xs font-medium text-purple-100 flex items-center gap-1.5 whitespace-nowrap shrink-0"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
           <span>Actualizează</span>
@@ -353,7 +353,7 @@ export function APAutomationFlowsPanel() {
             role="tab"
             aria-selected={tab === id}
             onClick={() => setTab(id)}
-            className={`min-h-[40px] px-3.5 py-2 rounded-lg text-xs font-medium flex items-center gap-2 whitespace-nowrap shrink-0 transition-colors ${
+            className={`min-h-[44px] px-3.5 py-2 rounded-lg text-xs font-medium flex items-center gap-2 whitespace-nowrap shrink-0 transition-colors ${
               tab === id
                 ? "bg-purple-600 text-white"
                 : "text-purple-200/80 hover:text-white hover:bg-purple-950/40"
@@ -407,7 +407,7 @@ export function APAutomationFlowsPanel() {
                       <div className="min-w-0 flex-1">
                         <h4 className="text-sm font-semibold text-white">{flow.name}</h4>
                         <p className="text-xs text-purple-200/75 mt-0.5">{flow.description}</p>
-                        <p className="text-[11px] text-purple-300/80 mt-1.5 tabular-nums">
+                        <p className="text-xs text-purple-300/80 mt-1.5 tabular-nums">
                           <span>Declanșator: {TRIGGER_LABELS[flow.trigger.type]}</span>
                           {flow.trigger.voiceKeyword && (
                             <>
@@ -432,12 +432,12 @@ export function APAutomationFlowsPanel() {
                         </p>
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      <div className="flex flex-wrap items-center gap-2 max-w-full">
                         <button
                           type="button"
                           onClick={() => handleRunFlow(flow)}
                           disabled={runningFlowId === flow.id}
-                          className="min-h-[40px] px-3.5 rounded-lg bg-purple-600 hover:bg-purple-500 disabled:opacity-50 text-xs font-semibold text-white flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                          className="min-h-[44px] px-3.5 rounded-lg bg-purple-600 hover:bg-purple-500 disabled:opacity-50 text-xs font-semibold text-white flex items-center gap-1.5 whitespace-nowrap shrink-0"
                         >
                           <Play className="w-3.5 h-3.5" aria-hidden="true" />
                           <span>{runningFlowId === flow.id ? "Rulează..." : "Rulează acum"}</span>
@@ -445,14 +445,14 @@ export function APAutomationFlowsPanel() {
                         <button
                           type="button"
                           onClick={() => handleToggleFlow(flow)}
-                          className="min-h-[40px] px-3 rounded-lg border border-purple-800/60 hover:bg-purple-950/60 text-xs text-purple-100 whitespace-nowrap shrink-0"
+                          className="min-h-[44px] px-3 rounded-lg border border-purple-800/60 hover:bg-purple-950/60 text-xs text-purple-100 whitespace-nowrap shrink-0"
                         >
                           {flow.enabled ? "Dezactivează" : "Activează"}
                         </button>
                         <button
                           type="button"
                           onClick={() => copyText(flow.id, webhookUrl)}
-                          className="min-h-[40px] px-3 rounded-lg border border-purple-800/60 hover:bg-purple-950/60 text-xs text-purple-200 flex items-center gap-1 whitespace-nowrap shrink-0"
+                          className="min-h-[44px] px-3 rounded-lg border border-purple-800/60 hover:bg-purple-950/60 text-xs text-purple-200 flex items-center gap-1 whitespace-nowrap shrink-0"
                         >
                           {copiedId === flow.id ? (
                             <>
@@ -470,7 +470,7 @@ export function APAutomationFlowsPanel() {
                           type="button"
                           onClick={() => handleDeleteFlow(flow)}
                           aria-label={`Șterge fluxul ${flow.name}`}
-                          className="min-h-[40px] min-w-[40px] rounded-lg border border-rose-900/50 text-rose-300 hover:bg-rose-950/40 flex items-center justify-center shrink-0"
+                          className="min-h-[44px] min-w-[40px] rounded-lg border border-rose-900/50 text-rose-300 hover:bg-rose-950/40 flex items-center justify-center shrink-0"
                         >
                           <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                         </button>
@@ -478,7 +478,7 @@ export function APAutomationFlowsPanel() {
                     </div>
 
                     {/* Step Chain Overview */}
-                    <div className="text-[11px] text-purple-200/75 flex flex-wrap items-center gap-1.5">
+                    <div className="text-xs text-purple-200/75 flex flex-wrap items-center gap-1.5">
                       {flow.steps.map((s, i) => (
                         <React.Fragment key={s.id}>
                           {i > 0 && <span aria-hidden="true" className="text-purple-500">→</span>}
@@ -501,7 +501,7 @@ export function APAutomationFlowsPanel() {
                 <h4 className="text-xs font-bold text-white">
                   Ultima execuție reală: {latestRun.flowName}
                 </h4>
-                <span className="text-[11px] text-purple-300/75 tabular-nums">
+                <span className="text-xs text-purple-300/75 tabular-nums">
                   {RUN_STATUS_LABELS[latestRun.status]} · {latestRun.durationMs} ms
                 </span>
               </div>
@@ -511,7 +511,7 @@ export function APAutomationFlowsPanel() {
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-medium text-white">{st.stepName}</span>
                       <span
-                        className={`text-[11px] font-mono tabular-nums ${
+                        className={`text-xs font-mono tabular-nums ${
                           st.status === "success"
                             ? "text-emerald-400"
                             : st.status === "error"
@@ -541,7 +541,7 @@ export function APAutomationFlowsPanel() {
                       })),
                     })
                   }
-                  className="min-h-[40px] px-3 rounded-lg border border-purple-800/60 hover:bg-purple-950/60 text-xs text-purple-100 inline-flex items-center gap-1.5"
+                  className="min-h-[44px] px-3 rounded-lg border border-purple-800/60 hover:bg-purple-950/60 text-xs text-purple-100 inline-flex items-center gap-1.5"
                 >
                   <FileDown className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>Descarcă Raport Accesibil</span>
@@ -565,7 +565,7 @@ export function APAutomationFlowsPanel() {
                       setError(err?.message || "Conectează-te cu Google în Arhiva Cloud pentru salvare.");
                     }
                   }}
-                  className="min-h-[40px] px-3 rounded-lg border border-emerald-700/60 hover:bg-emerald-950/40 text-xs text-emerald-200 inline-flex items-center gap-1.5"
+                  className="min-h-[44px] px-3 rounded-lg border border-emerald-700/60 hover:bg-emerald-950/40 text-xs text-emerald-200 inline-flex items-center gap-1.5"
                 >
                   <Cloud className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>Salvează în Arhiva Cloud</span>
@@ -590,7 +590,7 @@ export function APAutomationFlowsPanel() {
                 value={builderName}
                 onChange={(e) => setBuilderName(e.target.value)}
                 placeholder="Ex: Alertă Curs EUR + Raport Workspace"
-                className="min-h-[42px] px-3 rounded-lg bg-[#0b0917] border border-purple-900/50 text-xs text-white"
+                className="min-h-[44px] px-3 rounded-lg bg-[#0b0917] border border-purple-900/50 text-xs text-white"
               />
             </div>
 
@@ -604,7 +604,7 @@ export function APAutomationFlowsPanel() {
                 value={builderDesc}
                 onChange={(e) => setBuilderDesc(e.target.value)}
                 placeholder="Ce automatizează acest flux..."
-                className="min-h-[42px] px-3 rounded-lg bg-[#0b0917] border border-purple-900/50 text-xs text-white"
+                className="min-h-[44px] px-3 rounded-lg bg-[#0b0917] border border-purple-900/50 text-xs text-white"
               />
             </div>
           </div>
@@ -618,7 +618,7 @@ export function APAutomationFlowsPanel() {
                 id="flow-trigger"
                 value={builderTriggerType}
                 onChange={(e) => setBuilderTriggerType(e.target.value as FlowTriggerType)}
-                className="min-h-[42px] px-3 rounded-lg bg-[#0b0917] border border-purple-900/50 text-xs text-white"
+                className="min-h-[44px] px-3 rounded-lg bg-[#0b0917] border border-purple-900/50 text-xs text-white"
               >
                 {Object.entries(TRIGGER_LABELS).map(([k, lbl]) => (
                   <option key={k} value={k}>
@@ -637,7 +637,7 @@ export function APAutomationFlowsPanel() {
                   id="flow-sched"
                   value={builderSchedule}
                   onChange={(e) => setBuilderSchedule(e.target.value as FlowSchedulePreset)}
-                  className="min-h-[42px] px-3 rounded-lg bg-[#0b0917] border border-purple-900/50 text-xs text-white"
+                  className="min-h-[44px] px-3 rounded-lg bg-[#0b0917] border border-purple-900/50 text-xs text-white"
                 >
                   {Object.entries(SCHEDULE_LABELS).map(([k, lbl]) => (
                     <option key={k} value={k}>
@@ -659,7 +659,7 @@ export function APAutomationFlowsPanel() {
                   value={builderVoiceKeyword}
                   onChange={(e) => setBuilderVoiceKeyword(e.target.value)}
                   placeholder="Ex: urgent, dosar, briefing"
-                  className="min-h-[42px] px-3 rounded-lg bg-[#0b0917] border border-purple-900/50 text-xs text-white"
+                  className="min-h-[44px] px-3 rounded-lg bg-[#0b0917] border border-purple-900/50 text-xs text-white"
                 />
               </div>
             )}
@@ -679,7 +679,7 @@ export function APAutomationFlowsPanel() {
                   key={item.action}
                   type="button"
                   onClick={() => handleAddBuilderStep(item.action)}
-                  className="min-h-[38px] px-3 rounded-lg bg-[#0b0917] border border-purple-900/50 hover:border-purple-500 text-xs text-purple-100 whitespace-nowrap"
+                  className="min-h-[44px] px-3 rounded-lg bg-[#0b0917] border border-purple-900/50 hover:border-purple-500 text-xs text-purple-100 whitespace-nowrap"
                 >
                   + {item.label}
                 </button>
@@ -711,7 +711,7 @@ export function APAutomationFlowsPanel() {
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   {Object.entries(step.params).map(([paramKey, paramVal]) => (
-                    <label key={paramKey} className="flex flex-col gap-1 text-[11px] text-purple-300/80">
+                    <label key={paramKey} className="flex flex-col gap-1 text-xs text-purple-300/80">
                       <span>{paramKey}</span>
                       <input
                         type="text"
@@ -724,7 +724,7 @@ export function APAutomationFlowsPanel() {
                             )
                           );
                         }}
-                        className="min-h-[36px] px-2.5 rounded-lg bg-[#120f24] border border-purple-900/50 text-xs text-white"
+                        className="min-h-[44px] px-2.5 rounded-lg bg-[#120f24] border border-purple-900/50 text-xs text-white"
                       />
                     </label>
                   ))}
@@ -762,12 +762,12 @@ export function APAutomationFlowsPanel() {
                 value={voicePhrase}
                 onChange={(e) => setVoicePhrase(e.target.value)}
                 placeholder="Ex: urgent revizuire contract UPA"
-                className="flex-1 min-w-[200px] min-h-[42px] px-3 rounded-lg bg-[#120f24] border border-purple-900/50 text-xs text-white"
+                className="flex-1 min-w-[200px] min-h-[44px] px-3 rounded-lg bg-[#120f24] border border-purple-900/50 text-xs text-white"
               />
               <button
                 type="submit"
                 disabled={voiceRunning}
-                className="min-h-[42px] px-4 rounded-lg bg-purple-600 hover:bg-purple-500 disabled:opacity-50 text-xs font-semibold text-white whitespace-nowrap shrink-0"
+                className="min-h-[44px] px-4 rounded-lg bg-purple-600 hover:bg-purple-500 disabled:opacity-50 text-xs font-semibold text-white whitespace-nowrap shrink-0"
               >
                 {voiceRunning ? "Execută..." : "Declanșează flux vocal"}
               </button>
@@ -784,12 +784,12 @@ export function APAutomationFlowsPanel() {
                 <div key={run.runId} className="p-4 flex flex-col gap-1.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-xs font-semibold text-white">{run.flowName}</span>
-                    <span className="text-[11px] font-mono text-purple-300/75 tabular-nums">
+                    <span className="text-xs font-mono text-purple-300/75 tabular-nums">
                       {RUN_STATUS_LABELS[run.status]} · {run.durationMs} ms ·{" "}
                       {new Date(run.finishedAt).toLocaleString("ro-RO")}
                     </span>
                   </div>
-                  <p className="text-[11px] text-purple-200/75">
+                  <p className="text-xs text-purple-200/75">
                     {run.steps.map((s) => `${s.stepName}: ${s.status}`).join(" · ")}
                   </p>
                 </div>

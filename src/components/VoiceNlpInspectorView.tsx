@@ -154,7 +154,7 @@ export function VoiceNlpInspectorView({
               <Cpu className="w-4 h-4 text-white" />
             </div>
             <h2 className="text-xl font-bold text-white">Recunoaștere Vocală Avansată & NLP</h2>
-            <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
+            <span className="text-xs uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
               Multi-Intent
             </span>
           </div>
@@ -168,7 +168,7 @@ export function VoiceNlpInspectorView({
           onClick={onBackHome}
           className="px-3 py-1.5 rounded-xl bg-purple-950/60 border border-purple-900/60 text-xs text-purple-300 hover:text-white hover:bg-purple-900/50 transition-colors self-start sm:self-auto"
         >
-          Înapoi la Acasă
+          Înapoi
         </button>
       </div>
 
@@ -191,11 +191,11 @@ export function VoiceNlpInspectorView({
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-bold text-white">{preset.title}</span>
-                <span className="text-[10px] px-2 py-0.5 rounded-full bg-purple-900/60 text-purple-300">
+                <span className="text-xs px-2 py-0.5 rounded-full bg-purple-900/60 text-purple-300">
                   {preset.tag}
                 </span>
               </div>
-              <p className="text-[11px] text-purple-200/80 italic">„{preset.text}”</p>
+              <p className="text-xs text-purple-200/80 italic">„{preset.text}”</p>
             </button>
           ))}
         </div>
@@ -265,7 +265,7 @@ export function VoiceNlpInspectorView({
                       ? `Comandă Compusă Identificată (${analysis.segmentsCount} Intenții)`
                       : "Comandă Simplă"}
                   </h3>
-                  <span className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-purple-950 text-purple-300">
+                  <span className="text-xs font-mono px-2 py-0.5 rounded-md bg-purple-950 text-purple-300">
                     Încredere: {Math.round(analysis.overallConfidence * 100)}%
                   </span>
                 </div>
@@ -327,13 +327,13 @@ export function VoiceNlpInspectorView({
                 >
                   <div className="flex flex-col gap-2">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-[11px] font-bold text-white flex items-center gap-1.5">
-                        <span className="w-5 h-5 rounded-md bg-purple-950 border border-purple-800/60 flex items-center justify-center text-[10px] text-purple-300">
+                      <span className="text-xs font-bold text-white flex items-center gap-1.5">
+                        <span className="w-5 h-5 rounded-md bg-purple-950 border border-purple-800/60 flex items-center justify-center text-xs text-purple-300">
                           {idx + 1}
                         </span>
                         <span>{intent.type}</span>
                       </span>
-                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-950/60 text-emerald-300 border border-emerald-800/40">
+                      <span className="text-xs px-2 py-0.5 rounded-full bg-emerald-950/60 text-emerald-300 border border-emerald-800/40">
                         {Math.round(intent.confidence * 100)}% încredere
                       </span>
                     </div>
@@ -345,26 +345,26 @@ export function VoiceNlpInspectorView({
                     {/* Extracted Entities */}
                     <div className="flex flex-wrap gap-1.5 mt-1">
                       {intent.entities.temporal && (
-                        <span className="text-[10px] px-2 py-0.5 rounded-md bg-amber-950/60 text-amber-300 border border-amber-800/40 flex items-center gap-1">
+                        <span className="text-xs px-2 py-0.5 rounded-md bg-amber-950/60 text-amber-300 border border-amber-800/40 flex items-center gap-1">
                           <Clock className="w-3 h-3" />
                           <span>{intent.entities.temporal.description}</span>
                         </span>
                       )}
 
                       {intent.entities.priority && (
-                        <span className="text-[10px] px-2 py-0.5 rounded-md bg-purple-950/60 text-purple-300 border border-purple-800/40">
+                        <span className="text-xs px-2 py-0.5 rounded-md bg-purple-950/60 text-purple-300 border border-purple-800/40">
                           Prioritate: {intent.entities.priority}
                         </span>
                       )}
 
                       {intent.entities.category && (
-                        <span className="text-[10px] px-2 py-0.5 rounded-md bg-indigo-950/60 text-indigo-300 border border-indigo-800/40">
+                        <span className="text-xs px-2 py-0.5 rounded-md bg-indigo-950/60 text-indigo-300 border border-indigo-800/40">
                           {intent.entities.category}
                         </span>
                       )}
 
                       {intent.entities.companyName && (
-                        <span className="text-[10px] px-2 py-0.5 rounded-md bg-emerald-950/60 text-emerald-300 border border-emerald-800/40 flex items-center gap-1">
+                        <span className="text-xs px-2 py-0.5 rounded-md bg-emerald-950/60 text-emerald-300 border border-emerald-800/40 flex items-center gap-1">
                           <Building className="w-3 h-3" />
                           <span>{intent.entities.companyName}</span>
                         </span>

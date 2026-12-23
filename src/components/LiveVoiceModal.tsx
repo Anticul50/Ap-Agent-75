@@ -57,7 +57,7 @@ export function LiveVoiceModal({
 
       {/* Voice Selector Bar */}
       <div className="w-full max-w-xl flex flex-col items-center gap-2 my-2">
-        <span className="text-[11px] text-purple-300/80 flex items-center gap-1 font-medium">
+        <span className="text-xs text-purple-300/80 flex items-center gap-1 font-medium">
           <Sliders className="w-3.5 h-3.5 text-purple-400" />
           <span>Profil vocal activ (Gemini Live)</span>
         </span>

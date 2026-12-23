@@ -43,7 +43,7 @@ export function PWAInstallButton({ compact = false, className = "" }: PWAInstall
       <button
         type="button"
         onClick={() => void promptInstall()}
-        className={`min-h-[40px] px-4 py-2 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white text-xs font-semibold shadow-lg inline-flex items-center gap-2 transition-colors ${className}`}
+        className={`min-h-[44px] px-4 py-2 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white text-xs font-semibold shadow-lg inline-flex items-center gap-2 transition-colors ${className}`}
       >
         <Download className="w-4 h-4" aria-hidden="true" />
         <span>Instalează AURA (PWA)</span>
@@ -57,7 +57,7 @@ export function PWAInstallButton({ compact = false, className = "" }: PWAInstall
         <button
           type="button"
           onClick={() => setShowIosGuide(true)}
-          className={`min-h-[40px] px-4 py-2 rounded-xl bg-purple-950/80 border border-purple-700/60 hover:bg-purple-900/70 text-purple-100 text-xs font-semibold inline-flex items-center gap-2 transition-colors ${className}`}
+          className={`min-h-[44px] px-4 py-2 rounded-xl bg-purple-950/80 border border-purple-700/60 hover:bg-purple-900/70 text-purple-100 text-xs font-semibold inline-flex items-center gap-2 transition-colors ${className}`}
         >
           <Share2 className="w-4 h-4" aria-hidden="true" />
           <span>Instalează pe iOS</span>
@@ -90,7 +90,7 @@ export function PWAInstallButton({ compact = false, className = "" }: PWAInstall
               <button
                 type="button"
                 onClick={() => setShowIosGuide(false)}
-                className="mt-1 min-h-[40px] rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold"
+                className="mt-1 min-h-[44px] rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold"
               >
                 Am înțeles
               </button>
@@ -347,7 +347,7 @@ export function ShareTargetBanner() {
           type="button"
           onClick={dismissCurrent}
           aria-label="Închide panoul Share Target"
-          className="min-h-[36px] min-w-[36px] rounded-lg text-purple-300 hover:bg-purple-950 flex items-center justify-center"
+          className="min-h-[44px] min-w-[36px] rounded-lg text-purple-300 hover:bg-purple-950 flex items-center justify-center"
         >
           <X className="w-4 h-4" />
         </button>
@@ -364,7 +364,7 @@ export function ShareTargetBanner() {
             type="button"
             disabled={analyzing}
             onClick={() => void runSmartAction("youtube")}
-            className="min-h-[40px] px-3.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
+            className="min-h-[44px] px-3.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
           >
             {analyzing ? <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" /> : <Youtube className="w-3.5 h-3.5" aria-hidden="true" />}
             <span>Analizează YouTube</span>
@@ -377,7 +377,7 @@ export function ShareTargetBanner() {
               type="button"
               disabled={analyzing}
               onClick={() => void runSmartAction("audit")}
-              className="min-h-[40px] px-3.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
+              className="min-h-[44px] px-3.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
             >
               {analyzing ? <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" /> : <Gauge className="w-3.5 h-3.5" aria-hidden="true" />}
               <span>Audit WCAG + Viteză</span>
@@ -386,7 +386,7 @@ export function ShareTargetBanner() {
               type="button"
               disabled={analyzing}
               onClick={() => void runSmartAction("page")}
-              className="min-h-[40px] px-3.5 rounded-xl border border-purple-700/70 text-purple-100 hover:bg-purple-950/60 text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
+              className="min-h-[44px] px-3.5 rounded-xl border border-purple-700/70 text-purple-100 hover:bg-purple-950/60 text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
             >
               <Globe className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Rezumă pagina</span>
@@ -399,7 +399,7 @@ export function ShareTargetBanner() {
             type="button"
             disabled={analyzing}
             onClick={() => void runSmartAction("research")}
-            className="min-h-[40px] px-3.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
+            className="min-h-[44px] px-3.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
           >
             {analyzing ? <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" /> : <Search className="w-3.5 h-3.5" aria-hidden="true" />}
             <span>Cercetează cu Google</span>
@@ -409,7 +409,7 @@ export function ShareTargetBanner() {
         <button
           type="button"
           onClick={() => void copyShared()}
-          className="min-h-[40px] px-3 rounded-xl border border-purple-800/60 hover:bg-purple-950/60 text-purple-200 text-xs font-semibold inline-flex items-center gap-1.5"
+          className="min-h-[44px] px-3 rounded-xl border border-purple-800/60 hover:bg-purple-950/60 text-purple-200 text-xs font-semibold inline-flex items-center gap-1.5"
         >
           <Copy className="w-3.5 h-3.5" aria-hidden="true" />
           <span>{copied ? "Copiat" : "Copiază"}</span>
@@ -429,7 +429,7 @@ export function ShareTargetBanner() {
 
       {analysisResult && (
         <div className="bg-[#181330] border border-purple-800/60 rounded-xl p-3 flex flex-col gap-2">
-          <p className="text-[11px] font-semibold text-amber-300">{analysisResult.intentLabel}</p>
+          <p className="text-xs font-semibold text-amber-300">{analysisResult.intentLabel}</p>
           <h4 className="text-xs font-bold text-white">{analysisResult.title}</h4>
           <p className="text-xs text-purple-100 whitespace-pre-wrap max-h-48 overflow-y-auto">
             {analysisResult.details}
@@ -445,7 +445,7 @@ export function ShareTargetBanner() {
                   sections: [{ heading: "Rezultat analiză Share Target", paragraphs: [analysisResult.details] }],
                 })
               }
-              className="min-h-[36px] px-3 rounded-lg border border-purple-700/70 text-[11px] text-purple-100 hover:bg-purple-950/60 inline-flex items-center gap-1.5"
+              className="min-h-[44px] px-3 rounded-lg border border-purple-700/70 text-xs text-purple-100 hover:bg-purple-950/60 inline-flex items-center gap-1.5"
             >
               <FileDown className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Raport HTML</span>
@@ -470,7 +470,7 @@ export function ShareTargetBanner() {
                   setErrorMessage(err?.message || "Salvarea în Cloud a eșuat.");
                 }
               }}
-              className="min-h-[36px] px-3 rounded-lg border border-emerald-600/60 text-[11px] text-emerald-200 hover:bg-emerald-950/40 inline-flex items-center gap-1.5"
+              className="min-h-[44px] px-3 rounded-lg border border-emerald-600/60 text-xs text-emerald-200 hover:bg-emerald-950/40 inline-flex items-center gap-1.5"
             >
               <Cloud className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Arhiva Cloud</span>

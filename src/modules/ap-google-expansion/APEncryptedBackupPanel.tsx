@@ -240,7 +240,7 @@ export function APEncryptedBackupPanel() {
             </p>
           </div>
         </div>
-        <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-emerald-950/60 text-emerald-300 border border-emerald-500/30">
+        <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-950/60 text-emerald-300 border border-emerald-500/30">
           Cost: 0 €
         </span>
       </header>
@@ -394,7 +394,7 @@ export function APEncryptedBackupPanel() {
                 <div className="p-2.5 rounded-lg bg-[#120f24]">Cuvinte cheie licitații: <strong>{verifiedData.envelope.summary.tenderKeywords}</strong></div>
                 <div className="p-2.5 rounded-lg bg-[#120f24]">Preferințe locale: <strong>{verifiedData.envelope.summary.localKeys}</strong></div>
               </div>
-              <p className="text-[11px] text-purple-300/80">
+              <p className="text-xs text-purple-300/80">
                 Restaurarea unește datele fără să șteargă înregistrările existente.
               </p>
               <button
