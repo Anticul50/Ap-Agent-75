@@ -74,7 +74,7 @@ export function AgentChat({
   onBackHome,
 }: AgentChatProps) {
   return (
-    <div className="flex-1 w-full flex flex-col gap-4 py-4">
+    <div className="flex-1 w-full max-w-4xl flex flex-col gap-4 py-4">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-purple-900/30 pb-3">
         <div>
           <div className="flex items-center gap-2">
@@ -146,7 +146,7 @@ export function AgentChat({
         </div>
       </div>
 
-      <div className="flex-1 bg-[#120f24] border border-purple-900/40 rounded-2xl p-4 flex flex-col gap-4 overflow-y-auto max-h-[520px]">
+      <div className="flex-1 bg-[#120f24] border border-purple-900/40 rounded-2xl p-4 flex flex-col gap-4 overflow-y-auto max-h-[520px] md:max-h-[calc(100dvh-15rem)]">
         {messages.map((m, mi) => (
           <div key={m.id} className={`flex gap-3 max-w-[85%] ${m.role === "user" ? "ml-auto flex-row-reverse" : "mr-auto"}`}>
             <div className={`w-8 h-8 rounded-xl flex items-center justify-center font-bold text-xs shrink-0 ${m.role === "user" ? "bg-purple-600 text-white" : "bg-indigo-600 text-white"}`}>

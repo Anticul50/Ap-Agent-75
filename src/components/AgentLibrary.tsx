@@ -171,7 +171,7 @@ export function AgentLibrary({
   const selectedLaw = laws.find((l) => l.id === selectedLawId) ?? null;
 
   return (
-    <div className="flex-1 w-full flex flex-col gap-6 py-4 max-w-4xl mx-auto">
+    <div className="flex-1 w-full flex flex-col gap-6 py-4">
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-purple-900/40 pb-4">
         <div>

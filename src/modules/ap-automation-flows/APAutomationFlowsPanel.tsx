@@ -403,7 +403,7 @@ export function APAutomationFlowsPanel() {
                 const webhookUrl = `${origin}/api/integrations/automation-flows/webhook/${flow.id}`;
                 return (
                   <div key={flow.id} className="p-4 flex flex-col gap-3">
-                    <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-3">
                       <div className="min-w-0 flex-1">
                         <h4 className="text-sm font-semibold text-white">{flow.name}</h4>
                         <p className="text-xs text-purple-200/75 mt-0.5">{flow.description}</p>

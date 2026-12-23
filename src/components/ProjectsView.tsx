@@ -19,7 +19,7 @@ export function ProjectsView({ onBack, onOpenWorkspace }: { onBack: () => void; 
 
   const button = "min-h-[44px] px-4 rounded-xl text-sm font-semibold";
   return (
-    <div className="flex-1 w-full flex flex-col gap-4 py-4 max-w-3xl mx-auto">
+    <div className="flex-1 w-full flex flex-col gap-4 py-4">
       <div className="flex items-center justify-between gap-3 border-b border-purple-900/30 pb-3">
         <div>
           <h2 className="text-xl font-bold text-white">Proiecte</h2>
@@ -31,7 +31,7 @@ export function ProjectsView({ onBack, onOpenWorkspace }: { onBack: () => void; 
       </div>
 
       <form
-        className="flex flex-wrap items-end gap-2"
+        className="flex flex-wrap items-end gap-2 max-w-2xl"
         onSubmit={(e) => {
           e.preventDefault();
           if (!name.trim()) return;
@@ -57,7 +57,7 @@ export function ProjectsView({ onBack, onOpenWorkspace }: { onBack: () => void; 
           Nu ai încă niciun proiect. Scrie numele primului și apasă „Adaugă”.
         </p>
       ) : (
-        <ul className="flex flex-col gap-3">
+        <ul className="grid grid-cols-1 lg:grid-cols-2 gap-3 items-start">
           {projects.map((p) => {
             const open = tasks.filter((t) => t.projectId === p.id && t.status !== "finalizat");
             return (

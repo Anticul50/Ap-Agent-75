@@ -36,14 +36,14 @@ export function ModulesView({ onOpenHunter, onBack }: { onOpenHunter: () => void
         </button>
       </div>
 
-      <ul className="flex flex-col gap-3">
+      <ul className="grid grid-cols-1 lg:grid-cols-2 gap-3 items-start">
         {AP_MODULES.map((def) => {
           const st = getModuleState(def.id);
           const openSteps = st.steps.filter((x) => !x.done);
           const due = openSteps.filter((x) => x.date && x.date <= today).length;
           const isOpen = open === def.id;
           return (
-            <li key={def.id} className={`bg-[#120f24] border rounded-2xl ${due ? "border-amber-500/60" : "border-purple-900/40"}`}>
+            <li key={def.id} className={`bg-[#120f24] border rounded-2xl ${isOpen ? "lg:col-span-2 " : ""}${due ? "border-amber-500/60" : "border-purple-900/40"}`}>
               <div className="flex items-stretch">
               <button
                 type="button"

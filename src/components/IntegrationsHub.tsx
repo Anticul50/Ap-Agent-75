@@ -110,7 +110,7 @@ export function IntegrationsHub({
   const showAi = filter === "ai";
 
   return (
-    <div className="flex-1 w-full flex flex-col gap-6 py-4 max-w-4xl mx-auto">
+    <div className="flex-1 w-full flex flex-col gap-6 py-4">
       <div className="flex items-start justify-between gap-4 border-b border-purple-900/30 pb-3">
         <div>
           <h2 ref={headingRef} tabIndex={-1} className="text-xl font-bold text-white focus:outline-none">
@@ -128,7 +128,7 @@ export function IntegrationsHub({
       </div>
 
       {!current && (
-        <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <ul className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
           {SECTIONS.map(([id, label, about]) => (
             <li key={id}>
               <button

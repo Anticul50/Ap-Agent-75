@@ -2887,7 +2887,44 @@ export default function App() {
     });
   };
 
-  // Același meniu: sertar pe telefon, coloană fixă pe ecran lat (lg, de la 1024 px).
+  // Meniul are trei înfățișări: sertar pe telefon, bară îngustă pe tabletă (de la 768 px), coloană completă pe calculator (de la 1280 px).
+  const MENU: Array<{ view: string; label: string; Icon: any; badge?: string }> = [
+    { view: "home", label: "Acasă", Icon: Circle },
+    { view: "modules", label: "Module AP", Icon: Layers },
+    { view: "tools", label: "Instrumente", Icon: Wrench },
+    { view: "integrations", label: "Integrări", Icon: Share2 },
+    { view: "routines", label: "Rutine", Icon: Bell },
+    { view: "chat", label: "Conversații", Icon: MessageSquare },
+    { view: "projects", label: "Proiecte", Icon: Folder },
+    { view: "team", label: "Echipa AP", Icon: Users },
+    { view: "history", label: "Istoric", Icon: Clock },
+    { view: "models", label: "Modele AI", Icon: Cpu },
+    { view: "control_center", label: "Centru AP AGENT", Icon: Shield },
+    { view: "library", label: "Bibliotecă", Icon: BookOpen },
+    { view: "devices", label: "Dispozitive", Icon: Smartphone, badge: "În curând" },
+  ];
+  const goTo = (view: string) => {
+    if (view === "integrations") openIntegrations();
+    else setActiveView(view as any);
+    setSidebarOpen(false);
+  };
+  const talking = listening || liveActive;
+  const toggleTalk = () => {
+    unlockAudio(true);
+    if (speaking || liveSpeaking) {
+      stopSpeaking();
+      if (liveActive) stopLiveSession();
+    } else if (listening) {
+      void toggleListening();
+    } else if (liveActive || liveConnecting) {
+      stopLiveSession();
+    } else if (VOICE_LIVE_ONLY) {
+      void startLive("live");
+    } else {
+      startHybridListening();
+    }
+  };
+
   const sidebarContent = (
     <>
             <div className="flex flex-col gap-6">
@@ -2906,7 +2943,7 @@ export default function App() {
                   autoFocus
                   onClick={() => setSidebarOpen(false)}
                   aria-label="Închide meniul"
-                  className="lg:hidden w-11 h-11 flex items-center justify-center text-purple-400 hover:text-white"
+                  className="xl:hidden w-11 h-11 flex items-center justify-center text-purple-400 hover:text-white"
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -2915,27 +2952,13 @@ export default function App() {
               <nav aria-label="Secțiuni" className="flex flex-col gap-1.5 text-sm">
                 {/* Meniul principal conform screenshot-ului utilizatorului */}
                 {(
-                  [
-                    { view: "home", label: "Acasă", Icon: Circle },
-                    { view: "modules", label: "Module AP", Icon: Layers },
-                    { view: "tools", label: "Instrumente", Icon: Wrench },
-                    { view: "integrations", label: "Integrări", Icon: Share2 },
-                    { view: "routines", label: "Rutine", Icon: Bell },
-                    { view: "chat", label: "Conversații", Icon: MessageSquare },
-                    { view: "projects", label: "Proiecte", Icon: Folder },
-                    { view: "team", label: "Echipa AP", Icon: Users },
-                    { view: "history", label: "Istoric", Icon: Clock },
-                    { view: "models", label: "Modele AI", Icon: Cpu },
-                    { view: "control_center", label: "Centru AP AGENT", Icon: Shield },
-                    { view: "library", label: "Bibliotecă", Icon: BookOpen },
-                    { view: "devices", label: "Dispozitive", Icon: Smartphone, badge: "În curând" },
-                  ] as Array<{ view: string; label: string; Icon: any; badge?: string }>
+                  MENU
                 ).map(({ view, label, Icon, badge }) => (
                   <button
                     key={view}
                     type="button"
                     aria-current={activeView === view ? "page" : undefined}
-                    onClick={() => { if (view === "integrations") openIntegrations(); else setActiveView(view as any); setSidebarOpen(false); }}
+                    onClick={() => goTo(view)}
                     className={`min-h-[44px] flex items-center justify-between px-4 py-3 rounded-2xl text-left transition-all ${activeView === view ? "bg-gradient-to-r from-purple-600 to-indigo-600 text-white font-semibold shadow-lg shadow-purple-600/20" : "text-purple-200/80 hover:bg-purple-950/40"}`}
                   >
                     <div className="flex items-center gap-3">
@@ -3005,12 +3028,34 @@ export default function App() {
   );
 
   return (
-    <div className="min-h-screen bg-[#0b0914] text-slate-100 flex flex-col font-sans selection:bg-purple-500 selection:text-white lg:pl-80">
+    <div className="min-h-screen bg-[#0b0914] text-slate-100 flex flex-col font-sans selection:bg-purple-500 selection:text-white md:pl-28 xl:pl-72">
       <aside
         aria-label="Meniu"
-        className="hidden lg:flex fixed inset-y-0 left-0 w-80 z-30 bg-[#120f24] border-r border-purple-900/40 p-5 flex-col justify-between overflow-y-auto"
+        className="hidden xl:flex fixed inset-y-0 left-0 w-72 z-30 bg-[#120f24] border-r border-purple-900/40 p-4 flex-col justify-between overflow-y-auto"
       >
         {sidebarContent}
+      </aside>
+      {/* Tabletă: aceleași secțiuni, pictogramă și nume, mereu la vedere. */}
+      <aside
+        aria-label="Meniu"
+        className="hidden md:block xl:hidden fixed inset-y-0 left-0 w-28 z-30 bg-[#120f24] border-r border-purple-900/40 px-2 py-3 overflow-y-auto"
+      >
+        <nav aria-label="Secțiuni" className="flex flex-col gap-1">
+          {[...MENU, { view: "tenders", label: "Licitații", Icon: Briefcase }, { view: "settings", label: "Setări", Icon: Settings }].map(({ view, label, Icon }) => (
+            <button
+              key={view}
+              type="button"
+              aria-current={activeView === view ? "page" : undefined}
+              onClick={() => goTo(view)}
+              className={`min-h-[52px] px-1 py-1.5 rounded-xl flex flex-col items-center justify-center gap-1 text-xs leading-tight text-center ${
+                activeView === view ? "bg-purple-600 text-white font-semibold" : "text-purple-100 hover:bg-purple-950/60"
+              }`}
+            >
+              <Icon aria-hidden="true" className="w-5 h-5 shrink-0" />
+              <span>{label}</span>
+            </button>
+          ))}
+        </nav>
       </aside>
       {/* Top Header Bar */}
       <header className="h-16 px-4 flex items-center justify-between border-b border-purple-900/30 bg-[#0b0914]/90 backdrop-blur-md sticky top-0 z-40">
@@ -3019,24 +3064,33 @@ export default function App() {
             type="button"
             onClick={() => setSidebarOpen(true)}
             aria-label="Deschide meniul"
-            className="lg:hidden w-11 h-11 flex items-center justify-center rounded-xl bg-purple-950/40 border border-purple-500/30 text-purple-300 hover:bg-purple-900/40 transition-colors"
+            className="md:hidden w-11 h-11 flex items-center justify-center rounded-xl bg-purple-950/40 border border-purple-500/30 text-purple-300 hover:bg-purple-900/40 transition-colors"
           >
             <Menu className="w-5 h-5" />
           </button>
-          <div className="hidden md:flex items-center gap-2">
-            <span className="w-2.5 h-2.5 rounded-full bg-purple-500 animate-pulse"></span>
-            <span className="text-xs font-bold text-purple-200 tracking-wider uppercase">{assistantName}</span>
-          </div>
           {/* APS: fiecare ecran are un titlu de nivel 1 (Acasă îl are vizibil, în salut). */}
           {activeView !== "home" && <h1 className="sr-only">{assistantName}: {activeView}</h1>}
         </div>
 
         <div className="flex items-center gap-2.5">
+          {activeView !== "home" && (
+            <button
+              type="button"
+              onClick={toggleTalk}
+              aria-label={talking ? "Oprește conversația vocală" : "Vorbește"}
+              className={`hidden md:flex min-h-[44px] items-center gap-2 px-4 rounded-full border text-xs font-semibold ${
+                talking ? "bg-rose-700 border-rose-400 text-white" : "bg-purple-600 border-purple-400 text-white hover:bg-purple-500"
+              }`}
+            >
+              <Mic className="w-4 h-4" aria-hidden="true" />
+              <span>{talking ? "Oprește" : "Vorbește"}</span>
+            </button>
+          )}
           {privacyConfig.enabled && (
             <button
               type="button"
               onClick={() => { setSettingsSection("privacy"); setActiveView("settings"); }}
-              className="hidden sm:flex items-center gap-1 text-xs text-emerald-300 bg-emerald-950/40 border border-emerald-500/30 px-2.5 py-1 rounded-full"
+              className="hidden lg:flex items-center gap-1 text-xs text-emerald-300 bg-emerald-950/40 border border-emerald-500/30 px-2.5 py-1 rounded-full"
               title="Filtru confidențialitate activ"
             >
               <Shield className="w-3 h-3" />
@@ -3066,7 +3120,7 @@ export default function App() {
             className="min-h-[44px] flex items-center gap-1.5 text-xs text-purple-300 bg-purple-950/40 border border-purple-500/30 px-3 py-1.5 rounded-full hover:bg-purple-900/40 transition-colors"
           >
             <Share2 className="w-3.5 h-3.5 text-purple-400" />
-            <span className="hidden sm:inline">Workspace </span>
+            <span className="hidden lg:inline">Workspace </span>
             <span>{googleToken ? "Conectat" : "Deconectat"}</span>
             <span className="sr-only">: deschide integrările Google</span>
           </button>
@@ -3133,7 +3187,7 @@ export default function App() {
       )}
 
       {/* Main View Area */}
-      <main className="flex-1 max-w-4xl w-full mx-auto p-4 md:p-6 flex flex-col justify-center items-center">
+      <main className="flex-1 max-w-6xl 2xl:max-w-7xl w-full mx-auto p-4 md:p-6 xl:px-8 flex flex-col justify-center items-center">
         {activeView === "home" && (
           <div className="flex-1 w-full flex flex-col items-center justify-center gap-6 py-4">
             <div className="text-center flex flex-col gap-1.5">
@@ -3437,7 +3491,9 @@ export default function App() {
               )}
             </div>
 
-            <MemoryCloudNotice />
+            <div className="w-full max-w-3xl">
+              <MemoryCloudNotice />
+            </div>
 
             <WorkPanel
               onDone={(job) => {
@@ -3905,7 +3961,7 @@ export default function App() {
         )}
 
         {activeView === "history" && (
-          <div className="flex-1 w-full flex flex-col gap-4 py-4 max-w-2xl mx-auto">
+          <div className="flex-1 w-full flex flex-col gap-4 py-4">
             <div className="flex items-center justify-between border-b border-purple-900/30 pb-3">
               <div>
                 <h2 className="text-xl font-bold text-white">Jurnal operațional</h2>
@@ -3913,7 +3969,7 @@ export default function App() {
               </div>
               <button onClick={() => setActiveView("home")} className="text-xs text-purple-400 hover:text-white">Înapoi</button>
             </div>
-            <div className="flex flex-col gap-3 mt-2">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 mt-2">
               {journalLogs.map((log) => (
                 <div key={log.id} className="p-4 bg-[#120f24] border border-purple-900/40 rounded-2xl flex items-center justify-between gap-4">
                   <div>
@@ -3928,7 +3984,7 @@ export default function App() {
         )}
 
         {activeView === "models" && (
-          <div className="flex-1 w-full flex flex-col gap-6 py-4 max-w-5xl mx-auto">
+          <div className="flex-1 w-full flex flex-col gap-6 py-4">
             <div className="flex items-center justify-between border-b border-purple-900/30 pb-3">
               <div>
                 <h2 className="text-xl font-bold text-white">Modele AI</h2>
@@ -3951,25 +4007,27 @@ export default function App() {
         )}
 
         {activeView === "tools" && (
-          <div className="flex-1 w-full flex flex-col gap-4 py-4 max-w-2xl mx-auto">
+          <div className="flex-1 w-full flex flex-col gap-4 py-4">
             <div className="flex items-center justify-between border-b border-purple-900/30 pb-3">
               <div>
                 <h2 className="text-xl font-bold text-white">Instrumente</h2>
-                <p className="text-xs text-purple-300/70">Unelte care lucrează pe telefonul tău</p>
+                <p className="text-xs text-purple-300/70">Unelte care lucrează pe dispozitivul tău</p>
               </div>
               <button onClick={() => setActiveView("chat")} className="text-xs text-purple-400 hover:text-white">Înapoi</button>
             </div>
-            <LocalOcrScanner
-              onSendToChat={(text) => {
-                setInputMessage(`Textul dintr-o poză: ${text}`);
-                setActiveView("chat");
-              }}
-            />
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+              <LocalOcrScanner
+                onSendToChat={(text) => {
+                  setInputMessage(`Textul dintr-o poză: ${text}`);
+                  setActiveView("chat");
+                }}
+              />
+            </div>
           </div>
         )}
 
         {activeView === "devices" && (
-          <div className="flex-1 w-full flex flex-col gap-4 py-4 max-w-2xl mx-auto">
+          <div className="flex-1 w-full flex flex-col gap-4 py-4">
             <div className="flex items-center justify-between border-b border-purple-900/30 pb-3">
               <div>
                 <h2 className="text-xl font-bold text-white">Dispozitive</h2>
@@ -3992,7 +4050,7 @@ export default function App() {
         )}
 
         {activeView === "settings" && (
-          <div className="flex-1 w-full flex flex-col gap-6 py-4 max-w-2xl mx-auto">
+          <div className="flex-1 w-full flex flex-col gap-6 py-4">
             <div className="flex items-center justify-between border-b border-purple-900/30 pb-3">
               <div>
                 <h2 className="text-xl font-bold text-white">
@@ -4019,7 +4077,8 @@ export default function App() {
               <button type="button" onClick={() => setActiveView("home")} className="min-h-[44px] px-3 text-xs text-purple-400 hover:text-white">Înapoi</button>
             </div>
 
-            <div role="tablist" aria-label="Secțiuni de setări" className="flex gap-2 flex-wrap">
+            <div className="flex flex-col lg:flex-row lg:items-start gap-6">
+            <div role="tablist" aria-label="Secțiuni de setări" className="flex gap-2 flex-wrap lg:flex-col lg:w-56 lg:shrink-0 lg:sticky lg:top-20">
               {(
                 [
                   ["voice", "Voce"],
@@ -4048,6 +4107,7 @@ export default function App() {
               ))}
             </div>
 
+            <div className="flex-1 min-w-0 w-full max-w-4xl flex flex-col gap-6">
             {settingsSection === "executive_dashboard" && (
               <ApExecutiveDashboardView
                 onNavigateView={(v) => setActiveView(v as any)}
@@ -4535,30 +4595,18 @@ export default function App() {
                 </div>
               </div>
             )}
+            </div>
+            </div>
           </div>
         )}
       </main>
 
       {/* Bottom Navigation Bar */}
-      <nav aria-label="Bară rapidă" className="lg:hidden sticky bottom-0 h-16 px-4 bg-[#0b0914] border-t border-purple-900/40 flex items-center justify-around z-30">
+      <nav aria-label="Bară rapidă" className="md:hidden sticky bottom-0 h-16 px-4 bg-[#0b0914] border-t border-purple-900/40 flex items-center justify-around z-30">
 
 
         <button
-          onClick={() => {
-            unlockAudio(true);
-            if (speaking || liveSpeaking) {
-              stopSpeaking();
-              if (liveActive) stopLiveSession();
-            } else if (listening) {
-              void toggleListening();
-            } else if (liveActive || liveConnecting) {
-              stopLiveSession();
-            } else if (VOICE_LIVE_ONLY) {
-              void startLive("live");
-            } else {
-              startHybridListening();
-            }
-          }}
+          onClick={toggleTalk}
           type="button"
           aria-label={listening || liveActive ? "Oprește conversația vocală" : "Vorbește"}
           className={`w-11 h-11 rounded-full border flex items-center justify-center transition-all ${

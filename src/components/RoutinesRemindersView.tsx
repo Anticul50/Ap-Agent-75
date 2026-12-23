@@ -279,7 +279,7 @@ export function RoutinesRemindersView({
   };
 
   return (
-    <div className="flex-1 w-full flex flex-col gap-6 py-4 max-w-4xl mx-auto px-2">
+    <div className="flex-1 w-full flex flex-col gap-6 py-4">
       {/* Top Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-purple-900/40 pb-4">
         <div>
@@ -453,8 +453,8 @@ export function RoutinesRemindersView({
                 className="md:w-60 bg-[#1a1533] border border-purple-900/60 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-hidden"
               />
             </div>
-            <div className="flex flex-col md:flex-row gap-3 items-center">
-              <div className="flex items-center gap-2 w-full md:w-auto">
+            <div className="flex flex-col lg:flex-row lg:flex-wrap gap-3 lg:items-center">
+              <div className="flex items-center gap-2 w-full lg:w-auto">
                 <span className="text-xs text-purple-300 shrink-0">De la:</span>
                 <input aria-label="Începutul evenimentului"
                   type="datetime-local"
@@ -463,7 +463,7 @@ export function RoutinesRemindersView({
                   className="bg-[#1a1533] border border-purple-900/60 rounded-xl px-3 py-2 text-sm text-white flex-1"
                 />
               </div>
-              <div className="flex items-center gap-2 w-full md:w-auto">
+              <div className="flex items-center gap-2 w-full lg:w-auto">
                 <span className="text-xs text-purple-300 shrink-0">Până la:</span>
                 <input aria-label="Sfârșitul evenimentului"
                   type="datetime-local"
@@ -474,7 +474,7 @@ export function RoutinesRemindersView({
               </div>
               <button
                 type="submit"
-                className="w-full md:w-auto ml-auto bg-purple-600 hover:bg-purple-500 text-white px-5 py-2.5 rounded-xl text-sm font-semibold flex items-center justify-center gap-1.5 shadow-md transition-colors"
+                className="w-full lg:w-auto lg:ml-auto bg-purple-600 hover:bg-purple-500 text-white px-5 py-2.5 rounded-xl text-sm font-semibold flex items-center justify-center gap-1.5 shadow-md transition-colors"
               >
                 <Plus className="w-4 h-4" />
                 <span>Adaugă în calendar</span>

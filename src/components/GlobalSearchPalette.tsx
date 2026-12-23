@@ -256,16 +256,16 @@ export function GlobalSearchPalette() {
 
   return (
     <>
-      {/* Pe telefon stă în bara de sus, lângă meniu: jos ar acoperi microfonul. Pe ecran mare, în stânga jos. */}
+      {/* Stă mereu în bara de sus, la începutul paginii: jos ar acoperi microfonul sau meniul. */}
       <button
         type="button"
         onClick={() => setOpen(true)}
         aria-keyshortcuts="Control+K"
-        className="fixed top-2.5 left-[68px] lg:top-auto lg:bottom-4 lg:left-4 z-40 min-h-[44px] px-3.5 rounded-full bg-[#16122d]/95 border border-purple-700/60 text-purple-100 hover:bg-purple-900/70 shadow-lg text-xs font-semibold inline-flex items-center gap-2 backdrop-blur-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400"
+        className="fixed top-2.5 left-[68px] md:left-32 xl:left-80 z-40 min-h-[44px] px-3.5 rounded-full bg-[#16122d]/95 border border-purple-700/60 text-purple-100 hover:bg-purple-900/70 shadow-lg text-xs font-semibold inline-flex items-center gap-2 backdrop-blur-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400"
       >
         <Search className="w-4 h-4 text-amber-300" aria-hidden="true" />
         <span className="sr-only sm:not-sr-only">Caută</span>
-        <kbd className="hidden md:inline-block px-1.5 py-0.5 rounded bg-purple-950 border border-purple-700/50 text-xs text-purple-200 font-mono">
+        <kbd className="hidden xl:inline-block px-1.5 py-0.5 rounded bg-purple-950 border border-purple-700/50 text-xs text-purple-200 font-mono">
           Ctrl+K
         </kbd>
       </button>

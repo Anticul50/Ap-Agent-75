@@ -86,8 +86,8 @@ export function TeamPanel({ onReport, defaultOpen = false }: { onReport: (agentN
             </label>
           )}
           {DEPTS.map((d) => (
-            <div key={d} className="flex flex-col gap-2">
-              <h3 className="text-sm font-bold text-white">{d}</h3>
+            <div key={d} className="grid grid-cols-1 lg:grid-cols-2 gap-2 lg:gap-3">
+              <h3 className="col-span-full text-sm font-bold text-white">{d}</h3>
               {TEAM.filter((a) => a.department === d).map((a) => {
                 const on = isOn(a, state);
                 return (
@@ -136,7 +136,7 @@ export function TeamPanel({ onReport, defaultOpen = false }: { onReport: (agentN
               })}
 
               {d === "Financiar PFA" && (
-                <div className="border border-emerald-800/50 rounded-xl p-3 flex flex-col gap-3">
+                <div className="col-span-full border border-emerald-800/50 rounded-xl p-3 flex flex-col gap-3">
                   <div className="text-sm text-emerald-100">
                     Luna aceasta: încasări <strong>{fmtLei(t.monthIncome)}</strong>, cheltuieli <strong>{fmtLei(t.monthExpense)}</strong>. Anul:{" "}
                     {fmtLei(t.yearIncome)} / {fmtLei(t.yearExpense)}.

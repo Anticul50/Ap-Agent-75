@@ -408,8 +408,8 @@ export function ApAgentControlView({
   };
 
   return (
-    <div className="flex-1 w-full flex flex-col gap-5 py-4">
-      <div className="flex items-center justify-between border-b border-purple-900/30 pb-3">
+    <div className="flex-1 w-full grid grid-cols-1 xl:grid-cols-2 gap-5 py-4 items-start content-start [&>*]:min-w-0">
+      <div className="col-span-full flex items-center justify-between border-b border-purple-900/30 pb-3">
         <div>
           <h2 className="text-xl font-bold text-white flex items-center gap-2">
             <Shield className="w-5 h-5 text-purple-400" />
@@ -537,7 +537,7 @@ export function ApAgentControlView({
           </h3>
           <span className="text-xs text-purple-200">{populatedTiers}/20 populate</span>
         </div>
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-xs">
+        <div className="grid grid-cols-1 sm:grid-cols-2 2xl:grid-cols-3 gap-1.5 text-xs">
           {tiers.map((tier) => (
             <div
               key={tier.id}
@@ -592,7 +592,7 @@ export function ApAgentControlView({
             value={newObjective}
             onChange={(e) => setNewObjective(e.target.value)}
             placeholder="Obiectiv nou persistent..."
-            className="flex-1 min-h-[44px] bg-[#1a1533] border border-purple-900/60 rounded-xl px-3 text-sm text-white"
+            className="flex-1 min-w-[12rem] min-h-[44px] bg-[#1a1533] border border-purple-900/60 rounded-xl px-3 text-sm text-white"
           />
           <button type="submit" className="min-h-[44px] px-4 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold">
             Salvează
@@ -724,7 +724,7 @@ export function ApAgentControlView({
           ))}
         </div>
         <form
-          className="flex flex-col sm:flex-row gap-2"
+          className="flex flex-col sm:flex-row sm:flex-wrap gap-2"
           onSubmit={(e) => {
             e.preventDefault();
             if (!procName.trim() || !procStep.trim()) return;
@@ -744,7 +744,7 @@ export function ApAgentControlView({
             value={procStep}
             onChange={(e) => setProcStep(e.target.value)}
             placeholder="Pași separați prin ;"
-            className="flex-1 min-h-[44px] bg-[#1a1533] border border-purple-900/60 rounded-xl px-3 text-xs text-white"
+            className="flex-1 min-w-[12rem] min-h-[44px] bg-[#1a1533] border border-purple-900/60 rounded-xl px-3 text-xs text-white"
           />
           <button type="submit" className="min-h-[44px] px-3 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold">
             Salvează v+1
@@ -847,7 +847,7 @@ export function ApAgentControlView({
             onChange={(e) => setNewThreadTitle(e.target.value)}
             placeholder="Creează un fir nou de conversație (multi-thread)..."
             aria-label="Titlu fir conversație nou"
-            className="flex-1 min-h-[44px] bg-[#1a1533] border border-purple-900/60 rounded-xl px-3 text-xs text-white"
+            className="flex-1 min-w-[12rem] min-h-[44px] bg-[#1a1533] border border-purple-900/60 rounded-xl px-3 text-xs text-white"
           />
           <button type="submit" className="min-h-[44px] px-3 rounded-xl bg-cyan-700 hover:bg-cyan-600 text-white text-xs font-semibold">
             Adaugă fir
@@ -995,7 +995,7 @@ export function ApAgentControlView({
           )}
         </div>
         <form
-          className="flex flex-col sm:flex-row gap-2"
+          className="flex flex-col sm:flex-row sm:flex-wrap gap-2"
           onSubmit={(e) => {
             e.preventDefault();
             if (!newProjectLabel.trim()) return;
@@ -1025,7 +1025,7 @@ export function ApAgentControlView({
             onChange={(e) => setNewProjectLabel(e.target.value)}
             placeholder="Proiect nou în Context Graph..."
             aria-label="Nume proiect contextual nou"
-            className="flex-1 min-h-[44px] bg-[#1a1533] border border-purple-900/60 rounded-xl px-3 text-xs text-white"
+            className="flex-1 min-w-[12rem] min-h-[44px] bg-[#1a1533] border border-purple-900/60 rounded-xl px-3 text-xs text-white"
           />
           <select
             value={newProjectDomain}
@@ -1483,7 +1483,7 @@ export function ApAgentControlView({
         </div>
 
         <form
-          className="flex flex-col sm:flex-row gap-2"
+          className="flex flex-col sm:flex-row sm:flex-wrap gap-2"
           onSubmit={async (e) => {
             e.preventDefault();
             const obj = researchObjective.trim();
@@ -1544,7 +1544,7 @@ export function ApAgentControlView({
             onChange={(e) => setResearchObjective(e.target.value)}
             placeholder="Obiectiv de cercetare (ex: Legea 448/2006 cota 4%, arhitectură AP Memory)..."
             aria-label="Obiectiv cercetare AP Research V2"
-            className="flex-1 min-h-[44px] bg-[#1a1533] border border-purple-900/60 rounded-xl px-3 text-xs text-white"
+            className="flex-1 min-w-[12rem] min-h-[44px] bg-[#1a1533] border border-purple-900/60 rounded-xl px-3 text-xs text-white"
           />
           <select
             value={researchProfile}
@@ -1829,14 +1829,14 @@ export function ApAgentControlView({
             }
           }}
         >
-          <div className="flex flex-col sm:flex-row gap-2">
+          <div className="flex flex-col sm:flex-row sm:flex-wrap gap-2">
             <input
               type="text"
               value={creativeObjective}
               onChange={(e) => setCreativeObjective(e.target.value)}
               placeholder="Obiectiv creativ (ex: aplicație vocală accesibilă pentru persoane nevăzătoare la cost 0 EUR)..."
               aria-label="Obiectiv creativ AP Creative V2"
-              className="flex-1 min-h-[44px] bg-[#1a1533] border border-purple-900/60 rounded-xl px-3 text-xs text-white"
+              className="flex-1 min-w-[12rem] min-h-[44px] bg-[#1a1533] border border-purple-900/60 rounded-xl px-3 text-xs text-white"
             />
             <input
               type="text"
