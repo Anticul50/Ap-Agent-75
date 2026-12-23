@@ -25,4 +25,9 @@ i=Image.open('ecran.png').convert('RGB'); i.thumbnail((360,800)); b=io.BytesIO()
 echo "== erori"; adb logcat -d -v brief | grep -E "FATAL EXCEPTION|AndroidRuntime|chromium.*(Uncaught|ERROR)|CONSOLE" | cut -c1-300 | head -30
 adb shell pidof $PKG >/dev/null || { echo "::error::Aplicația s-a închis singură."; exit 1; }
 echo "$TEXT" | grep -q "Ce facem" || { echo "::error::Ecranul principal nu a apărut."; exit 1; }
+# Butonul de meniu trebuie să stea sub bara cu ceasul, altfel nu se poate apăsa.
+BAR=$(adb shell dumpsys window | grep -oE "type=statusBars frame=\[0,0\]\[[0-9]+,[0-9]+\]" | head -1 | grep -oE "[0-9]+\]$" | tr -d "]")
+TOP=$(echo "$TEXT" | grep -oE '(text|content-desc)="Deschide meniul"[^>]*bounds="\[[0-9]+,[0-9]+\]' | head -1 | grep -oE "[0-9]+\]$" | tr -d "]")
+echo "bara de sus: ${BAR:-?} px, meniul începe la: ${TOP:-?} px"
+if [ -n "$BAR" ] && [ -n "$TOP" ] && [ "$TOP" -lt "$BAR" ]; then echo "::error::Meniul e acoperit de bara cu ceasul."; exit 1; fi
 echo "Proba a trecut."

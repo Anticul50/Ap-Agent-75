@@ -6,13 +6,16 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
+import android.graphics.Insets;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.text.InputType;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowInsets;
 import android.webkit.PermissionRequest;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -23,6 +26,7 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -100,6 +104,24 @@ public class MainActivity extends Activity {
         return (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics());
     }
 
+    /**
+     * De la Android 15, aplicația se întinde și sub ceas, și sub bara de jos. Lăsăm loc pentru ele (și pentru tastatură),
+     * altfel ar acoperi meniul și butoanele.
+     */
+    private View insideSystemBars(View content) {
+        FrameLayout frame = new FrameLayout(this);
+        frame.setBackgroundColor(Color.parseColor("#0B0818"));
+        frame.addView(content, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        if (Build.VERSION.SDK_INT >= 35) {
+            frame.setOnApplyWindowInsetsListener((v, insets) -> {
+                Insets bars = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
+                v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+                return WindowInsets.CONSUMED;
+            });
+        }
+        return frame;
+    }
+
     /** Ecran simplu la prima pornire: adresa aplicației AP Agent publicate. */
     private void showSetup(String error) {
         LinearLayout box = new LinearLayout(this);
@@ -147,7 +169,7 @@ public class MainActivity extends Activity {
         lp.topMargin = dp(16);
         box.addView(go, lp);
         box.setGravity(Gravity.TOP);
-        setContentView(box);
+        setContentView(insideSystemBars(box));
         web = null;
         ApEvents.attach(null);
     }
@@ -230,7 +252,7 @@ public class MainActivity extends Activity {
                 }
             }
         });
-        setContentView(web);
+        setContentView(insideSystemBars(web));
         ApEvents.attach(web);
         web.loadUrl(url);
     }
