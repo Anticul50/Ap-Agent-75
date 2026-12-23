@@ -88,6 +88,7 @@ globalThis.fetch = async (input, init) => {
   if (url.includes("youtube.com/watch")) return new Response('{"lengthSeconds":"3600"}');
   if (url.includes("/interactions")) {
     const b = JSON.parse(init?.body ?? (await input.text())); // SDK-ul trimite un Request
+    if (!b.input?.find?.((p) => p.type === "video")) throw new Error("fără voce în test"); // citirea audio nu ține de alegerea modelului
     fs.appendFileSync(${JSON.stringify(log)}, b.model + " " + JSON.stringify(b.input?.find?.((p) => p.type === "video") || null) + "\\n");
     return json({ id: "i", status: "completed", steps: [{ type: "model_output", content: [{ type: "text", text: '{"summary":"Un clip despre rampe.","keyTakeaways":[],"chapters":[],"actionItems":[]}' }] }], outputs: [{ type: "text", text: "{}" }], output_text: '{"summary":"Un clip despre rampe."}', usage: { total_input_tokens: 78000, total_output_tokens: 800 } });
   }
