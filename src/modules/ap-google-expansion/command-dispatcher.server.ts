@@ -18,11 +18,17 @@ import { analyzeUrlsWithContext, runGroundedWebResearch } from "./google-researc
 import { analyzeYoutubeVideo, extractYoutubeVideoId } from "./youtube-intelligence.server";
 import { runLivePageSpeedInsights } from "./web-vitals-analytics.server";
 import type { BusinessArchiveCategory, GroundedSourceCitation } from "./contracts";
+import {
+  buildSelfDiagnosticsSnapshot,
+  formatSelfDiagnosticsText,
+  isSelfStatusQuestion,
+} from "./self-diagnostics.server";
 
 export interface UnifiedCommandResponse {
   id: string;
   command: string;
   intent:
+    | "self_status"
     | "youtube_analyze"
     | "site_audit_combined"
     | "url_context"
@@ -63,6 +69,28 @@ export async function dispatchUnifiedCommand(rawCommand: string): Promise<Unifie
   const started = Date.now();
   const lower = command.toLowerCase();
   const url = extractFirstUrl(command);
+
+  // 0. Authorized Self-Diagnostics (active AI models, storage, budget, flows)
+  if (!url && isSelfStatusQuestion(command)) {
+    const snap = buildSelfDiagnosticsSnapshot();
+    const formatted = formatSelfDiagnosticsText(snap);
+    return {
+      id: `cmd-${Date.now().toString(36)}`,
+      command,
+      intent: "self_status",
+      intentLabel: "Auto-diagnostic AP Agent",
+      title: formatted.title,
+      summary: formatted.summary,
+      details: formatted.details,
+      spokenReply: formatted.spokenReply,
+      sourceUrl: "",
+      score: snap.authorized ? 100 : 0,
+      archiveCategory: "general",
+      citations: [],
+      executedAt: new Date().toISOString(),
+      latencyMs: Date.now() - started,
+    };
+  }
 
   // 1. YouTube URL detected
   if (url && extractYoutubeVideoId(url)) {

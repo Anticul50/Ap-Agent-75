@@ -67,6 +67,7 @@ import { adminDb } from "./src/lib/firestore-admin.server";
 import { parseAgentReply, partialReply, textEmitter, type OnText } from "./src/sdk/reply-stream";
 import { durableFile, durableStatus, firestoreBackend, flushDurableData, saveBeforeResponse, startDurableData } from "./src/lib/durable-data.server";
 import { ecosystemIntegrationsRouter } from "./src/server/ecosystem-integrations-router";
+import { buildWholeAppAwarenessBlock } from "./src/modules/ap-google-expansion/self-diagnostics.server";
 import { searchScientificSources } from "./src/lib/scientific-knowledge.server";
 import { analyzeSourceFileAst, inspectWorkspaceRepository } from "./src/lib/repository-knowledge.server";
 import {
@@ -1314,7 +1315,9 @@ async function runAgentTurnOnce({
     // Indiciu Memory Intelligence compact (APS-MEM-v1, niveluri L0-L11, independent de model).
     buildMemoryIntelHint(memoryForTurn) +
     // Indiciu Knowledge Intelligence compact (APS-KNOW-v1, verificare multi-sursă).
-    buildKnowledgeIntelHint(sanitizedMessage);
+    buildKnowledgeIntelHint(sanitizedMessage) +
+    // Privire de ansamblu live asupra întregii aplicații (autorizată de utilizator, fără secrete).
+    buildWholeAppAwarenessBlock(hybridRouter.listProviders());
 
   // Conversația obișnuită merge întâi pe Groq; uneltele (web, documente, vreme) rămân pe Gemini.
   // Routerul încearcă: Groq -> Gemini -> mod degradat. Același drum când Gemini lipsește sau bugetul e atins.
@@ -3656,7 +3659,8 @@ async function startServer() {
               instructions: urlParams.get("styleText") || "",
             }),
             { voice: true }
-          ));
+          )) +
+      buildWholeAppAwarenessBlock(hybridRouter.listProviders());
 
     let liveSession: any = null;
     let clientClosed = false;

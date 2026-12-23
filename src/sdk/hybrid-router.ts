@@ -264,6 +264,23 @@ export class LocalDeterministicAdapter implements LlmProviderAdapter {
   }
 }
 
+export type SelfContextProvider = (
+  question: string,
+  providers: Array<{
+    id: ProviderId;
+    label: string;
+    isLocal: boolean;
+    configured: boolean;
+    circuitState: string;
+  }>
+) => string | null;
+
+let globalSelfContextProvider: SelfContextProvider | null = null;
+
+export function setGlobalSelfContextProvider(fn: SelfContextProvider | null): void {
+  globalSelfContextProvider = fn;
+}
+
 export class HybridModelRouter {
   private readonly adapters: LlmProviderAdapter[];
   private readonly circuits: CircuitRegistry;
@@ -323,11 +340,27 @@ export class HybridModelRouter {
   }
 
   public async generate(req: LlmGenerateRequest): Promise<LlmGenerateResult> {
-    const candidates = this.orderCandidates(req);
+    let effectiveReq = req;
+    if (globalSelfContextProvider && req.messages.length > 0) {
+      const lastUser = [...req.messages].reverse().find((m) => m.role === "user");
+      if (lastUser?.content) {
+        try {
+          const selfCtx = globalSelfContextProvider(lastUser.content, this.listProviders());
+          if (selfCtx) {
+            effectiveReq = {
+              ...req,
+              systemInstruction: `${req.systemInstruction || ""}\n${selfCtx}`.trim(),
+            };
+          }
+        } catch {}
+      }
+    }
+
+    const candidates = this.orderCandidates(effectiveReq);
     const warnings: string[] = [];
     const promptChars =
-      (req.systemInstruction?.length || 0) +
-      req.messages.reduce((sum, m) => sum + m.content.length, 0);
+      (effectiveReq.systemInstruction?.length || 0) +
+      effectiveReq.messages.reduce((sum, m) => sum + m.content.length, 0);
     const estIn = estimateTokens(String("x").repeat(promptChars));
 
     for (let idx = 0; idx < candidates.length; idx++) {
@@ -349,7 +382,11 @@ export class HybridModelRouter {
       const outcome = await withRecovery(
         async () => {
           const mine = ++current;
-          return adapter.generate(req.onText ? { ...req, onText: (s) => (mine === current ? req.onText!(s) : false) } : req);
+          return adapter.generate(
+            effectiveReq.onText
+              ? { ...effectiveReq, onText: (s) => (mine === current ? effectiveReq.onText!(s) : false) }
+              : effectiveReq
+          );
         },
         {
           circuitName: `provider:${adapter.id}`,

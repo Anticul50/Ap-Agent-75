@@ -11,7 +11,9 @@ export async function adminDb(projectId?: string, databaseId?: string): Promise<
   if (!dbPromise) {
     dbPromise = (async () => {
       try {
-        if (!process.env.K_SERVICE && !process.env.GOOGLE_APPLICATION_CREDENTIALS && !process.env.AP_FIRESTORE_ADMIN) return null;
+        // AI Studio preview runs inside Cloud Run (K_SERVICE is set) without IAM access to the user's Firestore project.
+        // Only activate server-side firebase-admin Firestore when explicitly opted in with credentials or AP_FIRESTORE_ADMIN=1.
+        if (!process.env.GOOGLE_APPLICATION_CREDENTIALS && process.env.AP_FIRESTORE_ADMIN !== "1") return null;
         const { getApps, initializeApp } = await import("firebase-admin/app");
         const { getFirestore } = await import("firebase-admin/firestore");
         const app = getApps()[0] || initializeApp(projectId ? { projectId } : undefined);

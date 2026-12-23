@@ -24,6 +24,7 @@ import {
   Printer,
   RefreshCw,
   Send,
+  ShieldCheck,
   Volume2,
 } from "lucide-react";
 import { auth, signInWithGoogle } from "../../lib/firebase-client";
@@ -95,6 +96,8 @@ export function APExecutiveCommandHub({ onSelectSection }: APExecutiveCommandHub
 
   const [notice, setNotice] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
+  const [selfDiagAuth, setSelfDiagAuth] = useState<boolean>(true);
+  const [selfDiagSaving, setSelfDiagSaving] = useState(false);
   const recognitionRef = useRef<any>(null);
 
   useEffect(() => {
@@ -109,6 +112,18 @@ export function APExecutiveCommandHub({ onSelectSection }: APExecutiveCommandHub
         const flowJson = await flowRes.json();
         setActiveFlowsCount(Array.isArray(flowJson.flows) ? flowJson.flows.filter((f: any) => f.enabled).length : 0);
         setRecentRuns(Array.isArray(flowJson.runs) ? flowJson.runs.slice(0, 4) : []);
+      }
+    } catch {
+      // non-fatal
+    }
+
+    try {
+      const diagRes = await fetch(`${API_BASE}/self-diagnostics`, { cache: "no-store" });
+      if (diagRes.ok) {
+        const diagJson = await diagRes.json();
+        if (typeof diagJson?.auth?.authorized === "boolean") {
+          setSelfDiagAuth(diagJson.auth.authorized);
+        }
       }
     } catch {
       // non-fatal
@@ -132,6 +147,32 @@ export function APExecutiveCommandHub({ onSelectSection }: APExecutiveCommandHub
   useEffect(() => {
     void loadDashboardData();
   }, [fbUser, loadDashboardData]);
+
+  const handleToggleSelfDiagAuth = async () => {
+    setSelfDiagSaving(true);
+    setErrorMsg("");
+    setNotice("");
+    try {
+      const nextVal = !selfDiagAuth;
+      const resp = await fetch(`${API_BASE}/self-diagnostics/authorization`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ authorized: nextVal }),
+      });
+      const data = await resp.json();
+      if (!resp.ok) throw new Error(data?.error || "Nu am putut actualiza autorizația.");
+      setSelfDiagAuth(Boolean(data?.auth?.authorized));
+      setNotice(
+        data?.auth?.authorized
+          ? "Autorizația de auto-diagnostic este ACTIVĂ. Agentul AP poate răspunde live la întrebări despre modele, stocare, fluxuri și buget."
+          : "Autorizația de auto-diagnostic a fost REVOCATĂ."
+      );
+    } catch (err: any) {
+      setErrorMsg(err?.message || "Eroare la schimbarea autorizației.");
+    } finally {
+      setSelfDiagSaving(false);
+    }
+  };
 
   const executeCommand = async (rawCmd: string) => {
     const trimmed = rawCmd.trim();
@@ -660,6 +701,45 @@ export function APExecutiveCommandHub({ onSelectSection }: APExecutiveCommandHub
               ))}
             </div>
           )}
+        </div>
+      </div>
+
+      {/* Authorized Read-Only Self-Diagnostics Card */}
+      <div className="p-4 rounded-xl bg-[#16112b] border border-purple-900/50 flex items-center justify-between gap-4 flex-wrap">
+        <div className="flex items-start gap-3 min-w-0">
+          <div className="w-9 h-9 rounded-xl bg-emerald-950/60 border border-emerald-700/40 flex items-center justify-center text-emerald-300 shrink-0">
+            <ShieldCheck className="w-4 h-4" aria-hidden="true" />
+          </div>
+          <div className="min-w-0">
+            <h4 className="text-xs font-bold text-white">
+              Vizibilitate completă asupra aplicației ({selfDiagAuth ? "Activă" : "Oprită"})
+            </h4>
+            <p className="text-[11px] text-purple-200/80 mt-0.5">
+              Permite agentului AP (în Chat, Voce Live, Centru Comandă și Ctrl+K) să vadă toată aplicația ca un întreg și să răspundă live despre toate modulele, modelele AI active, stocare, fluxuri automate, căutare, backup și buget — exclusiv date fără chei sau parole.
+            </p>
+          </div>
+        </div>
+        <div className="flex items-center gap-2 shrink-0 flex-wrap">
+          <button
+            type="button"
+            onClick={() => void executeCommand("Ce model funcționează pentru modulul conversații?")}
+            className="min-h-[40px] px-3 rounded-xl border border-purple-700/70 hover:bg-purple-950/60 text-xs font-semibold text-purple-100"
+          >
+            Testează întrebarea
+          </button>
+          <button
+            type="button"
+            disabled={selfDiagSaving}
+            onClick={handleToggleSelfDiagAuth}
+            aria-pressed={selfDiagAuth}
+            className={`min-h-[40px] px-3.5 rounded-xl text-xs font-semibold border transition-colors ${
+              selfDiagAuth
+                ? "bg-emerald-700/80 border-emerald-400/70 text-white hover:bg-emerald-600/80"
+                : "bg-[#120f24] border-rose-600/60 text-rose-200 hover:bg-rose-950/50"
+            }`}
+          >
+            {selfDiagAuth ? "Autorizat (Revocă)" : "Oprit (Autorizează)"}
+          </button>
         </div>
       </div>
     </section>

@@ -5,6 +5,7 @@ import App from './App.tsx';
 import {installAccessKeyFetch} from './lib/access-key';
 import {AccessKeyPrompt} from './components/AccessKeyPrompt';
 import {OfflineIndicator, ShareTargetBanner} from './components/PWAInstallControls';
+import {GlobalSearchPalette} from './components/GlobalSearchPalette';
 import './index.css';
 
 class AppErrorBoundary extends React.Component<
@@ -82,6 +83,7 @@ if (rootEl) {
       <AccessKeyPrompt />
       <OfflineIndicator />
       <ShareTargetBanner />
+      <GlobalSearchPalette />
     </AppErrorBoundary>
   );
   (window as any).__AP_MOUNTED__ = true;

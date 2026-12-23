@@ -25,6 +25,7 @@ import { APEfacturaPanel } from "../modules/ap-efactura-intelligence/APEfacturaP
 import { APOpenEcosystemPanel } from "../modules/ap-open-ecosystem/APOpenEcosystemPanel";
 import { APGoogleExpansionPanel } from "../modules/ap-google-expansion/APGoogleExpansionPanel";
 import { APExecutiveCommandHub } from "../modules/ap-google-expansion/APExecutiveCommandHub";
+import { APEncryptedBackupPanel } from "../modules/ap-google-expansion/APEncryptedBackupPanel";
 import { InstantPublicApisHub } from "./InstantPublicApisHub";
 import { LocalAiBridgePanel } from "./LocalAiBridgePanel";
 import { PWAInstallButton } from "./PWAInstallControls";
@@ -45,7 +46,7 @@ interface IntegrationsHubProps {
   onOpenSettingsSection: (section: string) => void;
 }
 
-type FilterKey = "all" | "command_hub" | "google_expansion" | "open_ecosystem" | "efactura" | "automation_flows" | "knowledge_workspace" | "connectors" | "nango" | "public_instant" | "google" | "google40" | "external" | "ai";
+type FilterKey = "all" | "command_hub" | "backup" | "google_expansion" | "open_ecosystem" | "efactura" | "automation_flows" | "knowledge_workspace" | "connectors" | "nango" | "public_instant" | "google" | "google40" | "external" | "ai";
 
 export function IntegrationsHub({
   firebasePanel,
@@ -63,6 +64,7 @@ export function IntegrationsHub({
   const [filter, setFilter] = useState<FilterKey>("all");
 
   const showCommandHub = filter === "all" || filter === "command_hub";
+  const showBackup = filter === "all" || filter === "command_hub" || filter === "backup";
   const showGoogleExpansion = filter === "all" || filter === "google_expansion" || filter === "google";
   const showOpenEcosystem = filter === "all" || filter === "open_ecosystem" || filter === "external";
   const showEfactura = filter === "all" || filter === "efactura";
@@ -100,6 +102,7 @@ export function IntegrationsHub({
           [
             ["all", "Toate"],
             ["command_hub", "Centru Comandă"],
+            ["backup", "Backup Criptat"],
             ["google_expansion", "Google Expansion (2–6)"],
             ["open_ecosystem", "Ecosistem Non-Google (6)"],
             ["efactura", "AP e-Factura & Contracte"],
@@ -133,6 +136,9 @@ export function IntegrationsHub({
 
       {/* Centru de Comandă Unificat — Comenzi Vocale/Text, Scurtături 1-Click, Rapoarte Accesibile & Arhivă Cloud */}
       {showCommandHub && <APExecutiveCommandHub onSelectSection={(sec) => setFilter(sec)} />}
+
+      {/* Backup Complet Criptat (AES-256-GCM + verificare integritate) */}
+      {showBackup && <APEncryptedBackupPanel />}
 
       {/* AP Google Expansion — Integrările Google #2–#6 (0 EUR Free-Tier: Cercetare, YouTube, Studio Accesibil, Core Web Vitals, Arhivă Cloud) */}
       {showGoogleExpansion && <APGoogleExpansionPanel />}

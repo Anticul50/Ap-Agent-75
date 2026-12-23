@@ -29,6 +29,21 @@ import {
   runLivePageSpeedInsights,
 } from "./web-vitals-analytics.server";
 import { dispatchUnifiedCommand } from "./command-dispatcher.server";
+import {
+  exportServerBackupSnapshot,
+  restoreServerBackupSnapshot,
+  runGlobalServerSearch,
+} from "./global-search-backup.server";
+import { setGlobalSelfContextProvider } from "../../sdk/hybrid-router";
+import {
+  buildSelfContextForChat,
+  buildSelfDiagnosticsSnapshot,
+  getSelfDiagnosticsAuth,
+  setSelfDiagnosticsAuthorized,
+} from "./self-diagnostics.server";
+
+// Authorize AP Agent's written conversations to read live, non-secret self-diagnostics (user-toggleable).
+setGlobalSelfContextProvider(buildSelfContextForChat);
 
 export const apGoogleExpansionRouter = Router();
 
@@ -92,6 +107,61 @@ apGoogleExpansionRouter.post("/command", async (req, res) => {
       msg.includes("URL");
     return res.status(isValidation ? 400 : 502).json({ error: msg });
   }
+});
+
+// ───────────────────── Global Unified Search (Ctrl+K) ─────────────────────
+
+apGoogleExpansionRouter.get("/global-search", (req, res) => {
+  try {
+    const q = typeof req.query?.q === "string" ? req.query.q : "";
+    const out = runGlobalServerSearch(q, 6);
+    return res.json({ ok: true, ...out });
+  } catch (err: any) {
+    return res.status(500).json({ error: err?.message || "Căutarea globală a eșuat." });
+  }
+});
+
+// ───────────────────── Encrypted Backup Export / Safe Merge Restore ─────────────────────
+
+apGoogleExpansionRouter.get("/backup/export", (_req, res) => {
+  try {
+    const snapshot = exportServerBackupSnapshot();
+    return res.json({ ok: true, snapshot });
+  } catch (err: any) {
+    return res.status(500).json({ error: err?.message || "Nu am putut exporta datele serverului." });
+  }
+});
+
+apGoogleExpansionRouter.post("/backup/restore", (req, res) => {
+  try {
+    const result = restoreServerBackupSnapshot(req.body?.snapshot);
+    return res.json({ ok: true, result });
+  } catch (err: any) {
+    const msg = err instanceof Error ? err.message : "Restaurarea datelor serverului a eșuat.";
+    return res.status(400).json({ error: msg });
+  }
+});
+
+// ───────────────────── Authorized Self-Diagnostics ─────────────────────
+
+apGoogleExpansionRouter.get("/self-diagnostics", (_req, res) => {
+  return res.json({
+    ok: true,
+    auth: getSelfDiagnosticsAuth(),
+    snapshot: buildSelfDiagnosticsSnapshot(),
+  });
+});
+
+apGoogleExpansionRouter.post("/self-diagnostics/authorization", (req, res) => {
+  if (typeof req.body?.authorized !== "boolean") {
+    return res.status(400).json({ error: "Câmpul „authorized” (true/false) este obligatoriu." });
+  }
+  const updated = setSelfDiagnosticsAuthorized(req.body.authorized);
+  return res.json({
+    ok: true,
+    auth: updated,
+    snapshot: buildSelfDiagnosticsSnapshot(),
+  });
 });
 
 // ───────────────────── #2 Grounded Research & URL Context ─────────────────────
