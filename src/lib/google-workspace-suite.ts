@@ -1,7 +1,14 @@
+import { getApps, initializeApp } from "firebase/app";
 import {
+  browserPopupRedirectResolver,
+  getAuth,
   GoogleAuthProvider,
+  initializeAuth,
+  inMemoryPersistence,
   onAuthStateChanged,
   signInWithPopup,
+  signOut,
+  type Auth,
   type User,
 } from "firebase/auth";
 import { auth, firebaseConfig } from "./firebase-client";
@@ -15,6 +22,7 @@ export const WORKSPACE_PROJECT_ID = firebaseConfig.projectId || "gen-lang-client
 export const WORKSPACE_SCOPES = [
   "https://www.googleapis.com/auth/gmail.compose",
   "https://www.googleapis.com/auth/gmail.send",
+  "https://www.googleapis.com/auth/gmail.readonly",
   "https://www.googleapis.com/auth/calendar.events",
   "https://www.googleapis.com/auth/drive.readonly",
   "https://www.googleapis.com/auth/drive.file",
@@ -33,12 +41,102 @@ export const WORKSPACE_SCOPES = [
   "https://www.googleapis.com/auth/classroom.courses.readonly",
 ] as const;
 
+const GMAIL_MULTI_SCOPES = [
+  "https://www.googleapis.com/auth/gmail.readonly",
+  "https://www.googleapis.com/auth/gmail.compose",
+  "https://www.googleapis.com/auth/gmail.send",
+] as const;
+
+export interface GmailAccountSession {
+  email: string;
+  displayName?: string;
+  accessToken: string;
+  expiresAt: number;
+  isPrimaryWorkspace: boolean;
+}
+
+export interface GmailAccountInfo {
+  email: string;
+  displayName?: string;
+  minutesLeft: number;
+  isActive: boolean;
+  isPrimaryWorkspace: boolean;
+}
+
 let isSigningIn = false;
 let cachedAccessToken: string | null = null;
 let cachedTokenExpiresAt = 0;
 let cachedEmail: string | undefined;
 
+// Multi-account Gmail sessions stored strictly in RAM (cleared on sign-out / refresh)
+const gmailAccountsMap = new Map<string, GmailAccountSession>();
+let activeGmailKey: string | null = null;
+
 const tokenListeners = new Set<() => void>();
+
+function normalizeEmailKey(email?: string | null): string {
+  return String(email || "").trim().toLowerCase();
+}
+
+function pruneExpiredGmailAccounts(): void {
+  const now = Date.now();
+  for (const [key, acc] of gmailAccountsMap.entries()) {
+    if (!acc.accessToken || now >= acc.expiresAt - 60_000) {
+      gmailAccountsMap.delete(key);
+    }
+  }
+  if (activeGmailKey && !gmailAccountsMap.has(activeGmailKey)) {
+    const first = gmailAccountsMap.keys().next();
+    activeGmailKey = first.done ? null : first.value;
+  }
+}
+
+function upsertGmailAccount(input: {
+  email: string;
+  displayName?: string;
+  accessToken: string;
+  expiresAt: number;
+  isPrimaryWorkspace: boolean;
+  makeActive?: boolean;
+}): GmailAccountInfo {
+  const key = normalizeEmailKey(input.email);
+  if (!key) {
+    throw new Error("Contul Google selectat nu a returnat o adresă de e-mail validă.");
+  }
+  gmailAccountsMap.set(key, {
+    email: input.email.trim(),
+    displayName: input.displayName?.trim() || undefined,
+    accessToken: input.accessToken,
+    expiresAt: input.expiresAt,
+    isPrimaryWorkspace: input.isPrimaryWorkspace,
+  });
+  if (input.makeActive || !activeGmailKey || !gmailAccountsMap.has(activeGmailKey)) {
+    activeGmailKey = key;
+  }
+  pruneExpiredGmailAccounts();
+  notifyTokenListeners();
+  return {
+    email: input.email.trim(),
+    displayName: input.displayName?.trim() || undefined,
+    minutesLeft: Math.max(1, Math.round((input.expiresAt - Date.now()) / 60_000)),
+    isActive: activeGmailKey === key,
+    isPrimaryWorkspace: input.isPrimaryWorkspace,
+  };
+}
+
+function getSecondaryGmailAuth(): Auth {
+  const existing = getApps().find((a) => a.name === "ap-gmail-multi");
+  if (existing) return getAuth(existing);
+  const secondaryApp = initializeApp(firebaseConfig, "ap-gmail-multi");
+  try {
+    return initializeAuth(secondaryApp, {
+      persistence: inMemoryPersistence,
+      popupRedirectResolver: browserPopupRedirectResolver,
+    });
+  } catch {
+    return getAuth(secondaryApp);
+  }
+}
 
 function notifyTokenListeners(): void {
   tokenListeners.forEach((fn) => {
@@ -77,10 +175,118 @@ export function getInMemoryTokenMeta(): {
   };
 }
 
+export function listConnectedGmailAccounts(): GmailAccountInfo[] {
+  pruneExpiredGmailAccounts();
+  const list: GmailAccountInfo[] = [];
+  for (const [key, acc] of gmailAccountsMap.entries()) {
+    list.push({
+      email: acc.email,
+      displayName: acc.displayName,
+      minutesLeft: Math.max(1, Math.round((acc.expiresAt - Date.now()) / 60_000)),
+      isActive: activeGmailKey === key,
+      isPrimaryWorkspace: acc.isPrimaryWorkspace,
+    });
+  }
+  return list;
+}
+
+export function getActiveGmailAccount(): {
+  email?: string;
+  accessToken: string | null;
+  minutesLeft?: number;
+} {
+  pruneExpiredGmailAccounts();
+  if (activeGmailKey) {
+    const active = gmailAccountsMap.get(activeGmailKey);
+    if (active) {
+      return {
+        email: active.email,
+        accessToken: active.accessToken,
+        minutesLeft: Math.max(1, Math.round((active.expiresAt - Date.now()) / 60_000)),
+      };
+    }
+  }
+  const primary = getInMemoryTokenMeta();
+  return {
+    email: primary.email,
+    accessToken: primary.token,
+    minutesLeft: primary.minutesLeft,
+  };
+}
+
+export function getGmailAccessTokenFor(email?: string): {
+  token: string | null;
+  email?: string;
+} {
+  pruneExpiredGmailAccounts();
+  const key = normalizeEmailKey(email);
+  if (key) {
+    const found = gmailAccountsMap.get(key);
+    if (found) return { token: found.accessToken, email: found.email };
+    const primary = getInMemoryTokenMeta();
+    if (primary.token && normalizeEmailKey(primary.email) === key) {
+      return { token: primary.token, email: primary.email };
+    }
+    return { token: null, email };
+  }
+  const active = getActiveGmailAccount();
+  return { token: active.accessToken, email: active.email };
+}
+
+export function setActiveGmailAccount(email: string): boolean {
+  pruneExpiredGmailAccounts();
+  const key = normalizeEmailKey(email);
+  if (!gmailAccountsMap.has(key)) return false;
+  activeGmailKey = key;
+  notifyTokenListeners();
+  return true;
+}
+
+export function clearGmailAccountToken(email?: string): void {
+  const key = normalizeEmailKey(email);
+  if (!key) {
+    if (activeGmailKey) {
+      gmailAccountsMap.delete(activeGmailKey);
+      const next = gmailAccountsMap.keys().next();
+      activeGmailKey = next.done ? null : next.value;
+    }
+  } else {
+    gmailAccountsMap.delete(key);
+    if (activeGmailKey === key) {
+      const next = gmailAccountsMap.keys().next();
+      activeGmailKey = next.done ? null : next.value;
+    }
+  }
+  notifyTokenListeners();
+}
+
+export function removeGmailAccount(email: string): void {
+  const key = normalizeEmailKey(email);
+  const acc = gmailAccountsMap.get(key);
+  if (acc?.accessToken) {
+    void fetch(`https://oauth2.googleapis.com/revoke?token=${encodeURIComponent(acc.accessToken)}`, {
+      method: "POST",
+    }).catch(() => {});
+  }
+  gmailAccountsMap.delete(key);
+  if (normalizeEmailKey(cachedEmail) === key) {
+    // Keep primary Workspace services if user still wants Workspace, or clear cached primary if matching
+    cachedAccessToken = null;
+    cachedTokenExpiresAt = 0;
+  }
+  if (activeGmailKey === key) {
+    const next = gmailAccountsMap.keys().next();
+    activeGmailKey = next.done ? null : next.value;
+  }
+  notifyTokenListeners();
+}
+
 export function clearInMemoryAccessToken(): void {
   cachedAccessToken = null;
   cachedTokenExpiresAt = 0;
   cachedEmail = undefined;
+  gmailAccountsMap.clear();
+  activeGmailKey = null;
   notifyTokenListeners();
 }
 
@@ -102,6 +308,8 @@ export function initWorkspaceAuth(
       cachedAccessToken = null;
       cachedTokenExpiresAt = 0;
       cachedEmail = undefined;
+      gmailAccountsMap.clear();
+      activeGmailKey = null;
       onAuthFailure?.();
     }
   });
@@ -119,14 +327,85 @@ export async function workspaceSignIn(): Promise<{ user: User; accessToken: stri
     if (!credential?.accessToken) {
       throw new Error("Google nu a returnat un token de acces pentru Workspace.");
     }
+    const expiresAt = Date.now() + 55 * 60_000;
     cachedAccessToken = credential.accessToken;
-    cachedTokenExpiresAt = Date.now() + 55 * 60_000;
+    cachedTokenExpiresAt = expiresAt;
     cachedEmail = result.user?.email || undefined;
-    notifyTokenListeners();
+
+    if (cachedEmail) {
+      upsertGmailAccount({
+        email: cachedEmail,
+        displayName: result.user?.displayName || undefined,
+        accessToken: cachedAccessToken,
+        expiresAt,
+        isPrimaryWorkspace: true,
+        makeActive: !activeGmailKey || normalizeEmailKey(cachedEmail) === activeGmailKey,
+      });
+    } else {
+      notifyTokenListeners();
+    }
     return { user: result.user, accessToken: cachedAccessToken };
   } finally {
     isSigningIn = false;
   }
+}
+
+/**
+ * Conectează un cont Gmail suplimentar fără a suprascrie sesiunea principală Firestore/Workspace.
+ * Dacă nu există încă o sesiune principală Workspace, inițiază conectarea completă Workspace.
+ */
+export async function addGmailAccount(): Promise<GmailAccountInfo> {
+  const primary = getInMemoryTokenMeta();
+  if (!primary.token) {
+    const res = await workspaceSignIn();
+    const email = res.user.email || "";
+    const list = listConnectedGmailAccounts();
+    const found = list.find((a) => normalizeEmailKey(a.email) === normalizeEmailKey(email));
+    if (found) return found;
+    return {
+      email,
+      displayName: res.user.displayName || undefined,
+      minutesLeft: 55,
+      isActive: true,
+      isPrimaryWorkspace: true,
+    };
+  }
+
+  const secondaryAuth = getSecondaryGmailAuth();
+  const provider = new GoogleAuthProvider();
+  GMAIL_MULTI_SCOPES.forEach((scope) => provider.addScope(scope));
+  provider.setCustomParameters({ prompt: "consent select_account" });
+
+  const result = await signInWithPopup(secondaryAuth, provider);
+  const credential = GoogleAuthProvider.credentialFromResult(result);
+  const accessToken = credential?.accessToken;
+  const email = result.user?.email || "";
+  const displayName = result.user?.displayName || undefined;
+
+  void signOut(secondaryAuth).catch(() => {});
+
+  if (!accessToken) {
+    throw new Error("Google nu a returnat un token de acces pentru acest cont Gmail.");
+  }
+  if (!email) {
+    throw new Error("Contul Gmail selectat nu a furnizat o adresă de e-mail.");
+  }
+
+  const isPrimary = normalizeEmailKey(email) === normalizeEmailKey(cachedEmail);
+  const expiresAt = Date.now() + 55 * 60_000;
+  if (isPrimary) {
+    cachedAccessToken = accessToken;
+    cachedTokenExpiresAt = expiresAt;
+  }
+
+  return upsertGmailAccount({
+    email,
+    displayName,
+    accessToken,
+    expiresAt,
+    isPrimaryWorkspace: isPrimary,
+    makeActive: true,
+  });
 }
 
 export async function getWorkspaceAccessToken(): Promise<string | null> {
@@ -134,12 +413,19 @@ export async function getWorkspaceAccessToken(): Promise<string | null> {
 }
 
 export async function workspaceLogout(): Promise<void> {
-  const current = cachedAccessToken;
+  const tokensToRevoke = new Set<string>();
+  if (cachedAccessToken) tokensToRevoke.add(cachedAccessToken);
+  for (const acc of gmailAccountsMap.values()) {
+    if (acc.accessToken) tokensToRevoke.add(acc.accessToken);
+  }
   cachedAccessToken = null;
   cachedTokenExpiresAt = 0;
   cachedEmail = undefined;
-  if (current) {
-    void fetch(`https://oauth2.googleapis.com/revoke?token=${encodeURIComponent(current)}`, {
+  gmailAccountsMap.clear();
+  activeGmailKey = null;
+
+  for (const tok of tokensToRevoke) {
+    void fetch(`https://oauth2.googleapis.com/revoke?token=${encodeURIComponent(tok)}`, {
       method: "POST",
     }).catch(() => {});
   }
@@ -180,7 +466,9 @@ async function workspaceFetch<T = any>(
   const res = await fetch(url, { ...init, headers });
 
   if (res.status === 401) {
-    clearInMemoryAccessToken();
+    if (!tokenOverride) {
+      clearInMemoryAccessToken();
+    }
     throw new WorkspaceApiError("Accesul Google a expirat (401). Conectează-te din nou cu Google.", 401);
   }
 
@@ -676,3 +964,91 @@ export async function listWorkspaceClassroomCourses(): Promise<WorkspaceClassroo
     alternateLink: c.alternateLink,
   }));
 }
+
+// ---------------- Multi-Account Gmail (Inbox Read) ----------------
+
+export interface WorkspaceGmailMessage {
+  id: string;
+  threadId?: string;
+  from: string;
+  subject: string;
+  snippet: string;
+  date: string;
+  unread: boolean;
+  accountEmail: string;
+}
+
+function getMailHeader(headers: Array<{ name?: string; value?: string }> | undefined, name: string): string {
+  const found = (headers || []).find((h) => String(h?.name || "").toLowerCase() === name.toLowerCase());
+  return String(found?.value || "");
+}
+
+function decodeHtmlEntitiesLite(input: string): string {
+  return input
+    .replace(/&#39;/g, "'")
+    .replace(/&quot;/g, '"')
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">");
+}
+
+export async function listGmailInboxMessages(options?: {
+  accountEmail?: string;
+  query?: string;
+  maxResults?: number;
+}): Promise<{ accountEmail: string; messages: WorkspaceGmailMessage[]; totalEstimate: number }> {
+  const resolved = getGmailAccessTokenFor(options?.accountEmail);
+  if (!resolved.token) {
+    throw new WorkspaceApiError(
+      options?.accountEmail
+        ? `Contul Gmail ${options.accountEmail} nu are o sesiune activă. Reconectează-l pentru a citi mesajele.`
+        : "Niciun cont Gmail conectat în sesiunea curentă.",
+      401
+    );
+  }
+
+  const accountEmail = resolved.email || options?.accountEmail || cachedEmail || "Cont activ";
+  const maxResults = Math.max(1, Math.min(options?.maxResults ?? 12, 25));
+  const query = options?.query?.trim() || "in:inbox";
+  const listUrl = `https://gmail.googleapis.com/gmail/v1/users/me/messages?q=${encodeURIComponent(query)}&maxResults=${maxResults}`;
+
+  let list: { messages?: Array<{ id: string; threadId?: string }>; resultSizeEstimate?: number };
+  try {
+    list = await workspaceFetch(listUrl, {}, resolved.token);
+  } catch (err) {
+    if (err instanceof WorkspaceApiError && err.status === 401) {
+      clearGmailAccountToken(accountEmail);
+    }
+    throw err;
+  }
+
+  const refs = list?.messages || [];
+  const messages = await Promise.all(
+    refs.map(async (ref) => {
+      const msg = await workspaceFetch<any>(
+        `https://gmail.googleapis.com/gmail/v1/users/me/messages/${encodeURIComponent(ref.id)}?format=metadata&metadataHeaders=From&metadataHeaders=Subject&metadataHeaders=Date`,
+        {},
+        resolved.token || undefined
+      );
+      const headers = msg?.payload?.headers;
+      const labels: string[] = Array.isArray(msg?.labelIds) ? msg.labelIds : [];
+      return {
+        id: ref.id,
+        threadId: ref.threadId || msg?.threadId,
+        from: getMailHeader(headers, "From") || "(expeditor necunoscut)",
+        subject: getMailHeader(headers, "Subject") || "(fără subiect)",
+        snippet: decodeHtmlEntitiesLite(String(msg?.snippet || "")).slice(0, 220),
+        date: getMailHeader(headers, "Date"),
+        unread: labels.includes("UNREAD"),
+        accountEmail,
+      } satisfies WorkspaceGmailMessage;
+    })
+  );
+
+  return {
+    accountEmail,
+    messages,
+    totalEstimate: Number(list?.resultSizeEstimate || messages.length),
+  };
+}
+

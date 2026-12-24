@@ -82,17 +82,32 @@ export function ConstitutionSettings() {
         {log.length === 0 ? (
           <p className="text-xs text-purple-300/70">Niciun refuz generic până acum. Când un model refuză, aici vezi cererea, ce s-a întâmplat și cine a răspuns.</p>
         ) : (
-          <ul className="flex flex-col gap-2">
+          <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
             {log.map((e, i) => (
-              <li key={i} className="border border-purple-900/50 rounded-xl p-3 text-xs">
-                <span className="text-purple-400 block">{new Date(e.at).toLocaleString("ro-RO")}{e.provider ? ` · răspuns de: ${e.provider}` : ""}</span>
-                <span className="block text-purple-100">„{e.request}”</span>
-                {e.notes.map((n, j) => (
-                  <span key={j} className="block text-slate-300 mt-1">{n}</span>
-                ))}
-              </li>
+              <div key={i} className="border border-purple-900/50 bg-[#181330] rounded-xl p-2.5 sm:p-3.5 text-xs flex flex-col justify-between gap-2">
+                <div>
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <span className="text-[11px] font-mono text-purple-400">
+                      {new Date(e.at).toLocaleString("ro-RO")}
+                    </span>
+                    {e.provider && (
+                      <span className="text-[10px] font-semibold uppercase tracking-wider text-purple-300 bg-purple-900/40 px-1.5 py-0.5 rounded border border-purple-800/40">
+                        {e.provider}
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-purple-100 font-medium leading-relaxed">„{e.request}”</p>
+                </div>
+                {e.notes.length > 0 && (
+                  <div className="pt-2 border-t border-purple-900/30 text-[11px] text-slate-300">
+                    {e.notes.map((n, j) => (
+                      <span key={j} className="block mt-0.5">{n}</span>
+                    ))}
+                  </div>
+                )}
+              </div>
             ))}
-          </ul>
+          </div>
         )}
       </div>
 

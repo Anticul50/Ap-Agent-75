@@ -14,6 +14,9 @@ import {
   Sparkles,
 } from "lucide-react";
 import { GoogleWorkspaceSuitePanel } from "./GoogleWorkspaceSuitePanel";
+import { GoogleMapsPlatformPanel } from "./GoogleMapsPlatformPanel";
+import { NativeCapabilitiesPanel } from "./NativeCapabilitiesPanel";
+import { ProactiveIntelligencePanel } from "./ProactiveIntelligencePanel";
 import { Google40TechHub } from "./Google40TechHub";
 import { ExternalEcosystemHub } from "./ExternalEcosystemHub";
 import { APConnectionManager } from "./APConnectionManager";
@@ -30,6 +33,18 @@ import { LocalAiBridgePanel } from "./LocalAiBridgePanel";
 import { PWAInstallButton } from "./PWAInstallControls";
 import { WhatsappSettings } from "./WhatsappSettings";
 import { ServerSettings } from "./ServerSettings";
+import { JulesEngineeringPanel } from "./JulesEngineeringPanel";
+import { PomeloBillingPanel } from "./PomeloBillingPanel";
+import { BusinessDisabilityMarketingPanel } from "./BusinessDisabilityMarketingPanel";
+import { AlphaSystemsPanel } from "./AlphaSystemsPanel";
+import { GoogleLookoutVisionPanel } from "./GoogleLookoutVisionPanel";
+import { ExecutiveBriefingPanel } from "./ExecutiveBriefingPanel";
+import { VoiceAssistantPanel } from "./VoiceAssistantPanel";
+import { APExecutiveReportGenerator } from "./APExecutiveReportGenerator";
+import { APOpenSourceMCPHub } from "./APOpenSourceMCPHub";
+import { GoogleAiStackLabPanel } from "./GoogleAiStackLabPanel";
+import { GeminiDecisionsPanel } from "./GeminiDecisionsPanel";
+import { GamefaceCameraSwitchPanel } from "./GamefaceCameraSwitchPanel";
 
 interface IntegrationsHubProps {
   /** Secțiunea cu care se deschide; gol = lista de categorii. */
@@ -49,10 +64,22 @@ interface IntegrationsHubProps {
 
 /** O categorie pe rând: toate deodată însemnau 37 de ecrane de derulat pe telefon. */
 const SECTIONS = [
+  ["briefing", "Briefing Matinal", "Sinteza operațională zilnică, scoruri și narare audio"],
+  ["voice", "Control Vocal & Asistent", "Comenzi vocale hands-free și interacțiune în limba română"],
+  ["report", "Rapoarte Executive & PDF", "Generare de rapoarte automate pentru management și export"],
+  ["mcp_hub", "Open-Source MCP & Multi-Agent", "Model Context Protocol, audit AST, WCAG și reconciliere"],
+  ["ai_lab", "Google AI Stack & Creative Lab", "ScaNN Vector Search, JAX, Keras, Magenta & Model Explorer"],
   ["command_hub", "Centru de comandă", "Comenzi, scurtături și rapoarte"],
-  ["google", "Google Workspace", "Gmail, Calendar, Drive și hărți"],
+  ["jules", "Jules Coding Agent", "Inginer software autonom: integrare GitHub & motor intern"],
+  ["pomelo", "Pomelo Pay (Plăți)", "Plăți digitale, link-uri de plată, QR și încasări"],
+  ["marketing", "Business Disability Marketing", "Promovare evenimente, campanii comerciale & PR automatizat"],
+  ["alpha", "DeepMind Alpha Systems", "AlphaFold, AlphaGo, AlphaZero și AlphaCode"],
+  ["decisions", "Gemini Decisions API", "Clasificare calibrată Da/Nu, rutare și scorare (0 tokeni ieșire)"],
+  ["gameface", "Gameface & Camera Switches", "Control facial hands-free 100% local prin MediaPipe"],
+  ["lookout", "Google Lookout", "Descrierea mediului înconjurător, obiecte și accesibilitate vizuală"],
+  ["google", "Google Workspace & Foto", "Gmail, Calendar, Drive, Google Foto și hărți"],
   ["google_expansion", "Cercetare și YouTube", "Căutare pe internet, videoclipuri, audit de site"],
-  ["google40", "14 tehnologii Google", "Instrumente oficiale, pe dispozitiv și pe server"],
+  ["google40", "16 tehnologii Google", "Instrumente oficiale, pe dispozitiv și pe server"],
   ["efactura", "e-Factura și contracte", "Citește facturi XML, ZIP și PDF"],
   ["automation_flows", "Automatizări", "Fluxuri care leagă instrumentele între ele"],
   ["knowledge_workspace", "Notițe și sarcini", "Knowledge Workspace: documente, proiecte, hartă"],
@@ -94,6 +121,11 @@ export function IntegrationsHub({
   }, [filter]);
   const current = SECTIONS.find(([id]) => id === filter);
 
+  const showBriefing = filter === "briefing";
+  const showVoice = filter === "voice";
+  const showReport = filter === "report";
+  const showMcp = filter === "mcp_hub";
+  const showAiLab = filter === "ai_lab";
   const showCommandHub = filter === "command_hub";
   const showBackup = filter === "backup";
   const showGoogleExpansion = filter === "google_expansion";
@@ -108,6 +140,13 @@ export function IntegrationsHub({
   const showGoogle40 = filter === "google40";
   const showExternal = filter === "external";
   const showAi = filter === "ai";
+  const showJules = filter === "jules";
+  const showPomelo = filter === "pomelo";
+  const showMarketing = filter === "marketing";
+  const showAlpha = filter === "alpha";
+  const showDecisions = filter === "decisions";
+  const showGameface = filter === "gameface";
+  const showLookout = filter === "lookout";
 
   return (
     <div className="flex-1 w-full flex flex-col gap-6 py-4">
@@ -128,24 +167,60 @@ export function IntegrationsHub({
       </div>
 
       {!current && (
-        <ul className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+        <ul className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 gap-2 sm:gap-2.5">
           {SECTIONS.map(([id, label, about]) => (
             <li key={id}>
               <button
                 type="button"
                 onClick={() => setFilter(id)}
-                className="w-full h-full min-h-[60px] px-4 py-3 rounded-2xl text-left border border-purple-900/50 bg-[#120f24] hover:bg-purple-950/40"
+                className="w-full h-full min-h-[58px] p-2.5 sm:px-4 sm:py-3 rounded-2xl text-left border border-purple-900/50 bg-[#120f24] hover:bg-purple-950/40 flex flex-col justify-between"
               >
-                <span className="block text-sm font-semibold text-white">{label}</span>
-                <span className="block text-xs text-purple-200/85 mt-0.5">{about}</span>
+                <span className="block text-xs sm:text-sm font-semibold text-white leading-tight">{label}</span>
+                <span className="block text-[10px] sm:text-xs text-purple-200/85 mt-1 line-clamp-2">{about}</span>
               </button>
             </li>
           ))}
         </ul>
       )}
 
+      {/* Briefing Matinal & Audio Narration */}
+      {showBriefing && <ExecutiveBriefingPanel onSelectSection={(sec) => setFilter(sec as FilterKey)} />}
+
+      {/* Control Vocal & Hands-Free Assistant */}
+      {showVoice && <VoiceAssistantPanel />}
+
+      {/* Rapoarte Executive & PDF */}
+      {showReport && <APExecutiveReportGenerator />}
+
+      {/* Open-Source MCP & Multi-Agent Hub */}
+      {showMcp && <APOpenSourceMCPHub />}
+
+      {/* Google AI Stack & Creative Lab */}
+      {showAiLab && <GoogleAiStackLabPanel />}
+
       {/* Centru de Comandă Unificat — Comenzi Vocale/Text, Scurtături 1-Click, Rapoarte Accesibile & Arhivă Cloud */}
       {showCommandHub && <APExecutiveCommandHub onSelectSection={(sec) => setFilter(sec)} />}
+
+      {/* Google Jules & Autonomous Engineering Engine (Integrare GitHub & Motor Reconstituit) */}
+      {showJules && <JulesEngineeringPanel />}
+
+      {/* Pomelo Pay Billing & Payments Panel */}
+      {showPomelo && <PomeloBillingPanel />}
+
+      {/* Business Disability Magazine & Marketing Automation Panel */}
+      {showMarketing && <BusinessDisabilityMarketingPanel />}
+
+      {/* DeepMind Alpha Systems Panel */}
+      {showAlpha && <AlphaSystemsPanel />}
+
+      {/* Gemini Decisions API (gemini-decision-2) */}
+      {showDecisions && <GeminiDecisionsPanel />}
+
+      {/* Project Gameface & Camera Switches (MediaPipe local hands-free) */}
+      {showGameface && <GamefaceCameraSwitchPanel onBackToCategories={() => setFilter("")} />}
+
+      {/* Google Lookout Vision Panel */}
+      {showLookout && <GoogleLookoutVisionPanel />}
 
       {/* Backup Complet Criptat (AES-256-GCM + verificare integritate) */}
       {showBackup && <APEncryptedBackupPanel />}
@@ -174,7 +249,7 @@ export function IntegrationsHub({
       {/* API-uri Publice Instant (0 chei, funcționează live imediat) */}
       {showPublicInstant && <InstantPublicApisHub />}
 
-      {/* Cele 14 tehnologii Google integrate real (browser + server) */}
+      {/* Cele 16 tehnologii Google integrate real (browser + server) */}
       {showGoogle40 && <Google40TechHub onNavigateView={onNavigateView} />}
 
       {/* Ecosistem Google Workspace unificat */}
@@ -187,27 +262,14 @@ export function IntegrationsHub({
 
           <GoogleWorkspaceSuitePanel />
 
-          {/* Google Maps Platform status card (upgraded once Maps Platform is enabled) */}
-          <section
-            aria-label="Google Maps Platform"
-            className="bg-[#120f24] border border-purple-900/40 rounded-2xl p-5 flex items-start justify-between gap-4"
-          >
-            <div className="flex items-start gap-3">
-              <div className="w-9 h-9 rounded-xl bg-purple-950/80 border border-purple-800/40 flex items-center justify-center text-purple-300 shrink-0">
-                <MapPin className="w-4 h-4" aria-hidden="true" />
-              </div>
-              <div>
-                <h3 className="text-sm font-bold text-white">Google Maps Platform</h3>
-                <p className="text-xs text-purple-200/75 mt-1">
-                  Google Maps nu a fost activat. Îl poți activa oricând ulterior dacă dorești hărți interactive,
-                  căutare locații și rute.
-                </p>
-              </div>
-            </div>
-            <span className="text-xs font-semibold px-2.5 py-1 rounded-full border bg-purple-950/60 text-purple-300/80 border-purple-800/40 shrink-0">
-              Neactivat
-            </span>
-          </section>
+          {/* Google Maps Platform — hartă interactivă, Places (New), Routes, Weather, Air Quality, Pollen */}
+          <GoogleMapsPlatformPanel />
+
+          {/* Capabilități Native & Browser (0 API Keys, 0 Costuri) */}
+          <NativeCapabilitiesPanel />
+
+          {/* Inteligență Proactivă & Rutine */}
+          <ProactiveIntelligencePanel />
 
           {/* Conectare manuală cu token (opțională, pentru compatibilitate) */}
           <details className="bg-[#120f24] border border-purple-900/40 rounded-2xl p-5">

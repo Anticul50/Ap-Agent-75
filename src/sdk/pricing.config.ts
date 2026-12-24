@@ -65,6 +65,12 @@ export const MODEL_PRICING: Record<string, ModelPricing> = {
     inputAudioUsdPer1M: null, // DE COMPLETAT
     outputAudioUsdPer1M: null, // DE COMPLETAT
   },
+  "gemini-decision-2": {
+    inputTextUsdPer1M: null, // DE COMPLETAT
+    outputTextUsdPer1M: 0, // Zero output tokens by design
+    inputAudioUsdPer1M: null, // DE COMPLETAT
+    outputAudioUsdPer1M: null, // DE COMPLETAT
+  },
   "gemini-embedding-2": {
     inputTextUsdPer1M: null, // DE COMPLETAT
     outputTextUsdPer1M: null, // DE COMPLETAT

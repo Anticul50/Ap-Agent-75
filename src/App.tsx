@@ -22,6 +22,7 @@ import { whatsappUrl, normalizePhone, refreshWaInbox, resolveWaRecipient, sendWh
 import { matchTitles } from "./lib/pick-match";
 import { grantsLines, grantsSummary, isGranted, recordGrant, recordPermission, revokePermission } from "./lib/device-grants";
 import { VoiceDiagnostics } from "./components/VoiceDiagnostics";
+import { VoiceSettingsPanel } from "./components/VoiceSettingsPanel";
 import { WorkPanel } from "./components/WorkPanel";
 import { TendersPanel } from "./components/TendersPanel";
 import { MemoryCloudNotice } from "./components/MemoryCloudNotice";
@@ -38,6 +39,7 @@ import { ServerSettings } from "./components/ServerSettings";
 import { WipeDataSettings } from "./components/WipeDataSettings";
 import { ServerDataStatus } from "./components/ServerDataStatus";
 import { AiModelsStatus } from "./components/AiModelsStatus";
+import { MapsQuotaBanner } from "./components/MapsQuotaBanner";
 import { LocalOcrScanner } from "./components/LocalOcrScanner";
 import { phoneNotificationsSnapshot } from "./lib/phone-notifications";
 import { tendersSnapshot } from "./lib/tenders";
@@ -3137,6 +3139,7 @@ export default function App() {
         </nav>
       </aside>
       {/* Top Header Bar */}
+      <MapsQuotaBanner />
       <header className="h-16 px-4 flex items-center justify-between border-b border-purple-900/30 bg-[#0b0914]/90 backdrop-blur-md sticky top-0 z-40">
         <div className="flex items-center gap-3">
           <button
@@ -4129,7 +4132,7 @@ export default function App() {
             </div>
 
             <div className="flex flex-col lg:flex-row lg:items-start gap-6">
-            <div role="tablist" aria-label="Secțiuni de setări" className="flex gap-2 flex-wrap lg:flex-col lg:w-56 lg:shrink-0 lg:sticky lg:top-20">
+            <div role="tablist" aria-label="Secțiuni de setări" className="grid grid-cols-2 sm:grid-cols-3 lg:flex lg:flex-col gap-2 lg:w-56 lg:shrink-0 lg:sticky lg:top-20">
               {(
                 [
                   ["voice", "Voce"],
@@ -4151,7 +4154,7 @@ export default function App() {
                   role="tab"
                   aria-selected={settingsSection === id}
                   onClick={() => setSettingsSection(id as any)}
-                  className={`min-h-[44px] px-4 rounded-xl text-sm font-semibold border ${settingsSection === id ? "bg-purple-600 border-purple-400 text-white" : "bg-[#120f24] border-purple-900/50 text-purple-200"}`}
+                  className={`min-h-[44px] px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold border flex items-center justify-center text-center transition-all ${settingsSection === id ? "bg-purple-600 border-purple-400 text-white shadow-md shadow-purple-900/30" : "bg-[#120f24] border-purple-900/50 text-purple-200 hover:border-purple-700"}`}
                 >
                   {label}
                 </button>
@@ -4268,271 +4271,284 @@ export default function App() {
               />
             )}
 
-            <div className={`bg-[#120f24] border border-purple-900/40 p-6 rounded-2xl flex flex-col gap-5 [&>*:first-child]:border-t-0 [&>*:first-child]:pt-0 ${settingsSection === "privacy" || settingsSection === "skills" || settingsSection === "constitution" || settingsSection === "google" || settingsSection === "executive_dashboard" || settingsSection === "custom_commands" || settingsSection === "voice_nlp" || settingsSection === "memory" ? "hidden" : ""}`}>
-              {settingsSection === "assistant" && (
-                <div className="flex flex-col gap-1.5">
-                  <label className="text-xs font-semibold text-purple-200">Nume asistent în interfață</label>
-                  <input
-                    type="text"
-                    value={assistantName}
-                    onChange={(e) => {
-                      const next = e.target.value;
-                      setAssistantName(next);
-                      localStorage.setItem("ap_assistant_name", next);
-                    }}
-                    placeholder="Ex: AP Agent, Atlas..."
-                    className="bg-[#1a1533] border border-purple-900/60 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-hidden"
-                  />
-                  <p className="text-xs text-purple-300/85">
-                    Arhitectura internă rulează în backend; numele introdus aici personalizează interfața și modul de adresare.
-                  </p>
-                </div>
-              )}
+            {settingsSection === "voice" && (
+              <VoiceSettingsPanel
+                voiceName={voiceName}
+                onVoiceChange={(v) => {
+                  setVoiceName(v);
+                  localStorage.setItem("ap_voice_name", v);
+                }}
+                voiceSpeed={voiceSpeed}
+                onVoiceSpeedChange={(s) => setVoiceSpeed(s)}
+                autoSpeak={autoSpeak}
+                onAutoSpeakChange={(a) => setAutoSpeak(a)}
+                bargeIn={bargeIn}
+                onBargeInChange={(b) => {
+                  setBargeInEnabled(b);
+                  setBargeIn(b);
+                }}
+                continuousConversation={continuousConversation}
+                onContinuousConversationToggle={() => toggleContinuousConversation()}
+                wakeWordEnabled={wakeWordEnabled}
+                onWakeWordToggle={() => toggleWakeWord()}
+                voiceLiveOnly={VOICE_LIVE_ONLY}
+                bgListen={bgListen}
+                onBgListenChange={(val) => setBgListen(val)}
+                bgState={bgState}
+                platform={platform}
+                onOpenBatterySettings={() => nativeOpenBatterySettings()}
+              />
+            )}
 
-              {settingsSection === "voice" && (
-                <div className="flex flex-col gap-1.5 pt-2 border-t border-purple-900/40">
-                  <label className="text-xs font-semibold text-purple-200">Profil voce sinteză (TTS)</label>
-                  <select aria-label="Profil voce sinteză (TTS)"
-                    value={voiceName}
-                    onChange={(e) => {
-                      setVoiceName(e.target.value);
-                      localStorage.setItem("ap_voice_name", e.target.value);
-                    }}
-                    className="bg-[#1a1533] border border-purple-900/60 rounded-xl px-4 py-2.5 text-sm text-white"
-                  >
-                    <option value="Charon">Charon (calm, profund)</option>
-                    <option value="Fenrir">Fenrir (ferm, analitic)</option>
-                    <option value="Puck">Puck (energic)</option>
-                    <option value="Kore">Kore (clar, feminin)</option>
-                    <option value="Zephyr">Zephyr (cald, echilibrat)</option>
-                  </select>
-                </div>
-              )}
-
-              {settingsSection === "assistant" && (
-                <div className="flex items-center justify-between pt-2 border-t border-purple-900/40">
-                  <div>
-                    <span className="text-sm font-medium">Nucleu activ în fundal (background)</span>
-                    <p className="text-xs text-purple-300/85">Menține memoria, Live Gemini și protocoalele active în fundal</p>
+            {settingsSection === "assistant" && (
+              <div className="flex flex-col gap-6">
+                {/* Casetă 1: Identitate & Nume Asistent */}
+                <div className="bg-[#120f24] border border-purple-900/40 p-5 rounded-2xl flex flex-col gap-3">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <h3 className="text-base font-bold text-white flex items-center gap-2">
+                        <Cpu className="w-5 h-5 text-purple-400" />
+                        <span>Identitate & Personalitate Asistent</span>
+                      </h3>
+                      <p className="text-xs text-purple-300/70 mt-0.5">
+                        Numele utilizat în dialogurile de adresare, notificări și sinteze operative.
+                      </p>
+                    </div>
+                    <span className="text-xs font-semibold text-purple-300 bg-purple-950/60 border border-purple-800/50 px-2.5 py-1 rounded-lg">
+                      Director Operațional (COO)
+                    </span>
                   </div>
-                  <input type="checkbox" aria-label="Nucleu activ în fundal (background)" checked={backgroundMode} onChange={(e) => setBackgroundMode(e.target.checked)} className="accent-purple-600 w-5 h-5" />
-                </div>
-              )}
 
-              {settingsSection === "voice" && <VoiceDiagnostics />}
-
-              {settingsSection === "voice" && (
-                <div className="flex items-center justify-between pt-2 border-t border-purple-900/40">
-                  <span className="text-sm font-medium">Răspuns vocal automat (TTS)</span>
-                  <input type="checkbox" aria-label="Răspuns vocal automat (TTS)" checked={autoSpeak} onChange={(e) => setAutoSpeak(e.target.checked)} className="accent-purple-600 w-5 h-5" />
-                </div>
-              )}
-
-              {!VOICE_LIVE_ONLY && settingsSection === "voice" && (
-                <div className="flex items-center justify-between pt-2 border-t border-purple-900/40">
-                  <div>
-                    <span className="text-sm font-medium">Mă poți întrerupe vorbind</span>
-                    <p className="text-xs text-purple-300/85">Când începi să vorbești peste agent, se oprește și te ascultă. Dacă se întrerupe singur din cauza difuzorului, oprește opțiunea sau folosește căști.</p>
+                  <div className="flex flex-col sm:flex-row items-center gap-3 mt-1">
+                    <input
+                      type="text"
+                      value={assistantName}
+                      onChange={(e) => {
+                        const next = e.target.value;
+                        setAssistantName(next);
+                        localStorage.setItem("ap_assistant_name", next);
+                      }}
+                      placeholder="Ex: AP Agent, Atlas, Director Operațional..."
+                      className="w-full sm:flex-1 bg-[#181330] border border-purple-800/60 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-hidden focus:border-purple-400"
+                    />
+                    <div className="text-xs text-purple-300/80 px-1 py-1 w-full sm:w-auto">
+                      Activ ca: <strong className="text-white">{assistantName || "AP Agent"}</strong>
+                    </div>
                   </div>
-                  <input
-                    type="checkbox"
-                    aria-label="Mă poți întrerupe vorbind"
-                    checked={bargeIn}
-                    onChange={(e) => {
-                      setBargeInEnabled(e.target.checked);
-                      setBargeIn(e.target.checked);
-                    }}
-                    className="accent-purple-600 w-5 h-5"
-                  />
                 </div>
-              )}
 
-              {!VOICE_LIVE_ONLY && settingsSection === "voice" && (
-                <div className="flex items-center justify-between pt-2 border-t border-purple-900/40">
-                  <div>
-                    <span className="text-sm font-medium">Conversație continuă automată</span>
-                    <p className="text-xs text-purple-300/85">Ascultă automat replica următoare după ce asistentul termină de vorbit</p>
+                {/* Casetă 2: Rulare Fundal & MediaPipe Gesturi (Grid 2 casete) */}
+                <div className="grid grid-cols-2 gap-2.5 sm:gap-4">
+                  {/* Casetă Fundal */}
+                  <div className="bg-[#120f24] border border-purple-900/40 p-3.5 sm:p-5 rounded-2xl flex flex-col justify-between gap-2.5 sm:gap-3">
+                    <div className="flex items-start justify-between gap-1.5">
+                      <div className="flex items-center gap-2">
+                        <div className="p-1.5 sm:p-2 rounded-lg bg-purple-900/40 text-purple-300 shrink-0">
+                          <Activity className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                        </div>
+                        <div>
+                          <h4 className="text-xs sm:text-sm font-semibold text-white leading-tight">Fundal</h4>
+                          <span className="text-[10px] sm:text-[11px] text-purple-300/70">Background</span>
+                        </div>
+                      </div>
+                      <label className="relative inline-flex items-center cursor-pointer shrink-0">
+                        <input
+                          type="checkbox"
+                          checked={backgroundMode}
+                          onChange={(e) => setBackgroundMode(e.target.checked)}
+                          className="sr-only peer"
+                        />
+                        <div className="w-9 sm:w-11 h-5 sm:h-6 bg-[#0e0b1c] peer-focus:outline-hidden rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 sm:after:h-5 after:w-4 sm:after:w-5 after:transition-all peer-checked:bg-purple-600 border border-purple-800"></div>
+                      </label>
+                    </div>
+                    <p className="text-[11px] sm:text-xs text-purple-200/80 leading-relaxed line-clamp-3 sm:line-clamp-none">
+                      Menține memoria operațională, WebSocket-ul Live Gemini și sincronizarea active în fundal.
+                    </p>
                   </div>
-                  <input type="checkbox" aria-label="Conversație continuă automată" checked={continuousConversation} onChange={() => toggleContinuousConversation()} className="accent-purple-600 w-5 h-5" />
-                </div>
-              )}
 
-              {!VOICE_LIVE_ONLY && settingsSection === "voice" && (
-                <div className="flex items-center justify-between pt-2 border-t border-purple-900/40">
-                  <div>
-                    <span className="text-sm font-medium">Activare vocală hands-free</span>
-                    <p className="text-xs text-purple-300/85">Activează ascultarea automată fără să apeși pe ecran</p>
+                  {/* Casetă Gesturi MediaPipe */}
+                  <div className="bg-[#120f24] border border-purple-900/40 p-3.5 sm:p-5 rounded-2xl flex flex-col justify-between gap-2.5 sm:gap-3">
+                    <div className="flex items-start justify-between gap-1.5">
+                      <div className="flex items-center gap-2">
+                        <div className="p-1.5 sm:p-2 rounded-lg bg-indigo-900/40 text-indigo-300 shrink-0">
+                          <Smartphone className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                        </div>
+                        <div>
+                          <h4 className="text-xs sm:text-sm font-semibold text-white leading-tight">Gesturi</h4>
+                          <span className="text-[10px] sm:text-[11px] text-purple-300/70">MediaPipe</span>
+                        </div>
+                      </div>
+                      <label className="relative inline-flex items-center cursor-pointer shrink-0">
+                        <input
+                          type="checkbox"
+                          checked={gesturesEnabled}
+                          onChange={(e) => setGesturesEnabled(e.target.checked)}
+                          className="sr-only peer"
+                        />
+                        <div className="w-9 sm:w-11 h-5 sm:h-6 bg-[#0e0b1c] peer-focus:outline-hidden rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 sm:after:h-5 after:w-4 sm:after:w-5 after:transition-all peer-checked:bg-indigo-600 border border-indigo-800"></div>
+                      </label>
+                    </div>
+                    <p className="text-[11px] sm:text-xs text-purple-200/80 leading-relaxed line-clamp-3 sm:line-clamp-none">
+                      Recunoaștere 100% pe dispozitiv a gesturilor capului și palmei prin camera frontală.
+                    </p>
                   </div>
-                  <input type="checkbox" aria-label="Activare vocală hands-free" checked={wakeWordEnabled} onChange={() => toggleWakeWord()} className="accent-purple-600 w-5 h-5" />
                 </div>
-              )}
 
-              {settingsSection === "assistant" && (
-                <div className="flex items-center justify-between pt-2 border-t border-purple-900/40">
+                {/* Casetă 3: Permisiuni acces telefon / dispozitiv */}
+                <div className="bg-[#120f24] border border-purple-900/40 p-4 sm:p-5 rounded-2xl flex flex-col gap-3">
                   <div>
-                    <span className="text-sm font-medium">Control prin gesturi asistive (MediaPipe Vision)</span>
-                    <p className="text-xs text-purple-300/85">Recunoaștere locală a mișcărilor capului și mâinii prin camera frontală</p>
+                    <h4 className="text-sm font-bold text-white flex items-center gap-2">
+                      <Shield className="w-4 h-4 text-purple-400" />
+                      <span>Permisiuni native dispozitiv</span>
+                    </h4>
+                    <p className="text-xs text-purple-300/70 mt-0.5">
+                      Acordă acces punctual asistentului la resursele dispozitivului doar la cererea ta expresă.
+                    </p>
                   </div>
-                  <input type="checkbox" aria-label="Control prin gesturi asistive (MediaPipe Vision)" checked={gesturesEnabled} onChange={(e) => setGesturesEnabled(e.target.checked)} className="accent-indigo-500 w-5 h-5" />
-                </div>
-              )}
 
-              {settingsSection === "assistant" && <ServerSettings />}
-              {settingsSection === "assistant" && <LocalModelSettings />}
-              {settingsSection === "assistant" && <ReflexStats />}
-              {settingsSection === "assistant" && <OfflineVoiceCheck />}
-              {settingsSection === "assistant" && <LearningSettings />}
-
-              {settingsSection === "assistant" && (
-                <div className="flex flex-col gap-2 pt-2 border-t border-purple-900/40">
-                  <span className="text-sm font-medium">Permisiuni acces dispozitiv / telefon</span>
-                  <p className="text-xs text-purple-300/85">Oferă acces punctual asistentului la resursele telefonului (doar cu acordul tău)</p>
-                  <div className="flex flex-wrap gap-2 mt-1">
-                    {(["contacts", "location", "clipboard"] as const).map((res) => (
-                      <button
+                  <div className="grid grid-cols-3 gap-2 sm:gap-3 mt-1">
+                    {[
+                      {
+                        res: "contacts" as const,
+                        title: "Contacte telefon",
+                        desc: "Apelare și mesaje directe către clienți și echipă",
+                        icon: Users,
+                      },
+                      {
+                        res: "location" as const,
+                        title: "Locație GPS",
+                        desc: "Hartă, rute Google Maps, meteo și trafic local",
+                        icon: Globe,
+                      },
+                      {
+                        res: "clipboard" as const,
+                        title: "Clipboard sistem",
+                        desc: "Preluare text copiat sau trimitere date către alte aplicații",
+                        icon: FileText,
+                      },
+                    ].map(({ res, title, desc, icon: ResIcon }) => (
+                      <div
                         key={res}
-                        type="button"
-                        onClick={() => {
-                          executeAgentActions([{ type: "request_device_access", resource: res }]);
-                        }}
-                        className="px-3 py-1.5 rounded-xl bg-[#1a1533] border border-purple-800/50 text-xs text-purple-200 hover:border-purple-400 hover:text-white"
+                        className="p-3.5 rounded-xl border bg-[#181330] border-purple-900/40 flex flex-col justify-between gap-2.5"
                       >
-                        {res === "contacts" ? "Contacte telefon" : res === "location" ? "Locație curentă" : "Clipboard telefon"}
-                      </button>
+                        <div className="flex items-center gap-2">
+                          <ResIcon className="w-4 h-4 text-purple-400 shrink-0" />
+                          <span className="text-xs font-bold text-white">{title}</span>
+                        </div>
+                        <p className="text-[11px] text-purple-200/80 leading-relaxed">
+                          {desc}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            executeAgentActions([{ type: "request_device_access", resource: res }]);
+                          }}
+                          className="mt-1 py-1.5 px-3 rounded-lg bg-purple-900/50 hover:bg-purple-800 border border-purple-700/60 text-xs font-semibold text-purple-100 hover:text-white transition-colors"
+                        >
+                          Solicită acces
+                        </button>
+                      </div>
                     ))}
                   </div>
                 </div>
-              )}
 
-              {settingsSection === "voice" && (
-                <div className="flex flex-col gap-1.5 pt-2 border-t border-purple-900/40">
-                  <span className="text-sm font-medium">Viteză redare vocală</span>
-                  <input type="range" aria-label="Viteză redare vocală" min="0.7" max="1.6" step="0.1" value={voiceSpeed} onChange={(e) => setVoiceSpeed(parseFloat(e.target.value))} className="accent-purple-600" />
-                  <span className="text-xs text-purple-400">{voiceSpeed}x</span>
+                {/* Casetă 4: Componente Server & Modele Locale */}
+                <ServerSettings />
+                <LocalModelSettings />
+                <ReflexStats />
+                <OfflineVoiceCheck />
+
+                {/* Casetă 5: Învățare continuă */}
+                <div className="bg-[#120f24] border border-purple-900/40 p-5 rounded-2xl">
+                  <LearningSettings />
                 </div>
-              )}
-
-              {VOICE_LIVE_ONLY && settingsSection === "voice" && (
-                <p className="text-xs text-amber-200 bg-amber-950/40 border border-amber-500/30 rounded-xl px-3 py-2">
-                  Acum vorbești doar prin Gemini Live. Vocea locală (Mihai), ascultarea în fundal, trezirea fără mâini și conversația continuă sunt suspendate.
-                </p>
-              )}
-
-              {!VOICE_LIVE_ONLY && settingsSection === "voice" && (
-                <div className="flex flex-col gap-2 pt-2 border-t border-purple-900/40">
-                  <label className="flex items-center justify-between gap-3 min-h-[44px]">
-                    <span>
-                      <span className="text-sm font-medium block">Ascultare în fundal: „Agent, …”</span>
-                      <span className="text-xs text-purple-300/70 block">
-                        Spui „Agent” urmat de ce vrei, de exemplu „Agent, ce am azi?”.
-                      </span>
-                    </span>
-                    <input
-                      type="checkbox"
-                      aria-label="Ascultare în fundal"
-                      checked={bgListen.enabled}
-                      onChange={(e) => setBgListen((p) => ({ ...p, enabled: e.target.checked }))}
-                      className="accent-purple-600 w-5 h-5 shrink-0"
-                    />
-                  </label>
-                  <p className="text-xs text-purple-300/70">
-                    {platform === "android"
-                      ? "Merge și cu ecranul stins sau din alte aplicații. Telefonul arată o notificare cât timp ascultă și o poți opri de acolo."
-                      : platform === "desktop"
-                      ? "Merge cât timp aplicația desktop rulează, chiar dacă fereastra e ascunsă."
-                      : "În browser merge doar cât timp pagina e deschisă. Pentru ascultare cu ecranul stins: aplicația Android sau desktop."}
-                  </p>
-                  <p className="text-xs text-purple-300/70">
-                    Detectarea vorbirii se face pe dispozitiv. Doar frazele scurte (sub 5 secunde) pleacă la Groq ca să verifice dacă ai spus „Agent”; restul nu pleacă nicăieri. Are nevoie de cheia Groq pe server.
-                  </p>
-                  <div className="flex flex-wrap items-center gap-2 text-xs">
-                    <span>Liniște între</span>
-                    <input
-                      type="time"
-                      aria-label="Începutul intervalului de liniște"
-                      value={bgListen.quietFrom}
-                      onChange={(e) => setBgListen((p) => ({ ...p, quietFrom: e.target.value }))}
-                      className="min-h-[44px] bg-[#1a1533] border border-purple-900/60 rounded-lg px-2 text-white"
-                    />
-                    <span>și</span>
-                    <input
-                      type="time"
-                      aria-label="Sfârșitul intervalului de liniște"
-                      value={bgListen.quietTo}
-                      onChange={(e) => setBgListen((p) => ({ ...p, quietTo: e.target.value }))}
-                      className="min-h-[44px] bg-[#1a1533] border border-purple-900/60 rounded-lg px-2 text-white"
-                    />
-                  </div>
-                  {bgListen.enabled && (
-                    <p role="status" className="text-xs text-emerald-300">
-                      {bgState === "listening"
-                        ? "Ascult."
-                        : bgState === "paused"
-                        ? "În pauză cât timp vorbim."
-                        : bgState === "quiet"
-                        ? "Interval de liniște: nu ascult."
-                        : bgState === "starting"
-                        ? "Pornesc..."
-                        : bgState === "error"
-                        ? "Nu pot asculta acum (vezi mesajul de eroare)."
-                        : "Oprit."}
-                    </p>
-                  )}
-                  {platform === "android" && (
-                    <button
-                      type="button"
-                      onClick={() => nativeOpenBatterySettings()}
-                      className="min-h-[44px] self-start px-3 rounded-xl bg-[#1a1533] border border-purple-800/50 text-xs text-purple-200"
-                    >
-                      Permite rularea fără restricții de baterie
-                    </button>
-                  )}
-                </div>
-              )}
-            </div>
-
-            {settingsSection === "style" && <ResponseStyleSettings />}
-
-            {settingsSection === "constitution" && <ConstitutionSettings />}
-
-            {settingsSection === "google" && <GoogleSettings />}
-            {settingsSection === "google" && <WhatsappSettings />}
+              </div>
+            )}
 
             {settingsSection === "skills" && (
-              <section aria-label="Competențe" className="bg-[#120f24] border border-purple-900/40 p-4 rounded-2xl flex flex-col gap-3">
-                <p className="text-xs text-purple-300/70">
-                  {skillCatalog.length === 0
-                    ? "Încarc lista..."
-                    : `${skillCatalog.filter(skillIsOn).length} din ${skillCatalog.length} pornite. Cele externe (din dosarul skills/) pornesc oprite: citește-le înainte să le pornești.`}
-                </p>
-                <ul className="flex flex-col gap-2">
+              <section aria-label="Competențe" className="bg-[#120f24] border border-purple-900/40 p-5 rounded-2xl flex flex-col gap-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-purple-900/30 pb-3">
+                  <div>
+                    <h3 className="text-base font-bold text-white flex items-center gap-2">
+                      <Wrench className="w-5 h-5 text-purple-400" />
+                      <span>Competențe & Module Operaționale</span>
+                    </h3>
+                    <p className="text-xs text-purple-300/70 mt-0.5">
+                      Selectează ce competențe sunt active pentru asistent. La fiecare cerere, agentul alege 1–3 potrivite.
+                    </p>
+                  </div>
+                  <span className="text-xs font-mono text-purple-300 bg-purple-950/60 px-3 py-1 rounded-lg border border-purple-900/60 self-start sm:self-auto">
+                    {skillCatalog.length === 0
+                      ? "Încarc lista..."
+                      : `${skillCatalog.filter(skillIsOn).length} din ${skillCatalog.length} active`}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2.5 sm:gap-3.5">
                   {skillCatalog.map((sk) => {
                     const on = skillIsOn(sk);
                     return (
-                      <li key={sk.id} className="border border-purple-900/40 rounded-xl p-3 flex flex-col gap-1">
-                        <label className="flex items-start justify-between gap-3 min-h-[44px]">
-                          <span>
-                            <span className="text-sm font-semibold text-white block">{sk.name}</span>
-                            <span className="text-xs text-purple-200/80 block">{sk.l0}</span>
-                          </span>
-                          <input
-                            type="checkbox"
-                            aria-label={`${sk.name}: ${on ? "pornită" : "oprită"}`}
-                            checked={on}
-                            onChange={() => toggleSkill(sk.id, sk.defaultOff)}
-                            className="accent-purple-600 w-5 h-5 shrink-0 mt-1"
-                          />
-                        </label>
-                        <details>
-                          <summary className="cursor-pointer min-h-[44px] flex items-center text-xs text-purple-300">Când și cum o folosește</summary>
-                          <p className="text-xs text-purple-200/80 mb-1">{sk.l1}</p>
-                          <pre className="text-xs text-slate-200 whitespace-pre-wrap font-sans">{sk.body}</pre>
-                          <p className="text-xs text-slate-400 mt-1">{sk.source === "adaptat-ultron" ? "Adaptată după rolurile folosite de Ultron (agency-agents)." : sk.source === "extern" ? `Externă, din ${sk.origin}. Verific-o înainte s-o pornești.` : "Competență proprie AP Agent."}</p>
+                      <div
+                        key={sk.id}
+                        className={`p-3 sm:p-4 rounded-xl border flex flex-col justify-between transition-all ${
+                          on
+                            ? "bg-[#181330] border-purple-500/50 shadow-md shadow-purple-950/30"
+                            : "bg-[#131026] border-purple-900/30 opacity-75"
+                        }`}
+                      >
+                        <div className="flex flex-col gap-1.5 sm:gap-2">
+                          <div className="flex items-start justify-between gap-1.5">
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span className="text-xs sm:text-sm font-bold text-white truncate">{sk.name}</span>
+                                <span className="text-[9px] sm:text-[10px] font-semibold uppercase tracking-wider text-purple-300 px-1 py-0.5 rounded bg-purple-900/50 border border-purple-800/40 shrink-0">
+                                  {sk.source === "adaptat-ultron"
+                                    ? "Ultron"
+                                    : sk.source === "extern"
+                                    ? "Extern"
+                                    : "Nativ"}
+                                </span>
+                              </div>
+                            </div>
+                            <label className="relative inline-flex items-center cursor-pointer shrink-0">
+                              <input
+                                type="checkbox"
+                                aria-label={`${sk.name}: ${on ? "pornită" : "oprită"}`}
+                                checked={on}
+                                onChange={() => toggleSkill(sk.id, sk.defaultOff)}
+                                className="sr-only peer"
+                              />
+                              <div className="w-8 sm:w-10 h-4.5 sm:h-5 bg-[#0e0b1c] peer-focus:outline-hidden rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-3.5 sm:after:h-4 after:w-3.5 sm:after:w-4 after:transition-all peer-checked:bg-purple-600 border border-purple-800"></div>
+                            </label>
+                          </div>
+                          <p className="text-[11px] sm:text-xs text-purple-200/80 leading-relaxed line-clamp-2">
+                            {sk.l0}
+                          </p>
+                        </div>
+
+                        <details className="mt-3 pt-2.5 border-t border-purple-900/30 group">
+                          <summary className="cursor-pointer text-[11px] font-medium text-purple-300 hover:text-white flex items-center justify-between">
+                            <span>Ghid de utilizare & detalii</span>
+                            <span className="text-[10px] text-purple-400 group-open:rotate-180 transition-transform">▼</span>
+                          </summary>
+                          <div className="mt-2 text-xs text-purple-100 flex flex-col gap-1.5">
+                            <p className="text-purple-300/90 italic">{sk.l1}</p>
+                            <pre className="text-[11px] text-slate-200 bg-[#0e0b1c] p-2 rounded-lg border border-purple-900/40 whitespace-pre-wrap font-sans max-h-36 overflow-y-auto">
+                              {sk.body}
+                            </pre>
+                            <p className="text-[10px] text-purple-400/70">
+                              {sk.source === "adaptat-ultron"
+                                ? "Adaptată din rolurile operaționale Ultron."
+                                : sk.source === "extern"
+                                ? `Sursă externă: ${sk.origin}.`
+                                : "Competență nativă director operațional."}
+                            </p>
+                          </div>
                         </details>
-                      </li>
+                      </div>
                     );
                   })}
-                </ul>
+                </div>
               </section>
             )}
 

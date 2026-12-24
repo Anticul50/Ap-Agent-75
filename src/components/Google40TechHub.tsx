@@ -29,6 +29,7 @@ import {
   GoogleGenAiAnd3dWorkbench,
   GoogleTextAndEmbeddingWorkbench,
 } from "./GoogleOfficialExtrasWorkbench";
+import { GoogleChartsPanel } from "./GoogleChartsPanel";
 
 interface Google40TechHubProps {
   onNavigateView?: (view: string) => void;
@@ -200,7 +201,7 @@ export function Google40TechHub(_props: Google40TechHubProps) {
             </h3>
             <p className="text-xs text-purple-200/80 mt-1">
               Google ADK (@google/adk), MediaPipe Vision/Audio/Text/GenAI, EmbeddingGemma 300M (ONNX q8), TensorFlow.js,
-              libphonenumber, BarcodeDetector, Audio DSP, Model Viewer (@google/model-viewer) și Workbox.
+              libphonenumber, BarcodeDetector, Audio DSP, Model Viewer, Workbox, Google Maps Platform și Google Charts.
             </p>
           </div>
           <button
@@ -269,6 +270,7 @@ export function Google40TechHub(_props: Google40TechHubProps) {
           {(
             [
               ["adk_apis", "ADK (@google/adk) & API-uri"],
+              ["charts", "Google Charts"],
               ["text_embedding", "MediaPipe Text & EmbeddingGemma"],
               ["genai_3d", "MediaPipe GenAI & Model Viewer"],
               ["vision_audio_ai", "MediaPipe Vision, YAMNet & TF.js"],
@@ -294,6 +296,7 @@ export function Google40TechHub(_props: Google40TechHubProps) {
         </div>
 
         {workbenchTab === "adk_apis" && <GoogleAdkAndApisWorkbench />}
+        {workbenchTab === "charts" && <GoogleChartsPanel />}
         {workbenchTab === "text_embedding" && <GoogleTextAndEmbeddingWorkbench />}
         {workbenchTab === "genai_3d" && <GoogleGenAiAnd3dWorkbench />}
         {workbenchTab === "vision_audio_ai" && <GoogleWebAiWorkbench />}

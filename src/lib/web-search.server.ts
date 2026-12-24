@@ -7,7 +7,7 @@ export interface WebSearchResult {
   source?: string;
 }
 
-function decodeHtmlEntities(input: string): string {
+export function decodeHtmlEntities(input: string): string {
   return input
     .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
     .replace(/&amp;/g, "&")
@@ -129,13 +129,16 @@ async function fetchWikipediaRo(query: string, limit = 3): Promise<WebSearchResu
   }));
 }
 
+import { fetchBraveSearchLive } from "./brave-search.server";
+
 export async function searchWebLive(query: string, includeNews = true): Promise<WebSearchResult[]> {
   const cleaned = cleanSearchQuery(query);
   if (!cleaned) return [];
 
   const isNewsQuery = /\b(stiri|știri|stire|știre|noutati|noutăți|azi|astazi|astăzi|curs|euro|dolar|bnr)\b/i.test(query);
 
-  const [bingRes, newsRes] = await Promise.allSettled([
+  const [braveRes, bingRes, newsRes] = await Promise.allSettled([
+    fetchBraveSearchLive(cleaned, 8),
     fetchBingRss(cleaned, 6),
     includeNews ? fetchGoogleNewsRss(cleaned, 5) : Promise.resolve([]),
   ]);
@@ -152,6 +155,7 @@ export async function searchWebLive(query: string, includeNews = true): Promise<
     }
   };
 
+  if (braveRes.status === "fulfilled") pushUnique(braveRes.value);
   if (isNewsQuery) {
     if (newsRes.status === "fulfilled") pushUnique(newsRes.value);
     if (bingRes.status === "fulfilled") pushUnique(bingRes.value);

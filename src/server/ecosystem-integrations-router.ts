@@ -8,6 +8,15 @@ import { apEfacturaRouter } from "../modules/ap-efactura-intelligence/ap-efactur
 import { apOpenEcosystemRouter } from "../modules/ap-open-ecosystem/ap-open-ecosystem-router.server";
 import { apGoogleExpansionRouter } from "../modules/ap-google-expansion/ap-google-expansion-router.server";
 import { apGoogleOfficialRouter } from "../modules/ap-google-official/google-official-router.server";
+import { apGoogleExpansionMasterRouter } from "../modules/ap-google-expansion/ap-google-expansion-master.server";
+import { julesRouter } from "./jules-router.server";
+import { pomeloRouter } from "./pomelo-router.server";
+import { marketingRouter } from "./marketing-router.server";
+import { alphaSystemsRouter } from "./alpha-systems-router.server";
+import { googleAiStackRouter } from "./google-ai-stack-router.server";
+import { creativeExplorerRouter } from "./google-ai-creative-explorer-router.server";
+import { lookoutRouter } from "./lookout-router.server";
+import { executiveOpsRouter } from "./executive-ops-router.server";
 import {
   apConnectorUniversal,
   assertSafePublicHttpsUrl,
@@ -16,6 +25,14 @@ import {
 } from "./ap-connector-universal";
 
 export const ecosystemIntegrationsRouter = Router();
+ecosystemIntegrationsRouter.use("/executive", executiveOpsRouter);
+ecosystemIntegrationsRouter.use("/jules", julesRouter);
+ecosystemIntegrationsRouter.use("/pomelo", pomeloRouter);
+ecosystemIntegrationsRouter.use("/marketing", marketingRouter);
+ecosystemIntegrationsRouter.use("/alpha", alphaSystemsRouter);
+ecosystemIntegrationsRouter.use("/ai-stack", googleAiStackRouter);
+ecosystemIntegrationsRouter.use("/creative", creativeExplorerRouter);
+ecosystemIntegrationsRouter.use("/lookout", lookoutRouter);
 ecosystemIntegrationsRouter.use("/public", publicInstantApisRouter);
 ecosystemIntegrationsRouter.use("/nango", apNangoRouter);
 ecosystemIntegrationsRouter.use("/knowledge-workspace", apKnowledgeWorkspaceRouter);
@@ -24,6 +41,7 @@ ecosystemIntegrationsRouter.use("/efactura", apEfacturaRouter);
 ecosystemIntegrationsRouter.use("/open-ecosystem", apOpenEcosystemRouter);
 ecosystemIntegrationsRouter.use("/google-expansion", apGoogleExpansionRouter);
 ecosystemIntegrationsRouter.use("/google-official", apGoogleOfficialRouter);
+ecosystemIntegrationsRouter.use("/google-master", apGoogleExpansionMasterRouter);
 
 // ============================================================================
 // AP CONNECTOR UNIVERSAL — CONNECTION MANAGER ENDPOINTS

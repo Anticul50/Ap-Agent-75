@@ -1,11 +1,14 @@
 import React, { useState } from "react";
-import { Download, Trash2 } from "lucide-react";
+import { Download, Trash2, BookOpen, Sparkles, Folder, Plus, Layers, AlertCircle } from "lucide-react";
 import { addPreference, getActiveProject, loadPreferences, removePreference, setActiveProject } from "../sdk/preferences-profile";
 import { touchStamp } from "../lib/sync-tombstones";
 import { currentPlatform, nativeCanScheduleExactAlarms, nativeOpenExactAlarmSettings } from "../platform/native-bridge";
 import { countByDestination, exportJsonl, loadFeedbackExamples, removeFeedbackExample } from "../sdk/feedback-examples";
 
-/** Setări → Asistent: ce a învățat agentul (profil aprobat) și exemplele păstrate. Totul local. */
+/**
+ * Setări → Asistent: Ce a învățat agentul (profil aprobat local) și exemple de feedback.
+ * Prezentat sub formă de casete organizate pe categorii.
+ */
 export function LearningSettings() {
   const [, setTick] = useState(0);
   const refresh = () => setTick((t) => t + 1);
@@ -35,129 +38,257 @@ export function LearningSettings() {
     setTimeout(() => URL.revokeObjectURL(url), 2000);
   };
 
-  const field = "bg-[#0d0a1c] border border-purple-900/60 rounded-xl px-3 min-h-[44px] text-sm text-purple-100";
   return (
-    <div className="flex flex-col gap-4 pt-2 border-t border-purple-900/40">
+    <div className="flex flex-col gap-5">
+      {/* Alarm notification notice on Android */}
       {currentPlatform() === "android" && !nativeCanScheduleExactAlarms() && (
-        <div className="p-3 rounded-xl border border-amber-500/50 text-xs text-amber-100 flex flex-col gap-2">
-          <span>Memento-urile sună și cu aplicația închisă, dar pot întârzia câteva minute. Pentru memento-uri la minut, permite „Alarme și memento-uri” pentru AP Agent.</span>
-          <button type="button" onClick={() => nativeOpenExactAlarmSettings()} className="self-start min-h-[44px] px-4 rounded-xl bg-amber-600 text-white font-semibold">
-            Deschide setarea
+        <div className="p-4 rounded-xl border border-amber-500/50 bg-amber-950/30 text-xs text-amber-200 flex items-start justify-between gap-3">
+          <div className="flex items-start gap-2.5">
+            <AlertCircle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
+            <div>
+              <span className="font-bold block text-sm mb-1 text-white">Alarme & Memento-uri exacte</span>
+              Memento-urile sună și cu aplicația închisă, dar pot întârzia câteva minute fără permisiunea de sistem. Permite „Alarme și memento-uri” pentru precizie la minut.
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => nativeOpenExactAlarmSettings()}
+            className="shrink-0 px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-semibold transition-colors"
+          >
+            Permite
           </button>
         </div>
       )}
 
-      <label className="flex items-start gap-3 min-h-[44px]">
-        <input
-          type="checkbox"
-          checked={briefAuto}
-          onChange={(e) => {
-            setBriefAuto(e.target.checked);
-            try {
-              localStorage.setItem("ap_briefing_auto_v1", e.target.checked ? "1" : "0");
-              touchStamp("briefing");
-            } catch {
-              /* ignorăm */
-            }
-          }}
-          className="accent-purple-600 w-5 h-5 mt-0.5"
-        />
-        <span>
-          <span className="text-sm font-medium block">Briefing automat dimineața</span>
-          <span className="text-xs text-purple-300/85">La prima deschidere după ora 6, o dată pe zi: azi, Hunter și modulele. Îl ceri oricând cu „Briefingul zilei” sau „briefingul de dimineață”.</span>
-        </span>
-      </label>
-
-      <div>
-        <span className="text-sm font-medium block">Ce a învățat agentul</span>
-        <p className="text-xs text-purple-300/85">
-          Reguli confirmate de tine. Se aplică imediat, prin context; modelul nu se schimbă. Le adaugi și din „Răspuns bun / slab” sub fiecare răspuns.
-        </p>
+      {/* 1. Casetă Briefing Automat de Dimineață */}
+      <div className="bg-[#181330] border border-purple-900/40 p-4 rounded-xl flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <div className="p-2.5 rounded-lg bg-purple-900/40 text-purple-300">
+            <Sparkles className="w-5 h-5" />
+          </div>
+          <div>
+            <h4 className="text-sm font-bold text-white">Briefing automat la prima oră</h4>
+            <p className="text-xs text-purple-300/70 mt-0.5">
+              Generare automată a sintezei operative la prima deschidere după ora 06:00 (taskuri, Hunter, piață).
+            </p>
+          </div>
+        </div>
+        <label className="relative inline-flex items-center cursor-pointer shrink-0">
+          <input
+            type="checkbox"
+            checked={briefAuto}
+            onChange={(e) => {
+              setBriefAuto(e.target.checked);
+              try {
+                localStorage.setItem("ap_briefing_auto_v1", e.target.checked ? "1" : "0");
+                touchStamp("briefing");
+              } catch {
+                /* ignorăm */
+              }
+            }}
+            className="sr-only peer"
+          />
+          <div className="w-11 h-6 bg-[#0e0b1c] peer-focus:outline-hidden rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-purple-600 border border-purple-800"></div>
+        </label>
       </div>
 
-      <label className="flex flex-col gap-1">
-        <span className="text-xs">Proiectul activ (regulile „de proiect” se aplică doar când e setat)</span>
-        <input
-          value={project}
-          onChange={(e) => setProject(e.target.value)}
-          onBlur={() => setActiveProject(project)}
-          placeholder="ex. Etichal UPA"
-          className={field}
-        />
-      </label>
+      {/* 2. Casetă Proiect activ & Reguli învățate */}
+      <div className="bg-[#181330] border border-purple-900/40 p-5 rounded-xl flex flex-col gap-4">
+        <div>
+          <h4 className="text-sm font-bold text-white flex items-center gap-2">
+            <BookOpen className="w-4 h-4 text-purple-400" />
+            <span>Reguli învățate de agent (Profil operațional local)</span>
+          </h4>
+          <p className="text-xs text-purple-300/70 mt-0.5">
+            Instrucțiuni confirmate de tine. Se injectează în contextul cererilor fără recalcularea modelului.
+          </p>
+        </div>
 
-      <form
-        className="flex flex-wrap gap-2 items-end"
-        onSubmit={(e) => {
-          e.preventDefault();
-          setActiveProject(project);
-          if (addPreference({ text: newRule, scope: newScope, project, source: "manual" })) {
-            setNewRule("");
-            refresh();
-          }
-        }}
-      >
-        <label className="flex flex-col gap-1 flex-1 min-w-[200px]">
-          <span className="text-xs">Regulă nouă</span>
-          <input value={newRule} onChange={(e) => setNewRule(e.target.value)} className={field} placeholder="ex. Când compari documente, separă publicarea de intrarea în vigoare." />
-        </label>
-        <select aria-label="Unde se aplică regula" value={newScope} onChange={(e) => setNewScope(e.target.value as "general" | "proiect")} className={field}>
-          <option value="general">General</option>
-          <option value="proiect" disabled={!project.trim()}>În proiect</option>
-        </select>
-        <button type="submit" className="min-h-[44px] px-4 rounded-xl bg-purple-600 text-white text-sm font-semibold">Adaugă</button>
-      </form>
+        {/* Proiect selector */}
+        <div className="flex items-center gap-2 bg-[#0e0b1c] border border-purple-900/60 p-2 rounded-xl">
+          <Folder className="w-4 h-4 text-purple-400 ml-1 shrink-0" />
+          <input
+            value={project}
+            onChange={(e) => setProject(e.target.value)}
+            onBlur={() => setActiveProject(project)}
+            placeholder="Proiect activ (ex. Etichal UPA, Expansiune Google...)"
+            className="bg-transparent text-xs text-white placeholder-purple-400/50 w-full focus:outline-hidden"
+          />
+          {project && (
+            <span className="text-[10px] uppercase font-semibold text-purple-300 bg-purple-900/50 px-2 py-0.5 rounded">
+              Activ
+            </span>
+          )}
+        </div>
 
-      {prefs.length === 0 ? (
-        <p className="text-xs text-purple-300/85">Nicio regulă încă.</p>
-      ) : (
-        <ul className="flex flex-col gap-2">
-          {prefs.map((p) => (
-            <li key={p.id} className="flex items-start justify-between gap-2 bg-[#1a1533] border border-purple-900/50 rounded-xl p-3">
-              <span className="text-sm">
-                <span className="text-xs uppercase text-purple-400 block">{p.scope === "general" ? "General" : `Proiect: ${p.project}`}</span>
-                {p.text}
-              </span>
-              <button type="button" aria-label={`Șterge regula: ${p.text}`} onClick={() => { removePreference(p.id); refresh(); }} className="min-h-[44px] min-w-[44px] flex items-center justify-center text-purple-300 hover:text-red-300">
-                <Trash2 className="w-4 h-4" aria-hidden="true" />
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-
-      <div className="flex flex-col gap-2">
-        <span className="text-sm font-medium">Exemple păstrate</span>
-        <p className="text-xs text-purple-300/85">
-          Evaluare: {counts.evaluare} · Antrenare (cu acordul tău): {counts.antrenare}. Stau doar pe acest dispozitiv; nu pleacă nicăieri până nu le exporți tu.
-        </p>
-        <div className="flex flex-wrap gap-2">
-          <button type="button" disabled={!counts.evaluare} onClick={() => download("evaluare")} className="min-h-[44px] px-3 rounded-xl border border-purple-800/50 text-xs flex items-center gap-1.5 disabled:opacity-40">
-            <Download className="w-4 h-4" aria-hidden="true" /> Exportă evaluarea
+        {/* Adăugare regulă nouă */}
+        <form
+          className="flex flex-col sm:flex-row gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            setActiveProject(project);
+            if (addPreference({ text: newRule, scope: newScope, project, source: "manual" })) {
+              setNewRule("");
+              refresh();
+            }
+          }}
+        >
+          <input
+            value={newRule}
+            onChange={(e) => setNewRule(e.target.value)}
+            placeholder="Adaugă o regulă nouă (ex. Când compari oferte, include mereu garanția)..."
+            className="flex-1 bg-[#0e0b1c] border border-purple-900/60 rounded-xl px-3 py-2 text-xs text-white focus:outline-hidden focus:border-purple-400"
+          />
+          <select
+            aria-label="Unde se aplică regula"
+            value={newScope}
+            onChange={(e) => setNewScope(e.target.value as "general" | "proiect")}
+            className="bg-[#0e0b1c] border border-purple-900/60 rounded-xl px-3 py-2 text-xs text-purple-200"
+          >
+            <option value="general">General (toate discuțiile)</option>
+            <option value="proiect" disabled={!project.trim()}>
+              Doar în proiectul curent
+            </option>
+          </select>
+          <button
+            type="submit"
+            disabled={!newRule.trim()}
+            className="flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 disabled:opacity-40 text-white text-xs font-semibold transition-colors shrink-0"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>Adaugă</span>
           </button>
-          <button type="button" disabled={!counts.antrenare} onClick={() => download("antrenare")} className="min-h-[44px] px-3 rounded-xl border border-purple-800/50 text-xs flex items-center gap-1.5 disabled:opacity-40">
-            <Download className="w-4 h-4" aria-hidden="true" /> Exportă antrenarea
+        </form>
+
+        {/* Grid de casete reguli */}
+        {prefs.length === 0 ? (
+          <div className="p-4 rounded-xl border border-dashed border-purple-900/40 text-center text-xs text-purple-400">
+            Nicio regulă personalizată adăugată încă.
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
+            {prefs.map((p) => (
+              <div
+                key={p.id}
+                className="p-2.5 sm:p-3.5 rounded-xl border bg-[#120f24] border-purple-900/50 flex flex-col justify-between gap-2"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <span className="text-[10px] font-semibold uppercase tracking-wider text-purple-300 px-1.5 py-0.5 rounded bg-purple-900/40 border border-purple-800/40">
+                    {p.scope === "general" ? "General" : `Proiect: ${p.project}`}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label={`Șterge regula: ${p.text}`}
+                    onClick={() => {
+                      removePreference(p.id);
+                      refresh();
+                    }}
+                    className="p-1 rounded-lg text-purple-400 hover:text-red-300 hover:bg-red-950/30 transition-colors"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+                <p className="text-xs text-purple-100 font-medium leading-relaxed">
+                  {p.text}
+                </p>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* 3. Casetă Exemple de Feedback & Bază de Evaluare */}
+      <div className="bg-[#181330] border border-purple-900/40 p-5 rounded-xl flex flex-col gap-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h4 className="text-sm font-bold text-white flex items-center gap-2">
+              <Layers className="w-4 h-4 text-purple-400" />
+              <span>Exemple de feedback & date de evaluare</span>
+            </h4>
+            <p className="text-xs text-purple-300/70 mt-0.5">
+              Stocate exclusiv pe acest dispozitiv. Nu pleacă nicăieri fără acțiunea ta explicită de export.
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-mono text-purple-300 bg-purple-950/60 px-2.5 py-1 rounded-lg border border-purple-900/60">
+              Evaluare: {counts.evaluare} · Antrenare: {counts.antrenare}
+            </span>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={!counts.evaluare}
+            onClick={() => download("evaluare")}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-purple-800/60 bg-[#120f24] hover:bg-purple-900/40 text-purple-200 hover:text-white text-xs font-medium transition-colors disabled:opacity-40"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>Exportă set evaluare (.jsonl)</span>
           </button>
-          <button type="button" aria-expanded={showExamples} onClick={() => setShowExamples((v) => !v)} className="min-h-[44px] px-3 rounded-xl border border-purple-800/50 text-xs">
-            {showExamples ? "Ascunde exemplele" : "Vezi și retrage exemple"}
+          <button
+            type="button"
+            disabled={!counts.antrenare}
+            onClick={() => download("antrenare")}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-purple-800/60 bg-[#120f24] hover:bg-purple-900/40 text-purple-200 hover:text-white text-xs font-medium transition-colors disabled:opacity-40"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>Exportă set antrenare (.jsonl)</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowExamples((v) => !v)}
+            className="px-3 py-1.5 rounded-xl border border-purple-800/60 bg-[#120f24] hover:bg-purple-900/40 text-purple-200 hover:text-white text-xs font-medium transition-colors"
+          >
+            {showExamples ? "Ascunde casetele de exemple" : "Vizualizează exemplele înregistrate"}
           </button>
         </div>
+
         {showExamples && (
-          <ul className="flex flex-col gap-2">
-            {examples.map((e) => (
-              <li key={e.id} className="flex items-start justify-between gap-2 bg-[#1a1533] border border-purple-900/50 rounded-xl p-3 text-xs">
-                <span>
-                  <span className="text-xs uppercase text-purple-400 block">
-                    {e.verdict === "bun" ? "Bun" : "Slab"} · {e.destination} · {new Date(e.createdAt).toLocaleDateString("ro-RO")}
+          <div className="grid grid-cols-2 gap-2.5 sm:gap-3 mt-1">
+            {examples.length === 0 ? (
+              <p className="text-xs text-purple-400 col-span-2 text-center py-2">
+                Niciun exemplu colectat încă.
+              </p>
+            ) : (
+              examples.map((e) => (
+                <div
+                  key={e.id}
+                  className="p-3.5 rounded-xl border bg-[#120f24] border-purple-900/40 flex flex-col justify-between gap-2"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <span
+                      className={`text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded ${
+                        e.verdict === "bun"
+                          ? "bg-emerald-950/60 text-emerald-300 border border-emerald-500/30"
+                          : "bg-amber-950/60 text-amber-300 border border-amber-500/30"
+                      }`}
+                    >
+                      {e.verdict === "bun" ? "Răspuns Bun" : "Răspuns Corectabil"} · {e.destination}
+                    </span>
+                    <button
+                      type="button"
+                      aria-label="Retrage exemplul"
+                      onClick={() => {
+                        removeFeedbackExample(e.id);
+                        refresh();
+                      }}
+                      className="p-1 rounded text-purple-400 hover:text-red-300"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                  <p className="text-xs text-purple-200/90 line-clamp-3">
+                    {e.request || "(fără cerere text)"}
+                  </p>
+                  <span className="text-[10px] text-purple-400/60 font-mono">
+                    {new Date(e.createdAt).toLocaleDateString("ro-RO")}
                   </span>
-                  {e.request.slice(0, 140) || "(fără cerere)"}
-                </span>
-                <button type="button" aria-label="Retrage exemplul" onClick={() => { removeFeedbackExample(e.id); refresh(); }} className="min-h-[44px] min-w-[44px] flex items-center justify-center text-purple-300 hover:text-red-300">
-                  <Trash2 className="w-4 h-4" aria-hidden="true" />
-                </button>
-              </li>
-            ))}
-          </ul>
+                </div>
+              ))
+            )}
+          </div>
         )}
       </div>
     </div>

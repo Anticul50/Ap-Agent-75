@@ -3123,13 +3123,16 @@ app.post("/api/embeddings/match", async (req, res) => {
 });
 
 // =========================================================================
-// Decisions API via gemini-decision-1 (Calibrated Classification & Scoring)
+// Decisions API via gemini-decision-2 (Calibrated Classification & Scoring)
 // =========================================================================
 app.post("/api/decisions/evaluate", async (req, res) => {
   try {
     const { input, questions } = req.body || {};
-    if (!input || !questions || typeof questions !== "object") {
+    if (!input || !questions || typeof questions !== "object" || Array.isArray(questions)) {
       return res.status(400).json({ error: "Câmpurile 'input' și 'questions' sunt obligatorii." });
+    }
+    if (Object.keys(questions).length === 0 || Object.keys(questions).length > 1000) {
+      return res.status(400).json({ error: "Specifică între 1 și 1000 de întrebări." });
     }
 
     if (!process.env.GEMINI_API_KEY) {
@@ -3138,20 +3141,23 @@ app.post("/api/decisions/evaluate", async (req, res) => {
 
     assertAiBudget(0.005, "decision");
     const result = await v1betaAi.decisions.create({
-      model: "gemini-decision-1",
+      model: "gemini-decision-2",
       input,
       questions,
     });
-    trackAi("gemini-decision-1", { tokensIn: estimateTokens(JSON.stringify({ input, questions })) }, "decision");
+    trackAi("gemini-decision-2", { tokensIn: estimateTokens(JSON.stringify({ input, questions })) }, "decision");
 
     return res.json({
       ok: true,
-      model: "gemini-decision-1",
+      model: "gemini-decision-2",
       answers: result.answers || {},
+      promptFeedback: (result as any).prompt_feedback || (result as any).promptFeedback || undefined,
+      outputTokens: 0,
     });
   } catch (error: any) {
     console.error("Eroare /api/decisions/evaluate:", error);
-    return res.status(500).json({ error: cleanErrorMessage(error) });
+    const status = Number(error?.status) >= 400 && Number(error?.status) < 600 ? Number(error.status) : 500;
+    return res.status(status).json({ error: cleanErrorMessage(error) });
   }
 });
 
@@ -3988,10 +3994,16 @@ async function startServer() {
     });
   }
 
-  // Datele serverului revin din Firebase înainte de prima cerere (cel mult 8 s; apoi continuă în fundal).
-  const restored = adminDb((firebaseAppletConfig as any).projectId, FIRESTORE_DATABASE_ID).then((db) => startDurableData(db && firestoreBackend(db)));
-  await Promise.race([restored, new Promise((r) => setTimeout(r, 8000))]);
-  console.log(`[date server] ${durableStatus().mode === "firebase" ? "păstrate în Firebase" : durableStatus().mode === "disk" ? "doar pe disc" : `eroare Firebase: ${durableStatus().error}`}`);
+  // Datele serverului revin din Firebase în fundal fără a bloca pornirea portului HTTP
+  void adminDb((firebaseAppletConfig as any).projectId, FIRESTORE_DATABASE_ID)
+    .then((db) => startDurableData(db && firestoreBackend(db)))
+    .then(() => {
+      console.log(`[date server] ${durableStatus().mode === "firebase" ? "păstrate în Firebase" : durableStatus().mode === "disk" ? "doar pe disc" : `eroare Firebase: ${durableStatus().error}`}`);
+    })
+    .catch((err) => {
+      console.warn("[date server] Inițializare date în fundal:", err);
+    });
+
   // Cloud Run anunță oprirea cu SIGTERM și mai lasă 10 s.
   for (const signal of ["SIGTERM", "SIGINT"] as const) {
     process.once(signal, () => {
@@ -4000,9 +4012,9 @@ async function startServer() {
     });
   }
 
-  const port = process.env.PORT || 3000;
-  server.listen(port, () => {
-    console.log(`Serverul rulează pe http://localhost:${port}`);
+  const port = Number(process.env.PORT) || 3000;
+  server.listen(port, "0.0.0.0", () => {
+    console.log(`Serverul rulează pe http://0.0.0.0:${port}`);
   });
 }
 

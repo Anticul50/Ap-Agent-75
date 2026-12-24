@@ -10,6 +10,7 @@ import {
   FileSpreadsheet,
   FileText,
   FolderOpen,
+  Inbox,
   Loader2,
   LogOut,
   Mail,
@@ -17,10 +18,13 @@ import {
   Plus,
   Presentation,
   RefreshCw,
+  Reply,
   Search,
   Send,
   ShieldAlert,
   StickyNote,
+  Trash2,
+  UserPlus,
   Users,
   Video,
 } from "lucide-react";
@@ -28,13 +32,17 @@ import { GoogleSignInButton } from "./GoogleSignInButton";
 import {
   createDraft,
   createEvent,
+  findFreeBusySlots,
   listEvents,
+  refreshGoogle,
   sendMail,
   type CalItem,
+  type FreeBusyDayResult,
 } from "../lib/google-workspace";
 import {
   GOOGLE_CHAT_CONSOLE_URL,
   WorkspaceApiError,
+  addGmailAccount,
   appendGoogleSheetRow,
   createGoogleDoc,
   createGoogleForm,
@@ -42,9 +50,12 @@ import {
   createGoogleSlidesDeck,
   createGoogleSpreadsheet,
   createWorkspaceTask,
+  getActiveGmailAccount,
   getInMemoryTokenMeta,
   initWorkspaceAuth,
+  listConnectedGmailAccounts,
   listDriveFiles,
+  listGmailInboxMessages,
   listGoogleChatSpaces,
   listGoogleMeetConferenceRecords,
   listWorkspaceClassroomCourses,
@@ -54,9 +65,13 @@ import {
   readGoogleDoc,
   readGoogleFormAndResponses,
   readGoogleSheetRange,
+  removeGmailAccount,
   searchWorkspaceContacts,
+  setActiveGmailAccount,
+  subscribeWorkspaceAuth,
   workspaceLogout,
   workspaceSignIn,
+  type GmailAccountInfo,
   type PickedDriveFile,
   type WorkspaceChatSpace,
   type WorkspaceClassroomCourse,
@@ -65,12 +80,14 @@ import {
   type WorkspaceDocSummary,
   type WorkspaceDriveFile,
   type WorkspaceFormSummary,
+  type WorkspaceGmailMessage,
   type WorkspaceMeetSpace,
   type WorkspaceSheetSummary,
   type WorkspaceTaskItem,
 } from "../lib/google-workspace-suite";
+import { GooglePhotosPanel } from "./GooglePhotosPanel";
 
-type SuiteTab = "mail_calendar" | "drive_office" | "tasks_contacts" | "collab";
+type SuiteTab = "mail_calendar" | "drive_office" | "tasks_contacts" | "collab" | "photos";
 
 interface PendingConfirmation {
   title: string;
@@ -109,6 +126,15 @@ export function GoogleWorkspaceSuitePanel() {
   const [pendingAction, setPendingAction] = useState<PendingConfirmation | null>(null);
   const [confirmBusy, setConfirmBusy] = useState(false);
 
+  // Multi-account Gmail states
+  const [gmailAccounts, setGmailAccounts] = useState<GmailAccountInfo[]>(() => listConnectedGmailAccounts());
+  const [selectedGmailEmail, setSelectedGmailEmail] = useState<string>(() => getActiveGmailAccount().email || "");
+  const [isAddingGmail, setIsAddingGmail] = useState(false);
+  const [gmailFilterQuery, setGmailFilterQuery] = useState("in:inbox");
+  const [gmailMessages, setGmailMessages] = useState<WorkspaceGmailMessage[] | null>(null);
+  const [gmailTotalEstimate, setGmailTotalEstimate] = useState(0);
+  const [gmailInboxError, setGmailInboxError] = useState<string | null>(null);
+
   // Live data states (no fake or seeded data)
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [events, setEvents] = useState<CalItem[] | null>(null);
@@ -128,6 +154,14 @@ export function GoogleWorkspaceSuitePanel() {
   const [eventTitle, setEventTitle] = useState("");
   const [eventStart, setEventStart] = useState("");
   const [eventMinutes, setEventMinutes] = useState("60");
+  const [eventWithMeet, setEventWithMeet] = useState(true);
+  const [freeBusyDate, setFreeBusyDate] = useState(() => {
+    const now = new Date();
+    const p = (n: number) => String(n).padStart(2, "0");
+    return `${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())}`;
+  });
+  const [freeBusyMinMinutes, setFreeBusyMinMinutes] = useState("30");
+  const [freeBusyResult, setFreeBusyResult] = useState<FreeBusyDayResult | null>(null);
 
   // Form inputs — Drive, Docs, Sheets, Slides
   const [driveQuery, setDriveQuery] = useState("");
@@ -162,22 +196,37 @@ export function GoogleWorkspaceSuitePanel() {
   const [chatSpaceName, setChatSpaceName] = useState("");
   const [chatText, setChatText] = useState("");
 
+  const syncGmailAccountsState = () => {
+    const accounts = listConnectedGmailAccounts();
+    setGmailAccounts(accounts);
+    const active = accounts.find((a) => a.isActive) || accounts[0];
+    setSelectedGmailEmail(active?.email || getActiveGmailAccount().email || "");
+  };
+
   useEffect(() => {
-    const unsubscribe = initWorkspaceAuth(
+    const unsubscribeAuth = initWorkspaceAuth(
       (signedInUser, accessToken) => {
         setUser(signedInUser);
         setToken(accessToken);
         setNeedsAuth(false);
         setIsCheckingAuth(false);
+        syncGmailAccountsState();
       },
       () => {
         setUser(null);
         setToken(null);
         setNeedsAuth(true);
         setIsCheckingAuth(false);
+        syncGmailAccountsState();
       }
     );
-    return unsubscribe;
+    const unsubscribeStore = subscribeWorkspaceAuth(() => {
+      syncGmailAccountsState();
+    });
+    return () => {
+      unsubscribeAuth();
+      unsubscribeStore();
+    };
   }, []);
 
   const handleApiError = (err: unknown, contextLabel: string) => {
@@ -194,6 +243,30 @@ export function GoogleWorkspaceSuitePanel() {
     setErrorMessage(`${contextLabel}: ${message}`);
   };
 
+  const loadGmailInbox = async (targetEmail?: string, customQuery?: string) => {
+    const accountToUse = targetEmail || selectedGmailEmail || undefined;
+    const queryToUse = customQuery !== undefined ? customQuery : gmailFilterQuery;
+    setBusyKey("gmail_inbox");
+    setGmailInboxError(null);
+    try {
+      const res = await listGmailInboxMessages({
+        accountEmail: accountToUse,
+        query: queryToUse,
+        maxResults: 12,
+      });
+      setGmailMessages(res.messages);
+      setGmailTotalEstimate(res.totalEstimate);
+      if (res.accountEmail) setSelectedGmailEmail(res.accountEmail);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      setGmailInboxError(message);
+      setGmailMessages(null);
+      syncGmailAccountsState();
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
   const handleSignIn = async () => {
     setIsLoggingIn(true);
     setAuthNotice(null);
@@ -204,6 +277,7 @@ export function GoogleWorkspaceSuitePanel() {
       setUser(result.user);
       setToken(result.accessToken);
       setNeedsAuth(false);
+      syncGmailAccountsState();
       setStatusMessage(`Conectat la Google Workspace (${result.user.email || "cont activ"}).`);
       // Load initial real Calendar events immediately after login
       setBusyKey("calendar");
@@ -214,6 +288,9 @@ export function GoogleWorkspaceSuitePanel() {
         handleApiError(err, "Google Calendar");
       } finally {
         setBusyKey(null);
+      }
+      if (result.user.email) {
+        void loadGmailInbox(result.user.email, gmailFilterQuery);
       }
     } catch (err: any) {
       const code = String(err?.code || "");
@@ -229,11 +306,75 @@ export function GoogleWorkspaceSuitePanel() {
     }
   };
 
+  const handleAddGmailAccount = async () => {
+    setIsAddingGmail(true);
+    setErrorMessage(null);
+    setStatusMessage(null);
+    setGmailInboxError(null);
+    try {
+      const added = await addGmailAccount();
+      syncGmailAccountsState();
+      setSelectedGmailEmail(added.email);
+      setStatusMessage(`Contul Gmail ${added.email} a fost conectat și activat în Workspace.`);
+      await loadGmailInbox(added.email, gmailFilterQuery);
+      void refreshGoogle();
+    } catch (err: any) {
+      const code = String(err?.code || "");
+      if (code.includes("popup-blocked")) {
+        setErrorMessage("Gmail: Browserul a blocat fereastra pop-up. Permite ferestrele pop-up și încearcă din nou.");
+      } else if (code.includes("popup-closed") || code.includes("cancelled")) {
+        setErrorMessage("Gmail: Selectarea contului a fost anulată înainte de finalizare.");
+      } else {
+        setErrorMessage(`Gmail: ${err?.message || "Nu am putut adăuga contul Gmail."}`);
+      }
+    } finally {
+      setIsAddingGmail(false);
+    }
+  };
+
+  const handleSelectGmailAccount = async (email: string) => {
+    setActiveGmailAccount(email);
+    setSelectedGmailEmail(email);
+    setErrorMessage(null);
+    syncGmailAccountsState();
+    await loadGmailInbox(email, gmailFilterQuery);
+    void refreshGoogle();
+  };
+
+  const handleRemoveGmailAccount = (email: string) => {
+    removeGmailAccount(email);
+    syncGmailAccountsState();
+    if (selectedGmailEmail.toLowerCase() === email.toLowerCase()) {
+      setGmailMessages(null);
+      setGmailTotalEstimate(0);
+    }
+    setStatusMessage(`Contul Gmail ${email} a fost deconectat din sesiunea curentă.`);
+    void refreshGoogle();
+  };
+
+  const handleReplyToMessage = (msg: WorkspaceGmailMessage) => {
+    const emailMatch = msg.from.match(/<([^>]+)>/);
+    const cleanEmail = (emailMatch?.[1] || msg.from).trim();
+    if (msg.accountEmail) {
+      setActiveGmailAccount(msg.accountEmail);
+      setSelectedGmailEmail(msg.accountEmail);
+      syncGmailAccountsState();
+    }
+    setMailTo(cleanEmail);
+    setMailSubject(msg.subject.toLowerCase().startsWith("re:") ? msg.subject : `Re: ${msg.subject}`);
+    setStatusMessage(`Răspuns pregătit către ${cleanEmail} din contul ${msg.accountEmail}. Verifică și confirmă înainte de trimitere.`);
+  };
+
   const handleLogout = async () => {
     await workspaceLogout();
     setUser(null);
     setToken(null);
     setNeedsAuth(true);
+    setGmailAccounts([]);
+    setSelectedGmailEmail("");
+    setGmailMessages(null);
+    setGmailTotalEstimate(0);
+    setGmailInboxError(null);
     setEvents(null);
     setDriveFiles(null);
     setPickedFiles([]);
@@ -273,6 +414,23 @@ export function GoogleWorkspaceSuitePanel() {
       setEvents(data);
     } catch (err) {
       handleApiError(err, "Google Calendar");
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const checkCalendarFreeBusy = async () => {
+    if (!freeBusyDate) return;
+    setBusyKey("freebusy");
+    setErrorMessage(null);
+    try {
+      const res = await findFreeBusySlots({
+        dateYmd: freeBusyDate,
+        minMinutes: Number(freeBusyMinMinutes) || 30,
+      });
+      setFreeBusyResult(res);
+    } catch (err) {
+      handleApiError(err, "Google Calendar Free/Busy");
     } finally {
       setBusyKey(null);
     }
@@ -423,10 +581,12 @@ export function GoogleWorkspaceSuitePanel() {
 
   const requestCreateDraft = () => {
     if (!mailSubject.trim() && !mailBody.trim()) return;
+    const senderAccount = selectedGmailEmail || tokenMeta.email || "Cont activ";
     setPendingAction({
       title: "Creează ciornă în Gmail",
-      description: "Această acțiune va salva o ciornă nouă în contul tău Gmail.",
+      description: `Această acțiune va salva o ciornă nouă în contul Gmail ${senderAccount}.`,
       details: [
+        `Cont Gmail: ${senderAccount}`,
         `Destinatar: ${mailTo.trim() || "(nespecificat)"}`,
         `Subiect: ${mailSubject.trim() || "(fără subiect)"}`,
         `Conținut: ${(mailBody.trim() || "(gol)").slice(0, 140)}`,
@@ -437,18 +597,21 @@ export function GoogleWorkspaceSuitePanel() {
           to: mailTo.trim() || undefined,
           subject: mailSubject.trim() || "(fără subiect)",
           body: mailBody.trim(),
+          accountEmail: selectedGmailEmail || undefined,
         });
-        setStatusMessage(`Ciorna Gmail a fost salvată (ID: ${res.id}).`);
+        setStatusMessage(`Ciorna Gmail a fost salvată în ${res.accountEmail || senderAccount} (ID: ${res.id}).`);
       },
     });
   };
 
   const requestSendEmail = () => {
     if (!mailTo.trim() || !mailSubject.trim()) return;
+    const senderAccount = selectedGmailEmail || tokenMeta.email || "Cont activ";
     setPendingAction({
       title: "Trimite e-mail prin Gmail",
-      description: "E-mailul va fi expediat imediat din contul tău Google. Această acțiune nu poate fi anulată.",
+      description: `E-mailul va fi expediat imediat din contul ${senderAccount}. Această acțiune nu poate fi anulată.`,
       details: [
+        `Expeditor (cont Gmail): ${senderAccount}`,
         `Către: ${mailTo.trim()}`,
         `Subiect: ${mailSubject.trim()}`,
         `Mesaj: ${(mailBody.trim() || "(gol)").slice(0, 160)}`,
@@ -459,9 +622,10 @@ export function GoogleWorkspaceSuitePanel() {
           to: mailTo.trim(),
           subject: mailSubject.trim(),
           body: mailBody.trim(),
+          accountEmail: selectedGmailEmail || undefined,
         });
         setMailBody("");
-        setStatusMessage(`E-mailul a fost trimis către ${mailTo.trim()} (ID: ${res.id}).`);
+        setStatusMessage(`E-mailul a fost trimis către ${mailTo.trim()} din ${res.accountEmail || senderAccount} (ID: ${res.id}).`);
       },
     });
   };
@@ -475,16 +639,22 @@ export function GoogleWorkspaceSuitePanel() {
         `Titlu: ${eventTitle.trim()}`,
         `Data / Ora: ${eventStart.trim()}`,
         `Durată: ${eventMinutes || "60"} minute`,
+        ...(eventWithMeet ? ["Conferință video: se generează link Google Meet"] : []),
       ],
       confirmLabel: "Creează evenimentul",
       run: async () => {
-        await createEvent({
+        const created = await createEvent({
           title: eventTitle.trim(),
           start: eventStart.trim(),
           minutes: Number(eventMinutes) || 60,
+          withMeet: eventWithMeet,
         });
         setEventTitle("");
-        setStatusMessage("Evenimentul a fost adăugat în Google Calendar.");
+        setStatusMessage(
+          created.hangoutLink
+            ? `Evenimentul a fost adăugat în Google Calendar cu link Meet: ${created.hangoutLink}`
+            : "Evenimentul a fost adăugat în Google Calendar."
+        );
         const upcoming = await listEvents(7);
         setEvents(upcoming);
       },
@@ -668,7 +838,7 @@ export function GoogleWorkspaceSuitePanel() {
 
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2 text-xs text-purple-200/85">
           {[
-            "Gmail (ciorne & trimitere)",
+            "Gmail Multi-Cont",
             "Google Calendar",
             "Google Drive & Picker",
             "Google Docs",
@@ -731,10 +901,20 @@ export function GoogleWorkspaceSuitePanel() {
             <p className="text-xs text-purple-200/80">
               {user?.email || tokenMeta.email || "Cont Google activ"}
               {tokenMeta.minutesLeft ? ` · sesiune activă (~${tokenMeta.minutesLeft} min)` : ""}
+              {gmailAccounts.length > 1 ? ` · ${gmailAccounts.length} conturi Gmail` : ""}
             </p>
           </div>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
+          <button
+            type="button"
+            onClick={handleAddGmailAccount}
+            disabled={isAddingGmail}
+            className="min-h-[44px] px-3 rounded-xl border border-emerald-500/40 bg-emerald-950/40 text-xs text-emerald-200 hover:bg-emerald-900/50 flex items-center gap-1.5 disabled:opacity-50"
+          >
+            <UserPlus className={`w-3.5 h-3.5 ${isAddingGmail ? "animate-pulse" : ""}`} aria-hidden="true" />
+            <span>{isAddingGmail ? "Se adaugă…" : "+ Cont Gmail"}</span>
+          </button>
           <button
             type="button"
             onClick={handleSignIn}
@@ -776,13 +956,14 @@ export function GoogleWorkspaceSuitePanel() {
       )}
 
       {/* Workspace Sub-Navigation */}
-      <div role="tablist" aria-label="Module Google Workspace" className="flex gap-2 flex-wrap">
+      <div role="tablist" aria-label="Module Google Workspace" className="grid grid-cols-2 sm:grid-cols-3 lg:flex gap-2">
         {(
           [
             ["mail_calendar", "Gmail & Calendar"],
-            ["drive_office", "Drive, Picker, Docs, Sheets & Slides"],
+            ["drive_office", "Drive & Docs"],
             ["tasks_contacts", "Tasks & Contacts"],
-            ["collab", "Meet, Forms, Chat, Classroom & Keep"],
+            ["collab", "Colaborare & Meet"],
+            ["photos", "Google Foto & Media"],
           ] as const
         ).map(([id, label]) => (
           <button
@@ -791,9 +972,9 @@ export function GoogleWorkspaceSuitePanel() {
             role="tab"
             aria-selected={activeTab === id}
             onClick={() => setActiveTab(id)}
-            className={`min-h-[44px] px-3.5 rounded-xl text-xs font-semibold border transition-colors ${
+            className={`min-h-[44px] px-3.5 rounded-xl text-xs font-semibold border transition-colors text-center ${
               activeTab === id
-                ? "bg-purple-600 border-purple-400 text-white"
+                ? "bg-purple-600 border-purple-400 text-white shadow-sm"
                 : "bg-[#16122d] border-purple-900/50 text-purple-200 hover:bg-purple-950/50"
             }`}
           >
@@ -833,14 +1014,90 @@ export function GoogleWorkspaceSuitePanel() {
                 {events.slice(0, 12).map((ev) => (
                   <li
                     key={ev.id}
-                    className="p-2.5 rounded-lg bg-[#120f24] border border-purple-900/40 text-xs text-purple-100"
+                    className="p-2.5 rounded-lg bg-[#120f24] border border-purple-900/40 text-xs text-purple-100 flex items-start justify-between gap-2"
                   >
-                    <p className="font-semibold text-white">{ev.title}</p>
-                    <p className="text-xs text-purple-300/80">{formatEventDate(ev.start, ev.allDay)}</p>
+                    <div className="min-w-0">
+                      <p className="font-semibold text-white truncate">{ev.title}</p>
+                      <p className="text-xs text-purple-300/80">{formatEventDate(ev.start, ev.allDay)}</p>
+                    </div>
+                    {ev.hangoutLink && (
+                      <a
+                        href={ev.hangoutLink}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded-md bg-emerald-950/60 border border-emerald-500/30 text-emerald-300 hover:text-white text-[11px] font-semibold"
+                      >
+                        <Video className="w-3 h-3" aria-hidden="true" />
+                        <span>Meet</span>
+                      </a>
+                    )}
                   </li>
                 ))}
               </ul>
             )}
+
+            {/* Free/Busy slot checker (uses existing calendar.events scope) */}
+            <div className="border-t border-purple-900/40 pt-3 flex flex-col gap-2">
+              <p className="text-xs font-semibold text-purple-200">Intervale libere (Free/Busy, 09:00–18:00)</p>
+              <div className="flex flex-wrap gap-2">
+                <input
+                  type="date"
+                  value={freeBusyDate}
+                  onChange={(e) => setFreeBusyDate(e.target.value)}
+                  aria-label="Data pentru verificare intervale libere"
+                  className="flex-1 min-w-[130px] bg-[#120f24] border border-purple-900/60 rounded-lg px-2.5 py-2 text-xs text-white"
+                />
+                <select
+                  value={freeBusyMinMinutes}
+                  onChange={(e) => setFreeBusyMinMinutes(e.target.value)}
+                  aria-label="Durată minimă interval liber"
+                  className="bg-[#120f24] border border-purple-900/60 rounded-lg px-2.5 py-2 text-xs text-white"
+                >
+                  <option value="30">Min. 30 min</option>
+                  <option value="60">Min. 60 min</option>
+                  <option value="90">Min. 90 min</option>
+                </select>
+                <button
+                  type="button"
+                  disabled={busyKey === "freebusy"}
+                  onClick={checkCalendarFreeBusy}
+                  className="min-h-[38px] px-3 rounded-lg border border-purple-700/60 text-xs text-purple-100 hover:bg-purple-950/60 disabled:opacity-50"
+                >
+                  {busyKey === "freebusy" ? "Verific…" : "Verifică"}
+                </button>
+              </div>
+              {freeBusyResult && (
+                <div className="p-2.5 rounded-lg bg-[#120f24] border border-purple-900/40 text-xs flex flex-col gap-1.5">
+                  <p className="text-purple-300/85">
+                    Ocupat: {freeBusyResult.busy.length} · Intervale libere: {freeBusyResult.free.length}
+                  </p>
+                  {freeBusyResult.free.length === 0 ? (
+                    <p className="text-amber-300">Nu există intervale libere de durata aleasă în această zi.</p>
+                  ) : (
+                    <div className="flex flex-wrap gap-1.5">
+                      {freeBusyResult.free.map((slot) => {
+                        const fmtT = (iso: string) =>
+                          new Date(iso).toLocaleTimeString("ro-RO", { hour: "2-digit", minute: "2-digit" });
+                        return (
+                          <button
+                            key={slot.startIso}
+                            type="button"
+                            onClick={() => {
+                              setEventStart(slot.startLocalInput);
+                              setEventMinutes(String(Math.min(slot.durationMinutes, Number(freeBusyMinMinutes) || 60)));
+                            }}
+                            title="Click pentru a precompleta ora în evenimentul nou"
+                            className="px-2 py-1 rounded-md bg-emerald-950/50 border border-emerald-500/30 text-emerald-200 hover:bg-emerald-900/50 text-[11px] font-medium"
+                          >
+                            {fmtT(slot.startIso)}–{fmtT(slot.endIso)} ({slot.durationMinutes} min)
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
 
             <div className="border-t border-purple-900/40 pt-3 flex flex-col gap-2">
               <p className="text-xs font-semibold text-purple-200">Eveniment nou (cu confirmare)</p>
@@ -869,6 +1126,15 @@ export function GoogleWorkspaceSuitePanel() {
                   className="w-20 bg-[#120f24] border border-purple-900/60 rounded-lg px-2.5 py-2 text-xs text-white"
                 />
               </div>
+              <label className="flex items-center gap-2 text-xs text-purple-200 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={eventWithMeet}
+                  onChange={(e) => setEventWithMeet(e.target.checked)}
+                />
+                <Video className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
+                <span>Generează automat link Google Meet</span>
+              </label>
               <button
                 type="button"
                 disabled={!eventTitle.trim() || !eventStart.trim()}
@@ -881,54 +1147,240 @@ export function GoogleWorkspaceSuitePanel() {
             </div>
           </div>
 
-          {/* Gmail Compose & Send */}
+          {/* Multi-Account Gmail: Accounts, Inbox & Compose */}
           <div className="p-4 bg-[#16122d] border border-purple-900/40 rounded-xl flex flex-col gap-3">
-            <h4 className="text-sm font-bold text-white flex items-center gap-2">
-              <Mail className="w-4 h-4 text-purple-400" aria-hidden="true" />
-              <span>Gmail — Ciornă &amp; Trimitere</span>
-            </h4>
-            <p className="text-xs text-purple-300/75">
-              Orice salvare de ciornă sau trimitere de e-mail solicită confirmarea ta explicită înainte de execuție.
-            </p>
-            <input
-              type="email"
-              value={mailTo}
-              onChange={(e) => setMailTo(e.target.value)}
-              placeholder="Destinatar (ex: nume@domeniu.ro)"
-              className="bg-[#120f24] border border-purple-900/60 rounded-lg px-3 py-2 text-xs text-white"
-            />
-            <input
-              type="text"
-              value={mailSubject}
-              onChange={(e) => setMailSubject(e.target.value)}
-              placeholder="Subiect..."
-              className="bg-[#120f24] border border-purple-900/60 rounded-lg px-3 py-2 text-xs text-white"
-            />
-            <textarea
-              rows={4}
-              value={mailBody}
-              onChange={(e) => setMailBody(e.target.value)}
-              placeholder="Conținut mesaj..."
-              className="bg-[#120f24] border border-purple-900/60 rounded-lg px-3 py-2 text-xs text-white resize-none"
-            />
-            <div className="flex flex-wrap gap-2">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <h4 className="text-sm font-bold text-white flex items-center gap-2">
+                <Mail className="w-4 h-4 text-purple-400" aria-hidden="true" />
+                <span>Gmail Multi-Cont ({gmailAccounts.length || 1})</span>
+              </h4>
               <button
                 type="button"
-                disabled={!mailSubject.trim() && !mailBody.trim()}
-                onClick={requestCreateDraft}
-                className="min-h-[44px] flex-1 px-3 rounded-lg border border-purple-600/70 text-purple-100 hover:bg-purple-950/60 text-xs font-semibold disabled:opacity-40"
+                disabled={isAddingGmail}
+                onClick={handleAddGmailAccount}
+                className="min-h-[40px] px-3 rounded-lg border border-emerald-500/40 bg-emerald-950/40 text-xs font-semibold text-emerald-200 hover:bg-emerald-900/50 flex items-center gap-1.5 disabled:opacity-50"
               >
-                Salvează ciornă
+                <UserPlus className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>{isAddingGmail ? "Se conectează…" : "Adaugă cont Gmail"}</span>
               </button>
-              <button
-                type="button"
-                disabled={!mailTo.trim() || !mailSubject.trim()}
-                onClick={requestSendEmail}
-                className="min-h-[44px] flex-1 px-3 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold flex items-center justify-center gap-1.5 disabled:opacity-40"
-              >
-                <Send className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Trimite e-mail</span>
-              </button>
+            </div>
+
+            {/* Connected Gmail accounts selector */}
+            <div className="flex flex-col gap-1.5">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-purple-300/80">
+                Conturi Gmail active în sesiune
+              </p>
+              {gmailAccounts.length === 0 ? (
+                <div className="p-2.5 rounded-lg bg-[#120f24] border border-purple-900/40 text-xs text-purple-200/80 flex items-center justify-between gap-2">
+                  <span>{tokenMeta.email || "Cont activ"} (sesiune de bază)</span>
+                  <button
+                    type="button"
+                    onClick={handleAddGmailAccount}
+                    className="text-emerald-300 hover:text-emerald-200 font-semibold underline"
+                  >
+                    Conectează Gmail
+                  </button>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 gap-1.5">
+                  {gmailAccounts.map((acc) => {
+                    const isSelected = acc.email.toLowerCase() === (selectedGmailEmail || "").toLowerCase();
+                    return (
+                      <div
+                        key={acc.email}
+                        className={`p-2 rounded-lg border text-xs flex items-center justify-between gap-2 transition-colors ${
+                          isSelected
+                            ? "bg-purple-900/40 border-purple-400/70 text-white"
+                            : "bg-[#120f24] border-purple-900/40 text-purple-200 hover:border-purple-700/70"
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => void handleSelectGmailAccount(acc.email)}
+                          className="flex-1 min-w-0 text-left flex items-center gap-2"
+                        >
+                          <span
+                            className={`w-2 h-2 rounded-full shrink-0 ${
+                              isSelected ? "bg-emerald-400" : "bg-purple-500/60"
+                            }`}
+                            aria-hidden="true"
+                          />
+                          <span className="truncate font-semibold">{acc.email}</span>
+                          <span className="text-[10px] text-purple-300/75 shrink-0">
+                            {acc.minutesLeft}m{acc.isPrimaryWorkspace ? " · principal" : ""}
+                          </span>
+                        </button>
+                        <div className="flex items-center gap-1 shrink-0">
+                          {isSelected && (
+                            <span className="px-2 py-0.5 rounded bg-emerald-950/80 border border-emerald-500/40 text-[10px] font-semibold text-emerald-300">
+                              Activ
+                            </span>
+                          )}
+                          {(!acc.isPrimaryWorkspace || gmailAccounts.length > 1) && (
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveGmailAccount(acc.email)}
+                              title={`Deconectează ${acc.email}`}
+                              aria-label={`Deconectează ${acc.email}`}
+                              className="p-1.5 rounded-md text-rose-300/80 hover:text-rose-200 hover:bg-rose-950/40"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* Live Inbox Preview for Selected Gmail Account */}
+            <div className="border-t border-purple-900/40 pt-3 flex flex-col gap-2">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-semibold text-purple-200 flex items-center gap-1.5 min-w-0">
+                  <Inbox className="w-3.5 h-3.5 text-purple-400 shrink-0" aria-hidden="true" />
+                  <span className="truncate">
+                    Inbox: {selectedGmailEmail || tokenMeta.email || "Cont activ"}
+                  </span>
+                </p>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <select
+                    value={gmailFilterQuery}
+                    onChange={(e) => {
+                      const nextQ = e.target.value;
+                      setGmailFilterQuery(nextQ);
+                      void loadGmailInbox(selectedGmailEmail, nextQ);
+                    }}
+                    aria-label="Filtru mesaje Gmail"
+                    className="bg-[#120f24] border border-purple-900/60 rounded-lg px-2 py-1.5 text-[11px] text-white"
+                  >
+                    <option value="in:inbox">Inbox</option>
+                    <option value="is:unread in:inbox">Necitite</option>
+                    <option value="in:sent">Trimise</option>
+                  </select>
+                  <button
+                    type="button"
+                    disabled={busyKey === "gmail_inbox"}
+                    onClick={() => void loadGmailInbox()}
+                    className="min-h-[34px] px-2.5 rounded-lg border border-purple-700/60 text-[11px] text-purple-100 hover:bg-purple-950/60 disabled:opacity-50"
+                  >
+                    {busyKey === "gmail_inbox" ? "Încarc…" : "Încarcă"}
+                  </button>
+                </div>
+              </div>
+
+              {gmailInboxError && (
+                <div className="p-2.5 rounded-lg bg-amber-950/40 border border-amber-500/30 text-[11px] text-amber-200 flex items-center justify-between gap-2">
+                  <span className="min-w-0">{gmailInboxError}</span>
+                  <button
+                    type="button"
+                    onClick={handleAddGmailAccount}
+                    className="shrink-0 px-2 py-1 rounded bg-amber-500/20 border border-amber-400/40 text-amber-100 font-semibold"
+                  >
+                    Reconectează
+                  </button>
+                </div>
+              )}
+
+              {busyKey === "gmail_inbox" ? (
+                <div className="space-y-1.5" aria-label="Se încarcă mesajele Gmail">
+                  <div className="h-12 rounded-lg bg-[#120f24] animate-pulse border border-purple-900/30" />
+                  <div className="h-12 rounded-lg bg-[#120f24] animate-pulse border border-purple-900/30" />
+                </div>
+              ) : gmailMessages === null ? (
+                <p className="text-xs text-purple-300/70">
+                  Apasă „Încarcă” pentru a citi mesajele din {selectedGmailEmail || "contul selectat"}.
+                </p>
+              ) : gmailMessages.length === 0 ? (
+                <p className="text-xs text-purple-300/70">Nu există mesaje care să corespundă filtrului curent.</p>
+              ) : (
+                <ul className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
+                  {gmailMessages.map((msg) => (
+                    <li
+                      key={`${msg.accountEmail}-${msg.id}`}
+                      className="p-2.5 rounded-lg bg-[#120f24] border border-purple-900/40 text-xs flex items-start justify-between gap-2"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5">
+                          {msg.unread && (
+                            <span className="w-2 h-2 rounded-full bg-purple-400 shrink-0" title="Necitit" />
+                          )}
+                          <p className="font-semibold text-white truncate">{msg.subject}</p>
+                        </div>
+                        <p className="text-[11px] text-purple-300/80 truncate">{msg.from}</p>
+                        {msg.snippet && (
+                          <p className="text-[11px] text-purple-200/70 line-clamp-1 mt-0.5">{msg.snippet}</p>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleReplyToMessage(msg)}
+                        title="Răspunde din acest cont"
+                        className="shrink-0 px-2 py-1 rounded-md border border-purple-700/60 text-[11px] text-purple-200 hover:bg-purple-950/60 flex items-center gap-1"
+                      >
+                        <Reply className="w-3 h-3" aria-hidden="true" />
+                        <span>Răspunde</span>
+                      </button>
+                    </li>
+                  ))}
+                  {gmailTotalEstimate > gmailMessages.length && (
+                    <li className="text-[11px] text-purple-300/65 px-1">
+                      Se afișează primele {gmailMessages.length} mesaje (estimat total: {gmailTotalEstimate}).
+                    </li>
+                  )}
+                </ul>
+              )}
+            </div>
+
+            {/* Compose / Draft / Send from selected Gmail account */}
+            <div className="border-t border-purple-900/40 pt-3 flex flex-col gap-2">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-semibold text-purple-200">Ciornă &amp; Trimitere (cu confirmare)</p>
+                <span className="text-[11px] text-emerald-300 truncate max-w-[200px]">
+                  Din: {selectedGmailEmail || tokenMeta.email || "Cont activ"}
+                </span>
+              </div>
+              <input
+                type="email"
+                value={mailTo}
+                onChange={(e) => setMailTo(e.target.value)}
+                placeholder="Destinatar (ex: nume@domeniu.ro)"
+                className="bg-[#120f24] border border-purple-900/60 rounded-lg px-3 py-2 text-xs text-white"
+              />
+              <input
+                type="text"
+                value={mailSubject}
+                onChange={(e) => setMailSubject(e.target.value)}
+                placeholder="Subiect..."
+                className="bg-[#120f24] border border-purple-900/60 rounded-lg px-3 py-2 text-xs text-white"
+              />
+              <textarea
+                rows={3}
+                value={mailBody}
+                onChange={(e) => setMailBody(e.target.value)}
+                placeholder="Conținut mesaj..."
+                className="bg-[#120f24] border border-purple-900/60 rounded-lg px-3 py-2 text-xs text-white resize-none"
+              />
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={!mailSubject.trim() && !mailBody.trim()}
+                  onClick={requestCreateDraft}
+                  className="min-h-[44px] flex-1 px-3 rounded-lg border border-purple-600/70 text-purple-100 hover:bg-purple-950/60 text-xs font-semibold disabled:opacity-40"
+                >
+                  Salvează ciornă
+                </button>
+                <button
+                  type="button"
+                  disabled={!mailTo.trim() || !mailSubject.trim()}
+                  onClick={requestSendEmail}
+                  className="min-h-[44px] flex-1 px-3 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold flex items-center justify-center gap-1.5 disabled:opacity-40"
+                >
+                  <Send className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Trimite e-mail</span>
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -1561,6 +2013,11 @@ export function GoogleWorkspaceSuitePanel() {
             </div>
           </div>
         </div>
+      )}
+
+      {/* TAB 5: Google Foto & Media */}
+      {activeTab === "photos" && (
+        <GooglePhotosPanel />
       )}
 
       {/* Mandatory Confirmation Dialog for Mutating/Destructive Workspace Actions */}

@@ -8,6 +8,7 @@ import {
   ExternalLink,
   FileAudio,
   FileDown,
+  FileText,
   Gauge,
   Globe,
   Image as ImageIcon,
@@ -15,6 +16,7 @@ import {
   Loader2,
   LogIn,
   LogOut,
+  MapPin,
   Play,
   Printer,
   RefreshCw,
@@ -47,9 +49,10 @@ import {
   printAccessibleReportPdf,
 } from "./accessible-report-export";
 
-type TabId = "research" | "youtube" | "studio" | "web_vitals" | "archive";
+type TabId = "research" | "youtube" | "studio" | "web_vitals" | "archive" | "master";
 
 const API_BASE = "/api/integrations/google-expansion";
+const MASTER_API_BASE = "/api/integrations/google-master";
 
 const CATEGORY_LABELS: Record<BusinessArchiveCategory, string> = {
   factura: "Factură",
@@ -153,6 +156,33 @@ export function APGoogleExpansionPanel() {
   const [gscSummary, setGscSummary] = useState<any>(null);
   const [ga4Summary, setGa4Summary] = useState<any>(null);
 
+  // #7 Google Master 4-in-1 (Document AI, Cloud Vision, Address Validation, Custom Search)
+  const [masterStatus, setMasterStatus] = useState<Record<string, any> | null>(null);
+  const [docAiText, setDocAiText] = useState("");
+  const [docAiHint, setDocAiHint] = useState("Extrage entitățile principale, sumele, datele și rezumatul structurat.");
+  const [docAiLoading, setDocAiLoading] = useState(false);
+  const [docAiResult, setDocAiResult] = useState<{
+    provider: string;
+    documentType: string;
+    pagesCount: number;
+    tablesCount: number;
+    summary: string;
+    text: string;
+    entities: Array<{ type: string; mentionText: string; confidence: number }>;
+    tablesSummary: string;
+  } | null>(null);
+
+  const [visionLoading, setVisionLoading] = useState(false);
+  const [visionResult, setVisionResult] = useState<{ text: string; labels: string[] } | null>(null);
+
+  const [addrInput, setAddrInput] = useState("");
+  const [addrLoading, setAddrLoading] = useState(false);
+  const [addrResult, setAddrResult] = useState<{ valid: boolean; formattedAddress: string; verdict: Record<string, any> } | null>(null);
+
+  const [csQuery, setCsQuery] = useState("");
+  const [csLoading, setCsLoading] = useState(false);
+  const [csItems, setCsItems] = useState<Array<{ title: string; link: string; snippet: string }>>([]);
+
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (user) => {
       setFbUser(user);
@@ -179,6 +209,17 @@ export function APGoogleExpansionPanel() {
       void loadArchive(archiveFilter);
     }
   }, [fbUser, activeTab, archiveFilter]);
+
+  useEffect(() => {
+    if (activeTab === "master" && !masterStatus) {
+      fetch(`${MASTER_API_BASE}/status`)
+        .then((r) => r.json())
+        .then((d) => {
+          if (d?.services) setMasterStatus(d.services);
+        })
+        .catch(() => {});
+    }
+  }, [activeTab, masterStatus]);
 
   const ttsAudioDataUrl = useMemo(() => {
     if (!ttsResult?.audioBase64) return "";
@@ -506,12 +547,111 @@ export function APGoogleExpansionPanel() {
     }
   };
 
+  // ───────── #7 Google Master 4-in-1 Handlers ─────────
+  const runDocumentAi = async (payload: { base64Content?: string; mimeType?: string; text?: string; hint?: string }) => {
+    setErrorMsg("");
+    setDocAiLoading(true);
+    try {
+      const resp = await fetch(`${MASTER_API_BASE}/document-ai`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await resp.json();
+      if (!resp.ok) throw new Error(data?.error || "Procesarea Document AI a eșuat.");
+      setDocAiResult(data);
+      flashNotice(`Document procesat prin ${data.provider || "Document AI"}.`);
+    } catch (err: any) {
+      setErrorMsg(err?.message || "Eroare la procesarea Document AI.");
+    } finally {
+      setDocAiLoading(false);
+    }
+  };
+
+  const handleDocumentAiFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const base64Content = await readFileAsBase64(file);
+      await runDocumentAi({
+        base64Content,
+        mimeType: file.type || "application/pdf",
+        hint: docAiHint,
+      });
+    } catch (err: any) {
+      setErrorMsg(err?.message || "Nu am putut citi fișierul pentru Document AI.");
+    } finally {
+      e.target.value = "";
+    }
+  };
+
+  const handleCloudVisionFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setErrorMsg("");
+    setVisionLoading(true);
+    try {
+      const image = await readFileAsBase64(file);
+      const resp = await fetch(`${MASTER_API_BASE}/cloud-vision`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ image }),
+      });
+      const data = await resp.json();
+      if (!resp.ok) throw new Error(data?.error || "Cloud Vision API a eșuat.");
+      setVisionResult({ text: String(data.text || ""), labels: Array.isArray(data.labels) ? data.labels : [] });
+      flashNotice("Analiză Google Cloud Vision finalizată.");
+    } catch (err: any) {
+      setErrorMsg(err?.message || "Eroare la Cloud Vision API.");
+    } finally {
+      setVisionLoading(false);
+      e.target.value = "";
+    }
+  };
+
+  const handleValidateAddress = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg("");
+    setAddrLoading(true);
+    try {
+      const resp = await fetch(`${MASTER_API_BASE}/address-validation`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ address: addrInput }),
+      });
+      const data = await resp.json();
+      if (!resp.ok) throw new Error(data?.error || "Validarea adresei a eșuat.");
+      setAddrResult(data);
+    } catch (err: any) {
+      setErrorMsg(err?.message || "Eroare la Address Validation API.");
+    } finally {
+      setAddrLoading(false);
+    }
+  };
+
+  const handleCustomSearch = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg("");
+    setCsLoading(true);
+    try {
+      const resp = await fetch(`${MASTER_API_BASE}/custom-search?q=${encodeURIComponent(csQuery)}`);
+      const data = await resp.json();
+      if (!resp.ok) throw new Error(data?.error || "Căutarea Custom Search a eșuat.");
+      setCsItems(Array.isArray(data.items) ? data.items : []);
+    } catch (err: any) {
+      setErrorMsg(err?.message || "Eroare la Google Custom Search API.");
+    } finally {
+      setCsLoading(false);
+    }
+  };
+
   const tabs: Array<{ id: TabId; label: string; icon: React.ReactNode }> = [
     { id: "research", label: "2. Cercetare Google", icon: <Search className="w-4 h-4" aria-hidden="true" /> },
     { id: "youtube", label: "3. YouTube", icon: <Youtube className="w-4 h-4" aria-hidden="true" /> },
     { id: "studio", label: "4. Studio Accesibil", icon: <AudioLines className="w-4 h-4" aria-hidden="true" /> },
     { id: "web_vitals", label: "5. Web Vitals & SEO", icon: <Gauge className="w-4 h-4" aria-hidden="true" /> },
     { id: "archive", label: "6. Arhivă Cloud", icon: <Cloud className="w-4 h-4" aria-hidden="true" /> },
+    { id: "master", label: "7. Cloud Master 4-în-1", icon: <Layers className="w-4 h-4" aria-hidden="true" /> },
   ];
 
   return (
@@ -1820,6 +1960,242 @@ export function APGoogleExpansionPanel() {
               )}
             </>
           )}
+        </div>
+      )}
+
+      {/* ═══════════════ TAB 7: GOOGLE MASTER 4-ÎN-1 ═══════════════ */}
+      {activeTab === "master" && (
+        <div role="tabpanel" className="flex flex-col gap-4">
+          <div className="bg-[#16112b] border border-purple-900/50 rounded-xl p-4 flex flex-col gap-2">
+            <div className="flex items-center justify-between flex-wrap gap-2">
+              <h4 className="text-sm font-bold text-white flex items-center gap-2">
+                <Layers className="w-4 h-4 text-amber-400" aria-hidden="true" />
+                <span>Google Cloud Master 4-în-1 (Document AI · Cloud Vision · Adrese · Custom Search)</span>
+              </h4>
+              <button
+                type="button"
+                onClick={() => {
+                  fetch(`${MASTER_API_BASE}/status`)
+                    .then((r) => r.json())
+                    .then((d) => {
+                      if (d?.services) setMasterStatus(d.services);
+                    })
+                    .catch(() => {});
+                }}
+                className="min-h-[36px] px-3 rounded-lg border border-purple-700/60 text-xs text-purple-200 hover:bg-purple-950/60 flex items-center gap-1.5"
+              >
+                <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Verifică status</span>
+              </button>
+            </div>
+            {masterStatus && (
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs mt-1">
+                {[
+                  { key: "documentAi", label: "Document AI" },
+                  { key: "cloudVision", label: "Cloud Vision" },
+                  { key: "addressValidation", label: "Address Validation" },
+                  { key: "customSearch", label: "Custom Search" },
+                ].map((svc) => {
+                  const st = masterStatus[svc.key];
+                  return (
+                    <div key={svc.key} className="bg-[#120f24] border border-purple-900/40 rounded-lg p-2">
+                      <div className="font-semibold text-white">{svc.label}</div>
+                      <div className={st?.configured ? "text-emerald-300" : "text-amber-300"}>
+                        {st?.configured
+                          ? st?.mode === "ai-multimodal-extraction"
+                            ? "Activ (AI fallback)"
+                            : "Configurat"
+                          : `Necesită ${(st?.requiredEnv || []).join(" + ")}`}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* 1. Google Document AI */}
+          <div className="bg-[#181330] border border-purple-900/50 rounded-xl p-4 flex flex-col gap-3">
+            <h5 className="text-sm font-bold text-white flex items-center gap-2">
+              <FileText className="w-4 h-4 text-emerald-400" aria-hidden="true" />
+              <span>1. Google Document AI (Extracție entități, tabele și rezumat)</span>
+            </h5>
+            <input
+              type="text"
+              value={docAiHint}
+              onChange={(e) => setDocAiHint(e.target.value)}
+              placeholder="Instrucțiune opțională (ex: extrage CUI, sumă totală, scadență)..."
+              aria-label="Instrucțiune Document AI"
+              className="min-h-[44px] bg-[#120f24] border border-purple-900/60 rounded-xl px-3 text-xs text-white"
+            />
+            <textarea
+              value={docAiText}
+              onChange={(e) => setDocAiText(e.target.value)}
+              rows={3}
+              placeholder="Lipește textul unui contract / factură / act sau încarcă un fișier PDF / imagine mai jos..."
+              aria-label="Text document pentru Document AI"
+              className="bg-[#120f24] border border-purple-900/60 rounded-xl p-3 text-xs text-white"
+            />
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={docAiLoading || !docAiText.trim()}
+                onClick={() => runDocumentAi({ text: docAiText, mimeType: "text/plain", hint: docAiHint })}
+                className="min-h-[44px] px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-semibold flex items-center gap-2"
+              >
+                {docAiLoading && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
+                <span>Procesează text cu Document AI</span>
+              </button>
+              <label className="min-h-[44px] px-4 rounded-xl border border-emerald-500/50 text-emerald-200 hover:bg-emerald-950/40 text-xs font-semibold flex items-center gap-2 cursor-pointer">
+                <FileText className="w-4 h-4" aria-hidden="true" />
+                <span>Încarcă PDF / Imagine / TXT</span>
+                <input
+                  type="file"
+                  accept="application/pdf,image/png,image/jpeg,image/webp,image/tiff,text/plain"
+                  onChange={handleDocumentAiFile}
+                  className="sr-only"
+                />
+              </label>
+            </div>
+            {docAiResult && (
+              <div className="bg-[#120f24] border border-emerald-700/40 rounded-xl p-3 flex flex-col gap-2 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-emerald-300 font-semibold">
+                  <span>{docAiResult.documentType} · {docAiResult.pagesCount} pag. · {docAiResult.tablesCount} tabele</span>
+                  <span>Motor: {docAiResult.provider}</span>
+                </div>
+                {docAiResult.summary && <p className="text-purple-100">{docAiResult.summary}</p>}
+                {docAiResult.tablesSummary && <p className="text-purple-300">{docAiResult.tablesSummary}</p>}
+                {docAiResult.entities.length > 0 && (
+                  <div className="flex flex-col gap-1 border-t border-purple-900/40 pt-2">
+                    <span className="font-semibold text-white">Entități extrase ({docAiResult.entities.length}):</span>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                      {docAiResult.entities.map((ent, idx) => (
+                        <div key={idx} className="bg-[#181330] rounded-lg px-2.5 py-1.5 flex justify-between gap-2">
+                          <span className="text-amber-300 font-medium">{ent.type}</span>
+                          <span className="text-white truncate">{ent.mentionText}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                <button
+                  type="button"
+                  onClick={() =>
+                    saveToWorkspace({
+                      title: `Document AI: ${docAiResult.documentType}`,
+                      summary: docAiResult.summary,
+                      details: docAiResult.text,
+                      tags: ["document-ai", "google-master"],
+                    })
+                  }
+                  className="self-start min-h-[36px] px-3 rounded-lg border border-purple-600/60 text-purple-100 hover:bg-purple-950/60 inline-flex items-center gap-1.5"
+                >
+                  <BookmarkPlus className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Salvează în Knowledge Workspace</span>
+                </button>
+              </div>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            {/* 2. Google Cloud Vision */}
+            <div className="bg-[#181330] border border-purple-900/50 rounded-xl p-4 flex flex-col gap-3">
+              <h5 className="text-sm font-bold text-white flex items-center gap-2">
+                <ImageIcon className="w-4 h-4 text-sky-400" aria-hidden="true" />
+                <span>2. Google Cloud Vision (OCR + Etichete)</span>
+              </h5>
+              <label className="min-h-[44px] px-4 rounded-xl border border-sky-500/50 text-sky-200 hover:bg-sky-950/40 text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer">
+                {visionLoading ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : <ImageIcon className="w-4 h-4" aria-hidden="true" />}
+                <span>Încarcă imagine pentru Cloud Vision</span>
+                <input type="file" accept="image/png,image/jpeg,image/webp" onChange={handleCloudVisionFile} className="sr-only" />
+              </label>
+              {visionResult && (
+                <div className="bg-[#120f24] border border-sky-700/40 rounded-xl p-3 text-xs flex flex-col gap-2">
+                  <div>
+                    <span className="text-sky-300 font-semibold">Etichete:</span>{" "}
+                    <span className="text-white">{visionResult.labels.join(", ") || "—"}</span>
+                  </div>
+                  <div className="whitespace-pre-wrap text-purple-100 max-h-40 overflow-y-auto">
+                    {visionResult.text || "Fără text OCR detectat."}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* 3. Google Address Validation */}
+            <form onSubmit={handleValidateAddress} className="bg-[#181330] border border-purple-900/50 rounded-xl p-4 flex flex-col gap-3">
+              <h5 className="text-sm font-bold text-white flex items-center gap-2">
+                <MapPin className="w-4 h-4 text-rose-400" aria-hidden="true" />
+                <span>3. Google Address Validation</span>
+              </h5>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={addrInput}
+                  onChange={(e) => setAddrInput(e.target.value)}
+                  placeholder="Ex: Bd. Unirii nr. 10, București"
+                  aria-label="Adresă de validat"
+                  className="flex-1 min-h-[44px] bg-[#120f24] border border-purple-900/60 rounded-xl px-3 text-xs text-white"
+                />
+                <button
+                  type="submit"
+                  disabled={addrLoading || !addrInput.trim()}
+                  className="min-h-[44px] px-4 rounded-xl bg-purple-600 hover:bg-purple-500 disabled:opacity-50 text-white text-xs font-semibold"
+                >
+                  {addrLoading ? "..." : "Validează"}
+                </button>
+              </div>
+              {addrResult && (
+                <div className="bg-[#120f24] border border-purple-800/40 rounded-xl p-3 text-xs flex flex-col gap-1">
+                  <span className={addrResult.valid ? "text-emerald-300 font-semibold" : "text-amber-300 font-semibold"}>
+                    {addrResult.valid ? "Adresă completă / validată" : "Adresă parțială sau inferată"}
+                  </span>
+                  <span className="text-white">{addrResult.formattedAddress}</span>
+                </div>
+              )}
+            </form>
+          </div>
+
+          {/* 4. Google Custom Search */}
+          <form onSubmit={handleCustomSearch} className="bg-[#181330] border border-purple-900/50 rounded-xl p-4 flex flex-col gap-3">
+            <h5 className="text-sm font-bold text-white flex items-center gap-2">
+              <Globe className="w-4 h-4 text-amber-400" aria-hidden="true" />
+              <span>4. Google Custom Search API</span>
+            </h5>
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={csQuery}
+                onChange={(e) => setCsQuery(e.target.value)}
+                placeholder="Căutare programabilă Google (necesită GOOGLE_CLOUD_API_KEY + GOOGLE_CUSTOM_SEARCH_CX)..."
+                aria-label="Interogare Google Custom Search"
+                className="flex-1 min-h-[44px] bg-[#120f24] border border-purple-900/60 rounded-xl px-3 text-xs text-white"
+              />
+              <button
+                type="submit"
+                disabled={csLoading || !csQuery.trim()}
+                className="min-h-[44px] px-4 rounded-xl bg-amber-600 hover:bg-amber-500 disabled:opacity-50 text-white text-xs font-semibold"
+              >
+                {csLoading ? "..." : "Caută"}
+              </button>
+            </div>
+            {csItems.length > 0 && (
+              <div className="flex flex-col gap-2">
+                {csItems.map((it, i) => (
+                  <a
+                    key={i}
+                    href={it.link}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="bg-[#120f24] border border-purple-900/40 rounded-xl p-3 hover:border-amber-400/50 text-xs flex flex-col gap-1"
+                  >
+                    <span className="font-semibold text-amber-300">{it.title}</span>
+                    <span className="text-purple-100/85">{it.snippet}</span>
+                  </a>
+                ))}
+              </div>
+            )}
+          </form>
         </div>
       )}
     </section>

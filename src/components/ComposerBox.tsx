@@ -10,9 +10,11 @@ import {
   Mic,
   Plus,
   Send,
+  Sparkles,
   Video,
   X,
 } from "lucide-react";
+import { createGooglePhotosPickerSession } from "../lib/google-photos";
 
 export interface UploadedAttachmentMeta {
   id: string;
@@ -55,7 +57,7 @@ export interface ComposerBoxProps {
   onToggleLive: () => void;
 }
 
-type AttachmentKind = "camera" | "photos" | "files" | "audio" | "video";
+type AttachmentKind = "camera" | "photos" | "google_photos" | "files" | "audio" | "video";
 
 interface MenuItemConfig {
   id: AttachmentKind;
@@ -65,7 +67,8 @@ interface MenuItemConfig {
 
 const MENU_ITEMS: MenuItemConfig[] = [
   { id: "camera", label: "Cameră", Icon: Camera },
-  { id: "photos", label: "Fotografii", Icon: ImageIcon },
+  { id: "photos", label: "Fotografii locale", Icon: ImageIcon },
+  { id: "google_photos", label: "Google Foto (Cloud)", Icon: Sparkles },
   { id: "files", label: "Fișiere (orice tip)", Icon: Folder },
   { id: "audio", label: "Audio", Icon: AudioLines },
   { id: "video", label: "Video", Icon: Video },
@@ -153,9 +156,38 @@ export function ComposerBox({
     setStatusNotice(null);
     if (kind === "camera") cameraInputRef.current?.click();
     else if (kind === "photos") photosInputRef.current?.click();
+    else if (kind === "google_photos") {
+      void handleGooglePhotosPick();
+    }
     else if (kind === "files") filesInputRef.current?.click();
     else if (kind === "audio") audioInputRef.current?.click();
     else if (kind === "video") videoInputRef.current?.click();
+  };
+
+  const handleGooglePhotosPick = async () => {
+    try {
+      setProcessingAttachment("Deschidere Google Photos Picker...");
+      const session = await createGooglePhotosPickerSession();
+      if (session?.pickerUri) {
+        window.open(session.pickerUri, "_blank", "width=800,height=600");
+        setStatusNotice({
+          text: "Sesiunea Google Foto s-a deschis. Alege fotografiile dorite.",
+          tone: "ok",
+        });
+      } else {
+        setStatusNotice({
+          text: "Galeria Google Foto este disponibilă în tabul Google Workspace.",
+          tone: "ok",
+        });
+      }
+    } catch {
+      setStatusNotice({
+        text: "Pentru acces Google Foto, autorizează Google Workspace din tabul Google.",
+        tone: "error",
+      });
+    } finally {
+      setProcessingAttachment(null);
+    }
   };
 
   const MAX_FILE_BYTES = 100 * 1024 * 1024;

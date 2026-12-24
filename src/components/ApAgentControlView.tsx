@@ -349,7 +349,14 @@ export function ApAgentControlView({
     return counts;
   }, []);
 
-  const knowledgeDomainsCount = useMemo(() => loadKnowledgeDomains().length, []);
+  const knowledgeDomains = useMemo(() => loadKnowledgeDomains(), [knowledgeStore.length]);
+  const knowledgeDomainsCount = knowledgeDomains.length;
+  const activeKnowledgeDomainsCount = useMemo(() => {
+    const active = new Set(knowledgeStore.filter((k) => !k.archived).map((k) => k.domain));
+    return knowledgeDomains.filter((d) => active.has(d)).length;
+  }, [knowledgeDomains, knowledgeStore]);
+  const knowledgeCoveragePct =
+    knowledgeDomainsCount > 0 ? Math.round((activeKnowledgeDomainsCount / knowledgeDomainsCount) * 100) : 0;
 
   const voiceKnowledgeText = useMemo(
     () => (knowledgeQuery.trim() ? buildVoiceKnowledgeAnswer(knowledgeStore, knowledgeQuery) : ""),
@@ -1259,8 +1266,8 @@ export function ApAgentControlView({
             <BookOpen className="w-4 h-4 text-emerald-400" />
             <span>Knowledge Intelligence Engine (60 subsisteme)</span>
           </h3>
-          <span className="text-xs px-2.5 py-1 rounded-full bg-emerald-950/60 border border-emerald-500/40 text-emerald-200 font-semibold">
-            APS-KNOW-v1 · {knowledgeDomainsCount} biblioteci · 5/20 (25%)
+          <span className="text-xs px-2.5 py-1 rounded-full bg-emerald-950/60 border border-emerald-500/40 text-emerald-200 font-semibold tabular-nums">
+            APS-KNOW-v1 · {knowledgeDomainsCount} biblioteci · {activeKnowledgeDomainsCount}/{knowledgeDomainsCount} ({knowledgeCoveragePct}%) populate
           </span>
         </div>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">

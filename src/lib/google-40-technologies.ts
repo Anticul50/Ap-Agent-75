@@ -13,6 +13,7 @@ export type GoogleWorkbenchTab =
   | "text_embedding"
   | "genai_3d"
   | "adk_apis"
+  | "charts"
   | "phone"
   | "voice_media";
 
@@ -42,8 +43,8 @@ export const GOOGLE_40_CATEGORIES: ReadonlyArray<{
 ];
 
 /**
- * Doar cele 14 tehnologii Google integrate real (pachete oficiale instalate în package.json
- * sau API-uri native ale browserului). Zero înlocuitori.
+ * Doar cele 16 tehnologii Google integrate real (pachete oficiale instalate în package.json,
+ * biblioteci oficiale Google sau API-uri native ale browserului). Zero înlocuitori.
  */
 export const GOOGLE_40_TECHNOLOGIES: ReadonlyArray<Google40Technology> = [
   {
@@ -226,6 +227,31 @@ export const GOOGLE_40_TECHNOLOGIES: ReadonlyArray<Google40Technology> = [
     requiresDownload: false,
     requiresLocalServer: false,
     auraNotes: "Activ real în build și dev prin vite-plugin-pwa (strategii CacheFirst / StaleWhileRevalidate / NetworkOnly).",
+  },
+  {
+    nr: "15",
+    id: "google-maps-platform",
+    name: "Google Maps Platform",
+    functionality: "Hartă, Places (New), Routes, Weather, Air Quality, Pollen, Time Zone, Address Validation, Solar",
+    category: "comm_automation",
+    runtimeStatus: "active_web",
+    localExecution: false,
+    requiresDownload: false,
+    requiresLocalServer: false,
+    auraNotes: "Integrat real cu @vis.gl/react-google-maps (AdvancedMarkerElement, AutocompleteSuggestion, Route.computeRoutes) și API-urile REST de mediu, fus orar, validare adrese și potențial solar în Integrări → Google Workspace.",
+  },
+  {
+    nr: "16",
+    id: "google-charts",
+    name: "Google Charts",
+    functionality: "Grafice interactive oficiale (coloane, structură, evoluție)",
+    category: "memory_voice_media",
+    runtimeStatus: "active_web",
+    localExecution: true,
+    requiresDownload: false,
+    requiresLocalServer: false,
+    auraNotes: "Încărcat oficial de pe gstatic.com/charts/loader.js (zero chei API, zero OAuth) pe date reale din AP Agent sau date introduse de utilizator.",
+    workbenchTab: "charts",
   },
 ];
 
