@@ -7,7 +7,8 @@ import type { IncomingMessage } from "node:http";
 import type { NextFunction, Request, Response } from "express";
 
 // /api/whatsapp/webhook: Meta nu are cheia AP; se verifică prin token (GET) și semnătura HMAC (POST).
-const OPEN_PATHS = new Set(["/api/health", "/api/access/status", "/api/whatsapp/webhook"]);
+// /api/mcp: Claude Desktop / claude.ai folosește Authorization: Bearer <AP_MCP_TOKEN> verificat în unified-mcp-router (fail-closed).
+const OPEN_PATHS = new Set(["/api/health", "/api/access/status", "/api/whatsapp/webhook", "/api/mcp"]);
 
 export function accessKeyConfigured(): boolean {
   return Boolean((process.env.AP_ACCESS_KEY || "").trim());
@@ -66,7 +67,8 @@ export function blockPrivateFiles(req: Request, res: Response, next: NextFunctio
 export function accessGuard(req: Request, res: Response, next: NextFunction) {
   // Express nu ține cont de litere mari: /API/chat ajunge la aceeași rută ca /api/chat, deci comparăm cu litere mici.
   const path = req.path.toLowerCase();
-  if (!path.startsWith("/api/") || OPEN_PATHS.has(path) || !accessKeyConfigured()) return next();
+  const normalizedPath = path.length > 1 ? path.replace(/\/+$/, "") : path;
+  if (!normalizedPath.startsWith("/api/") || OPEN_PATHS.has(normalizedPath) || !accessKeyConfigured()) return next();
   const result = tryKey(req, req.get("x-ap-key"));
   if (result === "ok") return next();
   if (result === "paused") return res.status(429).json({ error: "Prea multe parole greșite. Așteaptă 5 minute și încearcă din nou.", accessKeyRequired: true });

@@ -50,6 +50,7 @@ import { isSafePublicHttpUrl, readLimited, safeFetch, safeFetchPage } from "./sr
 import { guardLiveVoice } from "./src/lib/live-voice-guard.server";
 import { renderStyleForPrompt, resolveStyle } from "./src/sdk/response-styles";
 import { accessGuard, accessKeyConfigured, blockPrivateFiles } from "./src/lib/access-guard.server";
+import { unifiedMcpRouter } from "./src/server/unified-mcp-router.server";
 import { waConfigured, waInbox, waIngest, waSend, waSignatureOk, waVerify } from "./src/lib/whatsapp-cloud.server";
 import { runTenders, setTenderKeywords, startTenderSchedule, tendersStatus } from "./src/lib/tenders.server";
 import { restoreLedger } from "./src/lib/cost-ledger-admin.server";
@@ -163,6 +164,7 @@ app.get("/api/storage/status", (_req, res) => res.json({ ...durableStatus(), blo
 app.get("/api/access/status", (_req, res) => res.json({ required: accessKeyConfigured() }));
 app.use(express.json({ limit: "35mb", verify: (req: any, _res, buf) => { if (req.url?.startsWith("/api/whatsapp/webhook") || req.url?.startsWith("/webhooks/whatsapp")) req.rawBody = buf; } }));
 app.use("/api/integrations", ecosystemIntegrationsRouter);
+app.use("/api/mcp", unifiedMcpRouter);
 
 // WhatsApp Business (Cloud API, coexistență): webhook Meta + căsuța și trimiterea (cu „da” în aplicație).
 app.get("/api/whatsapp/webhook", (req, res) => {

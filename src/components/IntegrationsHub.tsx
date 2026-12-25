@@ -43,6 +43,7 @@ import { VoiceAssistantPanel } from "./VoiceAssistantPanel";
 import { APExecutiveReportGenerator } from "./APExecutiveReportGenerator";
 import { APOpenSourceMCPHub } from "./APOpenSourceMCPHub";
 import { GoogleAiStackLabPanel } from "./GoogleAiStackLabPanel";
+import { ClaudeMcpConnectorPanel } from "./ClaudeMcpConnectorPanel";
 
 interface IntegrationsHubProps {
   /** Secțiunea cu care se deschide; gol = lista de categorii. */
@@ -66,6 +67,7 @@ const SECTIONS = [
   ["voice", "Control Vocal & Asistent", "Comenzi vocale hands-free și interacțiune în limba română"],
   ["report", "Rapoarte Executive & PDF", "Generare de rapoarte automate pentru management și export"],
   ["mcp_hub", "Open-Source MCP & Multi-Agent", "Model Context Protocol, audit AST, WCAG și reconciliere"],
+  ["claude_mcp", "Claude MCP (Abonament)", "Conectează Claude Desktop / claude.ai la uneltele AP Agent"],
   ["ai_lab", "Google AI Stack & Creative Lab", "ScaNN Vector Search, JAX, Keras, Magenta & Model Explorer"],
   ["command_hub", "Centru de comandă", "Comenzi, scurtături și rapoarte"],
   ["jules", "Jules Coding Agent", "Inginer software autonom: integrare GitHub & motor intern"],
@@ -121,6 +123,7 @@ export function IntegrationsHub({
   const showVoice = filter === "voice";
   const showReport = filter === "report";
   const showMcp = filter === "mcp_hub";
+  const showClaudeMcp = filter === "claude_mcp";
   const showAiLab = filter === "ai_lab";
   const showCommandHub = filter === "command_hub";
   const showBackup = filter === "backup";
@@ -188,6 +191,9 @@ export function IntegrationsHub({
 
       {/* Open-Source MCP & Multi-Agent Hub */}
       {showMcp && <APOpenSourceMCPHub />}
+
+      {/* Server MCP unificat pentru Claude Desktop / claude.ai */}
+      {showClaudeMcp && <ClaudeMcpConnectorPanel />}
 
       {/* Google AI Stack & Creative Lab */}
       {showAiLab && <GoogleAiStackLabPanel />}

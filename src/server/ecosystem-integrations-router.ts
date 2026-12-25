@@ -17,6 +17,7 @@ import { googleAiStackRouter } from "./google-ai-stack-router.server";
 import { creativeExplorerRouter } from "./google-ai-creative-explorer-router.server";
 import { lookoutRouter } from "./lookout-router.server";
 import { executiveOpsRouter } from "./executive-ops-router.server";
+import { claudeMcpStatusRouter } from "./unified-mcp-router.server";
 import {
   apConnectorUniversal,
   assertSafePublicHttpsUrl,
@@ -26,6 +27,7 @@ import {
 
 export const ecosystemIntegrationsRouter = Router();
 ecosystemIntegrationsRouter.use("/executive", executiveOpsRouter);
+ecosystemIntegrationsRouter.use("/claude-mcp", claudeMcpStatusRouter);
 ecosystemIntegrationsRouter.use("/jules", julesRouter);
 ecosystemIntegrationsRouter.use("/pomelo", pomeloRouter);
 ecosystemIntegrationsRouter.use("/marketing", marketingRouter);
