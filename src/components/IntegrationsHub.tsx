@@ -43,8 +43,6 @@ import { VoiceAssistantPanel } from "./VoiceAssistantPanel";
 import { APExecutiveReportGenerator } from "./APExecutiveReportGenerator";
 import { APOpenSourceMCPHub } from "./APOpenSourceMCPHub";
 import { GoogleAiStackLabPanel } from "./GoogleAiStackLabPanel";
-import { GeminiDecisionsPanel } from "./GeminiDecisionsPanel";
-import { GamefaceCameraSwitchPanel } from "./GamefaceCameraSwitchPanel";
 
 interface IntegrationsHubProps {
   /** Secțiunea cu care se deschide; gol = lista de categorii. */
@@ -74,8 +72,6 @@ const SECTIONS = [
   ["pomelo", "Pomelo Pay (Plăți)", "Plăți digitale, link-uri de plată, QR și încasări"],
   ["marketing", "Business Disability Marketing", "Promovare evenimente, campanii comerciale & PR automatizat"],
   ["alpha", "DeepMind Alpha Systems", "AlphaFold, AlphaGo, AlphaZero și AlphaCode"],
-  ["decisions", "Gemini Decisions API", "Clasificare calibrată Da/Nu, rutare și scorare (0 tokeni ieșire)"],
-  ["gameface", "Gameface & Camera Switches", "Control facial hands-free 100% local prin MediaPipe"],
   ["lookout", "Google Lookout", "Descrierea mediului înconjurător, obiecte și accesibilitate vizuală"],
   ["google", "Google Workspace & Foto", "Gmail, Calendar, Drive, Google Foto și hărți"],
   ["google_expansion", "Cercetare și YouTube", "Căutare pe internet, videoclipuri, audit de site"],
@@ -144,8 +140,6 @@ export function IntegrationsHub({
   const showPomelo = filter === "pomelo";
   const showMarketing = filter === "marketing";
   const showAlpha = filter === "alpha";
-  const showDecisions = filter === "decisions";
-  const showGameface = filter === "gameface";
   const showLookout = filter === "lookout";
 
   return (
@@ -212,12 +206,6 @@ export function IntegrationsHub({
 
       {/* DeepMind Alpha Systems Panel */}
       {showAlpha && <AlphaSystemsPanel />}
-
-      {/* Gemini Decisions API (gemini-decision-2) */}
-      {showDecisions && <GeminiDecisionsPanel />}
-
-      {/* Project Gameface & Camera Switches (MediaPipe local hands-free) */}
-      {showGameface && <GamefaceCameraSwitchPanel onBackToCategories={() => setFilter("")} />}
 
       {/* Google Lookout Vision Panel */}
       {showLookout && <GoogleLookoutVisionPanel />}

@@ -184,8 +184,8 @@ Generează un plan tehnic real în limba română, alegând doar fișiere existe
 
     const safeFiles = (Array.isArray(parsed.filesToInspect) ? parsed.filesToInspect : [])
       .map((f: unknown) => safeResolveSrcFile(String(f)))
-      .filter((r): r is { ok: true; rel: string; abs: string } => r.ok)
-      .map((r) => r.rel);
+      .filter((r: ReturnType<typeof safeResolveSrcFile>): r is { ok: true; rel: string; abs: string } => r.ok)
+      .map((r: { ok: true; rel: string; abs: string }) => r.rel);
 
     const plan: JulesTaskPlan = {
       id: `jules-${Date.now()}`,

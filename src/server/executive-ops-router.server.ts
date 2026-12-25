@@ -400,9 +400,8 @@ executiveOpsRouter.post("/reports/:id/send", async (req, res) => {
 // ============================================================================
 
 executiveOpsRouter.get("/mcp/status", (_req, res) => {
-  const connectors = apConnectorUniversal.listAll();
-  const githubView = connectors.find((c) => c.id === "github");
-  const mcpServerView = connectors.find((c) => c.id === "mcp_server");
+  const githubView = apConnectorUniversal.listAll().connectors.find((c) => c.id === "github");
+  const mcpServerView = apConnectorUniversal.listAll().connectors.find((c) => c.id === "mcp_server");
   const storage = durableStatus();
 
   return res.json({
