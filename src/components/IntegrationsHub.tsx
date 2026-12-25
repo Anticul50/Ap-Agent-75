@@ -179,7 +179,7 @@ export function IntegrationsHub({
                 className="w-full h-full min-h-[58px] p-2.5 sm:px-4 sm:py-3 rounded-2xl text-left border border-purple-900/50 bg-[#120f24] hover:bg-purple-950/40 flex flex-col justify-between"
               >
                 <span className="block text-xs sm:text-sm font-semibold text-white leading-tight">{label}</span>
-                <span className="block text-[10px] sm:text-xs text-purple-200/85 mt-1 line-clamp-2">{about}</span>
+                <span className="block text-xs text-purple-200/85 mt-1 line-clamp-2">{about}</span>
               </button>
             </li>
           ))}

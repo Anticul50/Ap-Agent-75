@@ -119,11 +119,11 @@ export const APOpenSourceMCPHub: React.FC = () => {
                   <div>
                     <h4 className="font-semibold text-sm text-white">{srv.name}</h4>
                     <p className="text-xs text-slate-400 mt-0.5">{srv.desc}</p>
-                    <code className="block text-[10px] text-indigo-300 mt-1">{srv.endpoint}</code>
+                    <code className="block text-xs text-indigo-300 mt-1">{srv.endpoint}</code>
                   </div>
                 </div>
                 <span
-                  className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border shrink-0 ${
+                  className={`text-xs font-semibold px-2 py-0.5 rounded-full border shrink-0 ${
                     srv.status === "connected"
                       ? "bg-emerald-950/60 text-emerald-300 border-emerald-500/30"
                       : srv.status === "error"
@@ -219,7 +219,7 @@ export const APOpenSourceMCPHub: React.FC = () => {
             <span>{output.durationMs} ms</span>
           </div>
           <p className="text-sm text-white font-medium">{output.summary}</p>
-          <pre className="text-[11px] font-mono text-slate-300 bg-slate-900 p-3 rounded-lg overflow-x-auto max-h-60">
+          <pre className="text-xs font-mono text-slate-300 bg-slate-900 p-3 rounded-lg overflow-x-auto max-h-60">
             {JSON.stringify(output.details, null, 2)}
           </pre>
         </div>

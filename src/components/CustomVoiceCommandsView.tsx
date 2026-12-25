@@ -523,7 +523,7 @@ export function CustomVoiceCommandsView({
 
                 <div className="flex flex-col gap-1.5 min-w-0 flex-1">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <h4 className="text-sm font-bold text-white">{cmd.title}</h4>
+                    <h3 className="text-sm font-bold text-white">{cmd.title}</h3>
                     <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-purple-900/40 text-purple-300 border border-purple-800/40">
                       {cmd.category}
                     </span>

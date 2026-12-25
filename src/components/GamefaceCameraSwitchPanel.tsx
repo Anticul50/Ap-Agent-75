@@ -232,7 +232,7 @@ export function GamefaceCameraSwitchPanel() {
             type="button"
             disabled={starting}
             onClick={() => void startGameface()}
-            className="min-h-[52px] px-6 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-base font-bold flex items-center justify-center gap-2 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-emerald-300"
+            className="min-h-[52px] px-6 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-base font-bold flex items-center justify-center gap-2 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-emerald-300"
           >
             <Camera className="w-5 h-5" aria-hidden="true" />
             <span>{starting ? "Se încarcă modelul local..." : "Pornește camera și cursorul"}</span>

@@ -42,6 +42,7 @@ let backend: DurableBackend | null = null;
 let initialSyncCompleted = false;
 const startupWrites = new Map<string, string>();
 let startupPromise: Promise<void> = Promise.resolve();
+let startupWaitExpired = false;
 
 export interface DurableFile {
   path: string;
@@ -51,15 +52,19 @@ export interface DurableFile {
 /** Setează promisiunea de inițializare la pornire, folosită de bariera /api. */
 export function setDurableStartupPromise(p: Promise<void>): void {
   startupPromise = p;
+  startupWaitExpired = false;
 }
 
-/** Așteaptă terminarea inițializării datelor din Firebase, cel mult timeoutMs (implicit 8 s). */
+/** Așteaptă terminarea inițializării datelor din Firebase, cel mult timeoutMs (implicit 8 s).
+ * Dacă așteptarea a expirat o dată, cererile următoare nu mai așteaptă. */
 export async function waitForDurableData(timeoutMs = 8000): Promise<boolean> {
+  if (startupWaitExpired) return false;
   let timedOut = false;
   let timer: NodeJS.Timeout | null = null;
   const timeout = new Promise<void>((resolve) => {
     timer = setTimeout(() => {
       timedOut = true;
+      startupWaitExpired = true;
       resolve();
     }, timeoutMs);
     timer.unref?.();

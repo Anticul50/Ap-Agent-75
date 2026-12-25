@@ -1,7 +1,7 @@
 {
   "directiveId": "028-P0-GEMINI-LIVE-PROTECTION",
   "baselineStatus": "PROTECTED_BASELINE",
-  "generatedAtIso": "2026-12-25T21:59:58.167Z",
+  "generatedAtIso": "2026-12-25T22:35:34.482Z",
   "gitRevision": "NO_GIT_COMMIT",
   "detectedGeminiLiveConfig": {
     "sdkPackage": "@google/genai",
@@ -26,8 +26,8 @@
       "path": "server.ts",
       "role": "Proxy WebSocket Gemini Live (`gemini-4-live` / `gemini-4-live-translate`, ro-RO, tools & sesiuni)",
       "subsystem": "BACKEND_LIVE_SESSION",
-      "sha256": "e5f6ea29ba61aefd08895d4d453510a2074627e07a3eca3a20211664e304de12",
-      "sizeBytes": 179602
+      "sha256": "722aeebc64f50637b28c25765b0dea422ab7493959b2b8abb97fc077341be521",
+      "sizeBytes": 180236
     },
     {
       "path": "src/hooks/use-gemini-live.ts",
@@ -54,8 +54,8 @@
       "path": "src/components/VoiceDiagnostics.tsx",
       "role": "Diagnosticul sesiunilor vocale existente",
       "subsystem": "VOICE_UI",
-      "sha256": "dbc8d17e1677a7a52473f3ff5a71333b58ee8cf36fdeadaacde3d80711fafb96",
-      "sizeBytes": 6829
+      "sha256": "129e0a6ab58e6a72de6fac436e737903143c4050456f0cb2279c32ea62df5e86",
+      "sizeBytes": 6826
     },
     {
       "path": "src/hooks/use-agent-voice.ts",

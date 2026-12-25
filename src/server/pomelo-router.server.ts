@@ -2,7 +2,6 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import { Router } from "express";
 import { durableFile } from "../lib/durable-data.server";
-import { safeConnectorFetch } from "./ap-connector-universal";
 
 export const pomeloRouter = Router();
 
@@ -83,6 +82,9 @@ export function getPomeloSnapshot(): {
   };
 }
 
+export const POMELO_UNCONFIGURED_MSG =
+  "neconfigurat: documentația publică Pomelo Pay Connect cere signature și signMethod (sha1/md5) la crearea plății, dar nu confirmă neambiguu formatul exact (ordine câmpuri, HMAC vs hash simplu, hex vs base64). Cererea externă NU este trimisă.";
+
 pomeloRouter.get("/status", (_req, res) => {
   const apiKeyConfigured = Boolean((process.env.POMELO_API_KEY || "").trim());
   const webhookSecretConfigured = Boolean((process.env.POMELO_WEBHOOK_SECRET || "").trim());
@@ -90,11 +92,12 @@ pomeloRouter.get("/status", (_req, res) => {
     ok: true,
     pomelo: {
       name: "Pomelo Pay (Embedded Payments & Billing)",
-      status: apiKeyConfigured ? "configured" : "local_ledger",
+      status: "neconfigurat",
+      apiKeyConfigured,
       webhookSecured: webhookSecretConfigured,
       summary: apiKeyConfigured
-        ? "Conectat la API-ul Pomelo Pay cu persistență Firestore și verificare HMAC pe corpul brut."
-        : `${POMELO_INTERNAL_LABEL}; adaugă POMELO_API_KEY pentru emitere reală de link-uri de plată Pomelo.`,
+        ? POMELO_UNCONFIGURED_MSG
+        : `neconfigurat · ${POMELO_INTERNAL_LABEL}; în plus, formatul exact pentru signature și signMethod la crearea plății nu este confirmat în documentația publică.`,
       supportedCurrencies: ["RON", "EUR", "GBP", "USD"],
     },
   });
@@ -121,46 +124,19 @@ pomeloRouter.post("/create-payment-link", async (req, res) => {
 
     const txId = `pomelo-${Date.now()}-${crypto.randomBytes(3).toString("hex")}`;
     const apiKey = (process.env.POMELO_API_KEY || "").trim();
-    const apiBase = (process.env.POMELO_API_BASE_URL || "https://api.pomelopay.com").replace(/\/+$/, "");
-
-    let paymentUrl = "";
-    let pomeloPaymentId: string | undefined;
-    let mode: "live_pomelo" | "local_ledger" = "local_ledger";
-    let recordLabel: string | undefined;
 
     if (apiKey) {
-      const apiPath = (process.env.POMELO_API_CREATE_PATH || "/public/transactions").replace(/^(?!\/)/, "/");
-      const pRes = await safeConnectorFetch(`${apiBase}${apiPath}`, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${apiKey}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          amount: Math.round(amount * 100),
-          currency,
-          reference,
-          description: description || `Plată factură ${reference}`,
-          customerEmail,
-        }),
+      return res.status(503).json({
+        ok: false,
+        status: "neconfigurat",
+        error: POMELO_UNCONFIGURED_MSG,
       });
-      if (!pRes.ok) {
-        const errBody = await pRes.text().catch(() => "");
-        return res.status(502).json({
-          error: `Pomelo Pay API a răspuns cu HTTP ${pRes.status}: ${errBody.slice(0, 200)}`,
-        });
-      }
-      const pData = (await pRes.json()) as { id?: string | number; transactionId?: string | number; paymentUrl?: string; url?: string };
-      const returnedId = pData.id ?? pData.transactionId;
-      pomeloPaymentId = returnedId !== undefined && returnedId !== null && String(returnedId).trim()
-        ? String(returnedId).trim()
-        : undefined;
-      paymentUrl = pData.paymentUrl || pData.url || "";
-      mode = "live_pomelo";
-    } else {
-      paymentUrl = "";
-      recordLabel = POMELO_INTERNAL_LABEL;
     }
+
+    const paymentUrl = "";
+    const pomeloPaymentId: string | undefined = undefined;
+    const mode: "live_pomelo" | "local_ledger" = "local_ledger";
+    const recordLabel = POMELO_INTERNAL_LABEL;
 
     const txRecord: PomeloTransactionRecord = {
       id: txId,
@@ -183,10 +159,7 @@ pomeloRouter.post("/create-payment-link", async (req, res) => {
     return res.json({
       ok: true,
       transaction: txRecord,
-      message:
-        mode === "live_pomelo"
-          ? `Link-ul live Pomelo Pay a fost emis pentru ${reference} (${amount} ${currency}).`
-          : `${reference} (${amount} ${currency}): ${POMELO_INTERNAL_LABEL}.`,
+      message: `${reference} (${amount} ${currency}): ${POMELO_INTERNAL_LABEL} (Pomelo API neconfigurat).`,
     });
   } catch (err: any) {
     return res.status(500).json({ error: err?.message || "Eroare la generarea plății Pomelo Pay." });

@@ -2623,6 +2623,18 @@ app.post("/api/proactive/evaluate", (req, res) => {
       if (req.body[key] !== undefined && !Array.isArray(req.body[key])) {
         return res.status(400).json({ ok: false, error: `Câmpul „${key}” trebuie să fie o listă (array).` });
       }
+      if (Array.isArray(req.body[key])) {
+        for (let i = 0; i < req.body[key].length; i++) {
+          const item = req.body[key][i];
+          if (key === "suppressedKeys") {
+            if (typeof item !== "string") {
+              return res.status(400).json({ ok: false, error: `Elementul ${i} din lista „${key}” trebuie să fie text.` });
+            }
+          } else if (item === null || typeof item !== "object" || Array.isArray(item)) {
+            return res.status(400).json({ ok: false, error: `Elementul ${i} din lista „${key}” trebuie să fie un obiect valid (nu null).` });
+          }
+        }
+      }
     }
     const signals = evaluateProactiveSignals({
       tasks: req.body.tasks ?? [],

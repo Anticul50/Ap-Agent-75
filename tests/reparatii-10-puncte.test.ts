@@ -77,11 +77,18 @@ test("1. AlphaCode nu folosește node:vm, blochează accesul la process.env și 
   assert.equal(/node:vm/.test(engineSrc), false);
   assert.equal(ALPHACODE_SANDBOX_ATTR, "allow-scripts");
   assert.equal(ALPHACODE_SANDBOX_ATTR.includes("allow-same-origin"), false);
-  assert.ok(ALPHACODE_SANDBOX_CSP.includes("connect-src 'none'"));
-  assert.ok(ALPHACODE_SANDBOX_CSP.includes("default-src 'none'"));
+  assert.equal(
+    ALPHACODE_SANDBOX_CSP,
+    "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' blob:; worker-src blob:;"
+  );
 
   const html = buildAlphaCodeSandboxHtml("function solve(x) { return x; }", [{ input: 1, expected: 1 }], "nonce-1");
   assert.ok(html.includes(ALPHACODE_SANDBOX_CSP));
+  assert.ok(html.includes("new Worker(workerUrl)"));
+  assert.ok(html.includes("worker.terminate()"));
+  assert.ok(html.includes("URL.revokeObjectURL(workerUrl)"));
+  const breakHtml = buildAlphaCodeSandboxHtml("</script><script>alert(1)</script>", [{ input: 1, expected: 1 }], "n2");
+  assert.equal(breakHtml.includes("</script><script>alert(1)"), false);
 
   const secretKey = "SUPER_SECRET_ENV_VALUE_FOR_TEST";
   process.env.ALPHACODE_LEAK_CHECK = secretKey;
@@ -110,6 +117,7 @@ test("2. Jules protejează cele 8 fișiere noi și refuză /apply cu 409 dacă f
     "src/lib/pick-match.ts",
     "src/lib/whatsapp-cloud.server.ts",
     "src/server/pomelo-router.server.ts",
+    "src/lib/alphacode-browser-sandbox.ts",
     "server.ts",
     "src/App.tsx",
   ];
@@ -219,6 +227,28 @@ test("5. Date la pornire: o scriere făcută la pornire nu înlocuiește datele 
     assert.equal(waited, true);
     assert.equal(writeCalled, false, "Scrierea de la pornire NU trebuie să suprascrie Firebase");
     assert.equal(fs.readFileSync(file.path, "utf8"), remoteContent);
+
+    // După ce așteptarea a expirat o dată, cererile următoare NU mai așteaptă
+    let releaseSlow: (() => void) | undefined;
+    const slowTimer = setTimeout(() => releaseSlow?.(), 500);
+    setDurableStartupPromise(new Promise<void>((resolve) => { releaseSlow = resolve; }));
+    try {
+      const t0 = Date.now();
+      const first = await waitForDurableData(40);
+      const d1 = Date.now() - t0;
+      assert.equal(first, false);
+      assert.ok(d1 >= 30);
+
+      const t1 = Date.now();
+      const second = await waitForDurableData(5000);
+      const d2 = Date.now() - t1;
+      assert.equal(second, false);
+      assert.ok(d2 < 100, `A doua cerere nu trebuie să aștepte (a așteptat ${d2} ms)`);
+    } finally {
+      clearTimeout(slowTimer);
+      releaseSlow?.();
+      setDurableStartupPromise(Promise.resolve());
+    }
   } finally {
     process.chdir(prevCwd);
     fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -269,6 +299,23 @@ test("6. Pomelo: verificare semnătură pe corpul brut, cale exactă în access-
     assert.equal(createRes.status, 200);
     assert.equal(createRes.body.transaction.paymentUrl, "");
     assert.equal(createRes.body.transaction.recordLabel, POMELO_INTERNAL_LABEL);
+
+    // Cu POMELO_API_KEY setat -> neconfigurat, NU trimite cerere externă
+    process.env.POMELO_API_KEY = "dummy-pomelo-key";
+    const statusRes = await invokeRouter(pomeloRouter, "GET", "/status", undefined);
+    assert.equal(statusRes.status, 200);
+    assert.equal(statusRes.body.pomelo.status, "neconfigurat");
+
+    const unconfRes = await invokeRouter(pomeloRouter, "POST", "/create-payment-link", {
+      amount: 100,
+      currency: "RON",
+      reference: "INV-UNCONF-1",
+      description: "Nu trebuie trimisă",
+    });
+    assert.equal(unconfRes.status, 503);
+    assert.equal(unconfRes.body.status, "neconfigurat");
+    assert.match(String(unconfRes.body.error || ""), /neconfigurat/i);
+    delete process.env.POMELO_API_KEY;
 
     // Webhook fără rawBody -> 400
     const noRawRes = await invokeRouter(pomeloRouter, "POST", "/webhook", { id: "pm_123", status: "CONFIRMED" });

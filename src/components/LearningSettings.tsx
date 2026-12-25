@@ -76,6 +76,7 @@ export function LearningSettings() {
         <label className="relative inline-flex items-center cursor-pointer shrink-0">
           <input
             type="checkbox"
+            aria-label="Briefing automat la prima oră"
             checked={briefAuto}
             onChange={(e) => {
               setBriefAuto(e.target.checked);
@@ -88,7 +89,7 @@ export function LearningSettings() {
             }}
             className="sr-only peer"
           />
-          <div className="w-11 h-6 bg-[#0e0b1c] peer-focus:outline-hidden rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-purple-600 border border-purple-800"></div>
+          <div className="w-11 h-6 bg-[#0e0b1c] peer-focus-visible:ring-2 peer-focus-visible:ring-purple-300 peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-[#181330] rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-purple-600 border border-purple-800"></div>
         </label>
       </div>
 

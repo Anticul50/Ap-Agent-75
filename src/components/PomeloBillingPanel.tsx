@@ -36,6 +36,7 @@ export function PomeloBillingPanel() {
   const [description, setDescription] = useState("Servicii de consultanță și dezvoltare");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successNotice, setSuccessNotice] = useState<string | null>(null);
+  const [pomeloStatus, setPomeloStatus] = useState<{ status: string; summary: string } | null>(null);
 
   const fetchTransactions = async () => {
     setLoading(true);
@@ -45,6 +46,11 @@ export function PomeloBillingPanel() {
       const data = await res.json();
       if (data.ok) {
         setTransactions(data.transactions || []);
+      }
+      const stRes = await fetch("/api/integrations/pomelo/status");
+      const stData = await stRes.json();
+      if (stData.ok && stData.pomelo) {
+        setPomeloStatus({ status: stData.pomelo.status, summary: stData.pomelo.summary });
       }
     } catch {
       setErrorMessage("Nu s-au putut încărca tranzacțiile Pomelo Pay.");
@@ -132,6 +138,16 @@ export function PomeloBillingPanel() {
           <span>Actualizează</span>
         </button>
       </div>
+
+      {pomeloStatus?.status === "neconfigurat" && (
+        <div role="status" className="p-3 rounded-xl bg-amber-950/40 border border-amber-500/40 text-amber-100 text-xs flex items-start gap-2">
+          <AlertCircle className="w-4 h-4 shrink-0 text-amber-300 mt-0.5" aria-hidden="true" />
+          <div>
+            <span className="font-bold uppercase tracking-wider mr-1.5">neconfigurat</span>
+            <span>{pomeloStatus.summary}</span>
+          </div>
+        </div>
+      )}
 
       {errorMessage && (
         <div className="p-3 rounded-xl bg-rose-950/40 border border-rose-500/30 text-rose-300 text-xs flex items-center gap-2">

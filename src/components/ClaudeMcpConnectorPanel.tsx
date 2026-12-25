@@ -301,7 +301,7 @@ export function ClaudeMcpConnectorPanel() {
             Adaugă acest bloc în <code>claude_desktop_config.json</code> și înlocuiește{" "}
             <code className="text-white">&lt;VALOAREA_{envVarLabel}&gt;</code> cu secretul tău:
           </p>
-          <pre className="bg-[#0b0918] border border-purple-900/50 rounded-xl p-3 text-[11px] font-mono text-purple-100 overflow-x-auto leading-relaxed">
+          <pre className="bg-[#0b0918] border border-purple-900/50 rounded-xl p-3 text-xs font-mono text-purple-100 overflow-x-auto leading-relaxed">
             {claudeDesktopConfig}
           </pre>
         </section>
@@ -330,16 +330,16 @@ export function ClaudeMcpConnectorPanel() {
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-bold text-white">{mod.label}</span>
                   {mod.ok ? (
-                    <span className="text-[11px] text-emerald-300 inline-flex items-center gap-1">
+                    <span className="text-xs text-emerald-300 inline-flex items-center gap-1">
                       <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
                       {mod.toolCount} unelte
                     </span>
                   ) : (
-                    <span className="text-[11px] text-rose-300">{mod.error || "Eroare"}</span>
+                    <span className="text-xs text-rose-300">{mod.error || "Eroare"}</span>
                   )}
                 </div>
-                <p className="text-[11px] text-purple-200/75 leading-snug">{mod.description}</p>
-                <span className="text-[10px] text-purple-400/80">{mod.latencyMs} ms</span>
+                <p className="text-xs text-purple-200/75 leading-snug">{mod.description}</p>
+                <span className="text-xs text-purple-300">{mod.latencyMs} ms</span>
               </div>
             ))}
           </div>
@@ -399,11 +399,11 @@ export function ClaudeMcpConnectorPanel() {
                 <div className="flex items-center justify-between gap-2 flex-wrap">
                   <code className="text-xs font-semibold text-purple-100">{tool.name}</code>
                   {tool.moduleLabel && (
-                    <span className="text-[11px] text-purple-300/80">{tool.moduleLabel}</span>
+                    <span className="text-xs text-purple-200">{tool.moduleLabel}</span>
                   )}
                 </div>
                 {tool.description && (
-                  <p className="text-[11px] text-purple-200/75">{tool.description}</p>
+                  <p className="text-xs text-purple-200/80">{tool.description}</p>
                 )}
               </li>
             ))}

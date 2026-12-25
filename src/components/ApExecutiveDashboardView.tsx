@@ -76,7 +76,7 @@ export function ApExecutiveDashboardView({ onNavigateView, onBackHome }: ApExecu
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2.5">
                 <Compass className="w-5 h-5 text-indigo-300" />
-                <h3 className="font-bold text-white text-sm">AP Research V2.0</h3>
+                <h2 className="font-bold text-white text-sm">AP Research V2.0</h2>
               </div>
               <span className="text-xs px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-medium">
                 {RESEARCH_CAPABILITIES_70.length} capabilități
@@ -100,7 +100,7 @@ export function ApExecutiveDashboardView({ onNavigateView, onBackHome }: ApExecu
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2.5">
                 <Sparkles className="w-5 h-5 text-fuchsia-300" />
-                <h3 className="font-bold text-white text-sm">AP Creative V2.0</h3>
+                <h2 className="font-bold text-white text-sm">AP Creative V2.0</h2>
               </div>
               <span className="text-xs px-2 py-0.5 rounded-full bg-fuchsia-500/20 text-fuchsia-300 font-medium">
                 {CREATIVE_CAPABILITIES_35.length} capabilități
@@ -124,7 +124,7 @@ export function ApExecutiveDashboardView({ onNavigateView, onBackHome }: ApExecu
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2.5">
                 <Cpu className="w-5 h-5 text-purple-300" />
-                <h3 className="font-bold text-white text-sm">AP Strategic V2.0</h3>
+                <h2 className="font-bold text-white text-sm">AP Strategic V2.0</h2>
               </div>
               <span className="text-xs px-2 py-0.5 rounded-full bg-purple-500/20 text-purple-300 font-medium">
                 {STRATEGIC_CAPABILITIES_30.length} capabilități
@@ -148,7 +148,7 @@ export function ApExecutiveDashboardView({ onNavigateView, onBackHome }: ApExecu
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2.5">
                 <Globe className="w-5 h-5 text-sky-300" />
-                <h3 className="font-bold text-white text-sm">AP Web Intelligence V2.0</h3>
+                <h2 className="font-bold text-white text-sm">AP Web Intelligence V2.0</h2>
               </div>
               <span className="text-xs px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-300 font-medium">
                 Sef/SSRF & SHA-256
@@ -172,7 +172,7 @@ export function ApExecutiveDashboardView({ onNavigateView, onBackHome }: ApExecu
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2.5">
                 <Database className="w-5 h-5 text-emerald-300" />
-                <h3 className="font-bold text-white text-sm">Memory & Knowledge V2.0</h3>
+                <h2 className="font-bold text-white text-sm">Memory & Knowledge V2.0</h2>
               </div>
               <span className="text-xs px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-medium">
                 12 Niveluri Memorie
@@ -196,7 +196,7 @@ export function ApExecutiveDashboardView({ onNavigateView, onBackHome }: ApExecu
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2.5">
                 <Radio className="w-5 h-5 text-amber-300" />
-                <h3 className="font-bold text-white text-sm">Voice & WhatsApp Platform</h3>
+                <h2 className="font-bold text-white text-sm">Voice & WhatsApp Platform</h2>
               </div>
               <span className="text-xs px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 font-medium">
                 Cloud API & Live
@@ -219,7 +219,7 @@ export function ApExecutiveDashboardView({ onNavigateView, onBackHome }: ApExecu
 
       {activeTab === "research" && (
         <div className="bg-[#130f26] border border-purple-900/40 rounded-2xl p-5 flex flex-col gap-4">
-          <h3 className="text-base font-bold text-white">AP Research Intelligence (70 Capabilități)</h3>
+          <h2 className="text-base font-bold text-white">AP Research Intelligence (70 Capabilități)</h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 max-h-[500px] overflow-y-auto pr-2">
             {RESEARCH_CAPABILITIES_70.map((c) => (
               <div key={c.id} className="p-3 rounded-xl bg-[#1a1533] border border-purple-900/40 text-xs">
@@ -233,7 +233,7 @@ export function ApExecutiveDashboardView({ onNavigateView, onBackHome }: ApExecu
 
       {activeTab === "creative" && (
         <div className="bg-[#130f26] border border-purple-900/40 rounded-2xl p-5 flex flex-col gap-4">
-          <h3 className="text-base font-bold text-white">AP Creative Intelligence (35 Capabilități)</h3>
+          <h2 className="text-base font-bold text-white">AP Creative Intelligence (35 Capabilități)</h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 max-h-[500px] overflow-y-auto pr-2">
             {CREATIVE_CAPABILITIES_35.map((c) => (
               <div key={c.id} className="p-3 rounded-xl bg-[#1a1533] border border-purple-900/40 text-xs">
@@ -247,7 +247,7 @@ export function ApExecutiveDashboardView({ onNavigateView, onBackHome }: ApExecu
 
       {activeTab === "strategic" && (
         <div className="bg-[#130f26] border border-purple-900/40 rounded-2xl p-5 flex flex-col gap-4">
-          <h3 className="text-base font-bold text-white">AP Strategic Intelligence (30 Capabilități)</h3>
+          <h2 className="text-base font-bold text-white">AP Strategic Intelligence (30 Capabilități)</h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 max-h-[500px] overflow-y-auto pr-2">
             {STRATEGIC_CAPABILITIES_30.map((c) => (
               <div key={c.id} className="p-3 rounded-xl bg-[#1a1533] border border-purple-900/40 text-xs">
@@ -261,7 +261,7 @@ export function ApExecutiveDashboardView({ onNavigateView, onBackHome }: ApExecu
 
       {activeTab === "web" && (
         <div className="bg-[#130f26] border border-purple-900/40 rounded-2xl p-5 flex flex-col gap-4">
-          <h3 className="text-base font-bold text-white">AP Web Intelligence V2.0 · Mecanisme Red Team</h3>
+          <h2 className="text-base font-bold text-white">AP Web Intelligence V2.0 · Mecanisme Red Team</h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             {WEB_RED_TEAM_20.map((rt) => (
               <div key={rt.id} className="p-3 rounded-xl bg-[#1a1533] border border-sky-900/40 text-xs">
@@ -275,7 +275,7 @@ export function ApExecutiveDashboardView({ onNavigateView, onBackHome }: ApExecu
 
       {activeTab === "memory" && (
         <div className="bg-[#130f26] border border-purple-900/40 rounded-2xl p-5 flex flex-col gap-4">
-          <h3 className="text-base font-bold text-white">AP Memory & Knowledge V2.0 · Mecanisme Red Team</h3>
+          <h2 className="text-base font-bold text-white">AP Memory & Knowledge V2.0 · Mecanisme Red Team</h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             {MEMORY_KNOWLEDGE_RED_TEAM_20.map((rt) => (
               <div key={rt.id} className="p-3 rounded-xl bg-[#1a1533] border border-emerald-900/40 text-xs">

@@ -143,7 +143,7 @@ export function VoiceDiagnostics() {
       )}
 
       {st && (
-        <div className="flex items-center gap-2 text-xs text-purple-300/60 px-1">
+        <div className="flex items-center gap-2 text-xs text-purple-200 px-1">
           <span>Rutare TTS: {(st.ttsOrder || []).join(" → ") || "Standard"}</span>
           <span aria-hidden="true">·</span>
           <span>Rutare STT: {(st.sttOrder || []).join(" → ") || "Standard"}</span>
