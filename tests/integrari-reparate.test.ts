@@ -72,8 +72,11 @@ test("2. AlphaGo Monte Carlo și AlphaCode sandbox izolat funcționează real", 
       { input: [1, 3, 5], expected: 0 },
     ]
   );
+  assert.equal(ac[0]?.executionMode, "browser_sandbox");
   assert.equal(ac[0]?.passedAll, false);
-  assert.equal(ac[1]?.passedAll, true);
+  assert.equal(ac[1]?.executionMode, "browser_sandbox");
+  assert.equal(ac[1]?.passedAll, false);
+  assert.equal(ac[2]?.executionMode, "blocked");
   assert.ok(ac[2]?.blockedReason?.includes("rețea"));
 });
 

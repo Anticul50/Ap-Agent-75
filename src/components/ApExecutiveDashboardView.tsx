@@ -41,7 +41,7 @@ export function ApExecutiveDashboardView({ onNavigateView, onBackHome }: ApExecu
       </div>
 
       {/* Tabs */}
-      <div className="flex flex-wrap gap-2">
+      <div role="tablist" aria-label="Secțiuni AP Executive Dashboard" className="flex flex-wrap gap-2">
         {[
           { id: "overview", label: "Panou General", Icon: Activity },
           { id: "research", label: `AP Research (${RESEARCH_CAPABILITIES_70.length})`, Icon: Compass },
@@ -52,11 +52,14 @@ export function ApExecutiveDashboardView({ onNavigateView, onBackHome }: ApExecu
         ].map(({ id, label, Icon }) => (
           <button
             key={id}
+            type="button"
+            role="tab"
+            aria-selected={activeTab === id}
             onClick={() => setActiveTab(id as any)}
-            className={`min-h-[44px] px-4 rounded-xl flex items-center gap-2 text-xs font-semibold transition-all ${
+            className={`min-h-[44px] px-4 rounded-xl flex items-center gap-2 text-xs font-semibold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-300 ${
               activeTab === id
                 ? "bg-purple-600 text-white shadow-lg shadow-purple-600/30 border border-purple-400"
-                : "bg-[#130f26] text-purple-200/80 border border-purple-900/40 hover:bg-purple-950/50"
+                : "bg-[#130f26] text-purple-100 border border-purple-900/40 hover:bg-purple-950/50"
             }`}
           >
             <Icon className="w-4 h-4 shrink-0" />

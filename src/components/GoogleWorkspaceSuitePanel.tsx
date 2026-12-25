@@ -868,7 +868,7 @@ export function GoogleWorkspaceSuitePanel() {
             disabled={isLoggingIn}
             label={isLoggingIn ? "Se conectează…" : "Sign in with Google"}
           />
-          <span className="text-xs text-purple-300/75">
+          <span className="text-xs text-purple-200">
             Cheia de sesiune este păstrată exclusiv în memoria activă a filei și se șterge automat la deconectare.
           </span>
         </div>
@@ -1005,11 +1005,11 @@ export function GoogleWorkspaceSuitePanel() {
             </div>
 
             {events === null ? (
-              <p className="text-xs text-purple-300/70">
+              <p className="text-xs text-purple-200">
                 Apasă „Încarcă agenda” pentru a citi evenimentele din următoarele 7 zile.
               </p>
             ) : events.length === 0 ? (
-              <p className="text-xs text-purple-300/70">Nu există evenimente programate în următoarele 7 zile.</p>
+              <p className="text-xs text-purple-200">Nu există evenimente programate în următoarele 7 zile.</p>
             ) : (
               <ul className="space-y-1.5 max-h-44 overflow-y-auto pr-1">
                 {events.slice(0, 12).map((ev) => (
@@ -1026,7 +1026,7 @@ export function GoogleWorkspaceSuitePanel() {
                         href={ev.hangoutLink}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded-md bg-emerald-950/60 border border-emerald-500/30 text-emerald-300 hover:text-white text-[11px] font-semibold"
+                        className="shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded-md bg-emerald-950/60 border border-emerald-500/30 text-emerald-300 hover:text-white text-xs font-semibold"
                       >
                         <Video className="w-3 h-3" aria-hidden="true" />
                         <span>Meet</span>
@@ -1088,7 +1088,7 @@ export function GoogleWorkspaceSuitePanel() {
                               setEventMinutes(String(Math.min(slot.durationMinutes, Number(freeBusyMinMinutes) || 60)));
                             }}
                             title="Click pentru a precompleta ora în evenimentul nou"
-                            className="px-2 py-1 rounded-md bg-emerald-950/50 border border-emerald-500/30 text-emerald-200 hover:bg-emerald-900/50 text-[11px] font-medium"
+                            className="px-2 py-1 rounded-md bg-emerald-950/50 border border-emerald-500/30 text-emerald-200 hover:bg-emerald-900/50 text-xs font-medium"
                           >
                             {fmtT(slot.startIso)}–{fmtT(slot.endIso)} ({slot.durationMinutes} min)
                           </button>
@@ -1168,7 +1168,7 @@ export function GoogleWorkspaceSuitePanel() {
 
             {/* Connected Gmail accounts selector */}
             <div className="flex flex-col gap-1.5">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-purple-300/80">
+              <p className="text-xs font-semibold uppercase tracking-wider text-purple-300/80">
                 Conturi Gmail active în sesiune
               </p>
               {gmailAccounts.length === 0 ? (
@@ -1207,13 +1207,13 @@ export function GoogleWorkspaceSuitePanel() {
                             aria-hidden="true"
                           />
                           <span className="truncate font-semibold">{acc.email}</span>
-                          <span className="text-[10px] text-purple-300/75 shrink-0">
+                          <span className="text-xs text-purple-200 shrink-0">
                             {acc.minutesLeft}m{acc.isPrimaryWorkspace ? " · principal" : ""}
                           </span>
                         </button>
                         <div className="flex items-center gap-1 shrink-0">
                           {isSelected && (
-                            <span className="px-2 py-0.5 rounded bg-emerald-950/80 border border-emerald-500/40 text-[10px] font-semibold text-emerald-300">
+                            <span className="px-2 py-0.5 rounded bg-emerald-950/80 border border-emerald-500/40 text-xs font-semibold text-emerald-300">
                               Activ
                             </span>
                           )}
@@ -1254,7 +1254,7 @@ export function GoogleWorkspaceSuitePanel() {
                       void loadGmailInbox(selectedGmailEmail, nextQ);
                     }}
                     aria-label="Filtru mesaje Gmail"
-                    className="bg-[#120f24] border border-purple-900/60 rounded-lg px-2 py-1.5 text-[11px] text-white"
+                    className="bg-[#120f24] border border-purple-900/60 rounded-lg px-2 py-1.5 text-xs text-white"
                   >
                     <option value="in:inbox">Inbox</option>
                     <option value="is:unread in:inbox">Necitite</option>
@@ -1264,7 +1264,7 @@ export function GoogleWorkspaceSuitePanel() {
                     type="button"
                     disabled={busyKey === "gmail_inbox"}
                     onClick={() => void loadGmailInbox()}
-                    className="min-h-[34px] px-2.5 rounded-lg border border-purple-700/60 text-[11px] text-purple-100 hover:bg-purple-950/60 disabled:opacity-50"
+                    className="min-h-[34px] px-2.5 rounded-lg border border-purple-700/60 text-xs text-purple-100 hover:bg-purple-950/60 disabled:opacity-50"
                   >
                     {busyKey === "gmail_inbox" ? "Încarc…" : "Încarcă"}
                   </button>
@@ -1272,7 +1272,7 @@ export function GoogleWorkspaceSuitePanel() {
               </div>
 
               {gmailInboxError && (
-                <div className="p-2.5 rounded-lg bg-amber-950/40 border border-amber-500/30 text-[11px] text-amber-200 flex items-center justify-between gap-2">
+                <div className="p-2.5 rounded-lg bg-amber-950/40 border border-amber-500/30 text-xs text-amber-200 flex items-center justify-between gap-2">
                   <span className="min-w-0">{gmailInboxError}</span>
                   <button
                     type="button"
@@ -1290,11 +1290,11 @@ export function GoogleWorkspaceSuitePanel() {
                   <div className="h-12 rounded-lg bg-[#120f24] animate-pulse border border-purple-900/30" />
                 </div>
               ) : gmailMessages === null ? (
-                <p className="text-xs text-purple-300/70">
+                <p className="text-xs text-purple-200">
                   Apasă „Încarcă” pentru a citi mesajele din {selectedGmailEmail || "contul selectat"}.
                 </p>
               ) : gmailMessages.length === 0 ? (
-                <p className="text-xs text-purple-300/70">Nu există mesaje care să corespundă filtrului curent.</p>
+                <p className="text-xs text-purple-200">Nu există mesaje care să corespundă filtrului curent.</p>
               ) : (
                 <ul className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
                   {gmailMessages.map((msg) => (
@@ -1309,16 +1309,16 @@ export function GoogleWorkspaceSuitePanel() {
                           )}
                           <p className="font-semibold text-white truncate">{msg.subject}</p>
                         </div>
-                        <p className="text-[11px] text-purple-300/80 truncate">{msg.from}</p>
+                        <p className="text-xs text-purple-300/80 truncate">{msg.from}</p>
                         {msg.snippet && (
-                          <p className="text-[11px] text-purple-200/70 line-clamp-1 mt-0.5">{msg.snippet}</p>
+                          <p className="text-xs text-purple-100 line-clamp-1 mt-0.5">{msg.snippet}</p>
                         )}
                       </div>
                       <button
                         type="button"
                         onClick={() => handleReplyToMessage(msg)}
                         title="Răspunde din acest cont"
-                        className="shrink-0 px-2 py-1 rounded-md border border-purple-700/60 text-[11px] text-purple-200 hover:bg-purple-950/60 flex items-center gap-1"
+                        className="shrink-0 px-2 py-1 rounded-md border border-purple-700/60 text-xs text-purple-200 hover:bg-purple-950/60 flex items-center gap-1"
                       >
                         <Reply className="w-3 h-3" aria-hidden="true" />
                         <span>Răspunde</span>
@@ -1326,7 +1326,7 @@ export function GoogleWorkspaceSuitePanel() {
                     </li>
                   ))}
                   {gmailTotalEstimate > gmailMessages.length && (
-                    <li className="text-[11px] text-purple-300/65 px-1">
+                    <li className="text-xs text-purple-200 px-1">
                       Se afișează primele {gmailMessages.length} mesaje (estimat total: {gmailTotalEstimate}).
                     </li>
                   )}
@@ -1338,7 +1338,7 @@ export function GoogleWorkspaceSuitePanel() {
             <div className="border-t border-purple-900/40 pt-3 flex flex-col gap-2">
               <div className="flex items-center justify-between gap-2">
                 <p className="text-xs font-semibold text-purple-200">Ciornă &amp; Trimitere (cu confirmare)</p>
-                <span className="text-[11px] text-emerald-300 truncate max-w-[200px]">
+                <span className="text-xs text-emerald-300 truncate max-w-[200px]">
                   Din: {selectedGmailEmail || tokenMeta.email || "Cont activ"}
                 </span>
               </div>
@@ -1448,7 +1448,7 @@ export function GoogleWorkspaceSuitePanel() {
 
             {driveFiles !== null && (
               driveFiles.length === 0 ? (
-                <p className="text-xs text-purple-300/70">Nu s-au găsit fișiere în Google Drive pentru căutare.</p>
+                <p className="text-xs text-purple-200">Nu s-au găsit fișiere în Google Drive pentru căutare.</p>
               ) : (
                 <ul className="space-y-1.5 max-h-40 overflow-y-auto pr-1">
                   {driveFiles.map((file) => (
@@ -1620,7 +1620,7 @@ export function GoogleWorkspaceSuitePanel() {
 
             {sheetRows !== null && (
               sheetRows.length === 0 ? (
-                <p className="text-xs text-purple-300/70">Intervalul selectat este gol.</p>
+                <p className="text-xs text-purple-200">Intervalul selectat este gol.</p>
               ) : (
                 <div className="max-h-32 overflow-auto bg-[#120f24] rounded-lg p-2 border border-purple-900/40 text-xs text-purple-100 space-y-1">
                   {sheetRows.slice(0, 8).map((row, idx) => (
@@ -1639,7 +1639,7 @@ export function GoogleWorkspaceSuitePanel() {
               <Presentation className="w-4 h-4 text-purple-400" aria-hidden="true" />
               <span>Google Slides</span>
             </h4>
-            <p className="text-xs text-purple-300/75">
+            <p className="text-xs text-purple-200">
               Creează o prezentare nouă Google Slides direct în Google Drive.
             </p>
             <div className="flex gap-2">
@@ -1693,7 +1693,7 @@ export function GoogleWorkspaceSuitePanel() {
 
             {tasks !== null && (
               tasks.length === 0 ? (
-                <p className="text-xs text-purple-300/70">Nu există sarcini active în Google Tasks.</p>
+                <p className="text-xs text-purple-200">Nu există sarcini active în Google Tasks.</p>
               ) : (
                 <ul className="space-y-1.5 max-h-40 overflow-y-auto pr-1">
                   {tasks.map((t) => (
@@ -1757,7 +1757,7 @@ export function GoogleWorkspaceSuitePanel() {
 
             {contacts !== null && (
               contacts.length === 0 ? (
-                <p className="text-xs text-purple-300/70">Nu au fost găsite contacte.</p>
+                <p className="text-xs text-purple-200">Nu au fost găsite contacte.</p>
               ) : (
                 <ul className="space-y-1.5 max-h-52 overflow-y-auto pr-1">
                   {contacts.map((c) => (
@@ -1821,7 +1821,7 @@ export function GoogleWorkspaceSuitePanel() {
 
             {meetRecords !== null && (
               meetRecords.length === 0 ? (
-                <p className="text-xs text-purple-300/70">Nu există înregistrări recente de conferințe Meet.</p>
+                <p className="text-xs text-purple-200">Nu există înregistrări recente de conferințe Meet.</p>
               ) : (
                 <ul className="space-y-1 max-h-32 overflow-y-auto text-xs text-purple-200">
                   {meetRecords.map((rec) => (
@@ -1988,7 +1988,7 @@ export function GoogleWorkspaceSuitePanel() {
 
             {courses !== null && (
               courses.length === 0 ? (
-                <p className="text-xs text-purple-300/70">Nu există cursuri active în Google Classroom.</p>
+                <p className="text-xs text-purple-200">Nu există cursuri active în Google Classroom.</p>
               ) : (
                 <ul className="space-y-1 max-h-28 overflow-y-auto text-xs text-purple-100">
                   {courses.map((c) => (
@@ -2005,7 +2005,7 @@ export function GoogleWorkspaceSuitePanel() {
               <StickyNote className="w-4 h-4 text-amber-300 shrink-0 mt-0.5" aria-hidden="true" />
               <div>
                 <p className="font-semibold text-white">Google Keep (Enterprise)</p>
-                <p className="text-xs text-purple-300/75 mt-0.5">
+                <p className="text-xs text-purple-200 mt-0.5">
                   API-ul oficial Google Keep este restricționat de Google exclusiv la conturi Google Workspace
                   Enterprise cu delegare la nivel de domeniu. Pentru notițe rapide pe conturi personale, poți folosi
                   Google Docs sau Google Tasks de mai sus.

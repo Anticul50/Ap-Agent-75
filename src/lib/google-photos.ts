@@ -4,6 +4,7 @@
  *   https://www.googleapis.com/auth/photospicker.mediaitems.readonly
  * No Google Drive fallback and no legacy Photos Library fallback.
  */
+import { apiFetch } from "./access-key";
 import { getInMemoryTokenMeta } from "./google-workspace-suite";
 
 export const PHOTOS_PICKER_SCOPE = "https://www.googleapis.com/auth/photospicker.mediaitems.readonly";
@@ -120,19 +121,25 @@ export async function getPickedGooglePhotos(sessionId: string): Promise<GooglePh
 }
 
 /**
- * Descarcă o fotografie aleasă prin Photos Picker folosind tokenul OAuth din memorie, pentru a o trimite în conversație.
+ * Descarcă o fotografie aleasă prin Photos Picker prin proxy-ul serverului
+ * (acceptă doar https pe googleusercontent.com, max 1600 px, fără salvarea tokenului).
  */
 export async function fetchPickedGooglePhotoBlob(baseUrl: string, mimeType = "image/jpeg"): Promise<Blob> {
   const meta = getInMemoryTokenMeta();
   if (!meta?.token) {
     throw new Error("Nu ești conectat la contul Google pentru a descărca fotografia aleasă.");
   }
-  const downloadUrl = `${baseUrl}${baseUrl.includes("=") ? "" : "=d"}`;
-  const res = await fetch(downloadUrl, {
-    headers: { Authorization: `Bearer ${meta.token}` },
+  const res = await apiFetch("/api/integrations/google-photos/fetch", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${meta.token}`,
+    },
+    body: JSON.stringify({ url: baseUrl }),
   });
   if (!res.ok) {
-    throw new Error(`Nu am putut descărca imaginea din Google Photos Picker (HTTP ${res.status}).`);
+    const errText = await res.text().catch(() => "");
+    throw new Error(errText || `Nu am putut descărca imaginea din Google Photos Picker (HTTP ${res.status}).`);
   }
   const blob = await res.blob();
   return blob.type ? blob : new Blob([blob], { type: mimeType });

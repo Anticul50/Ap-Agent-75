@@ -106,6 +106,9 @@ interface AgentChatProps {
   onToggleListening: () => void;
   onToggleSpeaking: (text: string, audioBase64?: string | null) => void;
   onBackHome: () => void;
+  hideInputForm?: boolean;
+  embedded?: boolean;
+  backLabel?: string;
 }
 
 export function AgentChat({
@@ -132,6 +135,9 @@ export function AgentChat({
   onToggleListening,
   onToggleSpeaking,
   onBackHome,
+  hideInputForm = false,
+  embedded = false,
+  backLabel = "Acasă",
 }: AgentChatProps) {
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [copyError, setCopyError] = useState<string | null>(null);
@@ -171,7 +177,13 @@ export function AgentChat({
   };
 
   return (
-    <div className="flex-1 w-full max-w-4xl flex flex-col gap-4 py-4 overflow-x-hidden">
+    <div
+      className={
+        embedded
+          ? "w-full max-w-3xl mx-auto flex flex-col gap-3 overflow-x-hidden"
+          : "flex-1 w-full max-w-4xl flex flex-col gap-4 py-4 overflow-x-hidden"
+      }
+    >
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-purple-900/30 pb-3">
         <div>
           <div className="flex items-center gap-2">
@@ -257,7 +269,7 @@ export function AgentChat({
             onClick={onBackHome}
             className="min-h-[44px] px-3 text-sm text-purple-300 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400 rounded-xl"
           >
-            Acasă
+            {backLabel}
           </button>
         </div>
       </div>
@@ -268,7 +280,11 @@ export function AgentChat({
         </div>
       )}
 
-      <div className="flex-1 bg-[#120f24] border border-purple-900/40 rounded-2xl p-4 flex flex-col gap-4 overflow-y-auto max-h-[520px] md:max-h-[calc(100dvh-15rem)]">
+      <div
+        className={`flex-1 bg-[#120f24] border border-purple-900/40 rounded-2xl p-4 flex flex-col gap-4 overflow-y-auto ${
+          embedded ? "max-h-[380px] sm:max-h-[440px]" : "max-h-[520px] md:max-h-[calc(100dvh-15rem)]"
+        }`}
+      >
         {messages.map((m, mi) => (
           <div key={m.id} className={`flex gap-3 max-w-[85%] ${m.role === "user" ? "ml-auto flex-row-reverse" : "mr-auto"}`}>
             <div className={`w-8 h-8 rounded-xl flex items-center justify-center font-bold text-xs shrink-0 ${m.role === "user" ? "bg-purple-600 text-white" : "bg-indigo-600 text-white"}`}>
@@ -594,38 +610,40 @@ export function AgentChat({
 
       {confirmCard}
 
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          onSendMessage();
-        }}
-        className="flex items-center gap-2 w-full min-w-0 bg-[#120f24] border border-purple-900/40 p-2 rounded-2xl"
-      >
-        <button
-          type="button"
-          onClick={onToggleListening}
-          aria-label={listening ? "Oprește dictarea vocală" : "Dictează vocal"}
-          className={`min-w-[48px] min-h-[48px] p-3 rounded-xl shrink-0 transition-colors flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400 ${listening ? "bg-rose-600 text-white animate-pulse" : "bg-[#1a1533] text-purple-200 hover:text-white"}`}
-          title={listening ? "Oprește înregistrarea" : "Dictează vocal"}
+      {!hideInputForm && (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            onSendMessage();
+          }}
+          className="flex items-center gap-2 w-full min-w-0 bg-[#120f24] border border-purple-900/40 p-2 rounded-2xl"
         >
-          <Mic className="w-5 h-5" aria-hidden="true" />
-        </button>
-        <input
-          type="text"
-          value={inputMessage}
-          onChange={(e) => setInputMessage(e.target.value)}
-          placeholder={`Spune sau scrie o comandă pentru ${assistantName}...`}
-          aria-label={`Scrie sau dictează pentru ${assistantName}`}
-          className="flex-1 min-w-0 min-h-[48px] bg-transparent px-2 sm:px-3 py-2 text-base text-white focus:outline-hidden"
-        />
-        <button
-          aria-label="Trimite mesajul"
-          type="submit"
-          className="min-w-[48px] min-h-[48px] p-3 shrink-0 bg-purple-600 hover:bg-purple-500 text-white rounded-xl flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400"
-        >
-          <Send className="w-5 h-5" aria-hidden="true" />
-        </button>
-      </form>
+          <button
+            type="button"
+            onClick={onToggleListening}
+            aria-label={listening ? "Oprește dictarea vocală" : "Dictează vocal"}
+            className={`min-w-[48px] min-h-[48px] p-3 rounded-xl shrink-0 transition-colors flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400 ${listening ? "bg-rose-600 text-white animate-pulse" : "bg-[#1a1533] text-purple-200 hover:text-white"}`}
+            title={listening ? "Oprește înregistrarea" : "Dictează vocal"}
+          >
+            <Mic className="w-5 h-5" aria-hidden="true" />
+          </button>
+          <input
+            type="text"
+            value={inputMessage}
+            onChange={(e) => setInputMessage(e.target.value)}
+            placeholder={`Spune sau scrie o comandă pentru ${assistantName}...`}
+            aria-label={`Scrie sau dictează pentru ${assistantName}`}
+            className="flex-1 min-w-0 min-h-[48px] bg-transparent px-2 sm:px-3 py-2 text-base text-white focus:outline-hidden"
+          />
+          <button
+            aria-label="Trimite mesajul"
+            type="submit"
+            className="min-w-[48px] min-h-[48px] p-3 shrink-0 bg-purple-600 hover:bg-purple-500 text-white rounded-xl flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400"
+          >
+            <Send className="w-5 h-5" aria-hidden="true" />
+          </button>
+        </form>
+      )}
     </div>
   );
 }

@@ -159,11 +159,11 @@ export function BusinessDisabilityMarketingPanel() {
           <div>
             <h3 className="text-base font-bold text-white flex items-center gap-2">
               <span>Pomelli &amp; Business Disability Marketing</span>
-              <span className="text-[10px] uppercase font-mono px-2 py-0.5 rounded-full bg-purple-950 text-purple-300 border border-purple-800/50">
+              <span className="text-xs uppercase font-mono px-2 py-0.5 rounded-full bg-purple-950 text-purple-200 border border-purple-800/50">
                 Google Labs AI Agent
               </span>
             </h3>
-            <p className="text-xs text-purple-200/80">
+            <p className="text-xs text-purple-100">
               Motor bazat pe Pomelli (Google Labs / DeepMind) cu audit WCAG, salvare persistentă și distribuție multi-canal.
             </p>
           </div>
@@ -173,7 +173,7 @@ export function BusinessDisabilityMarketingPanel() {
           type="button"
           onClick={fetchCampaigns}
           disabled={loading}
-          className="min-h-[44px] px-3 rounded-xl border border-purple-800/50 bg-[#16122d] hover:bg-purple-950 text-xs text-purple-200 flex items-center gap-2 self-start sm:self-auto"
+          className="min-h-[44px] px-3 rounded-xl border border-purple-800/50 bg-[#16122d] hover:bg-purple-950 text-xs text-purple-100 flex items-center gap-2 self-start sm:self-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-300"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
           <span>Actualizează</span>
@@ -268,22 +268,24 @@ export function BusinessDisabilityMarketingPanel() {
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div className="flex flex-col gap-1.5">
-            <label className="text-xs font-semibold text-purple-200">Titlu Campanie / Eveniment</label>
+            <label htmlFor="marketing-title" className="text-xs font-semibold text-purple-100">Titlu Campanie / Eveniment</label>
             <input
+              id="marketing-title"
               type="text"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              className="bg-[#1b1538] border border-purple-900/60 rounded-xl px-3 py-2 text-sm text-white focus:outline-hidden"
+              className="bg-[#1b1538] border border-purple-900/60 rounded-xl px-3 py-2 text-sm text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-300"
               required
             />
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <label className="text-xs font-semibold text-purple-200">Canal / Platformă</label>
+            <label htmlFor="marketing-platform" className="text-xs font-semibold text-purple-100">Canal / Platformă</label>
             <select
+              id="marketing-platform"
               value={platform}
               onChange={(e) => setPlatform(e.target.value as any)}
-              className="bg-[#1b1538] border border-purple-900/60 rounded-xl px-3 py-2 text-sm text-white focus:outline-hidden"
+              className="bg-[#1b1538] border border-purple-900/60 rounded-xl px-3 py-2 text-sm text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-300"
             >
               <option value="newsletter">Newsletter BDM</option>
               <option value="social_media">Social Media (LinkedIn / Facebook)</option>
@@ -294,23 +296,25 @@ export function BusinessDisabilityMarketingPanel() {
         </div>
 
         <div className="flex flex-col gap-1.5">
-          <label className="text-xs font-semibold text-purple-200">Public Țintă</label>
+          <label htmlFor="marketing-audience" className="text-xs font-semibold text-purple-100">Public Țintă</label>
           <input
+            id="marketing-audience"
             type="text"
             value={targetAudience}
             onChange={(e) => setTargetAudience(e.target.value)}
-            className="bg-[#1b1538] border border-purple-900/60 rounded-xl px-3 py-2 text-sm text-white focus:outline-hidden"
+            className="bg-[#1b1538] border border-purple-900/60 rounded-xl px-3 py-2 text-sm text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-300"
             required
           />
         </div>
 
         <div className="flex flex-col gap-1.5">
-          <label className="text-xs font-semibold text-purple-200">Mesaj Cheie &amp; Obiectiv</label>
+          <label htmlFor="marketing-message" className="text-xs font-semibold text-purple-100">Mesaj Cheie &amp; Obiectiv</label>
           <textarea
+            id="marketing-message"
             rows={2}
             value={keyMessage}
             onChange={(e) => keySetMessage(e.target.value)}
-            className="bg-[#1b1538] border border-purple-900/60 rounded-xl p-3 text-xs sm:text-sm text-white focus:outline-hidden resize-none"
+            className="bg-[#1b1538] border border-purple-900/60 rounded-xl p-3 text-xs sm:text-sm text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-300 resize-none"
             required
           />
         </div>
@@ -319,7 +323,7 @@ export function BusinessDisabilityMarketingPanel() {
           <button
             type="submit"
             disabled={generating}
-            className="min-h-[44px] px-5 py-2.5 bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-500 hover:to-pink-500 text-white font-semibold rounded-xl text-xs sm:text-sm shadow-md flex items-center gap-2 disabled:opacity-50"
+            className="min-h-[44px] px-5 py-2.5 bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-500 hover:to-pink-500 text-white font-semibold rounded-xl text-xs sm:text-sm shadow-md flex items-center gap-2 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-300"
           >
             {generating ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
             <span>Generează Material cu AP AI</span>
@@ -350,14 +354,14 @@ export function BusinessDisabilityMarketingPanel() {
                     <h4 className="text-sm font-bold text-white">{c.title}</h4>
                   </div>
                   <div className="flex items-center gap-1.5">
-                    <span className="text-[10px] uppercase font-mono px-2 py-0.5 rounded-full bg-purple-950 text-purple-300 border border-purple-800/60">
+                    <span className="text-xs uppercase font-mono px-2 py-0.5 rounded-full bg-purple-950 text-purple-200 border border-purple-800/60">
                       {c.platform}
                     </span>
                     <span
-                      className={`text-[10px] uppercase font-mono px-2 py-0.5 rounded-full border ${
+                      className={`text-xs uppercase font-mono px-2 py-0.5 rounded-full border ${
                         c.status === "PUBLISHED"
-                          ? "bg-emerald-950 text-emerald-300 border-emerald-500/40"
-                          : "bg-slate-900 text-purple-300 border-purple-800/40"
+                          ? "bg-emerald-950 text-emerald-200 border-emerald-500/40"
+                          : "bg-slate-900 text-purple-200 border-purple-800/40"
                       }`}
                     >
                       {c.status === "PUBLISHED" && c.publishedChannel ? `PUBLICAT (${c.publishedChannel})` : c.status}
@@ -372,7 +376,7 @@ export function BusinessDisabilityMarketingPanel() {
                     {c.accessibilityChecks.map((chk, idx) => (
                       <span
                         key={idx}
-                        className="text-[10px] px-2 py-0.5 rounded-md bg-emerald-950/60 text-emerald-300 border border-emerald-700/40"
+                        className="text-xs px-2 py-0.5 rounded-md bg-emerald-950/60 text-emerald-200 border border-emerald-700/40"
                       >
                         {chk}
                       </span>
@@ -388,7 +392,7 @@ export function BusinessDisabilityMarketingPanel() {
                         type="button"
                         disabled={publishingId !== null}
                         onClick={() => handlePublish(c.id, channel)}
-                        className="min-h-[36px] px-3 rounded-lg bg-[#1b1538] hover:bg-purple-900/60 border border-purple-800/50 text-[11px] font-semibold text-purple-200 flex items-center gap-1.5 disabled:opacity-50"
+                        className="min-h-[36px] px-3 rounded-lg bg-[#1b1538] hover:bg-purple-900/60 border border-purple-800/50 text-xs font-semibold text-purple-100 flex items-center gap-1.5 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-300"
                       >
                         {busy ? <Loader2 className="w-3 h-3 animate-spin" /> : <Send className="w-3 h-3 text-pink-400" />}
                         <span>Distribuie {channel}</span>

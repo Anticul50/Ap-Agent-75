@@ -8,7 +8,14 @@ import type { NextFunction, Request, Response } from "express";
 
 // /api/whatsapp/webhook: Meta nu are cheia AP; se verifică prin token (GET) și semnătura HMAC (POST).
 // /api/mcp: Claude Desktop / claude.ai folosește Authorization: Bearer <AP_MCP_TOKEN> verificat în unified-mcp-router (fail-closed).
-const OPEN_PATHS = new Set(["/api/health", "/api/access/status", "/api/whatsapp/webhook", "/api/mcp"]);
+// /api/integrations/pomelo/webhook: adresă exactă pentru webhook-ul Pomelo; se verifică prin semnătură HMAC pe corpul brut.
+const OPEN_PATHS = new Set([
+  "/api/health",
+  "/api/access/status",
+  "/api/whatsapp/webhook",
+  "/api/mcp",
+  "/api/integrations/pomelo/webhook",
+]);
 
 export function accessKeyConfigured(): boolean {
   return Boolean((process.env.AP_ACCESS_KEY || "").trim());

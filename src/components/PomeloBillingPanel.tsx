@@ -21,6 +21,8 @@ interface PomeloTransaction {
   description: string;
   status: "PENDING" | "CONFIRMED" | "EXPIRED";
   paymentUrl: string;
+  pomeloPaymentId?: string;
+  recordLabel?: string;
   createdAt: string;
 }
 
@@ -110,11 +112,11 @@ export function PomeloBillingPanel() {
           <div>
             <h3 className="text-base font-bold text-white flex items-center gap-2">
               <span>Pomelo Pay (Plăți &amp; Facturare)</span>
-              <span className="text-[10px] uppercase font-mono px-2 py-0.5 rounded-full bg-emerald-950 text-emerald-300 border border-emerald-800/50">
+              <span className="text-xs uppercase font-mono px-2 py-0.5 rounded-full bg-emerald-950 text-emerald-200 border border-emerald-800/50">
                 Embedded Finance
               </span>
             </h3>
-            <p className="text-xs text-purple-200/80">
+            <p className="text-xs text-purple-100">
               Generare automată de link-uri de plată, QR code-uri și reconciliere încasări (RON / EUR).
             </p>
           </div>
@@ -124,7 +126,7 @@ export function PomeloBillingPanel() {
           type="button"
           onClick={fetchTransactions}
           disabled={loading}
-          className="min-h-[44px] px-3 rounded-xl border border-purple-800/50 bg-[#16122d] hover:bg-purple-950 text-xs text-purple-200 flex items-center gap-2 self-start sm:self-auto"
+          className="min-h-[44px] px-3 rounded-xl border border-purple-800/50 bg-[#16122d] hover:bg-purple-950 text-xs text-purple-100 flex items-center gap-2 self-start sm:self-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-300"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
           <span>Actualizează</span>
@@ -153,50 +155,54 @@ export function PomeloBillingPanel() {
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div className="flex flex-col gap-1.5">
-            <label className="text-xs font-semibold text-purple-200">Suma</label>
+            <label htmlFor="pomelo-amount" className="text-xs font-semibold text-purple-100">Suma</label>
             <input
+              id="pomelo-amount"
               type="number"
               step="0.01"
               value={amount}
               onChange={(e) => setAmount(e.target.value)}
-              className="bg-[#1b1538] border border-purple-900/60 rounded-xl px-3 py-2 text-sm text-white focus:outline-hidden"
+              className="bg-[#1b1538] border border-purple-900/60 rounded-xl px-3 py-2 text-sm text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-300"
               required
             />
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <label className="text-xs font-semibold text-purple-200">Monedă</label>
+            <label htmlFor="pomelo-currency" className="text-xs font-semibold text-purple-100">Monedă</label>
             <select
+              id="pomelo-currency"
               value={currency}
               onChange={(e) => setCurrency(e.target.value)}
-              className="bg-[#1b1538] border border-purple-900/60 rounded-xl px-3 py-2 text-sm text-white focus:outline-hidden"
+              className="bg-[#1b1538] border border-purple-900/60 rounded-xl px-3 py-2 text-sm text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-300"
             >
               <option value="RON">RON (Lei)</option>
               <option value="EUR">EUR (Euro)</option>
-              <option value="GBP">GBP (Litre)</option>
+              <option value="GBP">GBP (Lire)</option>
               <option value="USD">USD (Dolari)</option>
             </select>
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <label className="text-xs font-semibold text-purple-200">Referință / Factură</label>
+            <label htmlFor="pomelo-reference" className="text-xs font-semibold text-purple-100">Referință / Factură</label>
             <input
+              id="pomelo-reference"
               type="text"
               value={reference}
               onChange={(e) => setReference(e.target.value)}
-              className="bg-[#1b1538] border border-purple-900/60 rounded-xl px-3 py-2 text-sm text-white focus:outline-hidden font-mono"
+              className="bg-[#1b1538] border border-purple-900/60 rounded-xl px-3 py-2 text-sm text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-300 font-mono"
               required
             />
           </div>
         </div>
 
         <div className="flex flex-col gap-1.5">
-          <label className="text-xs font-semibold text-purple-200">Descriere / Detalii</label>
+          <label htmlFor="pomelo-description" className="text-xs font-semibold text-purple-100">Descriere / Detalii</label>
           <input
+            id="pomelo-description"
             type="text"
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            className="bg-[#1b1538] border border-purple-900/60 rounded-xl px-3 py-2 text-sm text-white focus:outline-hidden"
+            className="bg-[#1b1538] border border-purple-900/60 rounded-xl px-3 py-2 text-sm text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-300"
           />
         </div>
 
@@ -204,7 +210,7 @@ export function PomeloBillingPanel() {
           <button
             type="submit"
             disabled={creating}
-            className="min-h-[44px] px-5 py-2.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-semibold rounded-xl text-xs sm:text-sm shadow-md flex items-center gap-2 disabled:opacity-50"
+            className="min-h-[44px] px-5 py-2.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-semibold rounded-xl text-xs sm:text-sm shadow-md flex items-center gap-2 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300"
           >
             {creating ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
             <span>Generează Link Pomelo Pay</span>
@@ -214,12 +220,12 @@ export function PomeloBillingPanel() {
 
       {/* Lista Tranzacții Pomelo (2 sau 3 pe rând pe mobil) */}
       <div className="flex flex-col gap-2 mt-1">
-        <span className="text-xs font-bold text-purple-300 uppercase tracking-wider">
+        <span className="text-xs font-bold text-purple-200 uppercase tracking-wider">
           Tranzacții &amp; Link-uri Generate ({transactions.length})
         </span>
 
         {transactions.length === 0 ? (
-          <div className="p-6 text-center text-xs text-purple-300/70 border border-dashed border-purple-900/40 rounded-xl">
+          <div className="p-6 text-center text-xs text-purple-200 border border-dashed border-purple-900/40 rounded-xl">
             Niciun link de plată generat încă. Folosește formularul de mai sus pentru a emite o plată Pomelo.
           </div>
         ) : (
@@ -231,13 +237,23 @@ export function PomeloBillingPanel() {
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <span className="text-[10px] font-mono text-purple-400 font-semibold">{tx.reference}</span>
+                    <span className="text-xs font-mono text-purple-200 font-semibold">{tx.reference}</span>
                     <h4 className="text-sm font-bold text-white truncate">{tx.description}</h4>
+                    {!tx.paymentUrl && (
+                      <p className="text-xs text-amber-200 mt-1">
+                        {tx.recordLabel || "înregistrare internă, nu link de plată"}
+                      </p>
+                    )}
+                    {tx.pomeloPaymentId && (
+                      <p className="text-xs text-purple-200 font-mono mt-0.5 truncate">
+                        ID Pomelo: {tx.pomeloPaymentId}
+                      </p>
+                    )}
                   </div>
-                  <span className={`text-[10px] uppercase font-bold px-2 py-0.5 rounded-full border ${
+                  <span className={`text-xs uppercase font-bold px-2 py-0.5 rounded-full border shrink-0 ${
                     tx.status === "CONFIRMED"
-                      ? "bg-emerald-950 text-emerald-300 border-emerald-500/30"
-                      : "bg-amber-950 text-amber-300 border-amber-500/30"
+                      ? "bg-emerald-950 text-emerald-200 border-emerald-500/30"
+                      : "bg-amber-950 text-amber-200 border-amber-500/30"
                   }`}>
                     {tx.status}
                   </span>
@@ -264,7 +280,7 @@ export function PomeloBillingPanel() {
                             }
                           } catch {}
                         }}
-                        className="min-h-[36px] px-2.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-semibold"
+                        className="min-h-[36px] px-2.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300"
                       >
                         Confirmă
                       </button>
@@ -274,7 +290,7 @@ export function PomeloBillingPanel() {
                         href={tx.paymentUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="min-h-[36px] px-3 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold flex items-center gap-1.5"
+                        className="min-h-[36px] px-3 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-300"
                       >
                         <span>Detalii</span>
                         <ExternalLink className="w-3 h-3" />

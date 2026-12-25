@@ -23,7 +23,7 @@ interface BriefingItem {
 interface BriefingData {
   greeting: string;
   date: string;
-  score: number;
+  score: number | null;
   storageMode: string;
   budgetRemainingEur: number;
   budgetSpentEur: number;
@@ -71,7 +71,8 @@ export const ExecutiveBriefingPanel: React.FC<{ onSelectSection?: (sec: string) 
         window.speechSynthesis.cancel();
         const itemsText = briefing.items.map((i) => `${i.category}: ${i.title}`).join(". ");
         const recText = briefing.recommendations.join(". ");
-        const text = `${briefing.greeting} Scorul operațional este ${briefing.score} la sută. ${itemsText}. Recomandări: ${recText}`;
+        const scoreText = briefing.score === null ? "date insuficiente" : `${briefing.score} la sută`;
+        const text = `${briefing.greeting} Scor operațional: ${scoreText}. ${itemsText}. Recomandări: ${recText}`;
         const utterance = new SpeechSynthesisUtterance(text);
         utterance.lang = "ro-RO";
         utterance.onend = () => setIsPlaying(false);
@@ -139,7 +140,9 @@ export const ExecutiveBriefingPanel: React.FC<{ onSelectSection?: (sec: string) 
             <div className="bg-slate-800/60 border border-slate-700/60 rounded-xl p-5 flex items-center justify-between">
               <div>
                 <div className="text-slate-400 text-xs uppercase font-medium">Sănătate Operațională</div>
-                <div className="text-3xl font-extrabold text-emerald-400 mt-1">{briefing.score}%</div>
+                <div className="text-3xl font-extrabold text-emerald-400 mt-1">
+                  {briefing.score === null ? "date insuficiente" : `${briefing.score}%`}
+                </div>
                 <div className="text-xs text-slate-400 mt-1 flex items-center gap-1">
                   <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" /> Stocare: {briefing.storageMode}
                 </div>
@@ -202,7 +205,7 @@ export const ExecutiveBriefingPanel: React.FC<{ onSelectSection?: (sec: string) 
                     )}
                   </div>
                   <div>
-                    <span className="inline-block px-2 py-0.5 rounded text-[10px] font-semibold bg-indigo-500/10 text-indigo-300 border border-indigo-500/20 mb-1">
+                    <span className="inline-block px-2 py-0.5 rounded text-xs font-semibold bg-indigo-500/10 text-indigo-300 border border-indigo-500/20 mb-1">
                       {item.category}
                     </span>
                     <p className="text-slate-200 text-sm font-medium">{item.title}</p>

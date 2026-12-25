@@ -8,6 +8,7 @@ export const pomeloRouter = Router();
 
 export interface PomeloTransactionRecord {
   id: string;
+  pomeloPaymentId?: string;
   amount: number;
   currency: string;
   reference: string;
@@ -15,9 +16,31 @@ export interface PomeloTransactionRecord {
   customerEmail?: string;
   status: "PENDING" | "CONFIRMED" | "EXPIRED";
   mode: "live_pomelo" | "local_ledger";
+  recordLabel?: string;
   paymentUrl: string;
   createdAt: string;
   confirmedAt?: string;
+}
+
+export const POMELO_INTERNAL_LABEL = "înregistrare internă, nu link de plată";
+
+export function verifyPomeloRawSignature(
+  rawBody: Buffer | undefined,
+  givenSignature: string | undefined,
+  secret: string | undefined
+): boolean {
+  const cleanSecret = (secret || "").trim();
+  if (!cleanSecret || !Buffer.isBuffer(rawBody) || rawBody.length === 0) return false;
+  const given = String(givenSignature || "").trim().replace(/^sha256=/i, "");
+  if (!given) return false;
+  const expected = crypto.createHmac("sha256", cleanSecret).update(rawBody).digest("hex");
+  const a = Buffer.from(given, "utf8");
+  const b = Buffer.from(expected, "utf8");
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+export function addPomeloTransactionForTest(tx: PomeloTransactionRecord): void {
+  transactions = [tx, ...transactions].slice(0, 200);
 }
 
 let transactions: PomeloTransactionRecord[] = [];
@@ -70,8 +93,8 @@ pomeloRouter.get("/status", (_req, res) => {
       status: apiKeyConfigured ? "configured" : "local_ledger",
       webhookSecured: webhookSecretConfigured,
       summary: apiKeyConfigured
-        ? "Conectat la API-ul Pomelo Pay cu persistență Firestore și verificare HMAC."
-        : "Mod registru intern persistent (Firestore) pregătit; adaugă POMELO_API_KEY pentru checkout live Pomelo.",
+        ? "Conectat la API-ul Pomelo Pay cu persistență Firestore și verificare HMAC pe corpul brut."
+        : `${POMELO_INTERNAL_LABEL}; adaugă POMELO_API_KEY pentru emitere reală de link-uri de plată Pomelo.`,
       supportedCurrencies: ["RON", "EUR", "GBP", "USD"],
     },
   });
@@ -101,10 +124,13 @@ pomeloRouter.post("/create-payment-link", async (req, res) => {
     const apiBase = (process.env.POMELO_API_BASE_URL || "https://api.pomelopay.com").replace(/\/+$/, "");
 
     let paymentUrl = "";
+    let pomeloPaymentId: string | undefined;
     let mode: "live_pomelo" | "local_ledger" = "local_ledger";
+    let recordLabel: string | undefined;
 
     if (apiKey) {
-      const pRes = await safeConnectorFetch(`${apiBase}/v1/payment-links`, {
+      const apiPath = (process.env.POMELO_API_CREATE_PATH || "/public/transactions").replace(/^(?!\/)/, "/");
+      const pRes = await safeConnectorFetch(`${apiBase}${apiPath}`, {
         method: "POST",
         headers: {
           Authorization: `Bearer ${apiKey}`,
@@ -124,15 +150,21 @@ pomeloRouter.post("/create-payment-link", async (req, res) => {
           error: `Pomelo Pay API a răspuns cu HTTP ${pRes.status}: ${errBody.slice(0, 200)}`,
         });
       }
-      const pData = (await pRes.json()) as { id?: string; paymentUrl?: string; url?: string };
+      const pData = (await pRes.json()) as { id?: string | number; transactionId?: string | number; paymentUrl?: string; url?: string };
+      const returnedId = pData.id ?? pData.transactionId;
+      pomeloPaymentId = returnedId !== undefined && returnedId !== null && String(returnedId).trim()
+        ? String(returnedId).trim()
+        : undefined;
       paymentUrl = pData.paymentUrl || pData.url || "";
       mode = "live_pomelo";
     } else {
-      paymentUrl = `/api/integrations/pomelo/transactions/${txId}`;
+      paymentUrl = "";
+      recordLabel = POMELO_INTERNAL_LABEL;
     }
 
     const txRecord: PomeloTransactionRecord = {
       id: txId,
+      pomeloPaymentId,
       amount,
       currency,
       reference,
@@ -140,6 +172,7 @@ pomeloRouter.post("/create-payment-link", async (req, res) => {
       customerEmail,
       status: "PENDING",
       mode,
+      recordLabel,
       paymentUrl,
       createdAt: new Date().toISOString(),
     };
@@ -153,7 +186,7 @@ pomeloRouter.post("/create-payment-link", async (req, res) => {
       message:
         mode === "live_pomelo"
           ? `Link-ul live Pomelo Pay a fost emis pentru ${reference} (${amount} ${currency}).`
-          : `Ordinul de plată ${reference} (${amount} ${currency}) a fost salvat în registrul persistent.`,
+          : `${reference} (${amount} ${currency}): ${POMELO_INTERNAL_LABEL}.`,
     });
   } catch (err: any) {
     return res.status(500).json({ error: err?.message || "Eroare la generarea plății Pomelo Pay." });
@@ -182,26 +215,31 @@ pomeloRouter.post("/transactions/:id/confirm", (req, res) => {
   return res.json({ ok: true, transaction: transactions[idx] });
 });
 
-pomeloRouter.post("/webhook", (req, res) => {
+pomeloRouter.post("/webhook", (req: any, res) => {
   const secret = (process.env.POMELO_WEBHOOK_SECRET || "").trim();
   if (!secret) {
     return res.status(503).json({ error: "POMELO_WEBHOOK_SECRET nu este configurat; webhook-ul este blocat." });
   }
-  const givenSig = String(req.get("x-pomelo-signature") || "").trim();
-  const payloadStr = JSON.stringify(req.body || {});
-  const expectedSig = crypto.createHmac("sha256", secret).update(payloadStr).digest("hex");
+  const sigHeaderName = (process.env.POMELO_WEBHOOK_SIGNATURE_HEADER || "x-pomelo-signature").trim().toLowerCase();
+  const givenSig = String(req.get(sigHeaderName) || "").trim();
+  if (!Buffer.isBuffer(req.rawBody)) {
+    return res.status(400).json({ error: "Corpul brut (rawBody) lipsește; semnătura nu poate fi verificată." });
+  }
 
-  const sigOk =
-    givenSig.length === expectedSig.length &&
-    crypto.timingSafeEqual(Buffer.from(givenSig), Buffer.from(expectedSig));
-
-  if (!sigOk) {
+  if (!verifyPomeloRawSignature(req.rawBody, givenSig, secret)) {
     return res.status(401).json({ error: "Semnătură webhook Pomelo invalidă." });
   }
 
-  const txId = String(req.body?.data?.id || req.body?.id || "");
+  const incomingId = String(req.body?.data?.id || req.body?.id || req.body?.transactionId || "").trim();
+  const incomingRef = String(req.body?.data?.reference || req.body?.reference || "").trim();
   const newStatus = String(req.body?.status || req.body?.data?.status || "").toUpperCase();
-  const idx = transactions.findIndex((t) => t.id === txId);
+
+  const idx = transactions.findIndex(
+    (t) =>
+      (incomingId && t.pomeloPaymentId && t.pomeloPaymentId === incomingId) ||
+      (incomingId && t.id === incomingId) ||
+      (incomingRef && t.reference === incomingRef)
+  );
   if (idx >= 0 && (newStatus === "CONFIRMED" || newStatus === "EXPIRED")) {
     transactions[idx] = {
       ...transactions[idx],
@@ -209,7 +247,8 @@ pomeloRouter.post("/webhook", (req, res) => {
       confirmedAt: newStatus === "CONFIRMED" ? new Date().toISOString() : transactions[idx].confirmedAt,
     };
     persistTransactions();
+    return res.json({ received: true, matched: true, transactionId: transactions[idx].id });
   }
 
-  return res.json({ received: true });
+  return res.json({ received: true, matched: false });
 });

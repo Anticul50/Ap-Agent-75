@@ -6,6 +6,7 @@ import { addModuleNote, addModuleStep, completeModuleStep, findModule, moduleOpe
 
 import React, { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import { tryQuickCommand } from "./sdk/quick-commands";
+import { parseExactCopyCommand } from "./sdk/copy-command";
 import { getDisabledSkills, getEnabledSkills, setDisabledSkills, setEnabledSkills } from "./sdk/skills-prefs";
 import { getActiveStylePayload } from "./sdk/response-style-prefs";
 import { ResponseStyleSettings } from "./components/ResponseStyleSettings";
@@ -78,8 +79,7 @@ import {
   Circle, Trash2, Calendar as CalendarIcon, Clock, FileText, Settings, Activity,
   Sparkles, RefreshCw, Search, Shield, BookOpen, Layers,
   AlertCircle, Menu, X, Cpu, Globe, BookMarked, Share2,
-  MessageSquare, CheckSquare, Mail, Bell, Smartphone, Languages, Play, Users, Briefcase, Wrench, Folder,
-  Copy, Check
+  CheckSquare, Mail, Bell, Smartphone, Languages, Play, Users, Briefcase, Wrench, Folder
 } from "lucide-react";
 import { useAgentVoice, bargeInEnabled, setBargeInEnabled } from "./hooks/use-agent-voice";
 import { useGeminiLive } from "./hooks/use-gemini-live";
@@ -167,7 +167,6 @@ export default function App() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [activeView, setActiveView] = useState<
     | "home"
-    | "chat"
     | "tasks"
     | "routines"
     | "modules"
@@ -231,7 +230,6 @@ export default function App() {
   const [draftReply, setDraftReply] = useState("");
   const chatAbortRef = useRef<AbortController | null>(null);
   const [showKeyboard, setShowKeyboard] = useState(false);
-  const [homeCopyState, setHomeCopyState] = useState<"idle" | "ok" | "err">("idle");
 
   const copyTextSafe = async (value: string): Promise<boolean> => {
     if (!value) return false;
@@ -261,18 +259,25 @@ export default function App() {
       return false;
     }
   };
-
-  useEffect(() => {
-    if (homeCopyState === "idle") return;
-    const t = window.setTimeout(() => setHomeCopyState("idle"), 2500);
-    return () => window.clearTimeout(t);
-  }, [homeCopyState]);
   const [lastCompanySearch, setLastCompanySearch] = useState<CompanySearchResponse | null>(null);
   // n crește la fiecare deschidere din meniu, ca Integrări să pornească mereu de la secțiunea cerută.
   const [integrations, setIntegrations] = useState({ section: "", n: 0 });
   const openIntegrations = (section = "") => {
     setIntegrations((prev) => ({ section, n: prev.n + 1 }));
     setActiveView("integrations");
+  };
+  const navigateView = (view: string) => {
+    if (view === "chat") {
+      setActiveView("home");
+      setShowKeyboard(true);
+      window.setTimeout(() => window.dispatchEvent(new Event("ap-focus-composer")), 120);
+      return;
+    }
+    if (view === "integrations") {
+      openIntegrations();
+      return;
+    }
+    setActiveView(view as any);
   };
   const [settingsSection, setSettingsSection] = useState<
     | "assistant"
@@ -1773,18 +1778,18 @@ export default function App() {
         .normalize("NFD")
         .replace(/[\u0300-\u036f]/g, "")
         .trim();
-      if (/\b(copiaza|copie|da copy|copy)\b/.test(norm) && /\b(ultimul|raspuns|raspunsul|prompt|promptul|mesaj|mesajul|text|textul)\b/.test(norm)) {
+      const exactCopy = parseExactCopyCommand(text);
+      if (exactCopy) {
         const lastReply = [...messagesRef.current].reverse().find((m) => m.role === "model" && m.text.trim().length > 0);
         if (!lastReply) return "Nu există încă un răspuns de copiat.";
-        const wantsPromptOnly = /\bprompt/.test(norm);
+        const wantsPromptOnly = exactCopy === "prompt";
         const blockMatch = wantsPromptOnly ? lastReply.text.match(/```(?:[a-zA-Z0-9_-]*)\n([\s\S]*?)```/) : null;
         const toCopy = blockMatch?.[1]?.trim() || lastReply.text;
         void copyTextSafe(toCopy).then((ok) => {
-          setHomeCopyState(ok ? "ok" : "err");
           if (ok) {
             setVoiceNotice(wantsPromptOnly && blockMatch ? "Am copiat promptul." : "Am copiat ultimul răspuns.");
           } else {
-            setVoiceError("Telefonul a blocat copierea automată. Folosește butonul Copiază de pe ecran.");
+            setVoiceError("Telefonul a blocat copierea automată. Folosește butonul Copiază din conversație.");
           }
         });
         return wantsPromptOnly && blockMatch ? "Am copiat promptul." : "Am copiat ultimul răspuns.";
@@ -1793,12 +1798,13 @@ export default function App() {
         setShowKeyboard(false);
         return "Am ascuns tastatura opțională.";
       }
-      if (/\b(deschide|arata)\s+tastatur|\bvreau sa scriu\b/.test(norm)) {
+      if (/\b(deschide|arata)\s+(tastatur|chat|conversati)|\bvreau sa scriu\b/.test(norm)) {
+        setActiveView("home");
         setShowKeyboard(true);
         window.setTimeout(() => window.dispatchEvent(new Event("ap-focus-composer")), 120);
         return "Am deschis tastatura opțională.";
       }
-      if (/\b(da-mi|dami|scrie-mi|scrie|fa-mi|fami|genereaza|vreau)\b.*\bprompt\b|\bprompt\s+(pentru|sa)\b|\bimplementa.*\baplicati/.test(norm)) {
+      if (/\b(da-mi|dami|scrie-mi|scrie|fa-mi|fami|genereaza|vreau)\b.*\bprompt\b|\bprompt\s+(pentru|sa)\b|\bimplementa.*\baplicati|\braspunde(?:-mi)?\b/.test(norm)) {
         setShowKeyboard(true);
         window.setTimeout(() => window.dispatchEvent(new Event("ap-focus-composer")), 160);
       }
@@ -1825,7 +1831,7 @@ export default function App() {
           );
         }
         if (quick.targetView) {
-          setActiveView(quick.targetView as any);
+          navigateView(quick.targetView);
         }
         const executedQuick = executeAgentActions(quick.actions);
         const quickReply = honestReply(quick.reply, executedQuick);
@@ -1874,7 +1880,7 @@ export default function App() {
             if (msg) engineReplies.push(msg);
           }
           if (intent.actionPayload.view) {
-            setActiveView(intent.actionPayload.view as any);
+            navigateView(intent.actionPayload.view);
           }
         }
         const spokenReply = engineReplies.length > 0 ? engineReplies.join(" ") : honestReply(nlp.naturalSpokenResponse, executedNlp);
@@ -2210,14 +2216,14 @@ export default function App() {
       .normalize("NFD")
       .replace(/[\u0300-\u036f]/g, "")
       .trim();
-    if (/\b(copiaza|copie|da copy|copy)\b/.test(normTyped) && /\b(ultimul|raspuns|raspunsul|prompt|promptul|mesaj|mesajul|text|textul)\b/.test(normTyped)) {
+    const exactCopy = parseExactCopyCommand(cleanText);
+    if (exactCopy) {
       const lastReply = [...messages].reverse().find((m) => m.role === "model" && m.text.trim().length > 0);
       let msgText = "Nu există încă un răspuns de copiat.";
       if (lastReply) {
-        const wantsPromptOnly = /\bprompt/.test(normTyped);
+        const wantsPromptOnly = exactCopy === "prompt";
         const blockMatch = wantsPromptOnly ? lastReply.text.match(/```(?:[a-zA-Z0-9_-]*)\n([\s\S]*?)```/) : null;
         const ok = await copyTextSafe(blockMatch?.[1]?.trim() || lastReply.text);
-        setHomeCopyState(ok ? "ok" : "err");
         msgText = ok
           ? wantsPromptOnly && blockMatch
             ? "Am copiat promptul."
@@ -2237,9 +2243,8 @@ export default function App() {
       if (autoSpeak) void speakText(msgText);
       return;
     }
-    if (/\b(da-mi|dami|scrie-mi|scrie|fa-mi|fami|genereaza|vreau)\b.*\bprompt\b|\bprompt\s+(pentru|sa)\b|\bimplementa.*\baplicati/.test(normTyped)) {
+    if (/\b(da-mi|dami|scrie-mi|scrie|fa-mi|fami|genereaza|vreau)\b.*\bprompt\b|\bprompt\s+(pentru|sa)\b|\bimplementa.*\baplicati|\braspunde(?:-mi)?\b/.test(normTyped)) {
       setShowKeyboard(true);
-      setActiveView("chat");
       window.setTimeout(() => window.dispatchEvent(new Event("ap-focus-composer")), 160);
     }
 
@@ -2269,7 +2274,7 @@ export default function App() {
         );
       }
       if (quick.targetView) {
-        setActiveView(quick.targetView as any);
+        navigateView(quick.targetView);
       }
       const executedQuick = executeAgentActions(quick.actions);
       const quickReply = honestReply(quick.reply, executedQuick);
@@ -2372,7 +2377,7 @@ export default function App() {
             if (msg) engineReplies.push(msg);
           }
           if (intent.actionPayload.view) {
-            setActiveView(intent.actionPayload.view as any);
+            navigateView(intent.actionPayload.view);
           }
         }
         const spokenReply = engineReplies.length > 0 ? engineReplies.join(" ") : honestReply(nlp.naturalSpokenResponse, executedNlp);
@@ -2926,7 +2931,7 @@ export default function App() {
 
       // 4. Navigare pe ecran dacă este configurată
       if (payload.targetView) {
-        setActiveView(payload.targetView as any);
+        navigateView(payload.targetView);
       }
 
       // 5. Răspuns vocal (TTS)
@@ -3086,7 +3091,6 @@ export default function App() {
     { view: "tools", label: "Instrumente", Icon: Wrench },
     { view: "integrations", label: "Integrări", Icon: Share2 },
     { view: "routines", label: "Rutine", Icon: Bell },
-    { view: "chat", label: "Conversații", Icon: MessageSquare },
     { view: "projects", label: "Proiecte", Icon: Folder },
     { view: "team", label: "Echipa AP", Icon: Users },
     { view: "history", label: "Istoric", Icon: Clock },
@@ -3096,8 +3100,7 @@ export default function App() {
     { view: "devices", label: "Dispozitive", Icon: Smartphone, badge: "În curând" },
   ];
   const goTo = (view: string) => {
-    if (view === "integrations") openIntegrations();
-    else setActiveView(view as any);
+    navigateView(view);
     setSidebarOpen(false);
   };
   const talking = listening || liveActive;
@@ -3475,8 +3478,16 @@ export default function App() {
                   }
                 }}
                 disabled={processingVoice}
-                aria-label={listening || liveActive || liveConnecting ? "Oprește conversația vocală" : "Vorbește cu asistentul"}
-                className={`relative z-10 w-28 h-28 rounded-full flex flex-col items-center justify-center transition-all duration-300 border-2 ${
+                aria-label={
+                  listening
+                    ? `Oprește conversația vocală ${Math.floor(recordingSeconds / 60)}:${String(recordingSeconds % 60).padStart(2, "0")}`
+                    : liveConnecting && !liveActive
+                    ? "Conectare... Oprește conversația vocală"
+                    : liveActive
+                    ? `${liveActiveMode === "translate" ? `Traducere · ${liveTargetLang.toUpperCase()}` : "Live"} — Oprește conversația vocală`
+                    : "Vorbește cu asistentul"
+                }
+                className={`relative z-10 w-28 h-28 rounded-full flex flex-col items-center justify-center transition-all duration-300 border-2 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-purple-300 focus-visible:ring-offset-2 focus-visible:ring-offset-[#090714] ${
                   listening || (liveActive && !liveSpeaking)
                     ? "bg-[#1a0b16] border-rose-500 shadow-[0_0_32px_rgba(244,63,94,0.55)] scale-105"
                     : processingVoice || liveConnecting
@@ -3691,56 +3702,11 @@ export default function App() {
               </a>
             )}
 
-            {messages.some((m) => m.role === "model" && m.text.trim().length > 0) && (() => {
-              const lastReply = [...messages].reverse().find((m) => m.role === "model" && m.text.trim().length > 0)!;
-              return (
-                <section
-                  aria-label="Ultimul răspuns al asistentului"
-                  className="w-full max-w-2xl p-4 rounded-2xl bg-[#151129] border border-purple-700/40 text-left flex flex-col gap-3"
-                >
-                  <p className="text-sm text-purple-100 whitespace-pre-wrap break-words line-clamp-5">
-                    {lastReply.text}
-                  </p>
-                  <div className="flex flex-wrap gap-2">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        void copyTextSafe(lastReply.text).then((ok) => setHomeCopyState(ok ? "ok" : "err"))
-                      }
-                      aria-label="Copiază ultimul răspuns"
-                      className="min-h-[48px] px-4 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-sm font-semibold inline-flex items-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400"
-                    >
-                      {homeCopyState === "ok" ? (
-                        <Check className="w-4 h-4 text-emerald-200" aria-hidden="true" />
-                      ) : (
-                        <Copy className="w-4 h-4" aria-hidden="true" />
-                      )}
-                      <span>
-                        {homeCopyState === "ok"
-                          ? "Copiat!"
-                          : homeCopyState === "err"
-                            ? "Încearcă din nou"
-                            : "Copiază răspunsul"}
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setActiveView("chat")}
-                      className="min-h-[48px] px-4 rounded-xl border border-purple-600/50 bg-[#1c1638] hover:bg-purple-900/50 text-purple-100 text-sm font-semibold inline-flex items-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400"
-                    >
-                      <MessageSquare className="w-4 h-4" aria-hidden="true" />
-                      <span>Vezi toată conversația</span>
-                    </button>
-                  </div>
-                </section>
-              );
-            })()}
-
             <button
               type="button"
               onClick={() => {
                 unlockAudio(true);
-                setActiveView("chat");
+                setShowKeyboard(true);
                 void handleSendMessage("Briefingul de dimineață");
               }}
               className="min-h-[44px] px-4 rounded-2xl border border-purple-700/50 text-sm text-purple-200 hover:text-white hover:border-purple-400"
@@ -3749,58 +3715,97 @@ export default function App() {
             </button>
 
             {showKeyboard && (
-              <ComposerBox
-                value={inputMessage}
-                onChange={setInputMessage}
-                attachments={pendingAttachments}
-                onAddAttachments={(items) => {
-                  setPendingAttachments((prev) => [...prev, ...items].slice(-10));
-                  let ks = loadKnowledgeStore();
-                  for (const item of items) {
-                    ks = ingestMultimodalAttachmentKnowledge(ks, item).objects;
-                    pushSensorySignal({
-                      modality: item.kind === "image" ? "visual" : item.kind === "audio" ? "voice" : "text",
-                      label: item.name,
-                      content: item.knowledgeSnippet || item.extractedPreview || item.summary,
-                      salience: 0.78,
-                    });
+              <div className="w-full max-w-3xl flex flex-col gap-3">
+                <AgentChat
+                  embedded
+                  hideInputForm
+                  backLabel="Ascunde"
+                  assistantName={assistantName}
+                  messages={messages}
+                  inputMessage={inputMessage}
+                  setInputMessage={setInputMessage}
+                  isLoading={isLoading}
+                  draftReply={draftReply}
+                  onStopReply={() => {
+                    chatAbortRef.current?.abort();
+                    if (speaking) stopSpeaking();
+                  }}
+                  listening={listening}
+                  processingVoice={processingVoice}
+                  speaking={speaking}
+                  autoSpeak={autoSpeak}
+                  onToggleAutoSpeak={() => {
+                    if (speaking) stopSpeaking();
+                    setAutoSpeak((v) => !v);
+                  }}
+                  liveActive={liveActive}
+                  onToggleLive={() => {
+                    unlockAudio();
+                    if (liveActive) stopLiveSession();
+                    else void startLive();
+                  }}
+                  voiceNotice=""
+                  voiceError=""
+                  privacyEnabled={privacyConfig.enabled}
+                  chatEndRef={chatEndRef}
+                  onSendMessage={handleSendMessage}
+                  onToggleListening={toggleListening}
+                  onToggleSpeaking={toggleSpeaking}
+                  onBackHome={() => setShowKeyboard(false)}
+                />
+                <ComposerBox
+                  fullWidth
+                  value={inputMessage}
+                  onChange={setInputMessage}
+                  attachments={pendingAttachments}
+                  onAddAttachments={(items) => {
+                    setPendingAttachments((prev) => [...prev, ...items].slice(-10));
+                    let ks = loadKnowledgeStore();
+                    for (const item of items) {
+                      ks = ingestMultimodalAttachmentKnowledge(ks, item).objects;
+                      pushSensorySignal({
+                        modality: item.kind === "image" ? "visual" : item.kind === "audio" ? "voice" : "text",
+                        label: item.name,
+                        content: item.knowledgeSnippet || item.extractedPreview || item.summary,
+                        salience: 0.78,
+                      });
+                    }
+                  }}
+                  onRemoveAttachment={(id) =>
+                    setPendingAttachments((prev) => prev.filter((a) => a.id !== id))
                   }
-                }}
-                onRemoveAttachment={(id) =>
-                  setPendingAttachments((prev) => prev.filter((a) => a.id !== id))
-                }
-                onSubmit={(text) => {
-                  setActiveView("chat");
-                  void handleSendMessage(text);
-                }}
-                onAudioFileUpload={handleAudioFileUpload}
-                listening={listening}
-                liveActive={liveActive}
-                processingVoice={processingVoice}
-                isLoading={isLoading}
-                onToggleDictation={() => {
-                  unlockAudio(true);
-                  if (VOICE_LIVE_ONLY) {
-                    if (liveActive || liveConnecting) stopLiveSession();
-                    else void startLive("live");
-                    return;
-                  }
-                  if (listening) {
-                    void toggleListening();
-                    return;
-                  }
-                  startHybridListening();
-                }}
-                onToggleLive={() => {
-                  unlockAudio(true);
-                  if (liveActive) {
-                    stopLiveSession();
-                  } else {
-                    if (listening) void toggleListening();
-                    void startLive();
-                  }
-                }}
-              />
+                  onSubmit={(text) => {
+                    void handleSendMessage(text);
+                  }}
+                  onAudioFileUpload={handleAudioFileUpload}
+                  listening={listening}
+                  liveActive={liveActive}
+                  processingVoice={processingVoice}
+                  isLoading={isLoading}
+                  onToggleDictation={() => {
+                    unlockAudio(true);
+                    if (VOICE_LIVE_ONLY) {
+                      if (liveActive || liveConnecting) stopLiveSession();
+                      else void startLive("live");
+                      return;
+                    }
+                    if (listening) {
+                      void toggleListening();
+                      return;
+                    }
+                    startHybridListening();
+                  }}
+                  onToggleLive={() => {
+                    unlockAudio(true);
+                    if (liveActive) {
+                      stopLiveSession();
+                    } else {
+                      if (listening) void toggleListening();
+                      void startLive();
+                    }
+                  }}
+                />
+              </div>
             )}
 
             <button
@@ -3942,7 +3947,7 @@ export default function App() {
               const executedActions = executeAgentActions(analysis.suggestedActions);
               for (const intent of analysis.intents) {
                 if (intent.actionPayload.view) {
-                  setActiveView(intent.actionPayload.view as any);
+                  navigateView(intent.actionPayload.view);
                 }
               }
               const ts = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
@@ -4068,44 +4073,6 @@ export default function App() {
           </div>
         )}
 
-        {activeView === "chat" && (
-          <AgentChat
-            confirmCard={confirmCard}
-            assistantName={assistantName}
-            messages={messages}
-            inputMessage={inputMessage}
-            setInputMessage={setInputMessage}
-            isLoading={isLoading}
-            draftReply={draftReply}
-            onStopReply={() => {
-              chatAbortRef.current?.abort();
-              if (speaking) stopSpeaking();
-            }}
-            listening={listening}
-            processingVoice={processingVoice}
-            speaking={speaking}
-            autoSpeak={autoSpeak}
-            onToggleAutoSpeak={() => {
-              if (speaking) stopSpeaking();
-              setAutoSpeak((v) => !v);
-            }}
-            liveActive={liveActive}
-            onToggleLive={() => {
-              unlockAudio();
-              if (liveActive) stopLiveSession();
-              else void startLive();
-            }}
-            voiceNotice={voiceNotice}
-            voiceError={voiceError}
-            privacyEnabled={privacyConfig.enabled}
-            chatEndRef={chatEndRef}
-            onSendMessage={handleSendMessage}
-            onToggleListening={toggleListening}
-            onToggleSpeaking={toggleSpeaking}
-            onBackHome={() => setActiveView("home")}
-          />
-        )}
-
         {activeView === "modules" && (
           <ModulesView onOpenHunter={() => setActiveView("hunter")} onBack={() => setActiveView("home")} />
         )}
@@ -4132,7 +4099,7 @@ export default function App() {
 
         {activeView === "executive_dashboard" && (
           <ApExecutiveDashboardView
-            onNavigateView={(v) => setActiveView(v as any)}
+            onNavigateView={(v) => navigateView(v)}
             onBackHome={() => setActiveView("home")}
           />
         )}
@@ -4162,7 +4129,7 @@ export default function App() {
             workspaceError={workspaceError}
             calendarEvents={calendarEvents}
             gmailMessages={gmailMessages}
-            onNavigateView={(v) => setActiveView(v as any)}
+            onNavigateView={(v) => navigateView(v)}
             onOpenSettingsSection={(sec) => {
               setSettingsSection(sec as any);
               setActiveView("settings");
@@ -4223,13 +4190,15 @@ export default function App() {
                 <h2 className="text-xl font-bold text-white">Instrumente</h2>
                 <p className="text-xs text-purple-300/70">Unelte care lucrează pe dispozitivul tău</p>
               </div>
-              <button onClick={() => setActiveView("chat")} className="text-xs text-purple-400 hover:text-white">Înapoi</button>
+              <button onClick={() => setActiveView("home")} className="text-xs text-purple-400 hover:text-white">Înapoi</button>
             </div>
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
               <LocalOcrScanner
                 onSendToChat={(text) => {
                   setInputMessage(`Textul dintr-o poză: ${text}`);
-                  setActiveView("chat");
+                  setActiveView("home");
+                  setShowKeyboard(true);
+                  window.setTimeout(() => window.dispatchEvent(new Event("ap-focus-composer")), 120);
                 }}
               />
             </div>
@@ -4243,7 +4212,7 @@ export default function App() {
                 <h2 className="text-xl font-bold text-white">Dispozitive</h2>
                 <p className="text-xs text-purple-300/70">Managementul dispozitivelor și hardware conectat (În curând)</p>
               </div>
-              <button onClick={() => setActiveView("chat")} className="text-xs text-purple-400 hover:text-white">Înapoi</button>
+              <button onClick={() => setActiveView("home")} className="text-xs text-purple-400 hover:text-white">Înapoi</button>
             </div>
             <div className="p-8 bg-[#120f24] border border-purple-900/40 rounded-3xl flex flex-col items-center justify-center text-center gap-4">
               <div className="w-16 h-16 rounded-2xl bg-purple-950/80 border border-purple-800/40 flex items-center justify-center text-purple-400 shadow-xl shadow-purple-900/20">
@@ -4320,8 +4289,8 @@ export default function App() {
             <div className="flex-1 min-w-0 w-full max-w-4xl flex flex-col gap-6">
             {settingsSection === "executive_dashboard" && (
               <ApExecutiveDashboardView
-                onNavigateView={(v) => setActiveView(v as any)}
-                onBackHome={() => setActiveView("chat")}
+                onNavigateView={(v) => navigateView(v)}
+                onBackHome={() => setActiveView("home")}
               />
             )}
 
@@ -4361,7 +4330,7 @@ export default function App() {
                   setCustomVoiceCommands(DEFAULT_CUSTOM_VOICE_COMMANDS);
                   appendJournal("custom_commands_reset", "presets");
                 }}
-                onBackHome={() => setActiveView("chat")}
+                onBackHome={() => setActiveView("home")}
               />
             )}
 
@@ -4375,7 +4344,7 @@ export default function App() {
                   const executedActions = executeAgentActions(analysis.suggestedActions);
                   for (const intent of analysis.intents) {
                     if (intent.actionPayload.view) {
-                      setActiveView(intent.actionPayload.view as any);
+                      navigateView(intent.actionPayload.view);
                     }
                   }
                   const ts = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
@@ -4407,7 +4376,7 @@ export default function App() {
                 onSpeakText={(text) => {
                   void speakText(text);
                 }}
-                onBackHome={() => setActiveView("chat")}
+                onBackHome={() => setActiveView("home")}
               />
             )}
 
@@ -4478,6 +4447,7 @@ export default function App() {
                   <div className="flex flex-col sm:flex-row items-center gap-3 mt-1">
                     <input
                       type="text"
+                      aria-label="Nume asistent"
                       value={assistantName}
                       onChange={(e) => {
                         const next = e.target.value;
@@ -4485,9 +4455,9 @@ export default function App() {
                         localStorage.setItem("ap_assistant_name", next);
                       }}
                       placeholder="Ex: AP Agent, Atlas, Director Operațional..."
-                      className="w-full sm:flex-1 bg-[#181330] border border-purple-800/60 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-hidden focus:border-purple-400"
+                      className="w-full sm:flex-1 bg-[#181330] border border-purple-800/60 rounded-xl px-4 py-2.5 text-sm text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-300 focus-visible:border-purple-400"
                     />
-                    <div className="text-xs text-purple-300/80 px-1 py-1 w-full sm:w-auto">
+                    <div className="text-xs text-purple-200 px-1 py-1 w-full sm:w-auto">
                       Activ ca: <strong className="text-white">{assistantName || "AP Agent"}</strong>
                     </div>
                   </div>
@@ -4499,25 +4469,26 @@ export default function App() {
                   <div className="bg-[#120f24] border border-purple-900/40 p-3.5 sm:p-5 rounded-2xl flex flex-col justify-between gap-2.5 sm:gap-3">
                     <div className="flex items-start justify-between gap-1.5">
                       <div className="flex items-center gap-2">
-                        <div className="p-1.5 sm:p-2 rounded-lg bg-purple-900/40 text-purple-300 shrink-0">
+                        <div className="p-1.5 sm:p-2 rounded-lg bg-purple-900/40 text-purple-200 shrink-0">
                           <Activity className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                         </div>
                         <div>
                           <h4 className="text-xs sm:text-sm font-semibold text-white leading-tight">Fundal</h4>
-                          <span className="text-[10px] sm:text-[11px] text-purple-300/70">Background</span>
+                          <span className="text-xs text-purple-200">Background</span>
                         </div>
                       </div>
                       <label className="relative inline-flex items-center cursor-pointer shrink-0">
                         <input
                           type="checkbox"
+                          aria-label="Mod rulare în fundal"
                           checked={backgroundMode}
                           onChange={(e) => setBackgroundMode(e.target.checked)}
                           className="sr-only peer"
                         />
-                        <div className="w-9 sm:w-11 h-5 sm:h-6 bg-[#0e0b1c] peer-focus:outline-hidden rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 sm:after:h-5 after:w-4 sm:after:w-5 after:transition-all peer-checked:bg-purple-600 border border-purple-800"></div>
+                        <div className="w-9 sm:w-11 h-5 sm:h-6 bg-[#0e0b1c] peer-focus-visible:ring-2 peer-focus-visible:ring-purple-300 peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-[#120f24] rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 sm:after:h-5 after:w-4 sm:after:w-5 after:transition-all peer-checked:bg-purple-600 border border-purple-800"></div>
                       </label>
                     </div>
-                    <p className="text-[11px] sm:text-xs text-purple-200/80 leading-relaxed line-clamp-3 sm:line-clamp-none">
+                    <p className="text-xs text-purple-100 leading-relaxed line-clamp-3 sm:line-clamp-none">
                       Menține memoria operațională, WebSocket-ul Live Gemini și sincronizarea active în fundal.
                     </p>
                   </div>
@@ -4526,25 +4497,26 @@ export default function App() {
                   <div className="bg-[#120f24] border border-purple-900/40 p-3.5 sm:p-5 rounded-2xl flex flex-col justify-between gap-2.5 sm:gap-3">
                     <div className="flex items-start justify-between gap-1.5">
                       <div className="flex items-center gap-2">
-                        <div className="p-1.5 sm:p-2 rounded-lg bg-indigo-900/40 text-indigo-300 shrink-0">
+                        <div className="p-1.5 sm:p-2 rounded-lg bg-indigo-900/40 text-indigo-200 shrink-0">
                           <Smartphone className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                         </div>
                         <div>
                           <h4 className="text-xs sm:text-sm font-semibold text-white leading-tight">Gesturi</h4>
-                          <span className="text-[10px] sm:text-[11px] text-purple-300/70">MediaPipe</span>
+                          <span className="text-xs text-purple-200">MediaPipe</span>
                         </div>
                       </div>
                       <label className="relative inline-flex items-center cursor-pointer shrink-0">
                         <input
                           type="checkbox"
+                          aria-label="Gesturi MediaPipe"
                           checked={gesturesEnabled}
                           onChange={(e) => setGesturesEnabled(e.target.checked)}
                           className="sr-only peer"
                         />
-                        <div className="w-9 sm:w-11 h-5 sm:h-6 bg-[#0e0b1c] peer-focus:outline-hidden rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 sm:after:h-5 after:w-4 sm:after:w-5 after:transition-all peer-checked:bg-indigo-600 border border-indigo-800"></div>
+                        <div className="w-9 sm:w-11 h-5 sm:h-6 bg-[#0e0b1c] peer-focus-visible:ring-2 peer-focus-visible:ring-indigo-300 peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-[#120f24] rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 sm:after:h-5 after:w-4 sm:after:w-5 after:transition-all peer-checked:bg-indigo-600 border border-indigo-800"></div>
                       </label>
                     </div>
-                    <p className="text-[11px] sm:text-xs text-purple-200/80 leading-relaxed line-clamp-3 sm:line-clamp-none">
+                    <p className="text-xs text-purple-100 leading-relaxed line-clamp-3 sm:line-clamp-none">
                       Recunoaștere 100% pe dispozitiv a gesturilor capului și palmei prin camera frontală.
                     </p>
                   </div>
@@ -4554,10 +4526,10 @@ export default function App() {
                 <div className="bg-[#120f24] border border-purple-900/40 p-4 sm:p-5 rounded-2xl flex flex-col gap-3">
                   <div>
                     <h4 className="text-sm font-bold text-white flex items-center gap-2">
-                      <Shield className="w-4 h-4 text-purple-400" />
+                      <Shield className="w-4 h-4 text-purple-300" />
                       <span>Permisiuni native dispozitiv</span>
                     </h4>
-                    <p className="text-xs text-purple-300/70 mt-0.5">
+                    <p className="text-xs text-purple-200 mt-0.5">
                       Acordă acces punctual asistentului la resursele dispozitivului doar la cererea ta expresă.
                     </p>
                   </div>
@@ -4591,7 +4563,7 @@ export default function App() {
                           <ResIcon className="w-4 h-4 text-purple-400 shrink-0" />
                           <span className="text-xs font-bold text-white">{title}</span>
                         </div>
-                        <p className="text-[11px] text-purple-200/80 leading-relaxed">
+                        <p className="text-xs text-purple-100 leading-relaxed">
                           {desc}
                         </p>
                         <button
@@ -4599,7 +4571,7 @@ export default function App() {
                           onClick={() => {
                             executeAgentActions([{ type: "request_device_access", resource: res }]);
                           }}
-                          className="mt-1 py-1.5 px-3 rounded-lg bg-purple-900/50 hover:bg-purple-800 border border-purple-700/60 text-xs font-semibold text-purple-100 hover:text-white transition-colors"
+                          className="mt-1 py-1.5 px-3 rounded-lg bg-purple-900/50 hover:bg-purple-800 border border-purple-700/60 text-xs font-semibold text-purple-100 hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-300"
                         >
                           Solicită acces
                         </button>
@@ -4629,7 +4601,7 @@ export default function App() {
                       <Wrench className="w-5 h-5 text-purple-400" />
                       <span>Competențe & Module Operaționale</span>
                     </h3>
-                    <p className="text-xs text-purple-300/70 mt-0.5">
+                    <p className="text-xs text-purple-200 mt-0.5">
                       Selectează ce competențe sunt active pentru asistent. La fiecare cerere, agentul alege 1–3 potrivite.
                     </p>
                   </div>
@@ -4657,7 +4629,7 @@ export default function App() {
                             <div className="min-w-0 flex-1">
                               <div className="flex items-center gap-1.5 flex-wrap">
                                 <span className="text-xs sm:text-sm font-bold text-white truncate">{sk.name}</span>
-                                <span className="text-[9px] sm:text-[10px] font-semibold uppercase tracking-wider text-purple-300 px-1 py-0.5 rounded bg-purple-900/50 border border-purple-800/40 shrink-0">
+                                <span className="text-xs font-semibold uppercase tracking-wider text-purple-200 px-1.5 py-0.5 rounded bg-purple-900/50 border border-purple-800/40 shrink-0">
                                   {sk.source === "adaptat-ultron"
                                     ? "Ultron"
                                     : sk.source === "extern"
@@ -4674,25 +4646,25 @@ export default function App() {
                                 onChange={() => toggleSkill(sk.id, sk.defaultOff)}
                                 className="sr-only peer"
                               />
-                              <div className="w-8 sm:w-10 h-4.5 sm:h-5 bg-[#0e0b1c] peer-focus:outline-hidden rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-3.5 sm:after:h-4 after:w-3.5 sm:after:w-4 after:transition-all peer-checked:bg-purple-600 border border-purple-800"></div>
+                              <div className="w-8 sm:w-10 h-4.5 sm:h-5 bg-[#0e0b1c] peer-focus-visible:ring-2 peer-focus-visible:ring-purple-300 peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-[#181330] rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-3.5 sm:after:h-4 after:w-3.5 sm:after:w-4 after:transition-all peer-checked:bg-purple-600 border border-purple-800"></div>
                             </label>
                           </div>
-                          <p className="text-[11px] sm:text-xs text-purple-200/80 leading-relaxed line-clamp-2">
+                          <p className="text-xs text-purple-100 leading-relaxed line-clamp-2">
                             {sk.l0}
                           </p>
                         </div>
 
                         <details className="mt-3 pt-2.5 border-t border-purple-900/30 group">
-                          <summary className="cursor-pointer text-[11px] font-medium text-purple-300 hover:text-white flex items-center justify-between">
+                          <summary className="cursor-pointer text-xs font-medium text-purple-200 hover:text-white flex items-center justify-between focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-300 rounded">
                             <span>Ghid de utilizare & detalii</span>
-                            <span className="text-[10px] text-purple-400 group-open:rotate-180 transition-transform">▼</span>
+                            <span className="text-xs text-purple-200 group-open:rotate-180 transition-transform">▼</span>
                           </summary>
                           <div className="mt-2 text-xs text-purple-100 flex flex-col gap-1.5">
-                            <p className="text-purple-300/90 italic">{sk.l1}</p>
-                            <pre className="text-[11px] text-slate-200 bg-[#0e0b1c] p-2 rounded-lg border border-purple-900/40 whitespace-pre-wrap font-sans max-h-36 overflow-y-auto">
+                            <p className="text-purple-200 italic">{sk.l1}</p>
+                            <pre className="text-xs text-slate-100 bg-[#0e0b1c] p-2 rounded-lg border border-purple-900/40 whitespace-pre-wrap font-sans max-h-36 overflow-y-auto">
                               {sk.body}
                             </pre>
-                            <p className="text-[10px] text-purple-400/70">
+                            <p className="text-xs text-purple-200">
                               {sk.source === "adaptat-ultron"
                                 ? "Adaptată din rolurile operaționale Ultron."
                                 : sk.source === "extern"

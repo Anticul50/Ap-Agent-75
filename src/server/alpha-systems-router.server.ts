@@ -23,7 +23,7 @@ alphaSystemsRouter.get("/status", (_req, res) => {
         { id: "AlphaFold", specialty: "Structuri reale din baza publică AlphaFold DB (fără cheie)" },
         { id: "AlphaGo", specialty: "Simulare Monte Carlo reală (motor propriu AP, inspirat de Alpha)" },
         { id: "AlphaZero", specialty: "Plan, critică și refacere în 3 runde (motor propriu AP, inspirat de Alpha)" },
-        { id: "AlphaCode", specialty: "3 variante JS rulate izolat fără rețea (motor propriu AP, inspirat de Alpha)" },
+        { id: "AlphaCode", specialty: "3 variante JS validate static și rulate izolat în browser iframe sandbox (motor propriu AP, inspirat de Alpha)" },
       ],
     },
     history: history.slice(0, 10),

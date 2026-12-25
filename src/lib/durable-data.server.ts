@@ -39,10 +39,34 @@ type Entry = { name: string; reload?: () => void; merge: Merge; chain: Promise<v
 
 const entries = new Map<string, Entry>();
 let backend: DurableBackend | null = null;
+let initialSyncCompleted = false;
+const startupWrites = new Map<string, string>();
+let startupPromise: Promise<void> = Promise.resolve();
 
 export interface DurableFile {
   path: string;
   write(text: string): void;
+}
+
+/** Setează promisiunea de inițializare la pornire, folosită de bariera /api. */
+export function setDurableStartupPromise(p: Promise<void>): void {
+  startupPromise = p;
+}
+
+/** Așteaptă terminarea inițializării datelor din Firebase, cel mult timeoutMs (implicit 8 s). */
+export async function waitForDurableData(timeoutMs = 8000): Promise<boolean> {
+  let timedOut = false;
+  let timer: NodeJS.Timeout | null = null;
+  const timeout = new Promise<void>((resolve) => {
+    timer = setTimeout(() => {
+      timedOut = true;
+      resolve();
+    }, timeoutMs);
+    timer.unref?.();
+  });
+  await Promise.race([startupPromise.catch(() => undefined), timeout]);
+  if (timer) clearTimeout(timer);
+  return !timedOut;
 }
 
 /** Înregistrează un fișier de date. `reload` recitește fișierul în memorie după ce vine o variantă nouă din cloud. */
@@ -56,17 +80,26 @@ export function durableFile(name: string, opts: { reload?: () => void; merge?: M
   return {
     path: file,
     write(text) {
+      if (!initialSyncCompleted && !readSide()[name]) {
+        startupWrites.set(name, text);
+      }
       writeLocal(file, text);
       schedule(entry, SAVE_DELAY_MS);
     },
   };
 }
 
-/** Conectează Firestore și readuce datele. Se așteaptă înainte ca serverul să primească cereri. */
+/** Conectează Firestore și readuce datele. Se așteaptă înainte ca rutele /api să răspundă (cel mult 8 s). */
 export async function startDurableData(target: DurableBackend | null): Promise<void> {
   backend = target;
-  if (!backend) return;
+  if (!backend) {
+    initialSyncCompleted = true;
+    startupWrites.clear();
+    return;
+  }
   await Promise.all([...entries.values()].map(sync));
+  initialSyncCompleted = true;
+  startupWrites.clear();
 }
 
 /** Trimite imediat ce n-a ajuns încă în cloud (la oprirea serverului). */
@@ -124,7 +157,21 @@ async function syncOnce(entry: Entry): Promise<void> {
   for (let attempt = 0; attempt < 6; attempt++) {
     const local = readText(file);
     const side = readSide()[entry.name];
+    const hasStartupWrite = startupWrites.has(entry.name);
     const dirty = local !== null && sha(local) !== side?.sha;
+
+    // La pornire (fără stare sincronizată anterior), citim întâi Firebase ca o scriere făcută
+    // la pornire să NU înlocuiască datele existente din cloud.
+    if (!side && hasStartupWrite) {
+      const remote = await backend!.read(id);
+      if (remote) {
+        startupWrites.delete(entry.name);
+        accept(entry, file, remote.text, remote.rev, sha(remote.text));
+        entry.savedAt = new Date().toISOString();
+        return;
+      }
+      startupWrites.delete(entry.name);
+    }
 
     if (!dirty) {
       const remote = await backend!.read(id);

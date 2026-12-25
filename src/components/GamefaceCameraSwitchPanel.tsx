@@ -161,7 +161,7 @@ export function GamefaceCameraSwitchPanel() {
         </div>
         <div className="min-w-0">
           <h3 className="text-base font-bold text-white">Gameface (cursor cu capul, local)</h3>
-          <p className="text-sm text-purple-200/85">
+          <p className="text-sm text-purple-100">
             Totul rulează 100% local în browser cu <code>FaceLandmarker</code> (<code>@mediapipe/tasks-vision</code>). Pornește doar când apeși tu și se oprește instant cu butonul roșu sau tasta Escape.
           </p>
         </div>
@@ -183,7 +183,7 @@ export function GamefaceCameraSwitchPanel() {
             id="gameface-gesture"
             value={gesture}
             onChange={(e) => setGesture(e.target.value as ClickGesture)}
-            className="min-h-[44px] bg-[#1a1533] border border-purple-900/60 rounded-xl px-3 text-sm text-white"
+            className="min-h-[44px] bg-[#1a1533] border border-purple-900/60 rounded-xl px-3 text-sm text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-300"
           >
             {(Object.keys(GESTURE_LABELS) as ClickGesture[]).map((g) => (
               <option key={g} value={g}>
@@ -205,7 +205,7 @@ export function GamefaceCameraSwitchPanel() {
             step="0.2"
             value={sensitivity}
             onChange={(e) => setSensitivity(e.target.value)}
-            className="min-h-[44px]"
+            className="min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-300"
           />
         </div>
 
@@ -221,7 +221,7 @@ export function GamefaceCameraSwitchPanel() {
             step="0.05"
             value={threshold}
             onChange={(e) => setThreshold(e.target.value)}
-            className="min-h-[44px]"
+            className="min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-300"
           />
         </div>
       </div>
@@ -266,7 +266,7 @@ export function GamefaceCameraSwitchPanel() {
           <div>Gest ales: <strong>{GESTURE_LABELS[gesture]}</strong></div>
           <div>Intensitate gest curent: <strong>{lastGestureScore}</strong> / prag {threshold}</div>
           <div>Clicuri executate: <strong>{clicksCount}</strong></div>
-          <p className="text-purple-200/80 pt-1">
+          <p className="text-purple-100 pt-1">
             Nicio imagine nu părăsește dispozitivul. Poți apăsa oricând tasta <strong>Escape</strong> pentru oprire imediată.
           </p>
         </div>

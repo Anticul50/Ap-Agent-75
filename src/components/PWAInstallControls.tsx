@@ -77,7 +77,7 @@ export function PWAInstallButton({ compact = false, className = "" }: PWAInstall
                   type="button"
                   onClick={() => setShowIosGuide(false)}
                   aria-label="Închide ghidul"
-                  className="p-1.5 rounded-lg text-purple-300 hover:bg-purple-950"
+                  className="p-1.5 rounded-lg text-purple-200 hover:bg-purple-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-300"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -347,7 +347,7 @@ export function ShareTargetBanner() {
           type="button"
           onClick={dismissCurrent}
           aria-label="Închide panoul Share Target"
-          className="min-h-[44px] min-w-[36px] rounded-lg text-purple-300 hover:bg-purple-950 flex items-center justify-center"
+          className="min-h-[44px] min-w-[36px] rounded-lg text-purple-200 hover:bg-purple-950 flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-300"
         >
           <X className="w-4 h-4" />
         </button>

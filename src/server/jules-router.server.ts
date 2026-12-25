@@ -93,7 +93,17 @@ export function getJulesTasksSnapshot(): JulesTaskPlan[] {
  * - Propriul cod Jules (jules-router, JulesEngineeringPanel)
  */
 const PROTECTED_FILE_PATTERN =
-  /(access-guard|safe-fetch|safe-url|security-cost-guard|durable-data|firebase|secret|\.env|pricing\.config|cost-ledger|budget|ai\.server|hybrid-router|gemini-live|live-client|use-gemini-live|use-agent-voice|duplex-audio-gate|LiveVoiceModal|VoiceDiagnostics|voice-mode|voice-hybrid|server-base|jules-router|JulesEngineeringPanel|protected-baseline)/i;
+  /(access-guard|safe-fetch|safe-url|security-cost-guard|durable-data|firebase|secret|\.env|pricing\.config|cost-ledger|budget|ai\.server|hybrid-router|gemini-live|live-client|use-gemini-live|use-agent-voice|duplex-audio-gate|LiveVoiceModal|VoiceDiagnostics|voice-mode|voice-hybrid|server-base|jules-router|JulesEngineeringPanel|protected-baseline|action-policy|live-voice-guard|unified-mcp-router|pick-match|whatsapp-cloud|pomelo-router|(?:^|\/)server\.ts$|(?:^|\/)App\.tsx$)/i;
+
+export function isPreviewStale(currentContent: string, previewBefore: string): boolean {
+  const currentHash = crypto.createHash("sha256").update(currentContent, "utf8").digest("hex");
+  const beforeHash = crypto.createHash("sha256").update(previewBefore, "utf8").digest("hex");
+  return currentHash !== beforeHash;
+}
+
+export function registerPendingPreviewForTest(preview: PendingPreview): void {
+  pendingPreviews.set(preview.id, preview);
+}
 
 export function safeResolveSrcFile(
   relPath: string
@@ -382,6 +392,22 @@ julesRouter.post("/apply", async (req, res) => {
       return res.status(409).json({
         error:
           "În aplicația publicată, Jules nu scrie direct pe server. Folosește butonul «Trimite ca Pull Request pe GitHub».",
+      });
+    }
+
+    let currentContent: string;
+    try {
+      currentContent = await fsp.readFile(resolved.abs, "utf8");
+    } catch {
+      pendingPreviews.delete(preview.id);
+      return res.status(409).json({
+        error: "Fișierul a fost șters sau nu mai poate fi citit după previzualizare. Generează o previzualizare nouă.",
+      });
+    }
+    if (isPreviewStale(currentContent, preview.before)) {
+      pendingPreviews.delete(preview.id);
+      return res.status(409).json({
+        error: "Fișierul s-a schimbat după previzualizare. Aplicarea a fost refuzată; generează o previzualizare nouă.",
       });
     }
 

@@ -1,5 +1,4 @@
 import fs from "node:fs";
-import vm from "node:vm";
 import { askAi, parseJsonReply } from "../lib/ai.server";
 import { durableFile } from "../lib/durable-data.server";
 
@@ -62,6 +61,7 @@ export interface AlphaCodeVariantResult {
   passedAll: boolean;
   passedCount: number;
   totalTests: number;
+  executionMode?: "browser_sandbox" | "blocked";
   blockedReason?: string;
   testDetails: Array<{
     input: unknown;
@@ -100,7 +100,7 @@ export interface AlphaEngineResult {
       | "alphafold_public_api"
       | "monte_carlo_local"
       | "iterative_plan_critique"
-      | "isolated_js_sandbox";
+      | "browser_iframe_sandbox";
   };
   timestamp: string;
 }
@@ -398,19 +398,21 @@ export async function runAlphaZeroIterative(taskDescription: string): Promise<Al
 }
 
 const FORBIDDEN_CODE_PATTERNS: Array<{ pattern: RegExp; reason: string }> = [
-  { pattern: /\brequire\s*\(/, reason: "Apelul require() este blocat în sandbox." },
-  { pattern: /\bimport\s+[\s\S]*?\bfrom\b|\bimport\s*\(/, reason: "Importurile sunt blocate în sandbox." },
-  { pattern: /\b(?:fetch|XMLHttpRequest|WebSocket|EventSource)\b/, reason: "Accesul la rețea este blocat în sandbox." },
-  { pattern: /\b(?:process|global|globalThis|Buffer|module|exports|__dirname|__filename)\b/, reason: "Accesul la mediul Node.js este blocat în sandbox." },
+  { pattern: /\brequire\s*\(/, reason: "Apelul require() este blocat." },
+  { pattern: /\bimport\s+[\s\S]*?\bfrom\b|\bimport\s*\(/, reason: "Importurile sunt blocate." },
+  { pattern: /\b(?:fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon)\b/, reason: "Accesul la rețea este blocat." },
+  { pattern: /\b(?:process|global|globalThis|Buffer|module|exports|__dirname|__filename)\b/, reason: "Accesul la mediul Node.js / variabile de mediu este blocat." },
+  { pattern: /\b(?:constructor|__proto__|prototype)\b/, reason: "Accesul la constructor / lanțul de prototipuri este blocat." },
   { pattern: /\b(?:eval|Function)\s*\(/, reason: "Execuția dinamică eval/Function este blocată." },
-  { pattern: /\b(?:setTimeout|setInterval|setImmediate)\b/, reason: "Cronometrele asincrone sunt blocate în sandbox." },
+  { pattern: /\b(?:setTimeout|setInterval|setImmediate)\b/, reason: "Cronometrele asincrone sunt blocate." },
   { pattern: /\b(?:fs|http|https|net|tls|dns|child_process)\b/, reason: "Modulele de sistem sunt blocate." },
 ];
 
-function deepEqualJson(a: unknown, b: unknown): boolean {
-  return JSON.stringify(a) === JSON.stringify(b);
-}
-
+/**
+ * Validare statică pe server — serverul NU execută niciodată cod generat.
+ * Execuția reală are loc exclusiv în browser, într-un iframe sandbox="allow-scripts"
+ * fără allow-same-origin, cu CSP care blochează rețeaua și timeout strict.
+ */
 export function evaluateAlphaCodeVariants(
   variants: Array<{ approach?: string; code: string }>,
   testCases: AlphaCodeTestCase[]
@@ -427,6 +429,7 @@ export function evaluateAlphaCodeVariants(
         passedAll: false,
         passedCount: 0,
         totalTests: testCases.length,
+        executionMode: "blocked",
         blockedReason: forbidden.reason,
         testDetails: testCases.map((tc) => ({
           input: tc.input,
@@ -437,41 +440,19 @@ export function evaluateAlphaCodeVariants(
       };
     }
 
-    const details: AlphaCodeVariantResult["testDetails"] = [];
-    let passedCount = 0;
-
-    for (const tc of testCases) {
-      try {
-        const sandbox = Object.create(null);
-        sandbox.__AP_INPUT__ = JSON.parse(JSON.stringify(tc.input));
-        const context = vm.createContext(sandbox, {
-          codeGeneration: { strings: false, wasm: false },
-        });
-        const wrapped = `"use strict";\n${code}\nif (typeof solve !== "function") { throw new Error("Lipsește funcția solve(input)."); }\nJSON.stringify(solve(__AP_INPUT__));`;
-        const script = new vm.Script(wrapped, { filename: `alphacode-variant-${idx + 1}.js` });
-        const rawOut = script.runInContext(context, { timeout: 200 });
-        const actual = rawOut === undefined ? undefined : JSON.parse(String(rawOut));
-        const passed = deepEqualJson(actual, tc.expected);
-        if (passed) passedCount++;
-        details.push({ input: tc.input, expected: tc.expected, actual, passed });
-      } catch (err: any) {
-        details.push({
-          input: tc.input,
-          expected: tc.expected,
-          passed: false,
-          error: err?.message || "Eroare la execuție izolată.",
-        });
-      }
-    }
-
     return {
       id: idx + 1,
       approach,
       code,
-      passedAll: testCases.length > 0 && passedCount === testCases.length,
-      passedCount,
+      passedAll: false,
+      passedCount: 0,
       totalTests: testCases.length,
-      testDetails: details,
+      executionMode: "browser_sandbox",
+      testDetails: testCases.map((tc) => ({
+        input: tc.input,
+        expected: tc.expected,
+        passed: false,
+      })),
     };
   });
 }
@@ -493,7 +474,7 @@ export async function runAlphaCodeIsolated(
     `Scrie EXACT 3 variante diferite în JavaScript pur (ES2020) care definesc o funcție numită \`solve(input)\`.`,
     `Cerință: ${goal}`,
     `Exemple de testare (JSON): ${JSON.stringify(testCasesInput.slice(0, 12))}`,
-    `Reguli stricte: FĂRĂ require, import, fetch, process, fs, eval, setTimeout sau acces la rețea.`,
+    `Reguli stricte: FĂRĂ require, import, fetch, process, fs, eval, constructor, prototype, setTimeout sau acces la rețea.`,
     `Răspunde STRICT cu JSON valid: {"variants":[{"approach":"scurt nume","code":"function solve(input) { ... }"},{"approach":"...","code":"..."},{"approach":"...","code":"..."}]}`,
   ].join("\n\n");
 
@@ -517,35 +498,36 @@ export async function runAlphaCodeIsolated(
     rawVariants.map((v) => ({ approach: v.approach, code: String(v.code) })),
     testCasesInput.slice(0, 12)
   );
-  const winner = evaluated.find((v) => v.passedAll) || null;
   const latencyMs = Date.now() - started;
+  const readyCount = evaluated.filter((v) => !v.blockedReason).length;
 
   return saveRun({
     id: `alphacode-${Date.now()}`,
     engine: "AlphaCode",
     query: goal,
-    analysis: winner
-      ? `Varianta #${winner.id} (${winner.approach}) a trecut toate cele ${winner.totalTests} teste izolate fără rețea.`
-      : `Nicio variantă din cele ${evaluated.length} generate nu a trecut toate testele izolate.`,
+    analysis:
+      readyCount > 0
+        ? `${readyCount} din ${evaluated.length} variante sunt validate static și pregătite pentru execuție izolată în browser (iframe sandbox). Serverul nu execută cod generat.`
+        : `Toate cele ${evaluated.length} variante au fost blocate de verificarea statică.`,
     structuredSteps: evaluated.map((v) =>
       v.blockedReason
         ? `Varianta #${v.id} (${v.approach}): blocată (${v.blockedReason})`
-        : `Varianta #${v.id} (${v.approach}): ${v.passedCount}/${v.totalTests} teste trecute`
+        : `Varianta #${v.id} (${v.approach}): pregătită pentru rulare în sandbox-ul browserului`
     ),
     risksOrConstraints: [
-      "Execuție izolată în node:vm fără rețea, fără sistem de fișiere și cu timeout strict de 200 ms per test.",
+      "Serverul nu execută cod generat. Variantele rulează exclusiv în browser, într-un iframe sandbox=\"allow-scripts\" fără allow-same-origin, cu CSP fără rețea și limită de timp de 1500 ms.",
     ],
     attribution: "motor propriu AP, inspirat de Alpha",
     alphaCode: {
       modelUsed: aiOut.model,
-      selectedVariantId: winner ? winner.id : null,
+      selectedVariantId: null,
       variants: evaluated,
     },
     metrics: {
       modelUsed: aiOut.model,
       latencyMs,
-      stepsEvaluated: evaluated.length * testCasesInput.length,
-      mode: "isolated_js_sandbox",
+      stepsEvaluated: evaluated.length,
+      mode: "browser_iframe_sandbox",
     },
     timestamp: new Date().toISOString(),
   });

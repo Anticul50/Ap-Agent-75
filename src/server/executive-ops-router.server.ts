@@ -78,12 +78,22 @@ function collectLiveOperationalContext() {
   const failedJules = jules.filter((j) => j.executionResult && !j.executionResult.success).length;
   const publishedCampaigns = campaigns.filter((c) => c.status === "PUBLISHED").length;
 
-  let healthScore = 100;
-  if (storage.mode === "error") healthScore -= 15;
-  if (failedJules > 0) healthScore -= Math.min(15, failedJules * 5);
-  if (budget.remainingMonthlyEur <= 0.1) healthScore -= 10;
-  if (pomelo.pendingCount > 5) healthScore -= 5;
-  healthScore = Math.max(40, healthScore);
+  const hasExistingData =
+    pomelo.transactions.length > 0 ||
+    efactura.length > 0 ||
+    jules.length > 0 ||
+    campaigns.length > 0 ||
+    tenders.items.length > 0;
+
+  let healthScore: number | null = null;
+  if (hasExistingData) {
+    healthScore = 100;
+    if (storage.mode === "error") healthScore -= 15;
+    if (failedJules > 0) healthScore -= Math.min(15, failedJules * 5);
+    if (budget.remainingMonthlyEur <= 0.1) healthScore -= 10;
+    if (pomelo.pendingCount > 5) healthScore -= 5;
+    healthScore = Math.max(40, healthScore);
+  }
 
   return {
     pomelo,
@@ -312,7 +322,7 @@ executiveOpsRouter.post("/reports/generate", async (req, res) => {
         ? `Sarcini Jules: ${ctx.jules.length} (Eșuate tsc: ${ctx.failedJules}). Documente indexate ScaNN: ${globalScaNN.size()}. Mod stocare: ${ctx.storage.mode}.`
         : type === "marketing"
         ? `Campanii Business Disability / Pomelli: ${ctx.campaigns.length} (Publicate: ${ctx.publishedCampaigns}). Titluri recente: ${ctx.campaigns.slice(0, 5).map((c) => c.title).join(", ") || "Niciuna"}.`
-        : `Sănătate sistem: ${ctx.healthScore}%. Pomelo: ${ctx.pomelo.transactions.length} tranzacții (${ctx.pomelo.confirmedTotalRon.toFixed(2)} RON). e-Factura: ${ctx.efactura.length} documente. Jules: ${ctx.jules.length} sarcini. Licitații SEAP/TED: ${ctx.tenders.items.length}. Campanii: ${ctx.campaigns.length}. Buget AI rămas: ${ctx.budget.remainingMonthlyEur.toFixed(4)} EUR.`;
+        : `Sănătate sistem: ${ctx.healthScore === null ? "date insuficiente" : `${ctx.healthScore}%`}. Pomelo: ${ctx.pomelo.transactions.length} tranzacții (${ctx.pomelo.confirmedTotalRon.toFixed(2)} RON). e-Factura: ${ctx.efactura.length} documente. Jules: ${ctx.jules.length} sarcini. Licitații SEAP/TED: ${ctx.tenders.items.length}. Campanii: ${ctx.campaigns.length}. Buget AI rămas: ${ctx.budget.remainingMonthlyEur.toFixed(4)} EUR.`;
 
     const ai = await askAi({
       messages: [

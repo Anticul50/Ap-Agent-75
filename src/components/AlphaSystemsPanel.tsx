@@ -12,6 +12,7 @@ import {
   Plus,
   Trash2,
 } from "lucide-react";
+import { runAlphaCodeVariantInBrowserSandbox } from "../lib/alphacode-browser-sandbox";
 
 type EngineId = "AlphaFold" | "AlphaGo" | "AlphaZero" | "AlphaCode";
 
@@ -108,7 +109,33 @@ export function AlphaSystemsPanel() {
       if (!res.ok || !data.ok) {
         throw new Error(data.error || "Eroare la execuție.");
       }
-      setResult(data.result);
+      if (selectedEngine === "AlphaCode" && data.result?.alphaCode?.variants) {
+        const parsedCases = acExamples.map((ex) => ({
+          input: JSON.parse(ex.input),
+          expected: JSON.parse(ex.expected),
+        }));
+        const sandboxed = await Promise.all(
+          data.result.alphaCode.variants.map(async (v: any) => {
+            if (v.blockedReason || v.executionMode === "blocked") return v;
+            const outcome = await runAlphaCodeVariantInBrowserSandbox(v.code, parsedCases, 1500);
+            return { ...v, ...outcome };
+          })
+        );
+        const winner = sandboxed.find((v: any) => v.passedAll) || null;
+        setResult({
+          ...data.result,
+          analysis: winner
+            ? `Varianta #${winner.id} (${winner.approach}) a trecut toate cele ${winner.totalTests} teste în sandbox-ul izolat din browser.`
+            : `Nicio variantă din cele ${sandboxed.length} nu a trecut toate testele în sandbox-ul izolat din browser.`,
+          alphaCode: {
+            ...data.result.alphaCode,
+            selectedVariantId: winner ? winner.id : null,
+            variants: sandboxed,
+          },
+        });
+      } else {
+        setResult(data.result);
+      }
     } catch (err: any) {
       setErrorMessage(err?.message || "Eroare la rularea modulului.");
     } finally {

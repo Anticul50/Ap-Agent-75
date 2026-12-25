@@ -107,11 +107,11 @@ export function VoiceSettingsPanel({
               <Headphones className="w-5 h-5 text-purple-400" />
               <span>Profil voce sinteză vocală (TTS)</span>
             </h3>
-            <p className="text-xs text-purple-300/70">
+            <p className="text-xs text-purple-200">
               Alege timbrul și personalitatea asistentului pentru redarea răspunsurilor și a briefingurilor audio.
             </p>
           </div>
-          <span className="hidden sm:inline-block px-2.5 py-1 text-xs font-semibold rounded-lg bg-purple-900/40 text-purple-300 border border-purple-800/50">
+          <span className="hidden sm:inline-block px-2.5 py-1 text-xs font-semibold rounded-lg bg-purple-900/40 text-purple-200 border border-purple-800/50">
             {voiceName} activ
           </span>
         </div>
@@ -124,7 +124,7 @@ export function VoiceSettingsPanel({
                 key={voice.id}
                 type="button"
                 onClick={() => onVoiceChange(voice.id)}
-                className={`p-3 sm:p-4 rounded-xl border text-left flex flex-col justify-between transition-all min-h-[96px] cursor-pointer ${
+                className={`p-3 sm:p-4 rounded-xl border text-left flex flex-col justify-between transition-all min-h-[96px] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-300 ${
                   isSelected
                     ? "bg-purple-950/60 border-purple-400 ring-2 ring-purple-500/40 shadow-lg shadow-purple-900/20"
                     : "bg-[#181330] border-purple-900/40 hover:border-purple-700/60 hover:bg-[#1f183d]"
@@ -134,19 +134,19 @@ export function VoiceSettingsPanel({
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5 flex-wrap">
                       <span className="text-xs sm:text-sm font-bold text-white truncate">{voice.name}</span>
-                      <span className="text-[9px] sm:text-[10px] font-semibold uppercase tracking-wider text-purple-300 px-1 py-0.5 rounded bg-purple-900/50 border border-purple-800/40">
+                      <span className="text-xs font-semibold uppercase tracking-wider text-purple-200 px-1.5 py-0.5 rounded bg-purple-900/50 border border-purple-800/40">
                         {voice.badge}
                       </span>
                     </div>
-                    <span className="text-[11px] sm:text-xs font-medium text-purple-300 block mt-0.5 truncate">{voice.tone}</span>
+                    <span className="text-xs font-medium text-purple-200 block mt-0.5 truncate">{voice.tone}</span>
                   </div>
                   {isSelected ? (
-                    <CheckCircle2 className="w-4 h-4 text-purple-300 shrink-0 mt-0.5" />
+                    <CheckCircle2 className="w-4 h-4 text-purple-200 shrink-0 mt-0.5" />
                   ) : (
-                    <div className="w-4 h-4 rounded-full border border-purple-700/60 shrink-0 mt-0.5" />
+                    <div className="w-4 h-4 rounded-full border border-purple-600 shrink-0 mt-0.5" />
                   )}
                 </div>
-                <p className="text-[11px] sm:text-xs text-purple-200/80 mt-1.5 sm:mt-2 line-clamp-2 leading-relaxed">
+                <p className="text-xs text-purple-100 mt-1.5 sm:mt-2 line-clamp-2 leading-relaxed">
                   {voice.desc}
                 </p>
               </button>
@@ -176,7 +176,7 @@ export function VoiceSettingsPanel({
             step="0.1"
             value={voiceSpeed}
             onChange={(e) => onVoiceSpeedChange(parseFloat(e.target.value))}
-            className="accent-purple-500 h-2 bg-[#1a1533] rounded-lg cursor-pointer w-full"
+            className="accent-purple-500 h-2 bg-[#1a1533] rounded-lg cursor-pointer w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-300"
           />
 
           {/* Preset buttons */}
@@ -191,10 +191,10 @@ export function VoiceSettingsPanel({
                 key={preset.val}
                 type="button"
                 onClick={() => onVoiceSpeedChange(preset.val)}
-                className={`py-2 px-3 text-xs rounded-xl font-medium border transition-colors ${
+                className={`py-2 px-3 text-xs rounded-xl font-medium border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-300 ${
                   Math.abs(voiceSpeed - preset.val) < 0.05
                     ? "bg-purple-600 border-purple-400 text-white shadow-sm"
-                    : "bg-[#181330] border-purple-900/40 text-purple-200 hover:border-purple-700"
+                    : "bg-[#181330] border-purple-900/40 text-purple-100 hover:border-purple-700"
                 }`}
               >
                 {preset.label}
@@ -228,7 +228,7 @@ export function VoiceSettingsPanel({
               <Zap className="w-5 h-5 text-purple-400" />
               <span>Interacțiune vocală & flux de conversație</span>
             </h3>
-            <p className="text-xs text-purple-300/70">
+            <p className="text-xs text-purple-200">
               Personalizează modul în care agentul ascultă, răspunde și permite întreruperi spontane.
             </p>
           </div>
@@ -238,25 +238,26 @@ export function VoiceSettingsPanel({
             <div className="p-3 sm:p-4 rounded-xl border bg-[#181330] border-purple-900/40 flex flex-col justify-between gap-2.5">
               <div className="flex items-start justify-between gap-1.5">
                 <div className="flex items-center gap-2">
-                  <div className="p-1.5 sm:p-2 rounded-lg bg-purple-900/40 text-purple-300 shrink-0">
+                  <div className="p-1.5 sm:p-2 rounded-lg bg-purple-900/40 text-purple-200 shrink-0">
                     <Volume2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                   </div>
                   <div>
                     <h4 className="text-xs sm:text-sm font-semibold text-white leading-tight">Răspuns vocal</h4>
-                    <span className="text-[10px] sm:text-[11px] text-purple-300/70">TTS automat</span>
+                    <span className="text-xs text-purple-200">TTS automat</span>
                   </div>
                 </div>
                 <label className="relative inline-flex items-center cursor-pointer shrink-0">
                   <input
                     type="checkbox"
+                    aria-label="Răspuns vocal automat"
                     checked={autoSpeak}
                     onChange={(e) => onAutoSpeakChange(e.target.checked)}
                     className="sr-only peer"
                   />
-                  <div className="w-9 sm:w-11 h-5 sm:h-6 bg-[#0e0b1c] peer-focus:outline-hidden rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 sm:after:h-5 after:w-4 sm:after:w-5 after:transition-all peer-checked:bg-purple-600 border border-purple-800"></div>
+                  <div className="w-9 sm:w-11 h-5 sm:h-6 bg-[#0e0b1c] peer-focus-visible:ring-2 peer-focus-visible:ring-purple-300 peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-[#181330] rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 sm:after:h-5 after:w-4 sm:after:w-5 after:transition-all peer-checked:bg-purple-600 border border-purple-800"></div>
                 </label>
               </div>
-              <p className="text-[11px] sm:text-xs text-purple-200/80 leading-relaxed line-clamp-3 sm:line-clamp-none">
+              <p className="text-xs text-purple-100 leading-relaxed line-clamp-3 sm:line-clamp-none">
                 Asistentul rostește automat fiecare răspuns generat în chat fără să fie nevoie de click manual.
               </p>
             </div>
@@ -265,25 +266,26 @@ export function VoiceSettingsPanel({
             <div className="p-3 sm:p-4 rounded-xl border bg-[#181330] border-purple-900/40 flex flex-col justify-between gap-2.5">
               <div className="flex items-start justify-between gap-1.5">
                 <div className="flex items-center gap-2">
-                  <div className="p-1.5 sm:p-2 rounded-lg bg-purple-900/40 text-purple-300 shrink-0">
+                  <div className="p-1.5 sm:p-2 rounded-lg bg-purple-900/40 text-purple-200 shrink-0">
                     <Radio className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                   </div>
                   <div>
                     <h4 className="text-xs sm:text-sm font-semibold text-white leading-tight">Întrerupere</h4>
-                    <span className="text-[10px] sm:text-[11px] text-purple-300/70">Barge-in</span>
+                    <span className="text-xs text-purple-200">Barge-in</span>
                   </div>
                 </div>
                 <label className="relative inline-flex items-center cursor-pointer shrink-0">
                   <input
                     type="checkbox"
+                    aria-label="Întrerupere vocală (Barge-in)"
                     checked={bargeIn}
                     onChange={(e) => onBargeInChange(e.target.checked)}
                     className="sr-only peer"
                   />
-                  <div className="w-9 sm:w-11 h-5 sm:h-6 bg-[#0e0b1c] peer-focus:outline-hidden rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 sm:after:h-5 after:w-4 sm:after:w-5 after:transition-all peer-checked:bg-purple-600 border border-purple-800"></div>
+                  <div className="w-9 sm:w-11 h-5 sm:h-6 bg-[#0e0b1c] peer-focus-visible:ring-2 peer-focus-visible:ring-purple-300 peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-[#181330] rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 sm:after:h-5 after:w-4 sm:after:w-5 after:transition-all peer-checked:bg-purple-600 border border-purple-800"></div>
                 </label>
               </div>
-              <p className="text-[11px] sm:text-xs text-purple-200/80 leading-relaxed line-clamp-3 sm:line-clamp-none">
+              <p className="text-xs text-purple-100 leading-relaxed line-clamp-3 sm:line-clamp-none">
                 Când începi să vorbești peste asistent, acesta se oprește instant și te ascultă.
               </p>
             </div>
@@ -292,25 +294,26 @@ export function VoiceSettingsPanel({
             <div className="p-3 sm:p-4 rounded-xl border bg-[#181330] border-purple-900/40 flex flex-col justify-between gap-2.5">
               <div className="flex items-start justify-between gap-1.5">
                 <div className="flex items-center gap-2">
-                  <div className="p-1.5 sm:p-2 rounded-lg bg-purple-900/40 text-purple-300 shrink-0">
+                  <div className="p-1.5 sm:p-2 rounded-lg bg-purple-900/40 text-purple-200 shrink-0">
                     <Mic className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                   </div>
                   <div>
                     <h4 className="text-xs sm:text-sm font-semibold text-white leading-tight">Continuu</h4>
-                    <span className="text-[10px] sm:text-[11px] text-purple-300/70">Reascultare</span>
+                    <span className="text-xs text-purple-200">Reascultare</span>
                   </div>
                 </div>
                 <label className="relative inline-flex items-center cursor-pointer shrink-0">
                   <input
                     type="checkbox"
+                    aria-label="Conversație continuă"
                     checked={continuousConversation}
                     onChange={onContinuousConversationToggle}
                     className="sr-only peer"
                   />
-                  <div className="w-9 sm:w-11 h-5 sm:h-6 bg-[#0e0b1c] peer-focus:outline-hidden rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 sm:after:h-5 after:w-4 sm:after:w-5 after:transition-all peer-checked:bg-purple-600 border border-purple-800"></div>
+                  <div className="w-9 sm:w-11 h-5 sm:h-6 bg-[#0e0b1c] peer-focus-visible:ring-2 peer-focus-visible:ring-purple-300 peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-[#181330] rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 sm:after:h-5 after:w-4 sm:after:w-5 after:transition-all peer-checked:bg-purple-600 border border-purple-800"></div>
                 </label>
               </div>
-              <p className="text-[11px] sm:text-xs text-purple-200/80 leading-relaxed line-clamp-3 sm:line-clamp-none">
+              <p className="text-xs text-purple-100 leading-relaxed line-clamp-3 sm:line-clamp-none">
                 Deschide automat microfonul după fiecare replică finalizată de asistent pentru dialog cursiv.
               </p>
             </div>
@@ -319,25 +322,26 @@ export function VoiceSettingsPanel({
             <div className="p-3 sm:p-4 rounded-xl border bg-[#181330] border-purple-900/40 flex flex-col justify-between gap-2.5">
               <div className="flex items-start justify-between gap-1.5">
                 <div className="flex items-center gap-2">
-                  <div className="p-1.5 sm:p-2 rounded-lg bg-purple-900/40 text-purple-300 shrink-0">
+                  <div className="p-1.5 sm:p-2 rounded-lg bg-purple-900/40 text-purple-200 shrink-0">
                     <Sparkles className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                   </div>
                   <div>
                     <h4 className="text-xs sm:text-sm font-semibold text-white leading-tight">Hands-free</h4>
-                    <span className="text-[10px] sm:text-[11px] text-purple-300/70">Wake-word</span>
+                    <span className="text-xs text-purple-200">Wake-word</span>
                   </div>
                 </div>
                 <label className="relative inline-flex items-center cursor-pointer shrink-0">
                   <input
                     type="checkbox"
+                    aria-label="Activare vocală hands-free"
                     checked={wakeWordEnabled}
                     onChange={onWakeWordToggle}
                     className="sr-only peer"
                   />
-                  <div className="w-9 sm:w-11 h-5 sm:h-6 bg-[#0e0b1c] peer-focus:outline-hidden rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 sm:after:h-5 after:w-4 sm:after:w-5 after:transition-all peer-checked:bg-purple-600 border border-purple-800"></div>
+                  <div className="w-9 sm:w-11 h-5 sm:h-6 bg-[#0e0b1c] peer-focus-visible:ring-2 peer-focus-visible:ring-purple-300 peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-[#181330] rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 sm:after:h-5 after:w-4 sm:after:w-5 after:transition-all peer-checked:bg-purple-600 border border-purple-800"></div>
                 </label>
               </div>
-              <p className="text-[11px] sm:text-xs text-purple-200/80 leading-relaxed line-clamp-3 sm:line-clamp-none">
+              <p className="text-xs text-purple-100 leading-relaxed line-clamp-3 sm:line-clamp-none">
                 Pornire automată prin comandă vocală directă fără atingerea ecranului.
               </p>
             </div>
@@ -351,21 +355,22 @@ export function VoiceSettingsPanel({
           <div className="flex items-start justify-between gap-3">
             <div>
               <h3 className="text-sm sm:text-base font-bold text-white flex items-center gap-2">
-                <Radio className="w-4 h-4 sm:w-5 sm:h-5 text-purple-400" />
+                <Radio className="w-4 h-4 sm:w-5 sm:h-5 text-purple-300" />
                 <span>Ascultare permanentă în fundal: „Agent, …”</span>
               </h3>
-              <p className="text-[11px] sm:text-xs text-purple-300/70 mt-0.5">
+              <p className="text-xs text-purple-200 mt-0.5">
                 Răspunde când spui formula „Agent” urmată de comanda ta (de ex. „Agent, ce am programat azi?”).
               </p>
             </div>
             <label className="relative inline-flex items-center cursor-pointer shrink-0">
               <input
                 type="checkbox"
+                aria-label="Ascultare permanentă în fundal"
                 checked={bgListen.enabled}
                 onChange={(e) => onBgListenChange({ ...bgListen, enabled: e.target.checked })}
                 className="sr-only peer"
               />
-              <div className="w-9 sm:w-11 h-5 sm:h-6 bg-[#0e0b1c] peer-focus:outline-hidden rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 sm:after:h-5 after:w-4 sm:after:w-5 after:transition-all peer-checked:bg-purple-600 border border-purple-800"></div>
+              <div className="w-9 sm:w-11 h-5 sm:h-6 bg-[#0e0b1c] peer-focus-visible:ring-2 peer-focus-visible:ring-purple-300 peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-[#120f24] rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 sm:after:h-5 after:w-4 sm:after:w-5 after:transition-all peer-checked:bg-purple-600 border border-purple-800"></div>
             </label>
           </div>
 
@@ -373,28 +378,28 @@ export function VoiceSettingsPanel({
             {/* Interval de liniște */}
             <div className="p-3.5 rounded-xl border bg-[#181330] border-purple-900/40 flex flex-col gap-2.5">
               <div className="flex items-center gap-2 text-xs font-semibold text-white">
-                <Moon className="w-4 h-4 text-indigo-400" />
+                <Moon className="w-4 h-4 text-indigo-300" />
                 <span>Interval de liniște (nu ascultă noaptea)</span>
               </div>
               <div className="flex items-center gap-2 text-xs">
                 <div className="flex-1 flex flex-col gap-1">
-                  <span className="text-[11px] text-purple-300/70">De la ora</span>
+                  <span className="text-xs text-purple-200">De la ora</span>
                   <input
                     type="time"
                     aria-label="Începutul intervalului de liniște"
                     value={bgListen.quietFrom}
                     onChange={(e) => onBgListenChange({ ...bgListen, quietFrom: e.target.value })}
-                    className="bg-[#0e0b1c] border border-purple-800/60 rounded-lg px-3 py-2 text-sm text-white font-mono"
+                    className="bg-[#0e0b1c] border border-purple-800/60 rounded-lg px-3 py-2 text-sm text-white font-mono focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-300"
                   />
                 </div>
                 <div className="flex-1 flex flex-col gap-1">
-                  <span className="text-[11px] text-purple-300/70">Până la ora</span>
+                  <span className="text-xs text-purple-200">Până la ora</span>
                   <input
                     type="time"
                     aria-label="Sfârșitul intervalului de liniște"
                     value={bgListen.quietTo}
                     onChange={(e) => onBgListenChange({ ...bgListen, quietTo: e.target.value })}
-                    className="bg-[#0e0b1c] border border-purple-800/60 rounded-lg px-3 py-2 text-sm text-white font-mono"
+                    className="bg-[#0e0b1c] border border-purple-800/60 rounded-lg px-3 py-2 text-sm text-white font-mono focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-300"
                   />
                 </div>
               </div>
@@ -411,7 +416,7 @@ export function VoiceSettingsPanel({
                   bgState === "starting" ? "bg-purple-400 animate-pulse" :
                   bgState === "error" ? "bg-red-400" : "bg-slate-600"
                 }`} />
-                <span className="text-xs font-medium text-purple-200">
+                <span className="text-xs font-medium text-purple-100">
                   {bgState === "listening"
                     ? "Activ · Ascultă apelarea «Agent»"
                     : bgState === "paused"
@@ -425,7 +430,7 @@ export function VoiceSettingsPanel({
                     : "Serviciu oprit"}
                 </span>
               </div>
-              <p className="text-[11px] text-purple-300/70 leading-relaxed">
+              <p className="text-xs text-purple-200 leading-relaxed">
                 {platform === "android"
                   ? "Rulează și cu ecranul stins sau în background. Afișează notificare discretă."
                   : platform === "desktop"
@@ -439,7 +444,7 @@ export function VoiceSettingsPanel({
             <button
               type="button"
               onClick={onOpenBatterySettings}
-              className="self-start flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[#181330] border border-purple-800/60 text-xs font-medium text-purple-200 hover:border-purple-500 hover:text-white transition-colors"
+              className="self-start flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[#181330] border border-purple-800/60 text-xs font-medium text-purple-100 hover:border-purple-500 hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-300"
             >
               <BatteryCharging className="w-4 h-4 text-purple-400" />
               <span>Configurează rularea fără restricții de baterie (Android)</span>

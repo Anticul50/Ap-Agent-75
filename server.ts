@@ -69,7 +69,7 @@ import { searchCompanies } from "./src/lib/company-search.server";
 import { FIRESTORE_DATABASE_ID } from "./src/lib/firestore-database-id";
 import { adminDb, firestoreBlocked } from "./src/lib/firestore-admin.server";
 import { parseAgentReply, partialReply, textEmitter, type OnText } from "./src/sdk/reply-stream";
-import { durableFile, durableStatus, firestoreBackend, flushDurableData, saveBeforeResponse, startDurableData } from "./src/lib/durable-data.server";
+import { durableFile, durableStatus, firestoreBackend, flushDurableData, saveBeforeResponse, setDurableStartupPromise, startDurableData, waitForDurableData } from "./src/lib/durable-data.server";
 import { ecosystemIntegrationsRouter } from "./src/server/ecosystem-integrations-router";
 import { buildWholeAppAwarenessBlock } from "./src/modules/ap-google-expansion/self-diagnostics.server";
 import { searchScientificSources } from "./src/lib/scientific-knowledge.server";
@@ -160,9 +160,26 @@ app.use(saveBeforeResponse);
 app.use(blockPrivateFiles);
 app.use(accessGuard);
 app.get("/api/health", (_req, res) => res.json({ ok: true }));
+// Alte cereri /api așteaptă încărcarea datelor din Firebase la pornire (cel mult 8 secunde).
+app.use("/api", async (_req, _res, next) => {
+  await waitForDurableData(8000);
+  next();
+});
 app.get("/api/storage/status", (_req, res) => res.json({ ...durableStatus(), blocked: firestoreBlocked() }));
 app.get("/api/access/status", (_req, res) => res.json({ required: accessKeyConfigured() }));
-app.use(express.json({ limit: "35mb", verify: (req: any, _res, buf) => { if (req.url?.startsWith("/api/whatsapp/webhook") || req.url?.startsWith("/webhooks/whatsapp")) req.rawBody = buf; } }));
+app.use(express.json({
+  limit: "35mb",
+  verify: (req: any, _res, buf) => {
+    const rawPath = String(req.url || "").split("?")[0]!.toLowerCase().replace(/\/+$/, "");
+    if (
+      rawPath.startsWith("/api/whatsapp/webhook") ||
+      rawPath.startsWith("/webhooks/whatsapp") ||
+      rawPath === "/api/integrations/pomelo/webhook"
+    ) {
+      req.rawBody = buf;
+    }
+  },
+}));
 app.use("/api/integrations", ecosystemIntegrationsRouter);
 app.use("/api/mcp", unifiedMcpRouter);
 
@@ -2265,9 +2282,15 @@ app.post("/api/chat", async (req, res) => {
 // Dedicated Text-to-Speech endpoint
 app.post("/api/tts", async (req, res) => {
   try {
+    if (!req.body || typeof req.body !== "object" || Array.isArray(req.body)) {
+      return res.status(400).json({ error: "Corpul cererii trebuie să fie un obiect JSON valid." });
+    }
     const { text, voiceName = "Charon" } = req.body;
-    if (!text) {
-      return res.status(400).json({ error: "Textul lipsește." });
+    if (typeof text !== "string" || !text.trim()) {
+      return res.status(400).json({ error: "Textul lipsește sau nu este șir de caractere valid." });
+    }
+    if (typeof voiceName !== "string") {
+      return res.status(400).json({ error: "Parametrul voiceName trebuie să fie șir de caractere." });
     }
     // Voce hibridă: Piper Mihai local pe server -> Gemini TTS -> vocea browserului.
     const tts = await hybridSpeak(text, makeTtsProviders(geminiVoiceDeps(voiceName)));
@@ -2294,9 +2317,12 @@ app.get("/api/memory/status", (_req, res) => {
 // Quick action / command parser endpoint
 app.post("/api/command", async (req, res) => {
   try {
+    if (!req.body || typeof req.body !== "object" || Array.isArray(req.body)) {
+      return res.status(400).json({ error: "Corpul cererii trebuie să fie un obiect JSON valid." });
+    }
     const { transcript } = req.body;
-    if (!transcript) {
-      return res.status(400).json({ error: "Transcripția este lipsă." });
+    if (typeof transcript !== "string" || !transcript.trim()) {
+      return res.status(400).json({ error: "Transcripția lipsește sau nu este șir de caractere valid." });
     }
 
     const response = await deepLlm(`Analizează următoarea comandă vocală și extrage intenția și datele structurate în format JSON: "${sanitizeForAi(transcript).sanitizedText}"
@@ -2589,12 +2615,21 @@ app.post("/api/sdk/budget", (req, res) => {
 
 app.post("/api/proactive/evaluate", (req, res) => {
   try {
+    if (!req.body || typeof req.body !== "object" || Array.isArray(req.body)) {
+      return res.status(400).json({ ok: false, error: "Corpul cererii trebuie să fie un obiect JSON valid." });
+    }
+    const arrayKeys = ["tasks", "reminders", "routines", "memoryItems", "suppressedKeys"] as const;
+    for (const key of arrayKeys) {
+      if (req.body[key] !== undefined && !Array.isArray(req.body[key])) {
+        return res.status(400).json({ ok: false, error: `Câmpul „${key}” trebuie să fie o listă (array).` });
+      }
+    }
     const signals = evaluateProactiveSignals({
-      tasks: Array.isArray(req.body?.tasks) ? req.body.tasks : [],
-      reminders: Array.isArray(req.body?.reminders) ? req.body.reminders : [],
-      routines: Array.isArray(req.body?.routines) ? req.body.routines : [],
-      memoryItems: Array.isArray(req.body?.memoryItems) ? req.body.memoryItems : [],
-      suppressedKeys: Array.isArray(req.body?.suppressedKeys) ? req.body.suppressedKeys : [],
+      tasks: req.body.tasks ?? [],
+      reminders: req.body.reminders ?? [],
+      routines: req.body.routines ?? [],
+      memoryItems: req.body.memoryItems ?? [],
+      suppressedKeys: req.body.suppressedKeys ?? [],
     });
     res.json({ ok: true, signals });
   } catch (error: any) {
@@ -3291,7 +3326,14 @@ Răspunde DOAR cu un obiect JSON cu exact aceste câmpuri: {"cui": "", "companyN
       totalRon: typeof parsed.totalRon === "number" && Number.isFinite(parsed.totalRon) && parsed.totalRon > 0 ? parsed.totalRon : undefined,
       issueDate: typeof parsed.issueDate === "string" && parsed.issueDate.trim() ? parsed.issueDate.trim() : undefined,
       rawText: typeof parsed.rawText === "string" ? parsed.rawText : "",
-      confidence: typeof parsed.confidence === "number" ? parsed.confidence : 0.85,
+      confidence:
+        typeof parsed.confidence === "number" && Number.isFinite(parsed.confidence) && parsed.confidence >= 0 && parsed.confidence <= 1
+          ? parsed.confidence
+          : null,
+      confidenceLabel:
+        typeof parsed.confidence === "number" && Number.isFinite(parsed.confidence) && parsed.confidence >= 0 && parsed.confidence <= 1
+          ? `${Math.round(parsed.confidence * 100)}%`
+          : "neestimată",
     });
   } catch (error: any) {
     console.error("Eroare OCR scan-document:", error);
@@ -3996,8 +4038,9 @@ async function startServer() {
     });
   }
 
-  // Datele serverului revin din Firebase în fundal fără a bloca pornirea portului HTTP
-  void adminDb((firebaseAppletConfig as any).projectId, FIRESTORE_DATABASE_ID)
+  // Datele serverului revin din Firebase în fundal; portul se deschide imediat,
+  // iar cererile /api (cu excepția /api/health) așteaptă cel mult 8 s.
+  const durableStartup = adminDb((firebaseAppletConfig as any).projectId, FIRESTORE_DATABASE_ID)
     .then((db) => startDurableData(db && firestoreBackend(db)))
     .then(() => {
       console.log(`[date server] ${durableStatus().mode === "firebase" ? "păstrate în Firebase" : durableStatus().mode === "disk" ? "doar pe disc" : `eroare Firebase: ${durableStatus().error}`}`);
@@ -4005,6 +4048,7 @@ async function startServer() {
     .catch((err) => {
       console.warn("[date server] Inițializare date în fundal:", err);
     });
+  setDurableStartupPromise(durableStartup);
 
   // Cloud Run anunță oprirea cu SIGTERM și mai lasă 10 s.
   for (const signal of ["SIGTERM", "SIGINT"] as const) {

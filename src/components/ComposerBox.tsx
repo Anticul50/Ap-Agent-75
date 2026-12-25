@@ -55,6 +55,7 @@ export interface ComposerBoxProps {
   isLoading: boolean;
   onToggleDictation: () => void;
   onToggleLive: () => void;
+  fullWidth?: boolean;
 }
 
 type AttachmentKind = "camera" | "photos" | "google_photos" | "files" | "audio" | "video";
@@ -88,6 +89,7 @@ export function ComposerBox({
   isLoading,
   onToggleDictation,
   onToggleLive,
+  fullWidth = false,
 }: ComposerBoxProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [activeMenuIdx, setActiveMenuIdx] = useState(0);
@@ -327,7 +329,7 @@ export function ComposerBox({
 
   return (
     <div
-      className="relative w-full max-w-md sm:max-w-lg mx-auto"
+      className={`relative w-full ${fullWidth ? "max-w-3xl" : "max-w-md sm:max-w-lg"} mx-auto`}
       onDragOver={(e) => {
         e.preventDefault();
         setIsDragging(true);

@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { searchCompanies } from "../lib/company-search.server";
+import { extractBearerToken, fetchGooglePhotoViaServer } from "../lib/google-photos-proxy.server";
 import { publicInstantApisRouter } from "./public-instant-apis-router";
 import { apNangoRouter } from "../modules/ap-nango-adapter/ap-nango-router.server";
 import { apKnowledgeWorkspaceRouter } from "../modules/ap-knowledge-workspace/ap-knowledge-workspace-router.server";
@@ -557,5 +558,30 @@ ecosystemIntegrationsRouter.post("/webhook", async (req, res) => {
   } catch (err: any) {
     const msg = err instanceof Error ? err.message : "Nu am putut apela webhook-ul.";
     return res.status(400).json({ error: msg });
+  }
+});
+
+// ============================================================================
+// GOOGLE PHOTOS PICKER PROXY (only https://*.googleusercontent.com, max 1600px)
+// ============================================================================
+
+ecosystemIntegrationsRouter.post("/google-photos/fetch", async (req, res) => {
+  try {
+    const token = extractBearerToken(req.get("authorization"));
+    if (!token) {
+      return res.status(401).json({ error: "Lipsește tokenul OAuth în antetul Authorization." });
+    }
+    const rawUrl = typeof req.body?.url === "string" ? req.body.url.trim() : "";
+    if (!rawUrl) {
+      return res.status(400).json({ error: "Lipsește adresa fotografiei Google Foto." });
+    }
+    const { buffer, mimeType } = await fetchGooglePhotoViaServer(rawUrl, token);
+    res.setHeader("Content-Type", mimeType);
+    res.setHeader("Cache-Control", "no-store");
+    return res.send(buffer);
+  } catch (err: any) {
+    const msg = err instanceof Error ? err.message : "Descărcarea imaginii Google Foto a eșuat.";
+    const isValidation = /https|googleusercontent|invalidă|credențiale|anti-SSRF|Redirecționare|lipsește/i.test(msg);
+    return res.status(isValidation ? 400 : 502).json({ error: msg });
   }
 });
