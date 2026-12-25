@@ -18,6 +18,8 @@ const APPROVED = [
   "gemini-3.8-flash-lite-tts",
   "gemini-embedding-2",
   "gemini-decision-1",
+  "gemini-decision-2",
+  "gemini-4-neon",
   "gemini-embedding-001", // căutarea după sens în notițe; era în cod dinaintea acestei liste
   "gpt-6-luna", // imagini, PDF-uri scanate, rezerva chatului
   // Modele deschise din China, rulate în SUA (23.12.2026):

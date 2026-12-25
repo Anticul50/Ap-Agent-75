@@ -44,6 +44,8 @@ import { APExecutiveReportGenerator } from "./APExecutiveReportGenerator";
 import { APOpenSourceMCPHub } from "./APOpenSourceMCPHub";
 import { GoogleAiStackLabPanel } from "./GoogleAiStackLabPanel";
 import { ClaudeMcpConnectorPanel } from "./ClaudeMcpConnectorPanel";
+import { GeminiDecisionsPanel } from "./GeminiDecisionsPanel";
+import { GamefaceCameraSwitchPanel } from "./GamefaceCameraSwitchPanel";
 
 interface IntegrationsHubProps {
   /** Secțiunea cu care se deschide; gol = lista de categorii. */
@@ -74,6 +76,8 @@ const SECTIONS = [
   ["pomelo", "Pomelo Pay (Plăți)", "Plăți digitale, link-uri de plată, QR și încasări"],
   ["marketing", "Business Disability Marketing", "Promovare evenimente, campanii comerciale & PR automatizat"],
   ["alpha", "DeepMind Alpha Systems", "AlphaFold, AlphaGo, AlphaZero și AlphaCode"],
+  ["decisions", "Gemini Decisions", "Evaluare calibrată Da/Nu, alegere și scor (gemini-decision-2)"],
+  ["gameface", "Gameface (Control cu capul)", "Cursor din mișcarea capului și clic prin gest, 100% local"],
   ["lookout", "Google Lookout", "Descrierea mediului înconjurător, obiecte și accesibilitate vizuală"],
   ["google", "Google Workspace & Foto", "Gmail, Calendar, Drive, Google Foto și hărți"],
   ["google_expansion", "Cercetare și YouTube", "Căutare pe internet, videoclipuri, audit de site"],
@@ -143,6 +147,8 @@ export function IntegrationsHub({
   const showPomelo = filter === "pomelo";
   const showMarketing = filter === "marketing";
   const showAlpha = filter === "alpha";
+  const showDecisions = filter === "decisions";
+  const showGameface = filter === "gameface";
   const showLookout = filter === "lookout";
 
   return (
@@ -212,6 +218,12 @@ export function IntegrationsHub({
 
       {/* DeepMind Alpha Systems Panel */}
       {showAlpha && <AlphaSystemsPanel />}
+
+      {/* Gemini Decisions Panel */}
+      {showDecisions && <GeminiDecisionsPanel />}
+
+      {/* Gameface Camera Switch Panel */}
+      {showGameface && <GamefaceCameraSwitchPanel />}
 
       {/* Google Lookout Vision Panel */}
       {showLookout && <GoogleLookoutVisionPanel />}

@@ -1,9 +1,67 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { FeedbackBox } from "./FeedbackBox";
 import { ExportButtons } from "./ExportButtons";
 import { RuleSuggestion } from "./RuleSuggestion";
 import { looksLikeStandingRule, ruleTextFrom } from "../sdk/correction-detect";
-import { ExternalLink, FileText, Film, Image as ImageIcon, Mic, Radio, Send, Shield, Square, Volume2, VolumeX } from "lucide-react";
+import {
+  Check,
+  Copy,
+  ExternalLink,
+  FileText,
+  Film,
+  Globe,
+  Image as ImageIcon,
+  Mic,
+  MoreVertical,
+  Radio,
+  Send,
+  Share2,
+  Shield,
+  Square,
+  ThumbsDown,
+  ThumbsUp,
+  Volume2,
+  VolumeX,
+} from "lucide-react";
+
+/** Copiază textul în clipboard și în iframe / pe telefon, cu fallback fără selecție manuală. */
+async function copyTextSafely(text: string): Promise<boolean> {
+  if (!text) return false;
+  try {
+    if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    /* fallback mai jos */
+  }
+  try {
+    if (typeof document === "undefined") return false;
+    const area = document.createElement("textarea");
+    area.value = text;
+    area.setAttribute("readonly", "");
+    area.style.position = "fixed";
+    area.style.top = "-9999px";
+    area.style.left = "-9999px";
+    area.style.opacity = "0";
+    document.body.appendChild(area);
+    area.focus();
+    area.select();
+    area.setSelectionRange(0, text.length);
+    const ok = document.execCommand("copy");
+    document.body.removeChild(area);
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
+/** Dacă răspunsul conține un bloc de prompt/cod (```...```), extragem doar interiorul pentru copiere rapidă. */
+function extractPromptBlock(text: string): string | null {
+  const m = text.match(/```(?:[a-zA-Z0-9_-]*)\n([\s\S]*?)```/);
+  const inner = m?.[1]?.trim();
+  return inner && inner.length > 0 ? inner : null;
+}
 
 export interface ChatMessage {
   id: string;
@@ -75,8 +133,45 @@ export function AgentChat({
   onToggleSpeaking,
   onBackHome,
 }: AgentChatProps) {
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [copyError, setCopyError] = useState<string | null>(null);
+  const [feedbackById, setFeedbackById] = useState<Record<string, "bun" | "slab">>({});
+  const [openMoreId, setOpenMoreId] = useState<string | null>(null);
+  const [openSourcesId, setOpenSourcesId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!copiedKey) return;
+    const t = window.setTimeout(() => setCopiedKey(null), 2500);
+    return () => window.clearTimeout(t);
+  }, [copiedKey]);
+
+  const lastModelReply = [...messages].reverse().find((m) => m.role === "model" && m.text.trim().length > 0);
+
+  const handleCopy = async (key: string, text: string) => {
+    setCopyError(null);
+    const ok = await copyTextSafely(text);
+    if (ok) {
+      setCopiedKey(key);
+    } else {
+      setCopyError("Telefonul a blocat copierea automată. Încearcă din nou sau folosește butonul Text.");
+    }
+  };
+
+  const handleShare = async (id: string, text: string) => {
+    setCopyError(null);
+    try {
+      if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
+        await navigator.share({ text });
+        return;
+      }
+    } catch (e: any) {
+      if (e?.name === "AbortError") return;
+    }
+    await handleCopy(id, text);
+  };
+
   return (
-    <div className="flex-1 w-full max-w-4xl flex flex-col gap-4 py-4">
+    <div className="flex-1 w-full max-w-4xl flex flex-col gap-4 py-4 overflow-x-hidden">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-purple-900/30 pb-3">
         <div>
           <div className="flex items-center gap-2">
@@ -114,39 +209,64 @@ export function AgentChat({
             </p>
           )}
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {lastModelReply && (
+            <button
+              type="button"
+              onClick={() => void handleCopy("last-reply", lastModelReply.text)}
+              aria-label="Copiază ultimul răspuns"
+              className="min-h-[44px] text-sm px-3.5 rounded-full border border-purple-500/60 bg-purple-600/25 hover:bg-purple-600/40 text-white font-semibold flex items-center gap-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400"
+            >
+              {copiedKey === "last-reply" ? (
+                <Check className="w-4 h-4 text-emerald-300" aria-hidden="true" />
+              ) : (
+                <Copy className="w-4 h-4" aria-hidden="true" />
+              )}
+              <span>{copiedKey === "last-reply" ? "Copiat!" : "Copiază ultimul"}</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={onToggleAutoSpeak}
-            className={`text-xs px-2.5 py-1.5 rounded-full border flex items-center gap-1.5 transition-colors ${
+            className={`min-h-[44px] text-sm px-3 rounded-full border flex items-center gap-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400 ${
               autoSpeak
                 ? "bg-purple-950/60 border-purple-500/40 text-purple-200 hover:text-white"
-                : "bg-[#16122d] border-purple-900/40 text-slate-400 hover:text-white"
+                : "bg-[#16122d] border-purple-900/40 text-slate-300 hover:text-white"
             }`}
             title="Activează sau oprește redarea vocală automată a discuției în chat"
           >
-            {autoSpeak ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
+            {autoSpeak ? <Volume2 className="w-4 h-4" aria-hidden="true" /> : <VolumeX className="w-4 h-4" aria-hidden="true" />}
             <span>{autoSpeak ? "Redare vocală" : "Redare oprită"}</span>
           </button>
           {onToggleLive && (
             <button
               type="button"
               onClick={onToggleLive}
-              className={`text-xs px-2.5 py-1.5 rounded-full border flex items-center gap-1.5 transition-colors ${
+              className={`min-h-[44px] text-sm px-3 rounded-full border flex items-center gap-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400 ${
                 liveActive
                   ? "bg-emerald-950/70 border-emerald-500/50 text-emerald-300"
-                  : "bg-[#16122d] border-purple-900/40 text-purple-300 hover:text-white"
+                  : "bg-[#16122d] border-purple-900/40 text-purple-200 hover:text-white"
               }`}
             >
-              <Radio className="w-3.5 h-3.5" />
+              <Radio className="w-4 h-4" aria-hidden="true" />
               <span>{liveActive ? "Live activ" : "Live vocal"}</span>
             </button>
           )}
-          <button onClick={onBackHome} className="text-xs text-purple-400 hover:text-white ml-1">
+          <button
+            type="button"
+            onClick={onBackHome}
+            className="min-h-[44px] px-3 text-sm text-purple-300 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400 rounded-xl"
+          >
             Acasă
           </button>
         </div>
       </div>
+
+      {copyError && (
+        <div role="alert" className="p-3 rounded-xl bg-amber-950/40 border border-amber-500/40 text-sm text-amber-200">
+          {copyError}
+        </div>
+      )}
 
       <div className="flex-1 bg-[#120f24] border border-purple-900/40 rounded-2xl p-4 flex flex-col gap-4 overflow-y-auto max-h-[520px] md:max-h-[calc(100dvh-15rem)]">
         {messages.map((m, mi) => (
@@ -176,7 +296,7 @@ export function AgentChat({
                 </div>
               )}
 
-              <div className={`p-4 rounded-2xl text-sm leading-relaxed whitespace-pre-wrap ${m.role === "user" ? "bg-purple-600 text-white rounded-tr-xs" : "bg-[#1a1533] border border-purple-950 text-purple-100 rounded-tl-xs"}`}>
+              <div className={`p-4 rounded-2xl text-sm sm:text-base leading-relaxed whitespace-pre-wrap break-words ${m.role === "user" ? "bg-purple-600 text-white rounded-tr-xs" : "bg-[#1a1533] border border-purple-950 text-purple-100 rounded-tl-xs"}`}>
                 {m.text}
               </div>
 
@@ -220,43 +340,216 @@ export function AgentChat({
                     m.ruleSuggestion || (prev?.role === "user" && looksLikeStandingRule(prev.text) ? ruleTextFrom(prev.text) : "");
                   return suggestion && mi === messages.length - 1 ? <RuleSuggestion initial={suggestion} /> : null;
                 })()}
-              {m.role === "model" && m.text.length > 600 && (
-                <ExportButtons title={(m.text.split("\n")[0] || "Răspuns AP Agent").replace(/^Gata:\s*/, "").slice(0, 80)} text={m.text.replace(/^Gata:[^\n]*\n+/, "")} />
-              )}
-              {m.role === "model" && mi > 0 && mi >= messages.length - 2 && (
-                <FeedbackBox
-                  request={[...messages.slice(0, mi)].reverse().find((x) => x.role === "user")?.text || ""}
-                  response={m.text}
-                  engineNote={m.engineNote}
-                />
-              )}
-              {m.sources && m.sources.length > 0 && (
-                <div className="flex flex-wrap gap-1.5">
-                  {m.sources
-                    .filter((s) => /^https?:\/\//i.test(s.url))
-                    .slice(0, 4)
-                    .map((src, idx) => (
-                      <a
-                        key={idx}
-                        href={src.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-xs bg-indigo-950/60 border border-indigo-500/30 text-indigo-200 hover:text-white hover:border-indigo-400 px-2.5 py-1 rounded-full flex items-center gap-1 max-w-[230px]"
-                      >
-                        <ExternalLink className="w-3 h-3 shrink-0" />
-                        <span className="truncate">{src.title}</span>
-                      </a>
-                    ))}
-                </div>
-              )}
+              {m.role === "model" && (() => {
+                const promptBlock = extractPromptBlock(m.text);
+                const pKey = `${m.id}:prompt`;
+                const validSources = (m.sources || []).filter((s) => /^https?:\/\//i.test(s.url));
+                const activeVerdict = feedbackById[m.id] || null;
+                const moreOpen = openMoreId === m.id;
+                const sourcesOpen = openSourcesId === m.id;
+                const iconBtn =
+                  "min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center text-slate-300 hover:text-white hover:bg-white/10 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400";
 
-              {m.role === "model" && (
+                return (
+                  <div className="flex flex-col gap-2 w-full">
+                    <div
+                      role="toolbar"
+                      aria-label="Acțiuni pentru răspuns"
+                      className="flex flex-wrap items-center gap-0.5 sm:gap-1"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => void handleCopy(m.id, m.text)}
+                        aria-label={copiedKey === m.id ? "Răspuns copiat" : "Copiază răspunsul"}
+                        title="Copiază"
+                        className={iconBtn}
+                      >
+                        {copiedKey === m.id ? (
+                          <Check className="w-5 h-5 text-emerald-400" aria-hidden="true" />
+                        ) : (
+                          <Copy className="w-5 h-5" aria-hidden="true" />
+                        )}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setFeedbackById((prev) => {
+                            const next = { ...prev };
+                            if (next[m.id] === "bun") delete next[m.id];
+                            else next[m.id] = "bun";
+                            return next;
+                          })
+                        }
+                        aria-label="Răspuns bun"
+                        aria-pressed={activeVerdict === "bun"}
+                        title="Răspuns bun"
+                        className={`${iconBtn} ${activeVerdict === "bun" ? "text-emerald-400 bg-emerald-500/10" : ""}`}
+                      >
+                        <ThumbsUp className="w-5 h-5" aria-hidden="true" />
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setFeedbackById((prev) => {
+                            const next = { ...prev };
+                            if (next[m.id] === "slab") delete next[m.id];
+                            else next[m.id] = "slab";
+                            return next;
+                          })
+                        }
+                        aria-label="Răspuns slab"
+                        aria-pressed={activeVerdict === "slab"}
+                        title="Răspuns slab"
+                        className={`${iconBtn} ${activeVerdict === "slab" ? "text-rose-400 bg-rose-500/10" : ""}`}
+                      >
+                        <ThumbsDown className="w-5 h-5" aria-hidden="true" />
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => onToggleSpeaking(m.text, m.audioBase64)}
+                        aria-label={speaking ? "Oprește vocea" : "Ascultă răspunsul"}
+                        title={speaking ? "Oprește vocea" : "Ascultă"}
+                        className={iconBtn}
+                      >
+                        {speaking ? (
+                          <VolumeX className="w-5 h-5 text-purple-300" aria-hidden="true" />
+                        ) : (
+                          <Volume2 className="w-5 h-5" aria-hidden="true" />
+                        )}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => void handleShare(m.id, m.text)}
+                        aria-label="Distribuie răspunsul"
+                        title="Distribuie"
+                        className={iconBtn}
+                      >
+                        <Share2 className="w-5 h-5" aria-hidden="true" />
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setOpenMoreId((prev) => (prev === m.id ? null : m.id))}
+                        aria-label="Mai multe opțiuni"
+                        aria-expanded={moreOpen}
+                        title="Mai multe opțiuni"
+                        className={`${iconBtn} ${moreOpen ? "bg-white/10 text-white" : ""}`}
+                      >
+                        <MoreVertical className="w-5 h-5" aria-hidden="true" />
+                      </button>
+
+                      {validSources.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setOpenSourcesId((prev) => (prev === m.id ? null : m.id))}
+                          aria-label={`Surse (${validSources.length})`}
+                          aria-expanded={sourcesOpen}
+                          className="min-h-[44px] px-3 rounded-full flex items-center gap-2 text-sm font-semibold text-slate-200 hover:text-white hover:bg-white/10 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400"
+                        >
+                          <span className="flex items-center -space-x-1.5" aria-hidden="true">
+                            {validSources.slice(0, 2).map((_, idx) => (
+                              <span
+                                key={idx}
+                                className="w-5 h-5 rounded-full bg-slate-100 text-slate-900 border border-[#120f24] flex items-center justify-center"
+                              >
+                                <Globe className="w-3 h-3" />
+                              </span>
+                            ))}
+                          </span>
+                          <span>Surse</span>
+                        </button>
+                      )}
+                    </div>
+
+                    {copiedKey === m.id && (
+                      <span role="status" className="text-sm text-emerald-300">
+                        Copiat!
+                      </span>
+                    )}
+
+                    {promptBlock && (
+                      <button
+                        type="button"
+                        onClick={() => void handleCopy(pKey, promptBlock)}
+                        aria-label="Copiază doar promptul"
+                        className={`min-h-[44px] px-3.5 rounded-xl border text-sm font-semibold self-start flex items-center gap-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400 ${
+                          copiedKey === pKey
+                            ? "bg-emerald-950/60 border-emerald-500/50 text-emerald-200"
+                            : "border-indigo-500/60 bg-indigo-600/30 hover:bg-indigo-600/50 text-white"
+                        }`}
+                      >
+                        {copiedKey === pKey ? (
+                          <Check className="w-4 h-4 text-emerald-300" aria-hidden="true" />
+                        ) : (
+                          <Copy className="w-4 h-4" aria-hidden="true" />
+                        )}
+                        <span>{copiedKey === pKey ? "Prompt copiat!" : "Copiază promptul"}</span>
+                      </button>
+                    )}
+
+                    {moreOpen && (
+                      <div className="p-2.5 rounded-2xl bg-[#16122d] border border-purple-800/50 flex flex-col gap-2">
+                        <ExportButtons
+                          title={(m.text.split("\n")[0] || "Răspuns AP Agent").replace(/^Gata:\s*/, "").slice(0, 80)}
+                          text={m.text.replace(/^Gata:[^\n]*\n+/, "")}
+                        />
+                      </div>
+                    )}
+
+                    {sourcesOpen && validSources.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {validSources.map((src, idx) => (
+                          <a
+                            key={idx}
+                            href={src.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="min-h-[44px] text-sm bg-indigo-950/60 border border-indigo-500/30 text-indigo-200 hover:text-white hover:border-indigo-400 px-3 rounded-full flex items-center gap-1.5 max-w-full sm:max-w-[260px]"
+                          >
+                            <ExternalLink className="w-4 h-4 shrink-0" aria-hidden="true" />
+                            <span className="truncate">{src.title}</span>
+                          </a>
+                        ))}
+                      </div>
+                    )}
+
+                    {activeVerdict && (
+                      <FeedbackBox
+                        key={`${m.id}:${activeVerdict}`}
+                        request={[...messages.slice(0, mi)].reverse().find((x) => x.role === "user")?.text || ""}
+                        response={m.text}
+                        engineNote={m.engineNote}
+                        initialVerdict={activeVerdict}
+                        onCancel={() =>
+                          setFeedbackById((prev) => {
+                            const next = { ...prev };
+                            delete next[m.id];
+                            return next;
+                          })
+                        }
+                      />
+                    )}
+                  </div>
+                );
+              })()}
+
+              {m.role === "user" && (
                 <button
-                  onClick={() => onToggleSpeaking(m.text, m.audioBase64)}
-                  className="text-xs text-purple-400 hover:text-white flex items-center gap-1"
+                  type="button"
+                  onClick={() => void handleCopy(m.id, m.text)}
+                  aria-label={copiedKey === m.id ? "Mesaj copiat" : "Copiază mesajul"}
+                  title="Copiază"
+                  className="min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center text-slate-400 hover:text-white hover:bg-white/10 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400"
                 >
-                  {speaking ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
-                  <span>{speaking ? "Oprește vocea" : "Ascultă"}</span>
+                  {copiedKey === m.id ? (
+                    <Check className="w-4 h-4 text-emerald-400" aria-hidden="true" />
+                  ) : (
+                    <Copy className="w-4 h-4" aria-hidden="true" />
+                  )}
                 </button>
               )}
             </div>
@@ -311,20 +604,26 @@ export function AgentChat({
         <button
           type="button"
           onClick={onToggleListening}
-          className={`p-3 rounded-xl shrink-0 transition-colors ${listening ? "bg-rose-600 text-white animate-pulse" : "bg-[#1a1533] text-purple-300 hover:text-white"}`}
+          aria-label={listening ? "Oprește dictarea vocală" : "Dictează vocal"}
+          className={`min-w-[48px] min-h-[48px] p-3 rounded-xl shrink-0 transition-colors flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400 ${listening ? "bg-rose-600 text-white animate-pulse" : "bg-[#1a1533] text-purple-200 hover:text-white"}`}
           title={listening ? "Oprește înregistrarea" : "Dictează vocal"}
         >
-          <Mic className="w-4 h-4" />
+          <Mic className="w-5 h-5" aria-hidden="true" />
         </button>
         <input
           type="text"
           value={inputMessage}
           onChange={(e) => setInputMessage(e.target.value)}
           placeholder={`Spune sau scrie o comandă pentru ${assistantName}...`}
-          className="flex-1 min-w-0 bg-transparent px-2 sm:px-3 py-2 text-sm text-white focus:outline-hidden"
+          aria-label={`Scrie sau dictează pentru ${assistantName}`}
+          className="flex-1 min-w-0 min-h-[48px] bg-transparent px-2 sm:px-3 py-2 text-base text-white focus:outline-hidden"
         />
-        <button aria-label="Trimite mesajul" type="submit" className="p-3 shrink-0 bg-purple-600 hover:bg-purple-500 text-white rounded-xl">
-          <Send className="w-4 h-4" />
+        <button
+          aria-label="Trimite mesajul"
+          type="submit"
+          className="min-w-[48px] min-h-[48px] p-3 shrink-0 bg-purple-600 hover:bg-purple-500 text-white rounded-xl flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400"
+        >
+          <Send className="w-5 h-5" aria-hidden="true" />
         </button>
       </form>
     </div>

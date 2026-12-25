@@ -7,8 +7,20 @@ import { addPreference, getActiveProject } from "../sdk/preferences-profile";
  * „Răspuns bun / Răspuns slab” sub fiecare răspuns (Specificația de antrenare, §2).
  * Nimic nu se salvează fără confirmare; nimic nu pleacă din aplicație.
  */
-export function FeedbackBox({ request, response, engineNote }: { request: string; response: string; engineNote?: string }) {
-  const [verdict, setVerdict] = useState<FeedbackVerdict | null>(null);
+export function FeedbackBox({
+  request,
+  response,
+  engineNote,
+  initialVerdict = null,
+  onCancel,
+}: {
+  request: string;
+  response: string;
+  engineNote?: string;
+  initialVerdict?: FeedbackVerdict | null;
+  onCancel?: () => void;
+}) {
+  const [verdict, setVerdict] = useState<FeedbackVerdict | null>(initialVerdict);
   const [betterAnswer, setBetterAnswer] = useState("");
   const [reason, setReason] = useState("");
   const [scope, setScope] = useState<FeedbackScope>("doar-aici");
@@ -17,7 +29,7 @@ export function FeedbackBox({ request, response, engineNote }: { request: string
   const [done, setDone] = useState("");
   const project = getActiveProject();
 
-  if (done) return <p className="text-xs text-emerald-300/90 mt-1" role="status">{done}</p>;
+  if (done) return <p className="text-sm text-emerald-300/90 mt-1" role="status">{done}</p>;
 
   const save = () => {
     const effectiveScope: FeedbackScope = scope === "proiect" && !project ? "doar-aici" : scope;
@@ -114,7 +126,16 @@ export function FeedbackBox({ request, response, engineNote }: { request: string
       )}
       <div className="flex gap-2">
         <button type="submit" className="min-h-[44px] px-4 rounded-xl bg-purple-600 text-white font-semibold">Salvează</button>
-        <button type="button" onClick={() => setVerdict(null)} className="min-h-[44px] px-4 rounded-xl border border-purple-900/50">Renunță</button>
+        <button
+          type="button"
+          onClick={() => {
+            setVerdict(null);
+            onCancel?.();
+          }}
+          className="min-h-[44px] px-4 rounded-xl border border-purple-900/50 text-sm"
+        >
+          Renunță
+        </button>
       </div>
     </form>
   );

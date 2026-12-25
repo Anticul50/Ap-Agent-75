@@ -1,44 +1,18 @@
 import React, { useEffect, useState } from "react";
 import {
-  Bot,
-  GitBranch,
-  GitPullRequest,
-  Code2,
-  CheckCircle2,
   AlertCircle,
-  Play,
-  Layers,
-  ShieldCheck,
-  Send,
+  Bot,
+  CheckCircle2,
+  Eye,
+  GitPullRequest,
   Loader2,
-  ExternalLink,
-  Cpu,
+  Play,
   RefreshCw,
-  FolderGit2,
+  ShieldCheck,
+  Undo2,
   Zap,
 } from "lucide-react";
-
-interface JulesStatus {
-  ok: boolean;
-  jules: {
-    name: string;
-    summary: string;
-    modes: {
-      github_integration: {
-        available: boolean;
-        status: string;
-        description: string;
-        features: string[];
-      };
-      reconstructed_engine: {
-        available: boolean;
-        status: string;
-        description: string;
-        features: string[];
-      };
-    };
-  };
-}
+import { apiFetch } from "../lib/access-key";
 
 interface JulesPlan {
   id: string;
@@ -51,45 +25,46 @@ interface JulesPlan {
     description: string;
     type: string;
   }[];
-  predictedDiffSnippet?: string;
   securityChecks: string[];
   createdAt: string;
-  executionResult?: {
-    success: boolean;
-    modifiedFile?: string;
-    diffApplied?: string;
-    buildOutput?: string;
-    error?: string;
-  };
+}
+
+interface JulesPreview {
+  id: string;
+  filePath: string;
+  before: string;
+  after: string;
+  modelUsed: string;
+  createdAt: string;
 }
 
 export function JulesEngineeringPanel() {
-  const [status, setStatus] = useState<JulesStatus | null>(null);
+  const [status, setStatus] = useState<any | null>(null);
   const [loadingStatus, setLoadingStatus] = useState(false);
-  const [activeMode, setActiveMode] = useState<"reconstructed_engine" | "github_integration">(
-    "reconstructed_engine"
-  );
   const [taskPrompt, setTaskPrompt] = useState("");
   const [subdir, setSubdir] = useState("src");
+  const [targetFile, setTargetFile] = useState("");
   const [githubRepo, setGithubRepo] = useState("");
-  const [history, setHistory] = useState<JulesPlan[]>([]);
   const [planning, setPlanning] = useState(false);
-  const [executing, setExecuting] = useState(false);
+  const [previewing, setPreviewing] = useState(false);
+  const [applying, setApplying] = useState(false);
+  const [rollingBack, setRollingBack] = useState(false);
+  const [creatingPr, setCreatingPr] = useState(false);
+
   const [plan, setPlan] = useState<JulesPlan | null>(null);
-  const [dispatchResult, setDispatchResult] = useState<any | null>(null);
+  const [preview, setPreview] = useState<JulesPreview | null>(null);
+  const [appliedPreviewId, setAppliedPreviewId] = useState<string | null>(null);
   const [executionResult, setExecutionResult] = useState<any | null>(null);
+  const [prResult, setPrResult] = useState<any | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   const fetchStatus = async () => {
     setLoadingStatus(true);
-    setErrorMessage(null);
     try {
       const res = await fetch("/api/integrations/jules/status");
       const data = await res.json();
       setStatus(data);
-      if (Array.isArray(data.history)) {
-        setHistory(data.history);
-      }
     } catch {
       setErrorMessage("Nu s-a putut citi starea motorului Jules.");
     } finally {
@@ -101,28 +76,29 @@ export function JulesEngineeringPanel() {
     void fetchStatus();
   }, []);
 
-  const handlePlanTask = async (promptOverride?: string) => {
-    const p = promptOverride || taskPrompt;
-    if (!p.trim()) {
-      setErrorMessage("Introduceți o sarcină de cod pentru Jules.");
+  const handlePlan = async () => {
+    if (!taskPrompt.trim()) {
+      setErrorMessage("Introdu o cerință pentru Jules.");
       return;
     }
     setPlanning(true);
     setErrorMessage(null);
-    setDispatchResult(null);
+    setNotice(null);
+    setPreview(null);
     setExecutionResult(null);
+    setPrResult(null);
     try {
       const res = await fetch("/api/integrations/jules/plan", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ prompt: p, mode: activeMode, subdir }),
+        body: JSON.stringify({ prompt: taskPrompt.trim(), subdir }),
       });
       const data = await res.json();
-      if (!res.ok || !data.ok) {
-        throw new Error(data.error || "Eroare la planificarea sarcinii Jules.");
-      }
+      if (!res.ok || !data.ok) throw new Error(data.error || "Eroare la planificare.");
       setPlan(data.plan);
-      setHistory((prev) => [data.plan, ...prev.filter((item) => item.id !== data.plan.id)].slice(0, 10));
+      if (Array.isArray(data.plan?.filesToInspect) && data.plan.filesToInspect.length > 0 && !targetFile.trim()) {
+        setTargetFile(data.plan.filesToInspect[0]);
+      }
     } catch (err: any) {
       setErrorMessage(err?.message || "Eroare la generarea planului.");
     } finally {
@@ -130,431 +106,333 @@ export function JulesEngineeringPanel() {
     }
   };
 
-  const handleExecuteTask = async () => {
-    if (!plan) return;
-    setExecuting(true);
+  const handlePreview = async () => {
+    const file = targetFile.trim() || plan?.filesToInspect?.[0] || "";
+    if (!taskPrompt.trim() || !file) {
+      setErrorMessage("Specifică cerința și fișierul țintă din src/ pentru previzualizare.");
+      return;
+    }
+    setPreviewing(true);
     setErrorMessage(null);
+    setNotice(null);
+    setPreview(null);
+    setAppliedPreviewId(null);
+    setExecutionResult(null);
+    setPrResult(null);
     try {
-      const res = await fetch("/api/integrations/jules/execute", {
+      const res = await apiFetch("/api/integrations/jules/preview", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          planId: plan.id,
-          prompt: taskPrompt || plan.title,
-          filesToInspect: plan.filesToInspect,
-        }),
+        body: JSON.stringify({ prompt: taskPrompt.trim(), filePath: file, planId: plan?.id }),
       });
       const data = await res.json();
-      if (!res.ok || !data.ok) {
-        throw new Error(data.error || "Eroare la execuția autonomă Jules.");
-      }
-      setExecutionResult(data.executionResult);
-      setHistory((prev) =>
-        prev.map((item) => (item.id === plan.id ? { ...item, executionResult: data.executionResult } : item))
-      );
+      if (!res.ok || !data.ok) throw new Error(data.error || "Eroare la generarea previzualizării.");
+      setPreview(data.preview);
+      setNotice("Previzualizare pregătită! Verifică fișierul înainte și după — nimic nu a fost scris încă.");
     } catch (err: any) {
-      setErrorMessage(err?.message || "Eroare la execuția patch-ului.");
+      setErrorMessage(err?.message || "Nu am putut genera previzualizarea.");
     } finally {
-      setExecuting(false);
+      setPreviewing(false);
     }
   };
 
-  const handleDispatchGitHub = async () => {
-    if (!plan) return;
+  const handleApply = async () => {
+    if (!preview) return;
+    setApplying(true);
     setErrorMessage(null);
+    setNotice(null);
     try {
-      const res = await fetch("/api/integrations/jules/github-dispatch", {
+      const res = await apiFetch("/api/integrations/jules/apply", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ previewId: preview.id }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.error || "Eroare la aplicarea modificării.");
+      setExecutionResult(data.executionResult);
+      if (data.canRollback) {
+        setAppliedPreviewId(preview.id);
+        setNotice("Modificarea a fost aplicată și verificată cu tsc. Poți apăsa «Anulează modificarea» oricând.");
+      }
+    } catch (err: any) {
+      setErrorMessage(err?.message || "Nu am putut aplica modificarea.");
+    } finally {
+      setApplying(false);
+    }
+  };
+
+  const handleRollback = async () => {
+    if (!appliedPreviewId) return;
+    setRollingBack(true);
+    setErrorMessage(null);
+    setNotice(null);
+    try {
+      const res = await apiFetch("/api/integrations/jules/rollback", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ previewId: appliedPreviewId }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.error || "Eroare la anularea modificării.");
+      setAppliedPreviewId(null);
+      setNotice(data.message || "Modificarea a fost anulată.");
+    } catch (err: any) {
+      setErrorMessage(err?.message || "Nu am putut anula modificarea.");
+    } finally {
+      setRollingBack(false);
+    }
+  };
+
+  const handleCreatePr = async () => {
+    if (!preview || !githubRepo.trim()) {
+      setErrorMessage("Introdu depozitul GitHub în format owner/repo pentru a deschide Pull Request.");
+      return;
+    }
+    setCreatingPr(true);
+    setErrorMessage(null);
+    setNotice(null);
+    try {
+      const res = await apiFetch("/api/integrations/jules/github-pr", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          title: plan.title,
-          prompt: taskPrompt || plan.title,
+          previewId: preview.id,
           repo: githubRepo.trim(),
+          title: plan?.title || taskPrompt.trim().slice(0, 80),
         }),
       });
       const data = await res.json();
-      if (!res.ok || !data.ok) {
-        throw new Error(data.error || "Eroare la dispatch-ul GitHub.");
-      }
-      setDispatchResult(data.githubDispatch);
+      if (!res.ok || !data.ok) throw new Error(data.error || "Nu am putut crea Pull Request-ul.");
+      setPrResult(data.pullRequest);
+      setNotice(`Pull Request #${data.pullRequest?.number || ""} deschis pe ramură separată (nu direct în main).`);
     } catch (err: any) {
-      setErrorMessage(err?.message || "Eroare la pregătirea dispatch-ului GitHub.");
+      setErrorMessage(err?.message || "Eroare la crearea Pull Request-ului.");
+    } finally {
+      setCreatingPr(false);
     }
   };
-
-  const QUICK_TEMPLATES = [
-    { label: "Refactorizare Cod", prompt: "Refactorizează componentele pentru claritate și modularitate, păstrând toate funcționalitățile." },
-    { label: "Corectare Bug-uri", prompt: "Identifică și rezolvă posibile erori de tipuri TypeScript și cazuri de eroare netratate." },
-    { label: "Generare Teste", prompt: "Scrie teste unitare pentru funcțiile de transformare de date și rutele de server." },
-    { label: "Audit Securitate", prompt: "Verifică securitatea manipulării datelor de intrare și sanitizarea împotriva injecțiilor." },
-    { label: "Optimizare UI", prompt: "Optimizează designul vizual și spațierea elementelor pe telefon." },
-    { label: "Revizuire PR & Diff", prompt: "Analizează ultimele modificări din cod și sintetizează un rezumat de PR cu impactul arhitectural." },
-  ];
 
   return (
     <section
-      aria-label="Jules Autonomous Software Engineer"
-      className="p-3 sm:p-5 bg-[#0f0b1e] border border-purple-900/50 rounded-2xl flex flex-col gap-4 text-white"
+      aria-label="Jules — Inginer software controlat cu previzualizare, Aplică, Anulează și Pull Request"
+      className="p-4 sm:p-5 bg-[#0f0b1e] border border-purple-900/50 rounded-2xl flex flex-col gap-4 text-white text-sm overflow-x-hidden"
     >
-      {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-purple-900/40 pb-4">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-purple-600 to-indigo-600 flex items-center justify-center text-white shadow-lg shrink-0">
-            <Bot className="w-5 h-5" />
+        <div className="flex items-start gap-3 min-w-0">
+          <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-purple-600 to-indigo-600 flex items-center justify-center shrink-0">
+            <Bot className="w-5 h-5" aria-hidden="true" />
           </div>
-          <div>
-            <h3 className="text-base font-bold text-white flex items-center gap-2">
-              <span>Google Jules &amp; Autonomous Engineering</span>
-              <span className="text-[10px] uppercase font-mono px-2 py-0.5 rounded-full bg-purple-950 text-purple-300 border border-purple-800/50">
-                AI Coding Agent
-              </span>
-            </h3>
-            <p className="text-xs text-purple-200/80">
-              Jules este gata să planifice și să execute modificări de cod direct pe server cu validare TypeScript.
+          <div className="min-w-0">
+            <h3 className="text-base font-bold text-white">Google Jules (doar la comanda ta)</h3>
+            <p className="text-sm text-purple-200/85">
+              Arată întâi fișierul înainte și după. Scrie doar după ce apeși „Aplică”, cere <code>AP_ACCESS_KEY</code> și trimite pe GitHub doar ca Pull Request.
             </p>
           </div>
         </div>
-
         <button
           type="button"
-          onClick={fetchStatus}
+          onClick={() => void fetchStatus()}
           disabled={loadingStatus}
-          className="min-h-[44px] px-3 rounded-xl border border-purple-800/50 bg-[#16122d] hover:bg-purple-950 text-xs text-purple-200 flex items-center gap-2 self-start sm:self-auto"
+          className="min-h-[44px] px-4 rounded-xl border border-purple-800/60 bg-[#16122d] hover:bg-purple-950 text-sm text-purple-100 flex items-center gap-2 self-start"
         >
-          <RefreshCw className={`w-3.5 h-3.5 ${loadingStatus ? "animate-spin" : ""}`} />
-          <span>Verifică Starea</span>
+          <RefreshCw className={`w-4 h-4 ${loadingStatus ? "animate-spin" : ""}`} aria-hidden="true" />
+          <span>Verifică starea</span>
         </button>
       </div>
 
-      {errorMessage && (
-        <div className="p-3 rounded-xl bg-rose-950/40 border border-rose-500/30 text-rose-300 text-xs flex items-center gap-2">
-          <AlertCircle className="w-4 h-4 shrink-0" />
-          <span>{errorMessage}</span>
+      {status?.jules && !status.jules.accessKeyConfigured && (
+        <div role="alert" className="p-3 rounded-xl bg-amber-950/40 border border-amber-500/40 text-amber-200 text-sm flex items-start gap-2">
+          <ShieldCheck className="w-5 h-5 shrink-0 mt-0.5" aria-hidden="true" />
+          <span>
+            Configurează <code>AP_ACCESS_KEY</code> în Settings → Secrets (și introdu cheia în Setări → Confidențialitate) înainte de a previzualiza, aplica sau trimite modificări cu Jules.
+          </span>
         </div>
       )}
 
-      {/* Comutator Mod: Reconstruit Local vs. Integrare GitHub Cloud */}
-      <div className="grid grid-cols-2 gap-2">
-        <button
-          type="button"
-          onClick={() => setActiveMode("reconstructed_engine")}
-          className={`p-3 rounded-xl border text-left flex flex-col gap-1 transition-all ${
-            activeMode === "reconstructed_engine"
-              ? "bg-purple-950/80 border-purple-400 text-white shadow-md ring-1 ring-purple-400/30"
-              : "bg-[#141029] border-purple-900/40 text-purple-300 hover:bg-[#1b1636]"
-          }`}
-        >
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-1.5 font-bold text-xs sm:text-sm">
-              <Cpu className="w-4 h-4 text-purple-400" />
-              <span>Motor Reconstituit Local</span>
-            </div>
-            <span className="text-[10px] px-1.5 py-0.5 rounded-md bg-emerald-950 text-emerald-300 border border-emerald-500/30">
-              Execuție Activă
-            </span>
-          </div>
-          <span className="text-[11px] text-purple-300/80">
-            Aplică patch-uri direct în fișierele serverului și rulează `tsc` pentru validare.
-          </span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveMode("github_integration")}
-          className={`p-3 rounded-xl border text-left flex flex-col gap-1 transition-all ${
-            activeMode === "github_integration"
-              ? "bg-purple-950/80 border-purple-400 text-white shadow-md ring-1 ring-purple-400/30"
-              : "bg-[#141029] border-purple-900/40 text-purple-300 hover:bg-[#1b1636]"
-          }`}
-        >
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-1.5 font-bold text-xs sm:text-sm">
-              <GitPullRequest className="w-4 h-4 text-indigo-400" />
-              <span>Integrare GitHub (Jules Cloud)</span>
-            </div>
-            <span className="text-[10px] px-1.5 py-0.5 rounded-md bg-indigo-950 text-indigo-300 border border-indigo-500/30">
-              GitHub App
-            </span>
-          </div>
-          <span className="text-[11px] text-purple-300/80">
-            Comenzi /jules în Issues &amp; Pull Request-uri asincrone în repo-uri remote.
-          </span>
-        </button>
-      </div>
-
-      {/* Șabloane Rapide — STRICT 2 sau 3 pe rând pe telefon */}
-      <div className="flex flex-col gap-2">
-        <span className="text-xs font-bold text-purple-300 uppercase tracking-wider">
-          Șabloane de lucru Jules (Alege pentru execuție rapidă)
-        </span>
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-          {QUICK_TEMPLATES.map((tmpl) => (
-            <button
-              key={tmpl.label}
-              type="button"
-              onClick={() => {
-                setTaskPrompt(tmpl.prompt);
-                void handlePlanTask(tmpl.prompt);
-              }}
-              className="p-2.5 rounded-xl border border-purple-900/40 bg-[#141029] hover:bg-purple-950/60 hover:border-purple-600/50 text-left flex flex-col justify-between transition-colors min-h-[64px]"
-            >
-              <span className="text-xs font-bold text-white">{tmpl.label}</span>
-              <span className="text-[10px] text-purple-300/70 line-clamp-1 mt-1">{tmpl.prompt}</span>
-            </button>
-          ))}
+      {errorMessage && (
+        <div role="alert" className="p-3 rounded-xl bg-rose-950/50 border border-rose-500/40 text-rose-200 text-sm flex items-start gap-2">
+          <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" aria-hidden="true" />
+          <span className="break-words">{errorMessage}</span>
         </div>
-      </div>
+      )}
 
-      {/* Editor sarcină Jules */}
-      <div className="p-3.5 bg-[#141029] border border-purple-900/40 rounded-xl flex flex-col gap-2.5">
-        <label className="text-xs font-bold text-purple-200 flex items-center justify-between">
-          <span>Descriere sarcină inginerie software</span>
-          <span className="text-[11px] text-purple-400 font-normal">Subdirector țintă: {subdir}</span>
-        </label>
-        <textarea
-          rows={3}
-          value={taskPrompt}
-          onChange={(e) => setTaskPrompt(e.target.value)}
-          placeholder="Ex: Refactorizează modulul de integrare pentru a reduce duplicarea de cod..."
-          className="w-full bg-[#1b1538] border border-purple-900/60 rounded-xl p-3 text-xs sm:text-sm text-white focus:outline-hidden focus:border-purple-500 placeholder-purple-400/40 resize-none"
-        />
+      {notice && (
+        <div role="status" className="p-3 rounded-xl bg-emerald-950/40 border border-emerald-500/40 text-emerald-200 text-sm flex items-start gap-2">
+          <CheckCircle2 className="w-5 h-5 shrink-0 mt-0.5" aria-hidden="true" />
+          <span className="break-words">{notice}</span>
+        </div>
+      )}
 
-        <div className="flex items-center justify-between gap-2 flex-wrap pt-1">
-          <div className="flex items-center gap-3 flex-wrap">
-            <div className="flex items-center gap-2">
-              <span className="text-[11px] text-purple-300/80">Folder:</span>
-              <input
-                type="text"
-                value={subdir}
-                onChange={(e) => setSubdir(e.target.value)}
-                className="bg-[#1b1538] border border-purple-900/60 rounded-lg px-2.5 py-1 text-xs text-white font-mono w-24"
-              />
-            </div>
-            {activeMode === "github_integration" && (
-              <div className="flex items-center gap-2">
-                <span className="text-[11px] text-purple-300/80">Repo:</span>
-                <input
-                  type="text"
-                  value={githubRepo}
-                  onChange={(e) => setGithubRepo(e.target.value)}
-                  placeholder="owner/repo"
-                  className="bg-[#1b1538] border border-purple-900/60 rounded-lg px-2.5 py-1 text-xs text-white font-mono w-36"
-                />
-              </div>
-            )}
+      <div className="p-4 bg-[#141029] border border-purple-900/40 rounded-xl flex flex-col gap-3">
+        <div className="flex flex-col gap-1">
+          <label htmlFor="jules-prompt" className="text-sm font-semibold text-purple-100">
+            Ce modificare vrei să propună Jules?
+          </label>
+          <textarea
+            id="jules-prompt"
+            rows={3}
+            value={taskPrompt}
+            onChange={(e) => setTaskPrompt(e.target.value)}
+            placeholder="Ex.: Îmbunătățește accesibilitatea butonului de salvare..."
+            className="bg-[#1b1538] border border-purple-900/60 rounded-xl p-3 text-sm text-white"
+          />
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="flex flex-col gap-1">
+            <label htmlFor="jules-file" className="text-sm text-purple-200">Fișier țintă (în src/)</label>
+            <input
+              id="jules-file"
+              type="text"
+              value={targetFile}
+              onChange={(e) => setTargetFile(e.target.value)}
+              placeholder="src/components/..."
+              className="min-h-[44px] bg-[#1b1538] border border-purple-900/60 rounded-xl px-3 text-sm font-mono text-white"
+            />
           </div>
+          <div className="flex flex-col gap-1">
+            <label htmlFor="jules-subdir" className="text-sm text-purple-200">Subdirector plan</label>
+            <input
+              id="jules-subdir"
+              type="text"
+              value={subdir}
+              onChange={(e) => setSubdir(e.target.value)}
+              className="min-h-[44px] bg-[#1b1538] border border-purple-900/60 rounded-xl px-3 text-sm font-mono text-white"
+            />
+          </div>
+          <div className="flex flex-col gap-1">
+            <label htmlFor="jules-repo" className="text-sm text-purple-200">Repo GitHub (pentru PR)</label>
+            <input
+              id="jules-repo"
+              type="text"
+              value={githubRepo}
+              onChange={(e) => setGithubRepo(e.target.value)}
+              placeholder="owner/repo"
+              className="min-h-[44px] bg-[#1b1538] border border-purple-900/60 rounded-xl px-3 text-sm font-mono text-white"
+            />
+          </div>
+        </div>
 
+        <div className="flex flex-wrap gap-2">
           <button
             type="button"
             disabled={planning || !taskPrompt.trim()}
-            onClick={() => handlePlanTask()}
-            className="min-h-[44px] px-4 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-semibold text-xs flex items-center gap-2 shadow-md disabled:opacity-50"
+            onClick={() => void handlePlan()}
+            className="min-h-[44px] px-4 rounded-xl border border-purple-700/60 text-purple-100 hover:bg-purple-950/60 text-sm font-semibold flex items-center gap-2 disabled:opacity-50"
           >
-            {planning ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5" />}
-            <span>Planifică cu Jules</span>
+            {planning ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : <Play className="w-4 h-4" aria-hidden="true" />}
+            <span>Planifică (gemini-4-neon)</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={previewing || !taskPrompt.trim() || !(targetFile.trim() || plan?.filesToInspect?.[0])}
+            onClick={() => void handlePreview()}
+            className="min-h-[44px] px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold flex items-center gap-2 disabled:opacity-50"
+          >
+            {previewing ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : <Eye className="w-4 h-4" aria-hidden="true" />}
+            <span>Previzualizează înainte / după</span>
           </button>
         </div>
       </div>
 
-      {/* Planul de lucru generat de Jules */}
       {plan && (
-        <div className="p-4 bg-[#141029] border border-purple-600/40 rounded-2xl flex flex-col gap-3">
-          <div className="flex items-center justify-between border-b border-purple-900/40 pb-2">
-            <div>
-              <span className="text-[10px] uppercase font-mono text-purple-400 font-bold">
-                Jules Execution Plan
-              </span>
-              <h4 className="text-sm font-bold text-white">{plan.title}</h4>
-            </div>
-            <span className="text-xs px-2.5 py-0.5 rounded-full bg-purple-950 text-purple-300 border border-purple-800">
-              {plan.plannedSteps.length} Pași planificați
-            </span>
-          </div>
-
-          {/* Fișiere identificate de Jules */}
+        <div className="p-4 bg-[#141029] border border-purple-700/40 rounded-xl flex flex-col gap-2">
+          <h4 className="font-bold text-white">{plan.title}</h4>
           {plan.filesToInspect.length > 0 && (
-            <div className="flex flex-col gap-1.5">
-              <span className="text-xs font-semibold text-purple-300">Fișiere vizate pentru modificare:</span>
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
-                {plan.filesToInspect.map((file) => (
-                  <div
-                    key={file}
-                    className="p-1.5 px-2 rounded-lg bg-[#1a1438] border border-purple-900/50 text-[11px] font-mono text-purple-200 truncate flex items-center gap-1.5"
-                  >
-                    <Code2 className="w-3 h-3 text-purple-400 shrink-0" />
-                    <span className="truncate">{file}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* Pașii de execuție autonomă */}
-          <div className="flex flex-col gap-2 mt-1">
-            <span className="text-xs font-semibold text-purple-300">Etape de lucru autonome:</span>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              {plan.plannedSteps.map((st) => (
-                <div
-                  key={st.step}
-                  className="p-2.5 rounded-xl bg-[#1b1538] border border-purple-900/40 flex items-start gap-2.5"
+            <div className="flex flex-wrap gap-2">
+              {plan.filesToInspect.map((f) => (
+                <button
+                  key={f}
+                  type="button"
+                  onClick={() => setTargetFile(f)}
+                  className="min-h-[36px] px-3 rounded-lg bg-[#1b1538] border border-purple-800/60 font-mono text-sm text-purple-100 hover:border-cyan-400"
                 >
-                  <div className="w-5 h-5 rounded-full bg-purple-950 border border-purple-600 flex items-center justify-center text-[10px] font-bold text-purple-300 shrink-0 mt-0.5">
-                    {st.step}
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-xs font-bold text-white">{st.title}</p>
-                    <p className="text-[11px] text-purple-300/75 mt-0.5">{st.description}</p>
-                  </div>
-                </div>
+                  {f}
+                </button>
               ))}
             </div>
-          </div>
-
-          {/* Verificări de Securitate */}
-          {plan.securityChecks.length > 0 && (
-            <div className="p-2.5 rounded-xl bg-purple-950/40 border border-purple-900/40 flex flex-col gap-1">
-              <span className="text-xs font-bold text-purple-300 flex items-center gap-1.5">
-                <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
-                <span>Garanții de Securitate Jules</span>
-              </span>
-              <ul className="text-[11px] text-purple-200/80 list-disc list-inside">
-                {plan.securityChecks.map((sc, idx) => (
-                  <li key={idx}>{sc}</li>
-                ))}
-              </ul>
-            </div>
-          )}
-
-          {/* Acțiune: Execuție autonomă locală vs GitHub Dispatch */}
-          <div className="pt-2 border-t border-purple-900/40 flex items-center justify-between flex-wrap gap-2">
-            <span className="text-[11px] text-purple-400">
-              {activeMode === "reconstructed_engine"
-                ? "Motorul local poate aplica modificarea direct și rula tsc."
-                : "Pregătește payload-ul pentru GitHub App."}
-            </span>
-
-            <div className="flex items-center gap-2">
-              {activeMode === "reconstructed_engine" ? (
-                <button
-                  type="button"
-                  disabled={executing}
-                  onClick={handleExecuteTask}
-                  className="min-h-[44px] px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs flex items-center gap-2 shadow-md disabled:opacity-50"
-                >
-                  {executing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Zap className="w-3.5 h-3.5" />}
-                  <span>Execută Autonom în Cod (Jules Engine)</span>
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={handleDispatchGitHub}
-                  className="min-h-[44px] px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-xs flex items-center gap-2 shadow-sm"
-                >
-                  <GitPullRequest className="w-3.5 h-3.5" />
-                  <span>Pregătește Comandă /jules &amp; GitHub Issue</span>
-                </button>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Rezultat Execuție Autonomă */}
-      {executionResult && (
-        <div className={`p-4 rounded-xl border flex flex-col gap-2.5 ${
-          executionResult.success ? "bg-emerald-950/40 border-emerald-500/40" : "bg-rose-950/40 border-rose-500/40"
-        }`}>
-          <div className="flex items-center gap-2 text-xs font-bold text-white">
-            {executionResult.success ? (
-              <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-            ) : (
-              <AlertCircle className="w-4 h-4 text-rose-400" />
-            )}
-            <span>
-              {executionResult.success ? "Execuție reușită cu validare tsc!" : "Eroare la compilare tsc (fișierul a fost restaurat)."}
-            </span>
-          </div>
-          <p className="text-xs text-purple-200">
-            {executionResult.diffApplied} {executionResult.modifiedFile ? `(Fișier: ${executionResult.modifiedFile})` : ""}
-          </p>
-          {executionResult.buildOutput && (
-            <div className="p-2.5 rounded-lg bg-[#0e0a1d] font-mono text-[11px] text-purple-200 border border-purple-900/60 overflow-x-auto whitespace-pre-wrap max-h-40">
-              {executionResult.buildOutput}
-            </div>
           )}
         </div>
       )}
 
-      {/* Rezultat Dispatch GitHub */}
-      {dispatchResult && (
-        <div className="p-3.5 bg-[#1b1538] border border-indigo-500/40 rounded-xl flex flex-col gap-2">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-xs font-bold text-indigo-300">
-              <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-              <span>
-                {dispatchResult.status === "posted_to_github"
-                  ? `Issue #${dispatchResult.issueNumber || ""} creat real pe GitHub`
-                  : "Payload pregătit pentru GitHub & Jules:"}
-              </span>
-            </div>
-            {dispatchResult.issueUrl && (
-              <a
-                href={dispatchResult.issueUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-[11px] text-indigo-300 hover:text-white underline flex items-center gap-1"
-              >
-                <span>Deschide Issue</span>
-                <ExternalLink className="w-3 h-3" />
-              </a>
-            )}
+      {preview && (
+        <div className="p-4 bg-[#141029] border border-indigo-500/40 rounded-2xl flex flex-col gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h4 className="font-bold text-white">Previzualizare: {preview.filePath}</h4>
+            <span className="text-sm text-indigo-300 font-mono">{preview.modelUsed}</span>
           </div>
-          <div className="p-2.5 rounded-lg bg-[#0e0a1d] font-mono text-xs text-purple-200 border border-purple-900/60 overflow-x-auto whitespace-pre-wrap">
-            {dispatchResult.issueBody}
-          </div>
-          <p className="text-[11px] text-purple-300/80">
-            {dispatchResult.tip}
-          </p>
-        </div>
-      )}
 
-      {/* Istoric Planuri & Execuții Persistate */}
-      {history.length > 0 && (
-        <div className="flex flex-col gap-2 pt-2 border-t border-purple-900/40">
-          <span className="text-xs font-bold text-purple-300 uppercase tracking-wider">
-            Istoric Sarcini Jules ({history.length})
-          </span>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            {history.slice(0, 6).map((item) => (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+            <div className="flex flex-col gap-1">
+              <span className="font-semibold text-rose-300">Înainte (fișierul curent)</span>
+              <pre className="p-3 bg-slate-950 border border-rose-500/30 rounded-xl text-sm font-mono text-rose-100 overflow-x-auto max-h-80">
+                {preview.before}
+              </pre>
+            </div>
+            <div className="flex flex-col gap-1">
+              <span className="font-semibold text-emerald-300">După (propunerea Jules)</span>
+              <pre className="p-3 bg-slate-950 border border-emerald-500/30 rounded-xl text-sm font-mono text-emerald-100 overflow-x-auto max-h-80">
+                {preview.after}
+              </pre>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-2 pt-2 border-t border-purple-900/40">
+            <button
+              type="button"
+              disabled={applying}
+              onClick={() => void handleApply()}
+              className="min-h-[44px] px-5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold flex items-center gap-2 disabled:opacity-50"
+            >
+              {applying ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : <Zap className="w-4 h-4" aria-hidden="true" />}
+              <span>Aplică</span>
+            </button>
+
+            {appliedPreviewId && (
               <button
-                key={item.id}
                 type="button"
-                onClick={() => {
-                  setPlan(item);
-                  setExecutionResult(item.executionResult || null);
-                }}
-                className="p-2.5 rounded-xl bg-[#141029] hover:bg-[#1b1538] border border-purple-900/40 text-left flex flex-col gap-1"
+                disabled={rollingBack}
+                onClick={() => void handleRollback()}
+                className="min-h-[44px] px-5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-sm font-bold flex items-center gap-2 disabled:opacity-50"
               >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-bold text-white truncate">{item.title}</span>
-                  <span
-                    className={`text-[10px] px-1.5 py-0.5 rounded font-mono shrink-0 ${
-                      item.executionResult?.success
-                        ? "bg-emerald-950 text-emerald-300"
-                        : item.executionResult
-                        ? "bg-rose-950 text-rose-300"
-                        : "bg-purple-950 text-purple-300"
-                    }`}
-                  >
-                    {item.executionResult ? (item.executionResult.success ? "tsc OK" : "Restaurat") : "Planificat"}
-                  </span>
-                </div>
-                <span className="text-[10px] text-purple-300/70 truncate">
-                  {item.filesToInspect?.join(", ") || "src"}
-                </span>
+                {rollingBack ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : <Undo2 className="w-4 h-4" aria-hidden="true" />}
+                <span>Anulează modificarea</span>
               </button>
-            ))}
+            )}
+
+            <button
+              type="button"
+              disabled={creatingPr}
+              onClick={() => void handleCreatePr()}
+              className="min-h-[44px] px-5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-bold flex items-center gap-2 disabled:opacity-50"
+            >
+              {creatingPr ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : <GitPullRequest className="w-4 h-4" aria-hidden="true" />}
+              <span>Trimite ca Pull Request pe GitHub</span>
+            </button>
           </div>
+        </div>
+      )}
+
+      {executionResult && (
+        <div className="p-3 rounded-xl bg-[#0e0a1d] border border-purple-900/50 text-sm">
+          <div className="font-semibold text-white">{executionResult.diffApplied}</div>
+          {executionResult.buildOutput && (
+            <pre className="mt-2 font-mono text-sm text-purple-200 overflow-x-auto max-h-40">
+              {executionResult.buildOutput}
+            </pre>
+          )}
+        </div>
+      )}
+
+      {prResult && (
+        <div className="p-3 rounded-xl bg-indigo-950/40 border border-indigo-500/40 text-sm">
+          PR #{prResult.number} deschis pe ramura <code>{prResult.branch}</code> → <code>{prResult.baseBranch}</code>.{" "}
+          {prResult.url && (
+            <a href={prResult.url} target="_blank" rel="noopener noreferrer" className="underline text-cyan-300">
+              Deschide pe GitHub
+            </a>
+          )}
         </div>
       )}
     </section>

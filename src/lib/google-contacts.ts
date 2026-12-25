@@ -1,13 +1,13 @@
 /**
  * Google People API & Contacts Management for AP Agent.
- * Allows creating and updating contacts directly using Google Workspace OAuth token.
+ * Connected directly to the in-memory Google Workspace OAuth session.
  */
-
+import { getInMemoryTokenMeta } from "./google-workspace-suite";
 
 async function gfetchWorkspace(url: string, init: RequestInit = {}): Promise<any> {
-  const tokenMeta = (window as any).__AP_WORKSPACE_TOKEN__ || null;
+  const tokenMeta = getInMemoryTokenMeta();
   if (!tokenMeta?.token) {
-    throw new Error("Nu ești conectat la Google Workspace (sau accesul a expirat).");
+    throw new Error("Nu ești conectat la contul Google (sau accesul a expirat). Conectează-te din Google Workspace.");
   }
   const res = await fetch(url, {
     ...init,
@@ -17,7 +17,14 @@ async function gfetchWorkspace(url: string, init: RequestInit = {}): Promise<any
       "Content-Type": "application/json",
     },
   });
-  if (!res.ok) throw new Error(`Google People API a răspuns cu eroarea ${res.status}.`);
+  if (!res.ok) {
+    let detail = `HTTP ${res.status}`;
+    try {
+      const json = await res.json();
+      detail = json?.error?.message || detail;
+    } catch {}
+    throw new Error(`Google People API a răspuns cu eroarea: ${detail}`);
+  }
   return res.status === 204 ? null : res.json();
 }
 
@@ -30,21 +37,36 @@ export type ContactItem = {
 };
 
 export async function listGoogleContacts(max = 20): Promise<ContactItem[]> {
-  try {
-    const data = await gfetchWorkspace(
-      `https://people.googleapis.com/v1/people/me/connections?personFields=names,emailAddresses,phoneNumbers&pageSize=${max}`
-    );
-    const connections = data?.connections || [];
-    return connections.map((c: any) => ({
+  const data = await gfetchWorkspace(
+    `https://people.googleapis.com/v1/people/me/connections?personFields=names,emailAddresses,phoneNumbers&pageSize=${max}`
+  );
+  const connections = data?.connections || [];
+  return connections.map((c: any) => ({
+    resourceName: c.resourceName,
+    etag: c.etag,
+    name: c.names?.[0]?.displayName || "(fără nume)",
+    email: c.emailAddresses?.[0]?.value,
+    phone: c.phoneNumbers?.[0]?.value,
+  }));
+}
+
+export async function searchGoogleContacts(query: string, max = 20): Promise<ContactItem[]> {
+  const q = query.trim();
+  if (!q) return listGoogleContacts(max);
+  const data = await gfetchWorkspace(
+    `https://people.googleapis.com/v1/people:searchContacts?query=${encodeURIComponent(q)}&readMask=names,emailAddresses,phoneNumbers&pageSize=${max}`
+  );
+  const results = data?.results || [];
+  return results.map((r: any) => {
+    const c = r?.person || {};
+    return {
       resourceName: c.resourceName,
       etag: c.etag,
       name: c.names?.[0]?.displayName || "(fără nume)",
       email: c.emailAddresses?.[0]?.value,
       phone: c.phoneNumbers?.[0]?.value,
-    }));
-  } catch {
-    return [];
-  }
+    };
+  });
 }
 
 export async function createGoogleContact(input: {

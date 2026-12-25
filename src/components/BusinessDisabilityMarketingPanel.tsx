@@ -36,6 +36,33 @@ export function BusinessDisabilityMarketingPanel() {
   const [keyMessage, keySetMessage] = useState("Inovare, accesibilitate și bune practici în integrarea profesională a persoanelor cu dizabilități.");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successNotice, setSuccessNotice] = useState<string | null>(null);
+  const [primaryColor, setPrimaryColor] = useState("#8b46ff");
+  const [backgroundColor, setBackgroundColor] = useState("#ffffff");
+  const [contrastReport, setContrastReport] = useState<{
+    foreground: string;
+    background: string;
+    ratio: number;
+    aaNormal: boolean;
+    aaLarge: boolean;
+    aaaNormal: boolean;
+    summary: string;
+  } | null>(null);
+
+  const checkContrast = async () => {
+    setErrorMessage(null);
+    try {
+      const res = await fetch("/api/integrations/marketing/contrast", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ foreground: primaryColor, background: backgroundColor }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.error || "Eroare calcul contrast.");
+      setContrastReport(data.contrast);
+    } catch (err: any) {
+      setErrorMessage(err?.message || "Nu am putut calcula contrastul culorilor.");
+    }
+  };
 
   const fetchCampaigns = async () => {
     setLoading(true);
@@ -77,6 +104,8 @@ export function BusinessDisabilityMarketingPanel() {
           targetAudience: targetAudience.trim(),
           platform,
           keyMessage: keyMessage.trim(),
+          primaryColor,
+          backgroundColor,
         }),
       });
       const data = await res.json();
@@ -164,6 +193,72 @@ export function BusinessDisabilityMarketingPanel() {
           <span>{successNotice}</span>
         </div>
       )}
+
+      {/* Calculator real de contrast WCAG 2.2 (Pomelli) */}
+      <div className="p-4 bg-[#141029] border border-purple-900/40 rounded-xl flex flex-col gap-3">
+        <span className="text-sm font-bold text-purple-200">
+          Pomelli — Calculator real de contrast WCAG 2.2
+        </span>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+          <div className="flex flex-col gap-1">
+            <label htmlFor="pomelli-fg" className="text-sm text-purple-200">Culoare text / brand</label>
+            <div className="flex items-center gap-2">
+              <input
+                type="color"
+                aria-label="Selector culoare text"
+                value={/^#[0-9a-f]{6}$/i.test(primaryColor) ? primaryColor : "#8b46ff"}
+                onChange={(e) => setPrimaryColor(e.target.value)}
+                className="w-11 h-11 rounded-lg bg-transparent border border-purple-800"
+              />
+              <input
+                id="pomelli-fg"
+                type="text"
+                value={primaryColor}
+                onChange={(e) => setPrimaryColor(e.target.value)}
+                className="flex-1 min-w-0 min-h-[44px] bg-[#1b1538] border border-purple-900/60 rounded-xl px-3 text-sm font-mono text-white"
+              />
+            </div>
+          </div>
+          <div className="flex flex-col gap-1">
+            <label htmlFor="pomelli-bg" className="text-sm text-purple-200">Culoare fundal</label>
+            <div className="flex items-center gap-2">
+              <input
+                type="color"
+                aria-label="Selector culoare fundal"
+                value={/^#[0-9a-f]{6}$/i.test(backgroundColor) ? backgroundColor : "#ffffff"}
+                onChange={(e) => setBackgroundColor(e.target.value)}
+                className="w-11 h-11 rounded-lg bg-transparent border border-purple-800"
+              />
+              <input
+                id="pomelli-bg"
+                type="text"
+                value={backgroundColor}
+                onChange={(e) => setBackgroundColor(e.target.value)}
+                className="flex-1 min-w-0 min-h-[44px] bg-[#1b1538] border border-purple-900/60 rounded-xl px-3 text-sm font-mono text-white"
+              />
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => void checkContrast()}
+            className="min-h-[44px] px-4 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-sm font-semibold"
+          >
+            Calculează contrastul
+          </button>
+        </div>
+        {contrastReport && (
+          <div className="p-3 rounded-xl bg-[#0e0a1d] border border-purple-800/50 text-sm flex flex-col gap-1">
+            <div className="font-bold text-white">
+              Raport: {contrastReport.ratio}:1 — {contrastReport.summary}
+            </div>
+            <div className="text-purple-200/85">
+              AA normal (≥4.5:1): {contrastReport.aaNormal ? "Trece" : "Nu trece"} · AA mare (≥3.0:1):{" "}
+              {contrastReport.aaLarge ? "Trece" : "Nu trece"} · AAA normal (≥7.0:1):{" "}
+              {contrastReport.aaaNormal ? "Trece" : "Nu trece"}
+            </div>
+          </div>
+        )}
+      </div>
 
       {/* Formular Generator Campanii */}
       <form onSubmit={handleGenerate} className="p-3.5 bg-[#141029] border border-purple-900/40 rounded-xl flex flex-col gap-3">

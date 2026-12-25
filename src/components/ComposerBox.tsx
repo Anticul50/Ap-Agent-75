@@ -109,6 +109,39 @@ export function ComposerBox({
   const videoInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
+    if (typeof window === "undefined" || !onAddAttachments) return;
+    const drainQueued = () => {
+      const key = "__AP_PENDING_CHAT_ATTACHMENTS__";
+      const queued = (window as any)[key];
+      if (Array.isArray(queued) && queued.length > 0) {
+        (window as any)[key] = [];
+        onAddAttachments(queued);
+      }
+    };
+    drainQueued();
+    const onPhotoEvent = (ev: Event) => {
+      const items = (ev as CustomEvent)?.detail?.attachments;
+      if (Array.isArray(items) && items.length > 0) {
+        (window as any)["__AP_PENDING_CHAT_ATTACHMENTS__"] = [];
+        onAddAttachments(items);
+        setStatusNotice({
+          text: `${items.length} fotografie(i) adăugată(e) din Google Photos Picker.`,
+          tone: "ok",
+        });
+      }
+    };
+    window.addEventListener("ap-photo-for-chat", onPhotoEvent);
+    const onFocusComposer = () => {
+      textareaRef.current?.focus();
+    };
+    window.addEventListener("ap-focus-composer", onFocusComposer);
+    return () => {
+      window.removeEventListener("ap-photo-for-chat", onPhotoEvent);
+      window.removeEventListener("ap-focus-composer", onFocusComposer);
+    };
+  }, [onAddAttachments]);
+
+  useEffect(() => {
     if (!menuOpen) return;
 
     const handleOutsideClick = (event: MouseEvent) => {
@@ -169,20 +202,19 @@ export function ComposerBox({
       setProcessingAttachment("Deschidere Google Photos Picker...");
       const session = await createGooglePhotosPickerSession();
       if (session?.pickerUri) {
-        window.open(session.pickerUri, "_blank", "width=800,height=600");
         setStatusNotice({
-          text: "Sesiunea Google Foto s-a deschis. Alege fotografiile dorite.",
+          text: "Sesiunea Google Foto este pregătită. Deschide secțiunea Google Foto din Integrări pentru a alege și trimite pozele direct în conversație.",
           tone: "ok",
         });
       } else {
         setStatusNotice({
-          text: "Galeria Google Foto este disponibilă în tabul Google Workspace.",
+          text: "Galeria Google Foto este disponibilă în secțiunea Google Foto.",
           tone: "ok",
         });
       }
     } catch {
       setStatusNotice({
-        text: "Pentru acces Google Foto, autorizează Google Workspace din tabul Google.",
+        text: "Pentru acces Google Foto, apasă „Conectează Google” în secțiunea Google Foto.",
         tone: "error",
       });
     } finally {

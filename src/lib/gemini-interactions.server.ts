@@ -20,7 +20,7 @@ export function getServerGeminiClient(): GoogleGenAI {
 }
 
 export interface InteractionTextOptions {
-  model?: "gemini-helium" | "gemini-3.5-flash-lite" | "gemini-4-neon";
+  model?: "gemini-3.5-flash-lite" | "gemini-4-neon";
   systemInstruction?: string;
   input: string | Array<Record<string, any>>;
   taskId: string;
@@ -33,7 +33,7 @@ export async function runGeminiInteraction(opts: InteractionTextOptions): Promis
   model: string;
   latencyMs: number;
 }> {
-  const model = opts.model || "gemini-helium";
+  const model = opts.model || "gemini-3.5-flash-lite";
   const estimatedEur = opts.estimatedEur ?? 0.002;
   assertAiBudget(estimatedEur, opts.taskId);
 

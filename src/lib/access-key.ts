@@ -80,3 +80,14 @@ export function accessKeyQuery(): string {
   const k = getAccessKey();
   return k ? `&k=${encodeURIComponent(k)}` : "";
 }
+
+/** Wrapper fetch care atașează antetul x-ap-key când cheia de acces este setată local. */
+export function apiFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  const headers = new Headers(init?.headers || (input instanceof Request ? input.headers : undefined));
+  const key = getAccessKey();
+  if (key && !headers.has(ACCESS_HEADER)) {
+    headers.set(ACCESS_HEADER, key);
+  }
+  return fetch(input, { ...init, headers }).then(notify401);
+}
+

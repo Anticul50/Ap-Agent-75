@@ -1,6 +1,6 @@
 import { Router } from "express";
 import fs from "node:fs";
-import { runGeminiInteraction } from "../lib/gemini-interactions.server";
+import { askAi, parseJsonReply } from "../lib/ai.server";
 import { durableFile } from "../lib/durable-data.server";
 
 export const lookoutRouter = Router();
@@ -13,6 +13,7 @@ export interface LookoutScanRecord {
   summary: string;
   objectsDetected: string[];
   accessibilityNotes: string[];
+  modelUsed?: string;
   timestamp: string;
 }
 
@@ -38,7 +39,7 @@ lookoutRouter.get("/history", (_req, res) => {
 });
 
 /**
- * Google Lookout Integration Router (Environment & Spatial Vision Description via Gemini Interactions API)
+ * Google Lookout Integration Router — routes images through askAi (gpt-6-luna first when configured).
  */
 lookoutRouter.post("/analyze", async (req, res) => {
   try {
@@ -56,33 +57,28 @@ lookoutRouter.post("/analyze", async (req, res) => {
     }
 
     const prompt = `Ești motorul de asistență vizuală Google Lookout. Analizează această imagine a mediului înconjurător și descrie clar ce se află în ea, cu accent pe accesibilitate, orientare în spațiu, obiecte, obstacole și eventual text vizibil.
-Returnează o descriere narativă clară în limba română (potrivită pentru citire cu voce tare), lista obiectelor detectate și note de accesibilitate/siguranță.`;
+Returnează STRICT JSON valid: {"summary":"...","objectsDetected":["..."],"accessibilityNotes":["..."]}`;
 
-    const aiResp = await runGeminiInteraction({
-      model: "gemini-helium",
-      input: [
-        { type: "image", mime_type: mimeType, data: rawBase64 },
-        { type: "text", text: prompt },
-      ],
+    const aiResp = await askAi({
+      messages: [{ role: "user", content: prompt }],
+      files: [{ name: "lookout-image", mimeType, data: rawBase64 }],
+      responseFormat: "json",
+      maxTokens: 1000,
       taskId: "lookout-vision",
-      estimatedEur: 0.002,
-      jsonSchema: {
-        type: "object",
-        properties: {
-          summary: { type: "string" },
-          objectsDetected: { type: "array", items: { type: "string" } },
-          accessibilityNotes: { type: "array", items: { type: "string" } },
-        },
-        required: ["summary", "objectsDetected", "accessibilityNotes"],
-      },
     });
 
-    const parsed = JSON.parse(aiResp.text);
+    const parsed = parseJsonReply<{
+      summary?: string;
+      objectsDetected?: string[];
+      accessibilityNotes?: string[];
+    }>(aiResp.text) || {};
+
     const scan: LookoutScanRecord = {
       id: `lookout-${Date.now()}`,
-      summary: String(parsed.summary || "Scenă analizată."),
+      summary: String(parsed.summary || aiResp.text || "Scenă analizată."),
       objectsDetected: Array.isArray(parsed.objectsDetected) ? parsed.objectsDetected.map(String) : [],
       accessibilityNotes: Array.isArray(parsed.accessibilityNotes) ? parsed.accessibilityNotes.map(String) : [],
+      modelUsed: aiResp.model,
       timestamp: new Date().toISOString(),
     };
 

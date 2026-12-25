@@ -78,7 +78,8 @@ import {
   Circle, Trash2, Calendar as CalendarIcon, Clock, FileText, Settings, Activity,
   Sparkles, RefreshCw, Search, Shield, BookOpen, Layers,
   AlertCircle, Menu, X, Cpu, Globe, BookMarked, Share2,
-  MessageSquare, CheckSquare, Mail, Bell, Smartphone, Languages, Play, Users, Briefcase, Wrench, Folder
+  MessageSquare, CheckSquare, Mail, Bell, Smartphone, Languages, Play, Users, Briefcase, Wrench, Folder,
+  Copy, Check
 } from "lucide-react";
 import { useAgentVoice, bargeInEnabled, setBargeInEnabled } from "./hooks/use-agent-voice";
 import { useGeminiLive } from "./hooks/use-gemini-live";
@@ -230,6 +231,42 @@ export default function App() {
   const [draftReply, setDraftReply] = useState("");
   const chatAbortRef = useRef<AbortController | null>(null);
   const [showKeyboard, setShowKeyboard] = useState(false);
+  const [homeCopyState, setHomeCopyState] = useState<"idle" | "ok" | "err">("idle");
+
+  const copyTextSafe = async (value: string): Promise<boolean> => {
+    if (!value) return false;
+    try {
+      if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(value);
+        return true;
+      }
+    } catch {
+      /* fallback mai jos */
+    }
+    try {
+      const area = document.createElement("textarea");
+      area.value = value;
+      area.setAttribute("readonly", "");
+      area.style.position = "fixed";
+      area.style.top = "-9999px";
+      area.style.opacity = "0";
+      document.body.appendChild(area);
+      area.focus();
+      area.select();
+      area.setSelectionRange(0, value.length);
+      const ok = document.execCommand("copy");
+      document.body.removeChild(area);
+      return ok;
+    } catch {
+      return false;
+    }
+  };
+
+  useEffect(() => {
+    if (homeCopyState === "idle") return;
+    const t = window.setTimeout(() => setHomeCopyState("idle"), 2500);
+    return () => window.clearTimeout(t);
+  }, [homeCopyState]);
   const [lastCompanySearch, setLastCompanySearch] = useState<CompanySearchResponse | null>(null);
   // n crește la fiecare deschidere din meniu, ca Integrări să pornească mereu de la secțiunea cerută.
   const [integrations, setIntegrations] = useState({ section: "", n: 0 });
@@ -1730,6 +1767,41 @@ export default function App() {
         if (isConfirmUtterance(text)) return confirmPendingActions();
         if (isCancelUtterance(text)) return cancelPendingActions();
       }
+      // Comenzi vocale de accesibilitate: copiere rapidă și tastatură opțională automată.
+      const norm = text
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .trim();
+      if (/\b(copiaza|copie|da copy|copy)\b/.test(norm) && /\b(ultimul|raspuns|raspunsul|prompt|promptul|mesaj|mesajul|text|textul)\b/.test(norm)) {
+        const lastReply = [...messagesRef.current].reverse().find((m) => m.role === "model" && m.text.trim().length > 0);
+        if (!lastReply) return "Nu există încă un răspuns de copiat.";
+        const wantsPromptOnly = /\bprompt/.test(norm);
+        const blockMatch = wantsPromptOnly ? lastReply.text.match(/```(?:[a-zA-Z0-9_-]*)\n([\s\S]*?)```/) : null;
+        const toCopy = blockMatch?.[1]?.trim() || lastReply.text;
+        void copyTextSafe(toCopy).then((ok) => {
+          setHomeCopyState(ok ? "ok" : "err");
+          if (ok) {
+            setVoiceNotice(wantsPromptOnly && blockMatch ? "Am copiat promptul." : "Am copiat ultimul răspuns.");
+          } else {
+            setVoiceError("Telefonul a blocat copierea automată. Folosește butonul Copiază de pe ecran.");
+          }
+        });
+        return wantsPromptOnly && blockMatch ? "Am copiat promptul." : "Am copiat ultimul răspuns.";
+      }
+      if (/\b(ascunde|inchide)\s+tastatur/.test(norm)) {
+        setShowKeyboard(false);
+        return "Am ascuns tastatura opțională.";
+      }
+      if (/\b(deschide|arata)\s+tastatur|\bvreau sa scriu\b/.test(norm)) {
+        setShowKeyboard(true);
+        window.setTimeout(() => window.dispatchEvent(new Event("ap-focus-composer")), 120);
+        return "Am deschis tastatura opțională.";
+      }
+      if (/\b(da-mi|dami|scrie-mi|scrie|fa-mi|fami|genereaza|vreau)\b.*\bprompt\b|\bprompt\s+(pentru|sa)\b|\bimplementa.*\baplicati/.test(norm)) {
+        setShowKeyboard(true);
+        window.setTimeout(() => window.dispatchEvent(new Event("ap-focus-composer")), 160);
+      }
       // Comenzile rapide și pe voce: răspuns instant, fără model.
       const quick = tryQuickCommand(text, {
         tasks,
@@ -2130,6 +2202,45 @@ export default function App() {
         if (autoSpeak) void speakText(answer);
         return;
       }
+    }
+
+    // Comenzi scrise/dictate pentru copiere rapidă sau deschiderea automată a tastaturii la cerere de prompt.
+    const normTyped = cleanText
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .trim();
+    if (/\b(copiaza|copie|da copy|copy)\b/.test(normTyped) && /\b(ultimul|raspuns|raspunsul|prompt|promptul|mesaj|mesajul|text|textul)\b/.test(normTyped)) {
+      const lastReply = [...messages].reverse().find((m) => m.role === "model" && m.text.trim().length > 0);
+      let msgText = "Nu există încă un răspuns de copiat.";
+      if (lastReply) {
+        const wantsPromptOnly = /\bprompt/.test(normTyped);
+        const blockMatch = wantsPromptOnly ? lastReply.text.match(/```(?:[a-zA-Z0-9_-]*)\n([\s\S]*?)```/) : null;
+        const ok = await copyTextSafe(blockMatch?.[1]?.trim() || lastReply.text);
+        setHomeCopyState(ok ? "ok" : "err");
+        msgText = ok
+          ? wantsPromptOnly && blockMatch
+            ? "Am copiat promptul."
+            : "Am copiat ultimul răspuns."
+          : "Telefonul a blocat copierea automată. Folosește butonul Copiază de sub răspuns.";
+      }
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `${Date.now()}-copy`,
+          role: "model",
+          text: msgText,
+          engineNote: "Comandă rapidă (fără model)",
+          timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+        },
+      ]);
+      if (autoSpeak) void speakText(msgText);
+      return;
+    }
+    if (/\b(da-mi|dami|scrie-mi|scrie|fa-mi|fami|genereaza|vreau)\b.*\bprompt\b|\bprompt\s+(pentru|sa)\b|\bimplementa.*\baplicati/.test(normTyped)) {
+      setShowKeyboard(true);
+      setActiveView("chat");
+      window.setTimeout(() => window.dispatchEvent(new Event("ap-focus-composer")), 160);
     }
 
     // Nivelul 1: comenzi rapide fără model (ceas, briefing, comenzi vocale personalizate, „ce am azi”, „notează…”, „amintește-mi … la …”, „bifează…”).
@@ -3579,6 +3690,51 @@ export default function App() {
                 Deschide {pendingOpen.name}
               </a>
             )}
+
+            {messages.some((m) => m.role === "model" && m.text.trim().length > 0) && (() => {
+              const lastReply = [...messages].reverse().find((m) => m.role === "model" && m.text.trim().length > 0)!;
+              return (
+                <section
+                  aria-label="Ultimul răspuns al asistentului"
+                  className="w-full max-w-2xl p-4 rounded-2xl bg-[#151129] border border-purple-700/40 text-left flex flex-col gap-3"
+                >
+                  <p className="text-sm text-purple-100 whitespace-pre-wrap break-words line-clamp-5">
+                    {lastReply.text}
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void copyTextSafe(lastReply.text).then((ok) => setHomeCopyState(ok ? "ok" : "err"))
+                      }
+                      aria-label="Copiază ultimul răspuns"
+                      className="min-h-[48px] px-4 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-sm font-semibold inline-flex items-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400"
+                    >
+                      {homeCopyState === "ok" ? (
+                        <Check className="w-4 h-4 text-emerald-200" aria-hidden="true" />
+                      ) : (
+                        <Copy className="w-4 h-4" aria-hidden="true" />
+                      )}
+                      <span>
+                        {homeCopyState === "ok"
+                          ? "Copiat!"
+                          : homeCopyState === "err"
+                            ? "Încearcă din nou"
+                            : "Copiază răspunsul"}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setActiveView("chat")}
+                      className="min-h-[48px] px-4 rounded-xl border border-purple-600/50 bg-[#1c1638] hover:bg-purple-900/50 text-purple-100 text-sm font-semibold inline-flex items-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400"
+                    >
+                      <MessageSquare className="w-4 h-4" aria-hidden="true" />
+                      <span>Vezi toată conversația</span>
+                    </button>
+                  </div>
+                </section>
+              );
+            })()}
 
             <button
               type="button"

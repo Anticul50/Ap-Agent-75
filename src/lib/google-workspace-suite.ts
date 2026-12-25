@@ -39,6 +39,7 @@ export const WORKSPACE_SCOPES = [
   "https://www.googleapis.com/auth/meetings.space.created",
   "https://www.googleapis.com/auth/meetings.space.readonly",
   "https://www.googleapis.com/auth/classroom.courses.readonly",
+  "https://www.googleapis.com/auth/photospicker.mediaitems.readonly",
 ] as const;
 
 const GMAIL_MULTI_SCOPES = [

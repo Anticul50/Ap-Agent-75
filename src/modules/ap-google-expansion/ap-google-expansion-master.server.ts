@@ -310,7 +310,7 @@ apGoogleExpansionMasterRouter.post("/document-ai", async (req, res) => {
       "Ești un motor Google Document AI de extragere structurată din documente (limba română).",
       hint ? `Cerință / context: ${hint}` : "",
       decodedPlainText ? `Conținut text document:\n${decodedPlainText}` : "Analizează documentul atașat.",
-      'Răspunde STRICT cu un obiect JSON valid având schema: {"documentType": string, "pagesCount": number, "summary": string, "text": string, "entities": [{"type": string, "mentionText": string, "confidence": number}], "tablesCount": number, "tablesSummary": string}',
+      'Răspunde STRICT cu un obiect JSON valid având schema: {"documentType": string, "pagesCount": number, "summary": string, "text": string, "entities": [{"type": string, "mentionText": string}], "tablesCount": number, "tablesSummary": string}',
     ]
       .filter(Boolean)
       .join("\n\n");
@@ -332,7 +332,7 @@ apGoogleExpansionMasterRouter.post("/document-ai", async (req, res) => {
       pagesCount?: number;
       summary?: string;
       text?: string;
-      entities?: Array<{ type?: string; mentionText?: string; confidence?: number }>;
+      entities?: Array<{ type?: string; mentionText?: string; confidence?: number | null }>;
       tablesCount?: number;
       tablesSummary?: string;
     }>(out.text);
@@ -341,12 +341,14 @@ apGoogleExpansionMasterRouter.post("/document-ai", async (req, res) => {
       ? parsed.entities.slice(0, 40).map((e) => ({
           type: String(e?.type || "camp"),
           mentionText: String(e?.mentionText || ""),
-          confidence: Number.isFinite(Number(e?.confidence)) ? Number(e?.confidence) : 0.85,
+          confidence: null as number | null,
         }))
       : [];
 
     return res.json({
       provider: `ai-extraction (${out.model})`,
+      modelUsed: out.model,
+      confidenceAvailable: false,
       documentType: String(parsed?.documentType || "Document analizat"),
       pagesCount: Math.max(1, Number(parsed?.pagesCount) || 1),
       tablesCount: Math.max(0, Number(parsed?.tablesCount) || 0),

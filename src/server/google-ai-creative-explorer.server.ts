@@ -1,9 +1,9 @@
-import { runGeminiInteraction } from "../lib/gemini-interactions.server";
+import { askAi, parseJsonReply } from "../lib/ai.server";
 import { KerasEngine } from "./google-ai-stack.server";
 import { inspectWorkspaceRepository } from "../lib/repository-knowledge.server";
 
 export const MagentaCreativeEngine = {
-  name: "Magenta Playable Sequence Composer (Gemini + WebAudio)",
+  name: "Magenta Playable Sequence Composer (askAi + WebAudio)",
   status: "active",
   capabilities: ["Compoziție melodică MIDI/Hz reală", "Progresii armonice", "Export secvență redabilă"],
   async composePlayableMelody(prompt: string): Promise<{
@@ -12,35 +12,19 @@ export const MagentaCreativeEngine = {
     scale: string;
     notes: Array<{ note: string; freqHz: number; durationSec: number }>;
   }> {
-    const aiResp = await runGeminiInteraction({
-      model: "gemini-helium",
-      input: `Compune o secvență melodică scurtă (6-12 note) inspirată de: "${prompt.slice(0, 300)}".
-Returnează BPM (60-160), gama muzicală și notele cu frecvența exactă în Hz (ex: C4=261.63, A4=440) și durata în secunde (0.2 - 1.0).`,
-      taskId: "magenta-compose",
-      estimatedEur: 0.002,
-      jsonSchema: {
-        type: "object",
-        properties: {
-          title: { type: "string" },
-          bpm: { type: "number" },
-          scale: { type: "string" },
-          notes: {
-            type: "array",
-            items: {
-              type: "object",
-              properties: {
-                note: { type: "string" },
-                freqHz: { type: "number" },
-                durationSec: { type: "number" },
-              },
-              required: ["note", "freqHz", "durationSec"],
-            },
-          },
+    const aiResp = await askAi({
+      messages: [
+        {
+          role: "user",
+          content: `Compune o secvență melodică scurtă (6-12 note) inspirată de: "${prompt.slice(0, 300)}".
+Returnează STRICT JSON valid: {"title":"...","bpm":100,"scale":"C Major","notes":[{"note":"C4","freqHz":261.63,"durationSec":0.4}]}`,
         },
-        required: ["title", "bpm", "scale", "notes"],
-      },
+      ],
+      responseFormat: "json",
+      maxTokens: 700,
+      taskId: "magenta-compose",
     });
-    const parsed = JSON.parse(aiResp.text);
+    const parsed = parseJsonReply<any>(aiResp.text) || {};
     return {
       title: String(parsed.title || prompt),
       bpm: Math.min(180, Math.max(50, Number(parsed.bpm) || 100)),
@@ -53,7 +37,7 @@ Returnează BPM (60-160), gama muzicală și notele cu frecvența exactă în Hz
 export const TensorFlowJsEngine = {
   name: "TensorFlow.js Client-Side Runtime",
   status: "browser_native",
-  note: "Rulează direct în browser prin WebGL/CPU în GoogleWebAiWorkbench (regresie/inferență locală).",
+  note: "Rulează direct în browser prin @tensorflow/tfjs (tf.grad pentru JAX și tf.sequential pentru Keras).",
   supportedBackends: ["webgl", "wasm", "cpu"],
 };
 

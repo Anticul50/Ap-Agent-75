@@ -1,12 +1,13 @@
 /**
  * Google Meet API Helper for AP Agent.
- * Creates Google Meet conference spaces via Google Workspace OAuth token.
+ * Creates Google Meet conference spaces via the connected Google Workspace OAuth session.
  */
+import { getInMemoryTokenMeta } from "./google-workspace-suite";
 
 async function gfetchWorkspace(url: string, init: RequestInit = {}): Promise<any> {
-  const tokenMeta = (window as any).__AP_WORKSPACE_TOKEN__ || null;
+  const tokenMeta = getInMemoryTokenMeta();
   if (!tokenMeta?.token) {
-    throw new Error("Nu ești conectat la Google Workspace (sau accesul a expirat).");
+    throw new Error("Nu ești conectat la contul Google (sau accesul a expirat). Conectează-te din Google Workspace.");
   }
   const res = await fetch(url, {
     ...init,
@@ -16,7 +17,14 @@ async function gfetchWorkspace(url: string, init: RequestInit = {}): Promise<any
       "Content-Type": "application/json",
     },
   });
-  if (!res.ok) throw new Error(`Google Meet API a răspuns cu eroarea ${res.status}.`);
+  if (!res.ok) {
+    let detail = `HTTP ${res.status}`;
+    try {
+      const json = await res.json();
+      detail = json?.error?.message || detail;
+    } catch {}
+    throw new Error(`Google Meet API a răspuns cu eroarea: ${detail}`);
+  }
   return res.status === 204 ? null : res.json();
 }
 
@@ -27,7 +35,6 @@ export type MeetSpace = {
 };
 
 export async function createGoogleMeetSpace(): Promise<MeetSpace> {
-  // Google Meet Spaces API endpoint
   const data = await gfetchWorkspace("https://meet.googleapis.com/v2/spaces", {
     method: "POST",
     body: JSON.stringify({}),

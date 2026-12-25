@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import { Router } from "express";
 import { durableFile, durableStatus } from "../lib/durable-data.server";
-import { runGeminiInteraction } from "../lib/gemini-interactions.server";
+import { askAi, parseJsonReply } from "../lib/ai.server";
 import { inspectWorkspaceRepository } from "../lib/repository-knowledge.server";
 import { tendersStatus } from "../lib/tenders.server";
 import { apsSearch } from "../lib/library.server";
@@ -157,11 +157,13 @@ executiveOpsRouter.get("/briefing", async (req, res) => {
     ];
 
     let recommendations: string[] = [];
-    if (useAi && Boolean((process.env.GEMINI_API_KEY || "").trim())) {
+    if (useAi) {
       try {
-        const ai = await runGeminiInteraction({
-          model: "gemini-helium",
-          input: `Pe baza datelor reale de pe server:
+        const ai = await askAi({
+          messages: [
+            {
+              role: "user",
+              content: `Pe baza datelor reale de pe server:
 - Pomelo: ${ctx.pomelo.transactions.length} tranzacții, ${ctx.pomelo.confirmedTotalRon} RON confirmat, ${ctx.pomelo.pendingCount} în așteptare.
 - e-Factura: ${ctx.efactura.length} documente, total ${ctx.efacturaTotal}.
 - Jules: ${ctx.jules.length} sarcini (${ctx.failedJules} eșuate).
@@ -169,19 +171,15 @@ executiveOpsRouter.get("/briefing", async (req, res) => {
 - Buget AI rămas luna aceasta: ${ctx.budget.remainingMonthlyEur.toFixed(4)} EUR din ${ctx.budget.monthlyCeilingEur} EUR.
 - Stocare server: ${ctx.storage.mode}.
 
-Formulează exact 3 recomandări operaționale concrete și concise în limba română.`,
-          taskId: "executive-briefing",
-          estimatedEur: 0.001,
-          jsonSchema: {
-            type: "object",
-            properties: {
-              recommendations: { type: "array", items: { type: "string" } },
+Formulează exact 3 recomandări operaționale concrete și concise în limba română. Răspunde STRICT JSON: {"recommendations":["...","...","..."]}`,
             },
-            required: ["recommendations"],
-          },
+          ],
+          responseFormat: "json",
+          maxTokens: 500,
+          taskId: "executive-briefing",
         });
-        const parsed = JSON.parse(ai.text);
-        if (Array.isArray(parsed.recommendations)) {
+        const parsed = parseJsonReply<{ recommendations?: unknown[] }>(ai.text);
+        if (Array.isArray(parsed?.recommendations)) {
           recommendations = parsed.recommendations.map(String).slice(0, 4);
         }
       } catch {
@@ -260,13 +258,12 @@ executiveOpsRouter.post("/voice-command", async (req, res) => {
 - Documente indexate semantic în ScaNN: ${globalScaNN.size()}.
 - Mod stocare persistentă: ${ctx.storage.mode}.`;
 
-    const ai = await runGeminiInteraction({
-      model: "gemini-helium",
+    const ai = await askAi({
       systemInstruction:
         "Ești AP Agent (Director Operațional Vocal). Răspunde în limba română, clar și concis (2-4 propoziții potrivite și pentru citire vocală), exclusiv pe baza datelor reale furnizate.",
-      input: `${liveContextSummary}\n\nComandă utilizator: "${query}"`,
+      messages: [{ role: "user", content: `${liveContextSummary}\n\nComandă utilizator: "${query}"` }],
+      maxTokens: 500,
       taskId: "executive-voice-command",
-      estimatedEur: 0.002,
     });
 
     const entry: VoiceCommandLogEntry = {
@@ -317,14 +314,18 @@ executiveOpsRouter.post("/reports/generate", async (req, res) => {
         ? `Campanii Business Disability / Pomelli: ${ctx.campaigns.length} (Publicate: ${ctx.publishedCampaigns}). Titluri recente: ${ctx.campaigns.slice(0, 5).map((c) => c.title).join(", ") || "Niciuna"}.`
         : `Sănătate sistem: ${ctx.healthScore}%. Pomelo: ${ctx.pomelo.transactions.length} tranzacții (${ctx.pomelo.confirmedTotalRon.toFixed(2)} RON). e-Factura: ${ctx.efactura.length} documente. Jules: ${ctx.jules.length} sarcini. Licitații SEAP/TED: ${ctx.tenders.items.length}. Campanii: ${ctx.campaigns.length}. Buget AI rămas: ${ctx.budget.remainingMonthlyEur.toFixed(4)} EUR.`;
 
-    const ai = await runGeminiInteraction({
-      model: "gemini-helium",
-      input: `Generează un Raport Executiv profesional (${type.toUpperCase()}) în limba română pentru data ${dateStr}, exclusiv din cifrele reale de mai jos (fără a inventa cifre noi):
+    const ai = await askAi({
+      messages: [
+        {
+          role: "user",
+          content: `Generează un Raport Executiv profesional (${type.toUpperCase()}) în limba română pentru data ${dateStr}, exclusiv din cifrele reale de mai jos (fără a inventa cifre noi):
 ${snapshotBlock}
 
 Structurează cu: 1. Rezumat Executiv, 2. Indicatori Reali, 3. Acțiuni Recomandate.`,
+        },
+      ],
+      maxTokens: 1200,
       taskId: `executive-report-${type}`,
-      estimatedEur: 0.002,
     });
 
     const record: ExecutiveReportRecord = {

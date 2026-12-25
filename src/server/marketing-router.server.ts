@@ -1,8 +1,8 @@
 import fs from "node:fs";
 import { Router } from "express";
-import { runGeminiInteraction } from "../lib/gemini-interactions.server";
+import { askAi } from "../lib/ai.server";
 import { durableFile } from "../lib/durable-data.server";
-import { applyPomelliCrossCuttingLayer } from "./pomelli-engine.server";
+import { applyPomelliCrossCuttingLayer, calculateWcagContrast } from "./pomelli-engine.server";
 import { apConnectorUniversal, assertSafePublicHttpsUrl, safeConnectorFetch } from "./ap-connector-universal";
 
 export const marketingRouter = Router();
@@ -14,6 +14,7 @@ export interface MarketingCampaignRecord {
   platform: string;
   content: string;
   accessibilityChecks: string[];
+  contrastReport?: ReturnType<typeof calculateWcagContrast>;
   status: "DRAFT" | "SCHEDULED" | "PUBLISHED";
   createdAt: string;
   publishedAt?: string;
@@ -50,10 +51,21 @@ marketingRouter.get("/status", (_req, res) => {
     ok: true,
     marketingModule: {
       name: "AP Marketing Automation & Business Disability Magazine Engine",
-      summary: "Generare cu Gemini + Pomelli (WCAG 2.2), salvare în Firestore și distribuție prin webhook/canale conectate.",
+      summary: "Generare prin askAi + Pomelli (contrast WCAG 2.2 real), salvare persistentă și distribuție multi-canal.",
       activeCampaignsCount: campaigns.length,
     },
   });
+});
+
+marketingRouter.post("/contrast", (req, res) => {
+  try {
+    const foreground = String(req.body?.foreground || "#8b46ff").trim();
+    const background = String(req.body?.background || "#ffffff").trim();
+    const contrast = calculateWcagContrast(foreground, background);
+    return res.json({ ok: true, contrast });
+  } catch (err: any) {
+    return res.status(400).json({ error: err?.message || "Culori hex invalide." });
+  }
 });
 
 marketingRouter.post("/generate-campaign", async (req, res) => {
@@ -64,6 +76,8 @@ marketingRouter.post("/generate-campaign", async (req, res) => {
       .slice(0, 240);
     const platform = String(req.body?.platform || "newsletter").trim().slice(0, 40);
     const keyMessage = String(req.body?.keyMessage || "").trim().slice(0, 1500);
+    const primaryColor = String(req.body?.primaryColor || "#8b46ff").trim();
+    const backgroundColor = String(req.body?.backgroundColor || "#ffffff").trim();
 
     if (!title || !keyMessage) {
       return res.status(400).json({ error: "Lipsește titlul sau mesajul cheie al campaniei." });
@@ -78,14 +92,16 @@ Generează un material complet și profesional în limba română:
 
 Include: 1. Titlu captivant, 2. Corp structurat, 3. Call to Action clar.`;
 
-    const aiResp = await runGeminiInteraction({
-      model: "gemini-helium",
-      input: prompt,
+    const aiResp = await askAi({
+      messages: [{ role: "user", content: prompt }],
+      maxTokens: 1200,
       taskId: "marketing-generate",
-      estimatedEur: 0.002,
     });
 
-    const pomelli = await applyPomelliCrossCuttingLayer("post", aiResp.text);
+    const pomelli = await applyPomelliCrossCuttingLayer("post", aiResp.text, {
+      primaryColor,
+      backgroundColor,
+    });
 
     const record: MarketingCampaignRecord = {
       id: `camp-${Date.now()}`,
@@ -94,6 +110,7 @@ Include: 1. Titlu captivant, 2. Corp structurat, 3. Call to Action clar.`;
       platform,
       content: pomelli.enhancedContent,
       accessibilityChecks: pomelli.accessibilityChecks,
+      contrastReport: pomelli.contrastReport,
       status: "DRAFT",
       createdAt: new Date().toISOString(),
     };
@@ -104,7 +121,7 @@ Include: 1. Titlu captivant, 2. Corp structurat, 3. Call to Action clar.`;
     return res.json({
       ok: true,
       campaign: record,
-      message: "Campania a fost generată cu Pomelli WCAG și salvată persistent.",
+      message: `Campania a fost generată (${aiResp.model}) cu calcul real de contrast WCAG (${pomelli.contrastReport.ratio}:1).`,
     });
   } catch (err: any) {
     return res.status(500).json({ error: err?.message || "Eroare la generarea campaniei de marketing." });

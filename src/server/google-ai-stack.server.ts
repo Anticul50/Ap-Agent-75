@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import { durableFile } from "../lib/durable-data.server";
-import { embedWithGemini, runGeminiInteraction } from "../lib/gemini-interactions.server";
+import { embedWithGemini } from "../lib/gemini-interactions.server";
+import { askAi } from "../lib/ai.server";
 
 export interface ScaNNDocumentMetadata {
   title: string;
@@ -127,15 +128,14 @@ function cosineSimilarity(a: number[], b: number[]): number {
  * LiteRT-LM Server Fallback Engine (runs real Gemini Flash-Lite when device WebLLM is unavailable)
  */
 export const LiteRTLMEngine = {
-  runtime: "LiteRT-LM Bridge + Server Flash-Lite Fallback",
+  runtime: "LiteRT-LM On-Device (@mediapipe/tasks-genai) + Server askAi Fallback",
   status: "operational",
-  supportedModels: ["Gemma-2B-WebGPU (Client)", "gemini-3.5-flash-lite (Server Fallback)"],
+  supportedModels: ["@mediapipe/tasks-genai (Pe dispozitiv)", "askAi router (Rezervă pe server)"],
   async executeInference(prompt: string): Promise<{ output: string; model: string; latencyMs: number }> {
-    const res = await runGeminiInteraction({
-      model: "gemini-3.5-flash-lite",
-      input: prompt.slice(0, 3000),
+    const res = await askAi({
+      messages: [{ role: "user", content: prompt.slice(0, 3000) }],
+      maxTokens: 1024,
       taskId: "litert-fallback",
-      estimatedEur: 0.001,
     });
     return { output: res.text, model: res.model, latencyMs: res.latencyMs };
   },

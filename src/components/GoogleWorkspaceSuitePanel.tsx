@@ -46,7 +46,6 @@ import {
   appendGoogleSheetRow,
   createGoogleDoc,
   createGoogleForm,
-  createGoogleMeetSpace,
   createGoogleSlidesDeck,
   createGoogleSpreadsheet,
   createWorkspaceTask,
@@ -86,6 +85,8 @@ import {
   type WorkspaceTaskItem,
 } from "../lib/google-workspace-suite";
 import { GooglePhotosPanel } from "./GooglePhotosPanel";
+import { searchGoogleContacts } from "../lib/google-contacts";
+import { createGoogleMeetSpace } from "../lib/google-meet";
 
 type SuiteTab = "mail_calendar" | "drive_office" | "tasks_contacts" | "collab" | "photos";
 
@@ -511,8 +512,8 @@ export function GoogleWorkspaceSuitePanel() {
     setBusyKey("contacts");
     setErrorMessage(null);
     try {
-      const items = await searchWorkspaceContacts(contactQuery);
-      setContacts(items);
+      const items = await searchGoogleContacts(contactQuery);
+      setContacts(items.map((c) => ({ resourceName: c.resourceName || c.name, name: c.name, email: c.email, phone: c.phone })));
     } catch (err) {
       handleApiError(err, "Google Contacts");
     } finally {

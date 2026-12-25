@@ -168,7 +168,9 @@ export function APGoogleExpansionPanel() {
     tablesCount: number;
     summary: string;
     text: string;
-    entities: Array<{ type: string; mentionText: string; confidence: number }>;
+    entities: Array<{ type: string; mentionText: string; confidence: number | null }>;
+    modelUsed?: string;
+    confidenceAvailable?: boolean;
     tablesSummary: string;
   } | null>(null);
 
@@ -2061,8 +2063,13 @@ export function APGoogleExpansionPanel() {
               <div className="bg-[#120f24] border border-emerald-700/40 rounded-xl p-3 flex flex-col gap-2 text-xs">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-emerald-300 font-semibold">
                   <span>{docAiResult.documentType} · {docAiResult.pagesCount} pag. · {docAiResult.tablesCount} tabele</span>
-                  <span>Motor: {docAiResult.provider}</span>
+                  <span>Model: {docAiResult.modelUsed || docAiResult.provider}</span>
                 </div>
+                {docAiResult.confidenceAvailable === false && (
+                  <p className="text-amber-200/90 text-xs">
+                    Procentele de încredere nu sunt disponibile pentru extragerea AI generală (sunt afișate doar când răspunde procesorul oficial Google Document AI).
+                  </p>
+                )}
                 {docAiResult.summary && <p className="text-purple-100">{docAiResult.summary}</p>}
                 {docAiResult.tablesSummary && <p className="text-purple-300">{docAiResult.tablesSummary}</p>}
                 {docAiResult.entities.length > 0 && (
@@ -2072,7 +2079,10 @@ export function APGoogleExpansionPanel() {
                       {docAiResult.entities.map((ent, idx) => (
                         <div key={idx} className="bg-[#181330] rounded-lg px-2.5 py-1.5 flex justify-between gap-2">
                           <span className="text-amber-300 font-medium">{ent.type}</span>
-                          <span className="text-white truncate">{ent.mentionText}</span>
+                          <span className="text-white truncate">
+                            {ent.mentionText}
+                            {typeof ent.confidence === "number" ? ` (${Math.round(ent.confidence * 100)}%)` : ""}
+                          </span>
                         </div>
                       ))}
                     </div>

@@ -1,8 +1,76 @@
 import fs from "node:fs";
-import { runGeminiInteraction } from "../lib/gemini-interactions.server";
+import vm from "node:vm";
+import { askAi, parseJsonReply } from "../lib/ai.server";
 import { durableFile } from "../lib/durable-data.server";
 
 export type AlphaEngineId = "AlphaFold" | "AlphaGo" | "AlphaZero" | "AlphaCode";
+
+export const UNIPROT_REGEX =
+  /^(?:[OPQ][0-9][A-Z0-9]{3}[0-9]|[A-NR-Z][0-9](?:[A-Z][A-Z0-9]{2}[0-9]){1,2})(?:-\d+)?$/i;
+
+export interface AlphaFoldStructure {
+  uniprotAccession: string;
+  uniprotId: string;
+  proteinName: string;
+  organism: string;
+  confidencePlddt: number | null;
+  entryUrl: string;
+  pdbUrl: string | null;
+  cifUrl: string | null;
+  paeImageUrl: string | null;
+  sequenceLength: number | null;
+  modelCreatedDate: string | null;
+}
+
+export interface MonteCarloOptionInput {
+  label: string;
+  winProbability: number; // 0..1
+  winPayoff: number;
+  lossPayoff: number;
+}
+
+export interface MonteCarloOptionResult {
+  label: string;
+  winProbability: number;
+  winPayoff: number;
+  lossPayoff: number;
+  theoreticalExpectedValue: number;
+  simulatedMean: number;
+  simulatedWinRate: number;
+  stdDev: number;
+  p10: number;
+  p50: number;
+  p90: number;
+  iterations: number;
+}
+
+export interface AlphaZeroRound {
+  round: number;
+  plan: string;
+  critique: string;
+}
+
+export interface AlphaCodeTestCase {
+  input: unknown;
+  expected: unknown;
+}
+
+export interface AlphaCodeVariantResult {
+  id: number;
+  approach: string;
+  code: string;
+  passedAll: boolean;
+  passedCount: number;
+  totalTests: number;
+  blockedReason?: string;
+  testDetails: Array<{
+    input: unknown;
+    expected: unknown;
+    actual?: unknown;
+    passed: boolean;
+    error?: string;
+  }>;
+}
 
 export interface AlphaEngineResult {
   id: string;
@@ -11,11 +79,28 @@ export interface AlphaEngineResult {
   analysis: string;
   structuredSteps: string[];
   risksOrConstraints: string[];
+  attribution?: string;
+  alphaFold?: AlphaFoldStructure;
+  monteCarlo?: {
+    iterations: number;
+    bestOption: string;
+    options: MonteCarloOptionResult[];
+  };
+  alphaZeroRounds?: AlphaZeroRound[];
+  alphaCode?: {
+    modelUsed: string;
+    selectedVariantId: number | null;
+    variants: AlphaCodeVariantResult[];
+  };
   metrics: {
     modelUsed: string;
     latencyMs: number;
     stepsEvaluated: number;
-    mode: "gemini_reasoning_emulator";
+    mode:
+      | "alphafold_public_api"
+      | "monte_carlo_local"
+      | "iterative_plan_critique"
+      | "isolated_js_sandbox";
   };
   timestamp: string;
 }
@@ -32,70 +117,457 @@ function loadAlphaRuns(): void {
       if (Array.isArray(parsed)) alphaRuns = parsed.slice(0, 40);
     }
   } catch {
-    // ignore
+    // ignore corrupt local cache
   }
 }
 loadAlphaRuns();
+
+function saveRun(result: AlphaEngineResult): AlphaEngineResult {
+  alphaRuns = [result, ...alphaRuns].slice(0, 40);
+  alphaStore.write(JSON.stringify(alphaRuns, null, 2));
+  return result;
+}
 
 export function getAlphaHistory(): AlphaEngineResult[] {
   return [...alphaRuns];
 }
 
-export async function runAlphaEngineSimulation(
-  engine: AlphaEngineId,
-  taskDescription: string
-): Promise<AlphaEngineResult> {
-  const rolePrompt: Record<AlphaEngineId, string> = {
-    AlphaFold:
-      "Analizează structura datelor, dependențele complexe și relațiile ierarhice pentru a produce o predicție structurală riguroasă.",
-    AlphaGo:
-      "Evaluează arborele decizional, scenariile competitive, opțiunile strategice și riscurile pe termen lung.",
-    AlphaZero:
-      "Simulează scenarii alternative prin auto-evaluare critică, identificând strategia optimă și punctele de echilibru.",
-    AlphaCode:
-      "Sintetizează algoritmi optimi, calculează complexitatea Big-O și furnizează cod TypeScript/Python gata de producție.",
-  };
+export function isValidUniProtId(raw: string): boolean {
+  return UNIPROT_REGEX.test(raw.trim());
+}
 
-  const aiResp = await runGeminiInteraction({
-    model: "gemini-4-neon",
-    systemInstruction: `Ești un modul de raționament avansat inspirat din arhitectura ${engine}. ${rolePrompt[engine]} Răspunde în limba română, clar și verificabil.`,
-    input: taskDescription.slice(0, 3000),
-    taskId: `alpha-${engine.toLowerCase()}`,
-    estimatedEur: 0.006,
-    jsonSchema: {
-      type: "object",
-      properties: {
-        analysis: { type: "string" },
-        structuredSteps: { type: "array", items: { type: "string" } },
-        risksOrConstraints: { type: "array", items: { type: "string" } },
-      },
-      required: ["analysis", "structuredSteps", "risksOrConstraints"],
-    },
+export function parseAlphaFoldPrediction(raw: unknown, fallbackAccession: string): AlphaFoldStructure {
+  const arr = Array.isArray(raw) ? raw : [];
+  if (arr.length === 0 || !arr[0] || typeof arr[0] !== "object") {
+    throw new Error(`AlphaFold DB nu a găsit nicio structură pentru codul UniProt „${fallbackAccession}”.`);
+  }
+  const entry = arr[0] as Record<string, any>;
+  const accession = String(entry.uniprotAccession || fallbackAccession).trim().toUpperCase();
+  const confidenceRaw = Number(entry.globalMetricValue);
+  const seqLen =
+    typeof entry.uniprotSequence === "string"
+      ? entry.uniprotSequence.length
+      : Number.isFinite(Number(entry.uniprotEnd))
+      ? Number(entry.uniprotEnd)
+      : null;
+
+  return {
+    uniprotAccession: accession,
+    uniprotId: String(entry.uniprotId || accession),
+    proteinName: String(entry.uniprotDescription || entry.proteinName || "Proteină neidentificată"),
+    organism: String(entry.organismScientificName || "Organism nespecificat"),
+    confidencePlddt: Number.isFinite(confidenceRaw) ? Number(confidenceRaw.toFixed(2)) : null,
+    entryUrl: `https://alphafold.ebi.ac.uk/entry/${encodeURIComponent(accession)}`,
+    pdbUrl: typeof entry.pdbUrl === "string" && entry.pdbUrl.startsWith("https://") ? entry.pdbUrl : null,
+    cifUrl: typeof entry.cifUrl === "string" && entry.cifUrl.startsWith("https://") ? entry.cifUrl : null,
+    paeImageUrl:
+      typeof entry.paeImageUrl === "string" && entry.paeImageUrl.startsWith("https://")
+        ? entry.paeImageUrl
+        : null,
+    sequenceLength: seqLen && seqLen > 0 ? seqLen : null,
+    modelCreatedDate: typeof entry.modelCreatedDate === "string" ? entry.modelCreatedDate : null,
+  };
+}
+
+export async function fetchAlphaFoldStructure(
+  uniprotInput: string,
+  fetchImpl: typeof fetch = fetch
+): Promise<AlphaEngineResult> {
+  const code = String(uniprotInput || "").trim().toUpperCase();
+  if (!isValidUniProtId(code)) {
+    throw new Error(
+      "Introdu un cod UniProt valid (ex.: P01308 pentru insulină umană, P69905 pentru hemoglobina alfa, P04637 pentru proteina p53). Format: 6 sau 10 caractere alfanumerice (de ex. P01308 sau A0A024R1R8)."
+    );
+  }
+
+  const started = Date.now();
+  const apiUrl = `https://alphafold.ebi.ac.uk/api/prediction/${encodeURIComponent(code)}`;
+  const resp = await fetchImpl(apiUrl, {
+    method: "GET",
+    headers: { Accept: "application/json" },
+    signal: AbortSignal.timeout(15_000),
   });
 
-  const parsed = JSON.parse(aiResp.text);
-  const structuredSteps = Array.isArray(parsed.structuredSteps) ? parsed.structuredSteps.map(String) : [];
-  const risksOrConstraints = Array.isArray(parsed.risksOrConstraints)
-    ? parsed.risksOrConstraints.map(String)
-    : [];
+  if (resp.status === 404) {
+    throw new Error(`Codul UniProt „${code}” nu există în baza publică AlphaFold DB (HTTP 404).`);
+  }
+  if (!resp.ok) {
+    throw new Error(`AlphaFold DB a răspuns cu HTTP ${resp.status}. Încearcă din nou mai târziu.`);
+  }
 
-  const result: AlphaEngineResult = {
-    id: `alpha-${Date.now()}`,
-    engine,
-    query: taskDescription,
-    analysis: String(parsed.analysis || ""),
-    structuredSteps,
-    risksOrConstraints,
+  const payload = await resp.json();
+  const structure = parseAlphaFoldPrediction(payload, code);
+  const latencyMs = Date.now() - started;
+
+  return saveRun({
+    id: `alphafold-${Date.now()}`,
+    engine: "AlphaFold",
+    query: code,
+    analysis: `${structure.proteinName} (${structure.uniprotAccession}) — ${structure.organism}. Încredere medie (pLDDT): ${
+      structure.confidencePlddt !== null ? `${structure.confidencePlddt}/100` : "indisponibilă"
+    }.`,
+    structuredSteps: [
+      `Cod UniProt: ${structure.uniprotAccession} (${structure.uniprotId})`,
+      `Organism: ${structure.organism}`,
+      `Încredere medie pLDDT: ${structure.confidencePlddt !== null ? structure.confidencePlddt : "N/A"}`,
+      `Lungime secvență: ${structure.sequenceLength ?? "N/A"} aminoacizi`,
+      `Structură 3D: ${structure.entryUrl}`,
+    ],
+    risksOrConstraints: [
+      structure.confidencePlddt !== null && structure.confidencePlddt < 70
+        ? "Încredere pLDDT sub 70: unele regiuni pot fi dezordonate sau mai puțin sigure."
+        : "Încrederea provine direct din câmpul globalMetricValue al AlphaFold DB.",
+    ],
+    alphaFold: structure,
     metrics: {
-      modelUsed: aiResp.model,
-      latencyMs: aiResp.latencyMs,
-      stepsEvaluated: structuredSteps.length,
-      mode: "gemini_reasoning_emulator",
+      modelUsed: "AlphaFold DB API (public, fără cheie)",
+      latencyMs,
+      stepsEvaluated: 1,
+      mode: "alphafold_public_api",
     },
     timestamp: new Date().toISOString(),
-  };
+  });
+}
 
-  alphaRuns = [result, ...alphaRuns].slice(0, 40);
-  alphaStore.write(JSON.stringify(alphaRuns, null, 2));
-  return result;
+function percentile(sorted: number[], p: number): number {
+  if (sorted.length === 0) return 0;
+  const idx = Math.min(sorted.length - 1, Math.max(0, Math.floor((sorted.length - 1) * p)));
+  return Number(sorted[idx]!.toFixed(2));
+}
+
+export function runAlphaGoMonteCarlo(
+  optionsInput: MonteCarloOptionInput[],
+  iterationsRaw = 5000,
+  rng: () => number = Math.random
+): AlphaEngineResult {
+  const started = Date.now();
+  const iterations = Math.min(50_000, Math.max(100, Math.floor(Number(iterationsRaw) || 5000)));
+  if (!Array.isArray(optionsInput) || optionsInput.length < 2) {
+    throw new Error("Introdu cel puțin 2 opțiuni cu șanse și câștiguri pentru simularea Monte Carlo.");
+  }
+
+  const normalized = optionsInput.slice(0, 10).map((opt, i) => {
+    const label = String(opt?.label || `Opțiunea ${i + 1}`).trim() || `Opțiunea ${i + 1}`;
+    const rawProb = Number(opt?.winProbability);
+    const winProbability = rawProb > 1 && rawProb <= 100 ? rawProb / 100 : rawProb;
+    const winPayoff = Number(opt?.winPayoff);
+    const lossPayoff = Number(opt?.lossPayoff ?? 0);
+
+    if (!Number.isFinite(winProbability) || winProbability < 0 || winProbability > 1) {
+      throw new Error(`Probabilitatea pentru „${label}” trebuie să fie între 0 și 1 (sau 0%–100%).`);
+    }
+    if (!Number.isFinite(winPayoff) || !Number.isFinite(lossPayoff)) {
+      throw new Error(`Câștigurile/pierderile pentru „${label}” trebuie să fie numere valide.`);
+    }
+    return { label, winProbability, winPayoff, lossPayoff };
+  });
+
+  const results: MonteCarloOptionResult[] = normalized.map((opt) => {
+    let sum = 0;
+    let sumSq = 0;
+    let wins = 0;
+    const samples: number[] = [];
+
+    for (let i = 0; i < iterations; i++) {
+      const won = rng() < opt.winProbability;
+      const val = won ? opt.winPayoff : opt.lossPayoff;
+      if (won) wins++;
+      sum += val;
+      sumSq += val * val;
+      samples.push(val);
+    }
+
+    samples.sort((a, b) => a - b);
+    const mean = sum / iterations;
+    const variance = Math.max(0, sumSq / iterations - mean * mean);
+    const theoreticalEV = opt.winProbability * opt.winPayoff + (1 - opt.winProbability) * opt.lossPayoff;
+
+    return {
+      label: opt.label,
+      winProbability: Number(opt.winProbability.toFixed(4)),
+      winPayoff: opt.winPayoff,
+      lossPayoff: opt.lossPayoff,
+      theoreticalExpectedValue: Number(theoreticalEV.toFixed(2)),
+      simulatedMean: Number(mean.toFixed(2)),
+      simulatedWinRate: Number(((wins / iterations) * 100).toFixed(2)),
+      stdDev: Number(Math.sqrt(variance).toFixed(2)),
+      p10: percentile(samples, 0.1),
+      p50: percentile(samples, 0.5),
+      p90: percentile(samples, 0.9),
+      iterations,
+    };
+  });
+
+  results.sort((a, b) => b.simulatedMean - a.simulatedMean);
+  const best = results[0]!;
+  const latencyMs = Date.now() - started;
+
+  return saveRun({
+    id: `alphago-${Date.now()}`,
+    engine: "AlphaGo",
+    query: results.map((r) => r.label).join(" vs "),
+    analysis: `Pe ${iterations.toLocaleString("ro-RO")} simulări Monte Carlo, cea mai bună opțiune este „${best.label}” cu media simulată ${best.simulatedMean} (valoarea așteptată teoretică: ${best.theoreticalExpectedValue}, rată de câștig: ${best.simulatedWinRate}%).`,
+    structuredSteps: results.map(
+      (r, idx) =>
+        `#${idx + 1} ${r.label}: medie simulată ${r.simulatedMean}, EV teoretic ${r.theoreticalExpectedValue}, rată câștig ${r.simulatedWinRate}%, dev. std. ${r.stdDev}`
+    ),
+    risksOrConstraints: [
+      "Rezultatul depinde strict de probabilitățile și câștigurile introduse manual.",
+      "Deviația standard mare indică risc ridicat chiar și atunci când media este pozitivă.",
+    ],
+    attribution: "motor propriu AP, inspirat de Alpha",
+    monteCarlo: {
+      iterations,
+      bestOption: best.label,
+      options: results,
+    },
+    metrics: {
+      modelUsed: "Monte Carlo local (Node.js)",
+      latencyMs,
+      stepsEvaluated: iterations * results.length,
+      mode: "monte_carlo_local",
+    },
+    timestamp: new Date().toISOString(),
+  });
+}
+
+export async function runAlphaZeroIterative(taskDescription: string): Promise<AlphaEngineResult> {
+  const goal = String(taskDescription || "").trim().slice(0, 2000);
+  if (!goal) {
+    throw new Error("Descrie obiectivul pentru procesul iterativ în 3 runde.");
+  }
+
+  const started = Date.now();
+  const rounds: AlphaZeroRound[] = [];
+  let lastModel = "askAi";
+  let previousPlan = "";
+  let previousCritique = "";
+
+  for (let round = 1; round <= 3; round++) {
+    const planPrompt =
+      round === 1
+        ? `Obiectiv: "${goal}".\nScrie un plan concret și structurat (Runda 1/3) în limba română.`
+        : `Obiectiv: "${goal}".\nPlanul anterior (Runda ${round - 1}):\n${previousPlan}\n\nCritica anterioară:\n${previousCritique}\n\nRefă și îmbunătățește planul rezolvând criticile concrete (Runda ${round}/3), în limba română.`;
+
+    const planOut = await askAi({
+      messages: [{ role: "user", content: planPrompt }],
+      maxTokens: 700,
+      taskId: `alphazero-plan-r${round}`,
+    });
+    const planText = planOut.text.trim();
+    lastModel = planOut.model;
+
+    const critiquePrompt = `Ești un critic exigent. Analizează planul de mai jos pentru obiectivul "${goal}":\n\n${planText}\n\nIdentifică slăbiciuni, presupuneri nespuse, riscuri și cel puțin 2 îmbunătățiri concrete. Răspunde în limba română.`;
+
+    const critiqueOut = await askAi({
+      messages: [{ role: "user", content: critiquePrompt }],
+      maxTokens: 500,
+      taskId: `alphazero-critique-r${round}`,
+    });
+    const critiqueText = critiqueOut.text.trim();
+    lastModel = critiqueOut.model;
+
+    rounds.push({
+      round,
+      plan: planText,
+      critique: critiqueText,
+    });
+    previousPlan = planText;
+    previousCritique = critiqueText;
+  }
+
+  const latencyMs = Date.now() - started;
+
+  return saveRun({
+    id: `alphazero-${Date.now()}`,
+    engine: "AlphaZero",
+    query: goal,
+    analysis: rounds[2]!.plan,
+    structuredSteps: rounds.map((r) => `Runda ${r.round}: plan + critică completate.`),
+    risksOrConstraints: [rounds[2]!.critique.slice(0, 600)],
+    attribution: "motor propriu AP, inspirat de Alpha",
+    alphaZeroRounds: rounds,
+    metrics: {
+      modelUsed: lastModel,
+      latencyMs,
+      stepsEvaluated: 3,
+      mode: "iterative_plan_critique",
+    },
+    timestamp: new Date().toISOString(),
+  });
+}
+
+const FORBIDDEN_CODE_PATTERNS: Array<{ pattern: RegExp; reason: string }> = [
+  { pattern: /\brequire\s*\(/, reason: "Apelul require() este blocat în sandbox." },
+  { pattern: /\bimport\s+[\s\S]*?\bfrom\b|\bimport\s*\(/, reason: "Importurile sunt blocate în sandbox." },
+  { pattern: /\b(?:fetch|XMLHttpRequest|WebSocket|EventSource)\b/, reason: "Accesul la rețea este blocat în sandbox." },
+  { pattern: /\b(?:process|global|globalThis|Buffer|module|exports|__dirname|__filename)\b/, reason: "Accesul la mediul Node.js este blocat în sandbox." },
+  { pattern: /\b(?:eval|Function)\s*\(/, reason: "Execuția dinamică eval/Function este blocată." },
+  { pattern: /\b(?:setTimeout|setInterval|setImmediate)\b/, reason: "Cronometrele asincrone sunt blocate în sandbox." },
+  { pattern: /\b(?:fs|http|https|net|tls|dns|child_process)\b/, reason: "Modulele de sistem sunt blocate." },
+];
+
+function deepEqualJson(a: unknown, b: unknown): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+export function evaluateAlphaCodeVariants(
+  variants: Array<{ approach?: string; code: string }>,
+  testCases: AlphaCodeTestCase[]
+): AlphaCodeVariantResult[] {
+  return variants.slice(0, 3).map((v, idx) => {
+    const code = String(v.code || "").trim();
+    const approach = String(v.approach || `Varianta ${idx + 1}`).trim();
+    const forbidden = FORBIDDEN_CODE_PATTERNS.find((f) => f.pattern.test(code));
+    if (forbidden) {
+      return {
+        id: idx + 1,
+        approach,
+        code,
+        passedAll: false,
+        passedCount: 0,
+        totalTests: testCases.length,
+        blockedReason: forbidden.reason,
+        testDetails: testCases.map((tc) => ({
+          input: tc.input,
+          expected: tc.expected,
+          passed: false,
+          error: forbidden.reason,
+        })),
+      };
+    }
+
+    const details: AlphaCodeVariantResult["testDetails"] = [];
+    let passedCount = 0;
+
+    for (const tc of testCases) {
+      try {
+        const sandbox = Object.create(null);
+        sandbox.__AP_INPUT__ = JSON.parse(JSON.stringify(tc.input));
+        const context = vm.createContext(sandbox, {
+          codeGeneration: { strings: false, wasm: false },
+        });
+        const wrapped = `"use strict";\n${code}\nif (typeof solve !== "function") { throw new Error("Lipsește funcția solve(input)."); }\nJSON.stringify(solve(__AP_INPUT__));`;
+        const script = new vm.Script(wrapped, { filename: `alphacode-variant-${idx + 1}.js` });
+        const rawOut = script.runInContext(context, { timeout: 200 });
+        const actual = rawOut === undefined ? undefined : JSON.parse(String(rawOut));
+        const passed = deepEqualJson(actual, tc.expected);
+        if (passed) passedCount++;
+        details.push({ input: tc.input, expected: tc.expected, actual, passed });
+      } catch (err: any) {
+        details.push({
+          input: tc.input,
+          expected: tc.expected,
+          passed: false,
+          error: err?.message || "Eroare la execuție izolată.",
+        });
+      }
+    }
+
+    return {
+      id: idx + 1,
+      approach,
+      code,
+      passedAll: testCases.length > 0 && passedCount === testCases.length,
+      passedCount,
+      totalTests: testCases.length,
+      testDetails: details,
+    };
+  });
+}
+
+export async function runAlphaCodeIsolated(
+  taskDescription: string,
+  testCasesInput: AlphaCodeTestCase[]
+): Promise<AlphaEngineResult> {
+  const goal = String(taskDescription || "").trim().slice(0, 2000);
+  if (!goal) {
+    throw new Error("Descrie problema de programare pentru AlphaCode.");
+  }
+  if (!Array.isArray(testCasesInput) || testCasesInput.length === 0) {
+    throw new Error("Adaugă cel puțin un exemplu (input și rezultat așteptat) pentru testare izolată.");
+  }
+
+  const started = Date.now();
+  const prompt = [
+    `Scrie EXACT 3 variante diferite în JavaScript pur (ES2020) care definesc o funcție numită \`solve(input)\`.`,
+    `Cerință: ${goal}`,
+    `Exemple de testare (JSON): ${JSON.stringify(testCasesInput.slice(0, 12))}`,
+    `Reguli stricte: FĂRĂ require, import, fetch, process, fs, eval, setTimeout sau acces la rețea.`,
+    `Răspunde STRICT cu JSON valid: {"variants":[{"approach":"scurt nume","code":"function solve(input) { ... }"},{"approach":"...","code":"..."},{"approach":"...","code":"..."}]}`,
+  ].join("\n\n");
+
+  const aiOut = await askAi({
+    messages: [{ role: "user", content: prompt }],
+    responseFormat: "json",
+    maxTokens: 2000,
+    taskId: "alphacode-generate",
+  });
+
+  const parsed = parseJsonReply<{ variants?: Array<{ approach?: string; code?: string }> }>(aiOut.text);
+  const rawVariants = Array.isArray(parsed?.variants)
+    ? parsed!.variants.filter((v) => v && typeof v.code === "string" && v.code.trim())
+    : [];
+
+  if (rawVariants.length === 0) {
+    throw new Error("Modelul AI nu a returnat variante JavaScript valide în format JSON.");
+  }
+
+  const evaluated = evaluateAlphaCodeVariants(
+    rawVariants.map((v) => ({ approach: v.approach, code: String(v.code) })),
+    testCasesInput.slice(0, 12)
+  );
+  const winner = evaluated.find((v) => v.passedAll) || null;
+  const latencyMs = Date.now() - started;
+
+  return saveRun({
+    id: `alphacode-${Date.now()}`,
+    engine: "AlphaCode",
+    query: goal,
+    analysis: winner
+      ? `Varianta #${winner.id} (${winner.approach}) a trecut toate cele ${winner.totalTests} teste izolate fără rețea.`
+      : `Nicio variantă din cele ${evaluated.length} generate nu a trecut toate testele izolate.`,
+    structuredSteps: evaluated.map((v) =>
+      v.blockedReason
+        ? `Varianta #${v.id} (${v.approach}): blocată (${v.blockedReason})`
+        : `Varianta #${v.id} (${v.approach}): ${v.passedCount}/${v.totalTests} teste trecute`
+    ),
+    risksOrConstraints: [
+      "Execuție izolată în node:vm fără rețea, fără sistem de fișiere și cu timeout strict de 200 ms per test.",
+    ],
+    attribution: "motor propriu AP, inspirat de Alpha",
+    alphaCode: {
+      modelUsed: aiOut.model,
+      selectedVariantId: winner ? winner.id : null,
+      variants: evaluated,
+    },
+    metrics: {
+      modelUsed: aiOut.model,
+      latencyMs,
+      stepsEvaluated: evaluated.length * testCasesInput.length,
+      mode: "isolated_js_sandbox",
+    },
+    timestamp: new Date().toISOString(),
+  });
+}
+
+export async function runAlphaEngineSimulation(
+  engine: AlphaEngineId,
+  taskDescription: string,
+  extra?: {
+    options?: MonteCarloOptionInput[];
+    iterations?: number;
+    testCases?: AlphaCodeTestCase[];
+  }
+): Promise<AlphaEngineResult> {
+  if (engine === "AlphaFold") {
+    return fetchAlphaFoldStructure(taskDescription);
+  }
+  if (engine === "AlphaGo") {
+    return runAlphaGoMonteCarlo(extra?.options || [], extra?.iterations);
+  }
+  if (engine === "AlphaZero") {
+    return runAlphaZeroIterative(taskDescription);
+  }
+  return runAlphaCodeIsolated(taskDescription, extra?.testCases || []);
 }
