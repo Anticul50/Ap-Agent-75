@@ -154,7 +154,7 @@ export const VoiceAssistantPanel: React.FC = () => {
             : "Apăsați microfonul și rostiți o comandă"}
         </p>
         <p className="text-xs text-slate-400 mt-1">
-          Exemple: „Care este situația încasărilor Pomelo și e-Factura?”, „Câte licitații SEAP avem?”, „Cât buget AI a mai rămas?”
+          Exemple: „Care este situația documentelor e-Factura?”, „Câte licitații SEAP avem?”, „Cât buget AI a mai rămas?”
         </p>
         {transcript && (
           <div className="mt-4 px-4 py-2 bg-slate-800/80 border border-slate-700 rounded-xl text-xs text-indigo-300">

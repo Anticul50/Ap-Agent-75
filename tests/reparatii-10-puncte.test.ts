@@ -24,12 +24,6 @@ import {
 } from "../src/lib/google-photos-proxy.server";
 import { durableFile, startDurableData, waitForDurableData, setDurableStartupPromise } from "../src/lib/durable-data.server";
 import { accessGuard } from "../src/lib/access-guard.server";
-import {
-  POMELO_INTERNAL_LABEL,
-  addPomeloTransactionForTest,
-  pomeloRouter,
-  verifyPomeloRawSignature,
-} from "../src/server/pomelo-router.server";
 
 function invokeRouter(
   router: any,
@@ -116,7 +110,6 @@ test("2. Jules protejează cele 8 fișiere noi și refuză /apply cu 409 dacă f
     "src/server/unified-mcp-router.server.ts",
     "src/lib/pick-match.ts",
     "src/lib/whatsapp-cloud.server.ts",
-    "src/server/pomelo-router.server.ts",
     "src/lib/alphacode-browser-sandbox.ts",
     "server.ts",
     "src/App.tsx",
@@ -255,27 +248,22 @@ test("5. Date la pornire: o scriere făcută la pornire nu înlocuiește datele 
   }
 });
 
-test("6. Pomelo: verificare semnătură pe corpul brut, cale exactă în access-guard, potrivire după pomeloPaymentId și etichetă internă", async () => {
+test("6. Ruta /api/integrations/pomelo/webhook cere acum cheia de acces, ca orice altă rută", async () => {
   const prevAccessKey = process.env.AP_ACCESS_KEY;
-  const prevPomeloKey = process.env.POMELO_API_KEY;
-  const prevWebhookSecret = process.env.POMELO_WEBHOOK_SECRET;
-  const prevSigHeader = process.env.POMELO_WEBHOOK_SIGNATURE_HEADER;
-
   try {
     process.env.AP_ACCESS_KEY = "guard-secret";
-    delete process.env.POMELO_API_KEY;
-    process.env.POMELO_WEBHOOK_SECRET = "wh-secret-test";
-    delete process.env.POMELO_WEBHOOK_SIGNATURE_HEADER;
 
-    const callGuard = (reqPath: string) =>
+    const callGuard = (reqPath: string, keyHeader?: string) =>
       new Promise<"next" | number>((resolve) => {
+        const headers: Record<string, string> = {};
+        if (keyHeader) headers["x-ap-key"] = keyHeader;
         const req: any = {
           method: "POST",
           path: reqPath,
           originalUrl: reqPath,
-          headers: {},
+          headers,
           socket: { remoteAddress: "127.0.0.1" },
-          get: () => undefined,
+          get: (name: string) => headers[name.toLowerCase()],
         };
         const res: any = {
           status(code: number) {
@@ -285,88 +273,10 @@ test("6. Pomelo: verificare semnătură pe corpul brut, cale exactă în access-
         accessGuard(req, res, () => resolve("next"));
       });
 
-    assert.equal(await callGuard("/api/integrations/pomelo/webhook"), "next");
-    assert.equal(await callGuard("/api/integrations/pomelo/webhook/extra"), 401);
-    assert.equal(await callGuard("/api/integrations/pomelo/transactions"), 401);
-
-    // Fără POMELO_API_KEY -> înregistrare internă, fără paymentUrl
-    const createRes = await invokeRouter(pomeloRouter, "POST", "/create-payment-link", {
-      amount: 100,
-      currency: "RON",
-      reference: "INV-LOCAL-TEST-1",
-      description: "Test intern",
-    });
-    assert.equal(createRes.status, 200);
-    assert.equal(createRes.body.transaction.paymentUrl, "");
-    assert.equal(createRes.body.transaction.recordLabel, POMELO_INTERNAL_LABEL);
-
-    // Cu POMELO_API_KEY setat -> neconfigurat, NU trimite cerere externă
-    process.env.POMELO_API_KEY = "dummy-pomelo-key";
-    const statusRes = await invokeRouter(pomeloRouter, "GET", "/status", undefined);
-    assert.equal(statusRes.status, 200);
-    assert.equal(statusRes.body.pomelo.status, "neconfigurat");
-
-    const unconfRes = await invokeRouter(pomeloRouter, "POST", "/create-payment-link", {
-      amount: 100,
-      currency: "RON",
-      reference: "INV-UNCONF-1",
-      description: "Nu trebuie trimisă",
-    });
-    assert.equal(unconfRes.status, 503);
-    assert.equal(unconfRes.body.status, "neconfigurat");
-    assert.match(String(unconfRes.body.error || ""), /neconfigurat/i);
-    delete process.env.POMELO_API_KEY;
-
-    // Webhook fără rawBody -> 400
-    const noRawRes = await invokeRouter(pomeloRouter, "POST", "/webhook", { id: "pm_123", status: "CONFIRMED" });
-    assert.equal(noRawRes.status, 400);
-
-    // Semnătură pe corpul brut
-    const raw = Buffer.from('{"id":"pm_match_99","status":"CONFIRMED"}', "utf8");
-    const validSig = crypto.createHmac("sha256", "wh-secret-test").update(raw).digest("hex");
-    assert.equal(verifyPomeloRawSignature(raw, validSig, "wh-secret-test"), true);
-    assert.equal(verifyPomeloRawSignature(raw, "bad-sig", "wh-secret-test"), false);
-
-    addPomeloTransactionForTest({
-      id: "local-tx-99",
-      pomeloPaymentId: "pm_match_99",
-      amount: 250,
-      currency: "RON",
-      reference: "REF-OTHER-99",
-      description: "Match după pomeloPaymentId",
-      status: "PENDING",
-      mode: "live_pomelo",
-      paymentUrl: "",
-      createdAt: new Date().toISOString(),
-    });
-
-    const badSigRes = await invokeRouter(
-      pomeloRouter,
-      "POST",
-      "/webhook",
-      { id: "pm_match_99", status: "CONFIRMED" },
-      { rawBody: raw, headers: { "x-pomelo-signature": "invalid" } }
-    );
-    assert.equal(badSigRes.status, 401);
-
-    const okRes = await invokeRouter(
-      pomeloRouter,
-      "POST",
-      "/webhook",
-      { id: "pm_match_99", status: "CONFIRMED" },
-      { rawBody: raw, headers: { "x-pomelo-signature": validSig } }
-    );
-    assert.equal(okRes.status, 200);
-    assert.equal(okRes.body.matched, true);
-    assert.equal(okRes.body.transactionId, "local-tx-99");
+    assert.equal(await callGuard("/api/integrations/pomelo/webhook"), 401);
+    assert.equal(await callGuard("/api/integrations/pomelo/webhook", "guard-secret"), "next");
   } finally {
     if (prevAccessKey === undefined) delete process.env.AP_ACCESS_KEY;
     else process.env.AP_ACCESS_KEY = prevAccessKey;
-    if (prevPomeloKey === undefined) delete process.env.POMELO_API_KEY;
-    else process.env.POMELO_API_KEY = prevPomeloKey;
-    if (prevWebhookSecret === undefined) delete process.env.POMELO_WEBHOOK_SECRET;
-    else process.env.POMELO_WEBHOOK_SECRET = prevWebhookSecret;
-    if (prevSigHeader === undefined) delete process.env.POMELO_WEBHOOK_SIGNATURE_HEADER;
-    else process.env.POMELO_WEBHOOK_SIGNATURE_HEADER = prevSigHeader;
   }
 });

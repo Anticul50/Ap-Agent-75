@@ -63,7 +63,8 @@ alphaSystemsRouter.post("/alphazero", async (req, res) => {
     const result = await runAlphaZeroIterative(taskDescription);
     return res.json({ ok: true, result });
   } catch (err: any) {
-    return res.status(500).json({ error: err?.message || "Eroare la rularea AlphaZero." });
+    const status = err?.budgetBlocked ? 429 : /Descrie obiectivul/.test(String(err?.message || "")) ? 400 : 500;
+    return res.status(status).json({ error: err?.message || "Eroare la rularea AlphaZero." });
   }
 });
 

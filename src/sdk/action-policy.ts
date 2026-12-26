@@ -36,6 +36,14 @@ const SAFE: ReadonlySet<string> = new Set([
   "start_strategy", // pornește analiza (cost AI sub Cost Guard)
   "revoke_permission",
   "whatsapp_message", // doar deschide WhatsApp cu textul pus; trimiterea o face utilizatorul
+  "contact_find", // doar citire din Google Contacts
+  "gtask_list", // doar citire din Google Tasks
+  "maps_weather", // doar citire meteo Google Maps
+  "maps_route", // doar calcul traseu Google Maps
+  "maps_place", // doar căutare locuri Google Maps
+  "options_compare", // simulare Monte Carlo doar din cifre date
+  "plan_improve", // planificare iterativă AlphaZero (sub plafon AI)
+  "chart_show", // grafic Google Charts în conversație din cifre reale
 ]);
 
 /** Acțiuni care cer confirmarea explicită a utilizatorului. */
@@ -47,6 +55,11 @@ const CONFIRM: ReadonlySet<string> = new Set([
   "gmail_draft", // ciornă în Gmail (nu se trimite niciodată automat)
   "gmail_send", // trimite un e-mail în numele utilizatorului
   "whatsapp_send", // trimite pe WhatsApp Business în numele utilizatorului
+  "meet_create", // creează o ședință Google Meet reală
+  "gtask_add", // adaugă o sarcină în Google Tasks
+  "contact_add", // adaugă un contact nou în Google Contacts
+  "sheet_add_row", // scrie un rând nou în Google Sheets
+  "doc_create", // creează un document nou în Google Docs
 ]);
 
 export function classifyAction(action: AgentAction): ActionRisk {
@@ -122,6 +135,32 @@ export function describeAction(action: AgentAction): string {
       return `citesc de pe telefon ${RESOURCE_LABEL[String(action.resource)] || "date"}`;
     case "open_hunter":
       return `deschid fișa Hunter a companiei`;
+    case "contact_find":
+      return `caut în Google Contacts „${action.query || action.title || action.value || "contacte"}”`;
+    case "gtask_list":
+      return "citesc lista de sarcini din Google Tasks";
+    case "maps_weather":
+      return `verific vremea prin Google Maps${action.location || action.query || action.value ? ` pentru ${action.location || action.query || action.value}` : ""}`;
+    case "maps_route":
+      return `calculez ruta în Google Maps${action.origin && action.destination ? ` de la ${action.origin} la ${action.destination}` : ""}`;
+    case "maps_place":
+      return `caut locul „${action.query || action.location || action.title || action.value || ""}” în Google Maps`;
+    case "options_compare":
+      return `compar opțiunile prin simulare Monte Carlo${action.title ? ` (${action.title})` : ""}`;
+    case "plan_improve":
+      return `îmbunătățesc planul iterativ în 3 runde pentru „${action.title || action.value || "obiectiv"}”`;
+    case "chart_show":
+      return `afișez graficul „${action.title || "Date"}”`;
+    case "meet_create":
+      return `creez o ședință Google Meet${action.title ? ` („${action.title}”)` : ""}`;
+    case "gtask_add":
+      return `adaug în Google Tasks sarcina „${action.title || action.value || ""}”`;
+    case "contact_add":
+      return `adaug în Google Contacts pe „${action.title || action.to || ""}”${action.email ? ` (${action.email})` : ""}${action.phone ? ` · ${action.phone}` : ""}`;
+    case "sheet_add_row":
+      return `adaug un rând nou în Google Sheets${action.spreadsheetId ? ` (foaia ${action.spreadsheetId})` : ""}${action.range ? `, interval ${action.range}` : ""}`;
+    case "doc_create":
+      return `creez documentul Google Docs „${action.title || "Document AURA"}”`;
     default:
       return `acțiunea „${String((action as any)?.type || "necunoscută")}”`;
   }

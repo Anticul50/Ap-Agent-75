@@ -1,5 +1,5 @@
 import fs from "node:fs";
-import { askAi, parseJsonReply } from "../lib/ai.server";
+import { askAi, assertAiBudget, parseJsonReply } from "../lib/ai.server";
 import { durableFile } from "../lib/durable-data.server";
 
 export type AlphaEngineId = "AlphaFold" | "AlphaGo" | "AlphaZero" | "AlphaCode";
@@ -247,11 +247,25 @@ export function runAlphaGoMonteCarlo(
   }
 
   const normalized = optionsInput.slice(0, 10).map((opt, i) => {
-    const label = String(opt?.label || `Opțiunea ${i + 1}`).trim() || `Opțiunea ${i + 1}`;
-    const rawProb = Number(opt?.winProbability);
+    const label = String(opt?.label || "").trim();
+    if (!label) {
+      throw new Error(`Opțiunea #${i + 1} nu are nume.`);
+    }
+    const hasProb = opt?.winProbability !== undefined && opt?.winProbability !== null && String(opt.winProbability).trim() !== "";
+    const hasWin = opt?.winPayoff !== undefined && opt?.winPayoff !== null && String(opt.winPayoff).trim() !== "";
+    const hasLoss = opt?.lossPayoff !== undefined && opt?.lossPayoff !== null && String(opt.lossPayoff).trim() !== "";
+    if (!hasProb || !hasWin || !hasLoss) {
+      const missing: string[] = [];
+      if (!hasProb) missing.push("șansa de câștig");
+      if (!hasWin) missing.push("suma câștigată");
+      if (!hasLoss) missing.push("pierderea/costul în caz de eșec");
+      throw new Error(`Pentru „${label}” lipsesc cifre reale (${missing.join(", ")}). Spune-mi-le ca să pot calcula, nu le inventez.`);
+    }
+
+    const rawProb = Number(opt.winProbability);
     const winProbability = rawProb > 1 && rawProb <= 100 ? rawProb / 100 : rawProb;
-    const winPayoff = Number(opt?.winPayoff);
-    const lossPayoff = Number(opt?.lossPayoff ?? 0);
+    const winPayoff = Number(opt.winPayoff);
+    const lossPayoff = Number(opt.lossPayoff);
 
     if (!Number.isFinite(winProbability) || winProbability < 0 || winProbability > 1) {
       throw new Error(`Probabilitatea pentru „${label}” trebuie să fie între 0 și 1 (sau 0%–100%).`);
@@ -336,6 +350,8 @@ export async function runAlphaZeroIterative(taskDescription: string): Promise<Al
   if (!goal) {
     throw new Error("Descrie obiectivul pentru procesul iterativ în 3 runde.");
   }
+
+  assertAiBudget(0.03, "alphazero-iterative");
 
   const started = Date.now();
   const rounds: AlphaZeroRound[] = [];

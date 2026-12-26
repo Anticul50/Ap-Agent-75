@@ -83,7 +83,7 @@ export const APOpenSourceMCPHub: React.FC = () => {
             MCP Real &amp; Orchestrare Multi-Agent
           </div>
           <h2 className="text-xl font-bold text-white mt-1">
-            Poduri JSON-RPC 2.0, Audit AST, WCAG Live &amp; Reconciliere Financiară
+            Poduri JSON-RPC 2.0, Audit AST, WCAG Live &amp; Rezumat e-Factura
           </h2>
         </div>
         <button
@@ -166,8 +166,8 @@ export const APOpenSourceMCPHub: React.FC = () => {
             },
             {
               id: "financial_reconcile",
-              name: "Reconciliere Financiară",
-              desc: "Compară tranzacțiile Pomelo cu seiful e-Factura XML",
+              name: "Rezumat e-Factura",
+              desc: "Calculează numărul documentelor și totalul real din seiful e-Factura XML",
               icon: Zap,
             },
             {

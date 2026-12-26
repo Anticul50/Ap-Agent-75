@@ -119,7 +119,7 @@ export function ProactiveIntelligencePanel() {
               )}
             </div>
             <p className="text-xs text-purple-200/80 leading-relaxed">{item.description}</p>
-            <span className="text-[10px] text-purple-300/60 mt-auto pt-1">Actualizat la {item.time}</span>
+            <span className="text-xs text-purple-200 mt-auto pt-1">Actualizat la {item.time}</span>
           </div>
         ))}
       </div>

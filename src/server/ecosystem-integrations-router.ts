@@ -11,7 +11,6 @@ import { apGoogleExpansionRouter } from "../modules/ap-google-expansion/ap-googl
 import { apGoogleOfficialRouter } from "../modules/ap-google-official/google-official-router.server";
 import { apGoogleExpansionMasterRouter } from "../modules/ap-google-expansion/ap-google-expansion-master.server";
 import { julesRouter } from "./jules-router.server";
-import { pomeloRouter } from "./pomelo-router.server";
 import { marketingRouter } from "./marketing-router.server";
 import { alphaSystemsRouter } from "./alpha-systems-router.server";
 import { googleAiStackRouter } from "./google-ai-stack-router.server";
@@ -30,7 +29,6 @@ export const ecosystemIntegrationsRouter = Router();
 ecosystemIntegrationsRouter.use("/executive", executiveOpsRouter);
 ecosystemIntegrationsRouter.use("/claude-mcp", claudeMcpStatusRouter);
 ecosystemIntegrationsRouter.use("/jules", julesRouter);
-ecosystemIntegrationsRouter.use("/pomelo", pomeloRouter);
 ecosystemIntegrationsRouter.use("/marketing", marketingRouter);
 ecosystemIntegrationsRouter.use("/alpha", alphaSystemsRouter);
 ecosystemIntegrationsRouter.use("/ai-stack", googleAiStackRouter);

@@ -173,8 +173,7 @@ app.use(express.json({
     const rawPath = String(req.url || "").split("?")[0]!.toLowerCase().replace(/\/+$/, "");
     if (
       rawPath.startsWith("/api/whatsapp/webhook") ||
-      rawPath.startsWith("/webhooks/whatsapp") ||
-      rawPath === "/api/integrations/pomelo/webhook"
+      rawPath.startsWith("/webhooks/whatsapp")
     ) {
       req.rawBody = buf;
     }
@@ -407,6 +406,7 @@ export function claimsNoWeb(reply: string): boolean {
 
 /** Cereri care au nevoie de uneltele Gemini (web, vreme, audit, adrese, documente). */
 function needsGeminiTools(message: string, attachmentsCount: number): boolean {
+  if (/^\[Date\s+/i.test(message.trim())) return false;
   if (wantsWebInfo(message)) return true;
   if (attachmentsCount > 0) return true;
   if (/https?:\/\/\S+/i.test(message)) return true;
@@ -421,8 +421,8 @@ const ROUTER_JSON_FORMAT = `
 
 Răspunde DOAR cu un obiect JSON valid, fără alt text: {"reply": "...", "actions": [...]}.
 - "reply": răspunsul tău în română, după regulile de mai sus.
-- "actions": listă (de obicei goală). Tipuri permise: add_task {title, category, priority, dueDate}, complete_task {title}, add_reminder {title, remindAt "YYYY-MM-DDTHH:mm" ora locală, repeat once|daily|weekdays}, edit_reminder {query, title, remindAt}, read_reminders {}, create_calendar_event {title, startIso "YYYY-MM-DDTHH:mm", endIso, location, description}, edit_calendar_event {query, title, startIso, endIso, location}, read_calendar_events {}, add_routine {title, triggerTime "HH:mm", days, prompt}, save_memory {key, value, memoryType}, delete_memory {key}, request_device_access {resource contacts|location|clipboard|files}, hunter_save_company {title, cui}, hunter_update_prospect {title sau cui, stage identificat|calificat|contactat|discuție|ofertă|negociere|câștigat|pierdut, nextStep, nextDate "YYYY-MM-DD", note}, module_note {title modulul, note}, module_add_step {title modulul, nextStep, nextDate}, module_complete_step {title modulul, nextStep}, open_module {title modulul, value \"admin\" opțional}, start_work {title, value obiectivul complet}, clear_chat {}, restore_chat {}, calendar_add {title, remindAt, value minute, note}, gmail_draft {to, title subiect, value text}, whatsapp_message {to telefon, title nume, value text}, whatsapp_send {to, title, value}, gmail_send {to, title subiect, value text}, drive_find {value cuvinte}, grant_permission {value permisiunea}, revoke_permission {value}, finance_add {value suma, category incasare|cheltuiala|factura, to cine, note, dueDate}, finance_paid {title client}, run_team_agent {value nume}, start_strategy {title, value întrebarea completă}.
-- Propune acțiuni doar când utilizatorul le cere sau sunt clar utile. Nu inventa alte tipuri.
+- "actions": listă (de obicei goală). Tipuri permise: add_task {title, category, priority, dueDate}, complete_task {title}, add_reminder {title, remindAt "YYYY-MM-DDTHH:mm" ora locală, repeat once|daily|weekdays}, edit_reminder {query, title, remindAt}, read_reminders {}, create_calendar_event {title, startIso "YYYY-MM-DDTHH:mm", endIso, location, description}, edit_calendar_event {query, title, startIso, endIso, location}, read_calendar_events {}, add_routine {title, triggerTime "HH:mm", days, prompt}, save_memory {key, value, memoryType}, delete_memory {key}, request_device_access {resource contacts|location|clipboard|files}, hunter_save_company {title, cui}, hunter_update_prospect {title sau cui, stage identificat|calificat|contactat|discuție|ofertă|negociere|câștigat|pierdut, nextStep, nextDate "YYYY-MM-DD", note}, module_note {title modulul, note}, module_add_step {title modulul, nextStep, nextDate}, module_complete_step {title modulul, nextStep}, open_module {title modulul, value \"admin\" opțional}, start_work {title, value obiectivul complet}, clear_chat {}, restore_chat {}, calendar_add {title, remindAt, value minute, note}, gmail_draft {to, title subiect, value text}, whatsapp_message {to telefon, title nume, value text}, whatsapp_send {to, title, value}, gmail_send {to, title subiect, value text}, drive_find {value cuvinte}, grant_permission {value permisiunea}, revoke_permission {value}, finance_add {value suma, category incasare|cheltuiala|factura, to cine, note, dueDate}, finance_paid {title client}, run_team_agent {value nume}, start_strategy {title, value întrebarea completă}, contact_find {query nume/email/telefon}, gtask_list {}, maps_weather {location oraș/adresă}, maps_route {origin plecare, destination destinație, travelMode DRIVING|WALKING|TRANSIT}, maps_place {query loc/adresă}, options_compare {title, options [{label, winProbability 0..100, winPayoff, lossPayoff}], iterations}, plan_improve {title, value obiectivul complet}, chart_show {title, chartType ColumnChart|BarChart|LineChart|PieChart, columns [...], rows [[eticheta, numar]]}, meet_create {title opțional}, gtask_add {title, note opțional}, contact_add {title nume, email opțional, phone opțional}, sheet_add_row {spreadsheetId, range "A1", values [...]}, doc_create {title, value text inițial opțional}.
+- Propune acțiuni doar când utilizatorul le cere sau sunt clar utile. Nu inventa alte tipuri. Nu propune din nou o acțiune când mesajul începe cu „[Date ”. Pentru options_compare sau chart_show, NU inventa cifre lipsă: cere-le utilizatorului.
 - Tu nu ai căutare web în acest pas, dar sistemul are. Dacă răspunsul cere informații de pe internet, actuale sau verificate online, NU spune că nu poți naviga: răspunde exact {"reply": "__NEED_WEB__", "actions": []}.`;
 
 const agencyOrchestrator = new ApAgencyOrchestrator(hybridRouter);
@@ -468,7 +468,7 @@ const AGENT_RESPONSE_SCHEMA = {
         properties: {
           type: {
             type: Type.STRING,
-            description: "Una dintre: add_task, complete_task, add_reminder, edit_reminder, read_reminders, create_calendar_event (calendarul local din aplicație), edit_calendar_event, read_calendar_events, add_routine, save_memory, delete_memory, request_device_access, hunter_save_company (adaugă o firmă în lista de prospecți Hunter: title = numele, cui opțional), hunter_update_prospect (actualizează o firmă din Hunter: title sau cui, stage, nextStep, nextDate, note), module_note (title = modulul AP, note), module_add_step (title = modulul, nextStep, nextDate opțional), module_complete_step (title = modulul, nextStep = pasul de bifat), open_module (title = modulul; value = admin pentru redacție/administrare; deschide adresa salvată în dosar), start_work (lucru atent în fundal pentru sarcini mari: title = scurt, value = obiectivul complet, cu tot contextul și linkurile), clear_chat (golește conversația/caseta de transcriere de pe ecran), restore_chat (o readuce), calendar_add (adaugă în Google Calendar: title, remindAt YYYY-MM-DDTHH:mm sau YYYY-MM-DD pentru toată ziua, value = durata în minute, note opțional), gmail_draft (pregătește o CIORNĂ în Gmail, nu o trimite: to = adresa, title = subiectul, value = textul complet), whatsapp_message (deschide WhatsApp cu mesajul scris, utilizatorul apasă el Trimite: to = numărul de telefon dacă e cunoscut, title = numele persoanei, value = textul mesajului), whatsapp_send (TRIMITE prin WhatsApp Business, doar dacă e legat și persoana a scris în ultimele 24 h: to = numărul, title = numele, value = textul), gmail_send (TRIMITE un e-mail: to = adresa, title = subiectul, value = textul; când utilizatorul cere clar trimiterea, altfel gmail_draft), drive_find (caută în Google Drive și citește cel mai potrivit fișier: value = cuvintele de căutare; după rezultat poți răspunde din conținut), start_strategy (ANALIZĂ STRATEGICĂ în fundal: cercetare cu surse, ipoteze, scenarii pesimist/realist/optimist calculate, șansa de a atinge ținta, red team, recomandare; pentru „e realist să…”, „merită să…”, „ce șanse am să…”, decizii de business; title = titlu scurt, value = întrebarea completă cu ținta, termenul și cifrele cunoscute), finance_add (notează bani spuși de utilizator: value = suma, category = incasare|cheltuiala|factura, to = clientul sau furnizorul, note, dueDate YYYY-MM-DD pentru facturi), finance_paid (factură încasată: title = clientul), run_team_agent (rulează acum un agent din echipă: value = numele sau departamentul), grant_permission (utilizatorul îți dă o permisiune generală: value = permisiunea, în cuvintele lui; se ține minte permanent), revoke_permission (o retrage: value = câteva cuvinte din ea)",
+            description: "Una dintre: add_task, complete_task, add_reminder, edit_reminder, read_reminders, create_calendar_event (calendarul local din aplicație), edit_calendar_event, read_calendar_events, add_routine, save_memory, delete_memory, request_device_access, hunter_save_company (adaugă o firmă în lista de prospecți Hunter: title = numele, cui opțional), hunter_update_prospect (actualizează o firmă din Hunter: title sau cui, stage, nextStep, nextDate, note), module_note (title = modulul AP, note), module_add_step (title = modulul, nextStep, nextDate opțional), module_complete_step (title = modulul, nextStep = pasul de bifat), open_module (title = modulul; value = admin pentru redacție/administrare; deschide adresa salvată în dosar), start_work (lucru atent în fundal pentru sarcini mari: title = scurt, value = obiectivul complet, cu tot contextul și linkurile), clear_chat (golește conversația/caseta de transcriere de pe ecran), restore_chat (o readuce), calendar_add (adaugă în Google Calendar: title, remindAt YYYY-MM-DDTHH:mm sau YYYY-MM-DD pentru toată ziua, value = durata în minute, note opțional), gmail_draft (pregătește o CIORNĂ în Gmail, nu o trimite: to = adresa, title = subiectul, value = textul complet), whatsapp_message (deschide WhatsApp cu mesajul scris, utilizatorul apasă el Trimite: to = numărul de telefon dacă e cunoscut, title = numele persoanei, value = textul mesajului), whatsapp_send (TRIMITE prin WhatsApp Business, doar dacă e legat și persoana a scris în ultimele 24 h: to = numărul, title = numele, value = textul), gmail_send (TRIMITE un e-mail: to = adresa, title = subiectul, value = textul; când utilizatorul cere clar trimiterea, altfel gmail_draft), drive_find (caută în Google Drive și citește cel mai potrivit fișier: value = cuvintele de căutare; după rezultat poți răspunde din conținut), start_strategy (ANALIZĂ STRATEGICĂ în fundal: cercetare cu surse, ipoteze, scenarii pesimist/realist/optimist calculate, șansa de a atinge ținta, red team, recomandare; pentru „e realist să…”, „merită să…”, „ce șanse am să…”, decizii de business; title = titlu scurt, value = întrebarea completă cu ținta, termenul și cifrele cunoscute), finance_add (notează bani spuși de utilizator: value = suma, category = incasare|cheltuiala|factura, to = clientul sau furnizorul, note, dueDate YYYY-MM-DD pentru facturi), finance_paid (factură încasată: title = clientul), run_team_agent (rulează acum un agent din echipă: value = numele sau departamentul), grant_permission (utilizatorul îți dă o permisiune generală: value = permisiunea, în cuvintele lui; se ține minte permanent), revoke_permission (o retrage: value = câteva cuvinte din ea), contact_find (caută în Google Contacts: query = numele/email/telefon; dacă găsește mai multe contacte întreabă care, nu ghici), gtask_list (citește sarcinile deschise din Google Tasks), maps_weather (vremea prin Google Maps: location = orașul sau adresa), maps_route (rută Google Maps: origin = plecare, destination = destinație, travelMode = DRIVING|WALKING|TRANSIT), maps_place (caută loc/adresă în Google Maps: query), options_compare (compară opțiuni Monte Carlo DOAR dacă utilizatorul a dat explicit șansele și sumele: options = [{label, winProbability, winPayoff, lossPayoff}], iterations opțional; dacă lipsesc cifre, cere-le, NU inventa!), plan_improve (îmbunătățește un plan iterativ în 3 runde AlphaZero: title, value = obiectivul complet), chart_show (grafic Google Charts în conversație DOAR din cifre reale: title, chartType ColumnChart|BarChart|LineChart|PieChart, columns, rows), meet_create (creează o ședință Google Meet — cere confirmare), gtask_add (adaugă sarcină în Google Tasks — cere confirmare: title, note opțional), contact_add (adaugă contact în Google Contacts — cere confirmare: title = nume, email opțional, phone opțional), sheet_add_row (adaugă rând în Google Sheets — cere confirmare: spreadsheetId, range, values), doc_create (creează document Google Docs — cere confirmare: title, value = text inițial opțional)",
           },
           title: {
             type: Type.STRING,
@@ -541,7 +541,44 @@ const AGENT_RESPONSE_SCHEMA = {
           startIso: { type: Type.STRING, description: "Data/ora de început pentru eveniment calendar (YYYY-MM-DDTHH:mm)." },
           endIso: { type: Type.STRING, description: "Data/ora de sfârșit pentru eveniment calendar (YYYY-MM-DDTHH:mm)." },
           location: { type: Type.STRING, description: "Locația evenimentului din calendar." },
-          query: { type: Type.STRING, description: "Numele sau cuvintele cheie pentru găsirea evenimentului sau mementoului de editat." },
+          query: { type: Type.STRING, description: "Numele sau cuvintele cheie pentru găsirea evenimentului, mementoului, contactului sau locului." },
+          origin: { type: Type.STRING, description: "Pentru maps_route: punctul de plecare." },
+          destination: { type: Type.STRING, description: "Pentru maps_route: destinația." },
+          travelMode: { type: Type.STRING, description: "Pentru maps_route: DRIVING, WALKING sau TRANSIT." },
+          email: { type: Type.STRING, description: "Pentru contact_add: adresa de e-mail a contactului." },
+          phone: { type: Type.STRING, description: "Pentru contact_add: numărul de telefon al contactului." },
+          spreadsheetId: { type: Type.STRING, description: "Pentru sheet_add_row: ID-ul foii Google Sheets." },
+          range: { type: Type.STRING, description: "Pentru sheet_add_row: intervalul/foaia (ex. A1 sau Foaie1!A1)." },
+          values: {
+            type: Type.ARRAY,
+            items: { type: Type.STRING },
+            description: "Pentru sheet_add_row: valorile celulelor noului rând.",
+          },
+          options: {
+            type: Type.ARRAY,
+            description: "Pentru options_compare: opțiuni cu cifre reale spuse explicit de utilizator.",
+            items: {
+              type: Type.OBJECT,
+              properties: {
+                label: { type: Type.STRING },
+                winProbability: { type: Type.NUMBER },
+                winPayoff: { type: Type.NUMBER },
+                lossPayoff: { type: Type.NUMBER },
+              },
+            },
+          },
+          iterations: { type: Type.NUMBER, description: "Pentru options_compare: numărul de simulări Monte Carlo." },
+          chartType: { type: Type.STRING, description: "Pentru chart_show: ColumnChart, BarChart, LineChart sau PieChart." },
+          columns: {
+            type: Type.ARRAY,
+            items: { type: Type.STRING },
+            description: "Pentru chart_show: numele coloanelor (prima e eticheta, următoarele sunt serii numerice reale).",
+          },
+          rows: {
+            type: Type.ARRAY,
+            items: { type: Type.ARRAY, items: { type: Type.STRING } },
+            description: "Pentru chart_show: rândurile tabelului, strict din cifre reale.",
+          },
         },
         required: ["type"],
       },
@@ -906,7 +943,7 @@ const delegateToAgencyToolDecl: FunctionDeclaration = {
 const performAppActionsToolDecl: FunctionDeclaration = {
   name: "perform_app_actions",
   description:
-    "Execută acțiuni operaționale în aplicație (add_task, complete_task, add_reminder, edit_reminder, read_reminders, create_calendar_event, edit_calendar_event, read_calendar_events, add_routine, save_memory, delete_memory, request_device_access, hunter_save_company, hunter_update_prospect, module_note, module_add_step, module_complete_step, open_module, start_work, clear_chat, restore_chat, calendar_add, gmail_draft, gmail_send, whatsapp_message, whatsapp_send, drive_find, grant_permission, revoke_permission, finance_add, finance_paid, run_team_agent, start_strategy) și oferă răspunsul vocal.",
+    "Execută acțiuni operaționale în aplicație (add_task, complete_task, add_reminder, edit_reminder, read_reminders, create_calendar_event, edit_calendar_event, read_calendar_events, add_routine, save_memory, delete_memory, request_device_access, hunter_save_company, hunter_update_prospect, module_note, module_add_step, module_complete_step, open_module, start_work, clear_chat, restore_chat, calendar_add, gmail_draft, gmail_send, whatsapp_message, whatsapp_send, drive_find, grant_permission, revoke_permission, finance_add, finance_paid, run_team_agent, start_strategy, contact_find, gtask_list, maps_weather, maps_route, maps_place, options_compare, plan_improve, chart_show, meet_create, gtask_add, contact_add, sheet_add_row, doc_create) și oferă răspunsul vocal.",
   parameters: {
     type: Type.OBJECT,
     properties: {
@@ -1409,10 +1446,11 @@ async function runAgentTurnOnce({
   const urlMatch = sanitizedMessage.match(/https?:\/\/[^\s"'<>]+/i);
   const wantsAudit = /\b(audit|auditeaz[ăa]|analiz[ăa]\s+complet[ăa]|due\s+diligence)\b/i.test(sanitizedMessage);
   const wantsScrape = /\b(scrap|extrage\s+date|citeste\s+site|analizeaz[ăa]\s+site)\b/i.test(sanitizedMessage);
-  const wantsWeather = /\b(vreme|meteo|plou[ăa]|ninge|grade|temperatur[ăa]|prognoz[ăa])\b/i.test(sanitizedMessage);
-  const wantsWebSearch = forceWeb || /\b(caut[ăa]\s+(?:pe\s+)?(?:net|internet|google|online)|pe\s+net|pe\s+internet|știr|stir|curs(?:ul)?\s+(?:euro|dolar|valut|bnr)|bitcoin|crypto|scor(?:ul)?\s+meci|nout[ăa][țt]i\s+(?:de\s+azi|din)|pre[țt](?:ul|uri)\s+(?:la|pentru)|cel\s+mai\s+bun\s+\w+\s+din\s+202[567])\b/i.test(
+  const isInternalToolData = /^\[Date\s+/i.test(sanitizedMessage.trim());
+  const wantsWeather = !isInternalToolData && /\b(vreme|meteo|plou[ăa]|ninge|grade|temperatur[ăa]|prognoz[ăa])\b/i.test(sanitizedMessage);
+  const wantsWebSearch = !isInternalToolData && (forceWeb || /\b(caut[ăa]\s+(?:pe\s+)?(?:net|internet|google|online)|pe\s+net|pe\s+internet|știr|stir|curs(?:ul)?\s+(?:euro|dolar|valut|bnr)|bitcoin|crypto|scor(?:ul)?\s+meci|nout[ăa][țt]i\s+(?:de\s+azi|din)|pre[țt](?:ul|uri)\s+(?:la|pentru)|cel\s+mai\s+bun\s+\w+\s+din\s+202[567])\b/i.test(
     sanitizedMessage
-  );
+  ));
 
   if (urlMatch || wantsAudit || wantsScrape || wantsWeather || wantsWebSearch) {
     const prefetched: Record<string, any> = {};

@@ -2,6 +2,8 @@ import React, { useEffect, useState } from "react";
 import { FeedbackBox } from "./FeedbackBox";
 import { ExportButtons } from "./ExportButtons";
 import { RuleSuggestion } from "./RuleSuggestion";
+import { ChatGoogleChart } from "./ChatGoogleChart";
+import type { ChatChartData } from "../lib/google-charts";
 import { looksLikeStandingRule, ruleTextFrom } from "../sdk/correction-detect";
 import {
   Check,
@@ -79,6 +81,7 @@ export interface ChatMessage {
   /** Regulă de durată propusă din mesajul utilizatorului („de acum…”, „nu mai…”). */
   ruleSuggestion?: string;
   attachments?: Array<{ id: string; name: string; kind: string; detectedFormat: string }>;
+  chart?: ChatChartData;
 }
 
 interface AgentChatProps {
@@ -315,6 +318,12 @@ export function AgentChat({
               <div className={`p-4 rounded-2xl text-sm sm:text-base leading-relaxed whitespace-pre-wrap break-words ${m.role === "user" ? "bg-purple-600 text-white rounded-tr-xs" : "bg-[#1a1533] border border-purple-950 text-purple-100 rounded-tl-xs"}`}>
                 {m.text}
               </div>
+
+              {m.chart && (
+                <div className="w-full mt-1">
+                  <ChatGoogleChart chart={m.chart} />
+                </div>
+              )}
 
               {m.privacyNotice && (
                 <span className="text-xs text-emerald-400/90 flex items-center gap-1">

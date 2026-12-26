@@ -140,7 +140,20 @@ export interface AgentAction {
     | "run_team_agent"
     | "start_strategy"
     | "revoke_permission"
-    | "request_device_access";
+    | "request_device_access"
+    | "contact_find"
+    | "gtask_list"
+    | "maps_weather"
+    | "maps_route"
+    | "maps_place"
+    | "options_compare"
+    | "plan_improve"
+    | "chart_show"
+    | "meet_create"
+    | "gtask_add"
+    | "contact_add"
+    | "sheet_add_row"
+    | "doc_create";
   title?: string;
   category?: "Muncă" | "Personal" | "Sănătate" | "Sistem";
   priority?: "ridicată" | "medie" | "scăzută";
@@ -175,4 +188,23 @@ export interface AgentAction {
   reminderId?: string;
   query?: string;
   date?: string;
+  /** Google Maps / Contacts / Sheets / Alpha / Charts */
+  origin?: string;
+  destination?: string;
+  travelMode?: "DRIVING" | "WALKING" | "TRANSIT";
+  email?: string;
+  phone?: string;
+  spreadsheetId?: string;
+  range?: string;
+  values?: string[];
+  options?: Array<{
+    label: string;
+    winProbability?: number;
+    winPayoff?: number;
+    lossPayoff?: number;
+  }>;
+  iterations?: number;
+  chartType?: "BarChart" | "ColumnChart" | "LineChart" | "PieChart";
+  columns?: string[];
+  rows?: Array<Array<string | number>>;
 }

@@ -26,110 +26,34 @@ import {
   X,
 } from "lucide-react";
 
-const ATTRIBUTION_ID = "gmp_mcp_codeassist_v1_aistudio";
-const DEFAULT_CENTER: google.maps.LatLngLiteral = { lat: 44.4268, lng: 26.1025 }; // București
+import {
+  MAPS_ATTRIBUTION_ID,
+  MAPS_DEFAULT_CENTER,
+  computeMapsRoute,
+  dispatchQuotaExceeded,
+  fetchAirQualityAtLocation,
+  fetchPollenAtLocation,
+  fetchSolarAtLocation,
+  fetchTimeZoneAtLocation,
+  fetchWeatherAtLocation,
+  formatDurationRo,
+  getMapsApiKey,
+  isQuotaError,
+  searchMapsPlaces,
+  validatePostalAddress,
+  type AddressValidationSummary,
+  type AirQualitySummary,
+  type PollenEntry,
+  type RouteSummary,
+  type SelectedPlaceInfo,
+  type SolarSummary,
+  type TimeZoneSummary,
+  type TravelModeOption,
+  type WeatherSummary,
+} from "../lib/google-maps-shared";
 
-type TravelModeOption = "DRIVING" | "WALKING" | "TRANSIT";
-
-interface SelectedPlaceInfo {
-  id: string;
-  name: string;
-  address: string;
-  location: google.maps.LatLngLiteral;
-  rating?: number;
-  userRatingCount?: number;
-  googleMapsUri?: string;
-}
-
-interface RouteSummary {
-  distanceMeters: number;
-  durationMillis: number;
-}
-
-interface WeatherSummary {
-  tempC?: number;
-  feelsLikeC?: number;
-  humidity?: number;
-  description?: string;
-  windKmh?: number;
-  uvIndex?: number;
-}
-
-interface AirQualitySummary {
-  aqi?: number;
-  displayName?: string;
-  category?: string;
-  dominantPollutant?: string;
-}
-
-interface PollenEntry {
-  code: string;
-  displayName: string;
-  value?: number;
-  category?: string;
-  inSeason?: boolean;
-}
-
-interface TimeZoneSummary {
-  timeZoneId: string;
-  timeZoneName: string;
-  rawOffsetHours: number;
-  dstOffsetHours: number;
-  localTimeFormatted: string;
-}
-
-interface AddressValidationSummary {
-  formattedAddress: string;
-  granularity: string;
-  addressComplete: boolean;
-  hasUnconfirmed: boolean;
-  propertyType: string;
-  plusCode?: string;
-  placeId?: string;
-  location?: google.maps.LatLngLiteral;
-}
-
-interface SolarSummary {
-  imageryQuality?: string;
-  maxPanels?: number;
-  maxAreaM2?: number;
-  roofAreaM2?: number;
-  sunshineHoursYear?: number;
-  panelWatts?: number;
-  maxYearlyKwh?: number;
-  carbonOffsetKgPerMwh?: number;
-}
-
-function dispatchQuotaExceeded() {
-  if (typeof window !== "undefined") {
-    window.dispatchEvent(new CustomEvent("gmp-quota-exceeded"));
-  }
-}
-
-function isQuotaError(err: unknown): boolean {
-  const msg = err instanceof Error ? err.message : String(err ?? "");
-  return /RESOURCE_EXHAUSTED|OVER_QUERY_LIMIT|OverQuotaMapError|QuotaExceededError|\b429\b/i.test(msg);
-}
-
-function checkRestQuota(status: number, bodyText: string): boolean {
-  if (status === 429) {
-    dispatchQuotaExceeded();
-    return true;
-  }
-  if (/RESOURCE_EXHAUSTED|OVER_QUERY_LIMIT/i.test(bodyText)) {
-    dispatchQuotaExceeded();
-    return true;
-  }
-  return false;
-}
-
-function formatDurationRo(millis: number): string {
-  const totalMin = Math.max(1, Math.round(millis / 60000));
-  if (totalMin < 60) return `${totalMin} min`;
-  const h = Math.floor(totalMin / 60);
-  const m = totalMin % 60;
-  return m ? `${h} h ${m} min` : `${h} h`;
-}
+const ATTRIBUTION_ID = MAPS_ATTRIBUTION_ID;
+const DEFAULT_CENTER: google.maps.LatLngLiteral = MAPS_DEFAULT_CENTER;
 
 function serializeEndpoint(v: string | google.maps.LatLngLiteral | null): string {
   if (!v) return "";
@@ -142,8 +66,10 @@ function serializeEndpoint(v: string | google.maps.LatLngLiteral | null): string
  * with AutocompleteSessionToken + request deduplication (zero legacy APIs).
  */
 function PlaceSearchControl({
+  apiKey,
   onSelectPlace,
 }: {
+  apiKey: string;
   onSelectPlace: (info: SelectedPlaceInfo) => void;
 }) {
   const placesLib = useMapsLibrary("places");
@@ -300,6 +226,28 @@ function PlaceSearchControl({
           }}
           onFocus={() => {
             if (suggestions.length > 0) setOpen(true);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && trimmed.length >= 2) {
+              e.preventDefault();
+              setLoading(true);
+              setError(null);
+              void searchMapsPlaces(apiKey, trimmed, 1)
+                .then((found) => {
+                  setOpen(false);
+                  setSuggestions([]);
+                  if (found[0]) {
+                    setQuery(found[0].name || found[0].address);
+                    onSelectPlaceRef.current(found[0]);
+                  } else {
+                    setError(`Nu am găsit niciun loc pentru „${trimmed}”.`);
+                  }
+                })
+                .catch((err: unknown) => {
+                  setError(err instanceof Error ? err.message : "Nu am putut căuta locul.");
+                })
+                .finally(() => setLoading(false));
+            }
           }}
           placeholder="Caută o adresă sau un loc (Places API)…"
           aria-label="Caută loc sau adresă în Google Maps"
@@ -613,17 +561,29 @@ function MapsInner({ apiKey }: { apiKey: string }) {
       return;
     }
     setRouteError(null);
-    setRouteOrigin(
+    const resolvedOrigin =
       userLocation && o === `${userLocation.lat.toFixed(5)}, ${userLocation.lng.toFixed(5)}`
         ? userLocation
-        : o
-    );
-    setRouteDest(
+        : o;
+    const resolvedDest =
       selectedPlace && (d === selectedPlace.address || d === selectedPlace.name)
         ? selectedPlace.location
-        : d
-    );
+        : d;
+    setRouteOrigin(resolvedOrigin);
+    setRouteDest(resolvedDest);
     setRouteNonce((n) => n + 1);
+    // Fallback REST Routes din modulul comun dacă SDK-ul nu a încărcat încă ruta numerică
+    void computeMapsRoute(apiKey, {
+      origin: resolvedOrigin,
+      destination: resolvedDest,
+      travelMode,
+    })
+      .then((summary) => {
+        setRouteSummary((prev) => prev || summary);
+      })
+      .catch(() => {
+        /* RouteLayer raportează eventualele erori ale hărții */
+      });
   };
 
   const handleClearRoute = () => {
@@ -643,114 +603,32 @@ function MapsInner({ apiKey }: { apiKey: string }) {
     setPollen(null);
 
     const errors: string[] = [];
-    const commonHeaders = {
-      "X-Goog-Maps-Solution-ID": ATTRIBUTION_ID,
-    };
 
-    const weatherPromise = (async () => {
-      try {
-        const url = new URL("https://weather.googleapis.com/v1/currentConditions:lookup");
-        url.searchParams.set("key", apiKey);
-        url.searchParams.set("location.latitude", String(target.lat));
-        url.searchParams.set("location.longitude", String(target.lng));
-        url.searchParams.set("unitsSystem", "METRIC");
-        const r = await fetch(url.toString(), {
-          headers: commonHeaders,
-          signal: AbortSignal.timeout(10000),
-        });
-        if (!r.ok) {
-          const t = await r.text().catch(() => "");
-          if (!checkRestQuota(r.status, t)) {
-            errors.push(`Weather API indisponibil (HTTP ${r.status}).`);
-          }
-          return;
+    const weatherPromise = fetchWeatherAtLocation(apiKey, target)
+      .then((w) => setWeather(w))
+      .catch((err: unknown) => {
+        if (!isQuotaError(err)) {
+          errors.push(err instanceof Error ? err.message : "Weather API nu a răspuns.");
         }
-        const d = (await r.json()) as any;
-        setWeather({
-          tempC: d?.temperature?.degrees,
-          feelsLikeC: d?.feelsLikeTemperature?.degrees,
-          humidity: d?.relativeHumidity,
-          description: d?.weatherCondition?.description?.text,
-          windKmh: d?.wind?.speed?.value,
-          uvIndex: d?.uvIndex,
-        });
-      } catch {
-        errors.push("Weather API nu a răspuns.");
-      }
-    })();
+      });
 
-    const aqPromise = (async () => {
-      try {
-        const r = await fetch(
-          `https://airquality.googleapis.com/v1/currentConditions:lookup?key=${encodeURIComponent(apiKey)}`,
-          {
-            method: "POST",
-            headers: { ...commonHeaders, "Content-Type": "application/json" },
-            body: JSON.stringify({
-              universalAqi: true,
-              location: { latitude: target.lat, longitude: target.lng },
-              languageCode: "ro",
-            }),
-            signal: AbortSignal.timeout(10000),
-          }
-        );
-        if (!r.ok) {
-          const t = await r.text().catch(() => "");
-          if (!checkRestQuota(r.status, t)) {
-            errors.push(`Air Quality API indisponibil (HTTP ${r.status}).`);
-          }
-          return;
+    const aqPromise = fetchAirQualityAtLocation(apiKey, target)
+      .then((aq) => {
+        if (aq) setAirQuality(aq);
+      })
+      .catch((err: unknown) => {
+        if (!isQuotaError(err)) {
+          errors.push(err instanceof Error ? err.message : "Air Quality API nu a răspuns.");
         }
-        const d = (await r.json()) as any;
-        const idx = d?.indexes?.[0];
-        if (idx) {
-          setAirQuality({
-            aqi: idx.aqi,
-            displayName: idx.displayName,
-            category: idx.category,
-            dominantPollutant: idx.dominantPollutant,
-          });
-        }
-      } catch {
-        errors.push("Air Quality API nu a răspuns.");
-      }
-    })();
+      });
 
-    const pollenPromise = (async () => {
-      try {
-        const url = new URL("https://pollen.googleapis.com/v1/forecast:lookup");
-        url.searchParams.set("key", apiKey);
-        url.searchParams.set("location.latitude", String(target.lat));
-        url.searchParams.set("location.longitude", String(target.lng));
-        url.searchParams.set("days", "1");
-        url.searchParams.set("plantsDescription", "false");
-        url.searchParams.set("languageCode", "ro");
-        const r = await fetch(url.toString(), {
-          headers: commonHeaders,
-          signal: AbortSignal.timeout(10000),
-        });
-        if (!r.ok) {
-          const t = await r.text().catch(() => "");
-          if (!checkRestQuota(r.status, t)) {
-            errors.push(`Pollen API indisponibil (HTTP ${r.status}).`);
-          }
-          return;
+    const pollenPromise = fetchPollenAtLocation(apiKey, target)
+      .then((list) => setPollen(list))
+      .catch((err: unknown) => {
+        if (!isQuotaError(err)) {
+          errors.push(err instanceof Error ? err.message : "Pollen API nu a răspuns.");
         }
-        const d = (await r.json()) as any;
-        const list: PollenEntry[] = (d?.dailyInfo?.[0]?.pollenTypeInfo || []).map(
-          (item: any) => ({
-            code: String(item.code || ""),
-            displayName: String(item.displayName || item.code || ""),
-            value: item.indexInfo?.value,
-            category: item.indexInfo?.category,
-            inSeason: item.inSeason,
-          })
-        );
-        setPollen(list);
-      } catch {
-        errors.push("Pollen API nu a răspuns.");
-      }
-    })();
+      });
 
     await Promise.all([weatherPromise, aqPromise, pollenPromise]);
     setEnvErrors(errors);
@@ -766,106 +644,17 @@ function MapsInner({ apiKey }: { apiKey: string }) {
 
     const notes: string[] = [];
 
-    // 1) Google Maps Time Zone API — simple GET with solution_id query param (no CORS preflight needed)
-    const tzPromise = (async () => {
-      try {
-        const ts = Math.floor(Date.now() / 1000);
-        const url = new URL("https://maps.googleapis.com/maps/api/timezone/json");
-        url.searchParams.set("location", `${target.lat},${target.lng}`);
-        url.searchParams.set("timestamp", String(ts));
-        url.searchParams.set("language", "ro");
-        url.searchParams.set("solution_id", ATTRIBUTION_ID);
-        url.searchParams.set("key", apiKey);
+    const tzPromise = fetchTimeZoneAtLocation(apiKey, target)
+      .then((tz) => setTimeZone(tz))
+      .catch((err: unknown) => {
+        notes.push(err instanceof Error ? err.message : "Time Zone API nu a răspuns.");
+      });
 
-        const r = await fetch(url.toString(), { signal: AbortSignal.timeout(10000) });
-        if (!r.ok) {
-          const t = await r.text().catch(() => "");
-          if (!checkRestQuota(r.status, t)) {
-            notes.push(`Time Zone API indisponibil (HTTP ${r.status}).`);
-          }
-          return;
-        }
-        const d = (await r.json()) as {
-          status?: string;
-          timeZoneId?: string;
-          timeZoneName?: string;
-          rawOffset?: number;
-          dstOffset?: number;
-          errorMessage?: string;
-        };
-        if (d.status === "OVER_QUERY_LIMIT" || d.status === "OVER_DAILY_LIMIT") {
-          dispatchQuotaExceeded();
-          notes.push("Time Zone API: cotă depășită.");
-          return;
-        }
-        if (d.status !== "OK") {
-          notes.push(`Time Zone API: ${d.errorMessage || d.status || "indisponibil"}.`);
-          return;
-        }
-        const rawOffset = Number(d.rawOffset || 0);
-        const dstOffset = Number(d.dstOffset || 0);
-        const localDate = new Date((ts + rawOffset + dstOffset) * 1000);
-        const p = (n: number) => String(n).padStart(2, "0");
-        const localTimeFormatted = `${p(localDate.getUTCDate())}.${p(localDate.getUTCMonth() + 1)}.${localDate.getUTCFullYear()} ${p(localDate.getUTCHours())}:${p(localDate.getUTCMinutes())}`;
-        setTimeZone({
-          timeZoneId: d.timeZoneId || "",
-          timeZoneName: d.timeZoneName || "",
-          rawOffsetHours: rawOffset / 3600,
-          dstOffsetHours: dstOffset / 3600,
-          localTimeFormatted,
-        });
-      } catch {
-        notes.push("Time Zone API nu a răspuns.");
-      }
-    })();
-
-    // 2) Google Maps Solar API (buildingInsights:findClosest, requiredQuality=BASE)
-    const solarPromise = (async () => {
-      try {
-        const url = new URL("https://solar.googleapis.com/v1/buildingInsights:findClosest");
-        url.searchParams.set("location.latitude", target.lat.toFixed(5));
-        url.searchParams.set("location.longitude", target.lng.toFixed(5));
-        url.searchParams.set("requiredQuality", "BASE");
-        url.searchParams.set("key", apiKey);
-
-        const r = await fetch(url.toString(), {
-          headers: { "X-Goog-Maps-Solution-ID": ATTRIBUTION_ID },
-          signal: AbortSignal.timeout(10000),
-        });
-        if (r.status === 404) {
-          notes.push("Solar API: nu există date de acoperiș pentru aceste coordonate (404).");
-          return;
-        }
-        if (!r.ok) {
-          const t = await r.text().catch(() => "");
-          if (!checkRestQuota(r.status, t)) {
-            notes.push(`Solar API indisponibil (HTTP ${r.status}).`);
-          }
-          return;
-        }
-        const d = (await r.json()) as any;
-        const sp = d?.solarPotential;
-        const configs: Array<{ yearlyEnergyDcKwh?: number }> = Array.isArray(sp?.solarPanelConfigs)
-          ? sp.solarPanelConfigs
-          : [];
-        const maxYearlyKwh = configs.reduce(
-          (best, c) => (typeof c.yearlyEnergyDcKwh === "number" && c.yearlyEnergyDcKwh > best ? c.yearlyEnergyDcKwh : best),
-          0
-        );
-        setSolar({
-          imageryQuality: d?.imageryQuality,
-          maxPanels: sp?.maxArrayPanelsCount,
-          maxAreaM2: sp?.maxArrayAreaMeters2,
-          roofAreaM2: sp?.wholeRoofStats?.areaMeters2,
-          sunshineHoursYear: sp?.maxSunshineHoursPerYear,
-          panelWatts: sp?.panelCapacityWatts,
-          maxYearlyKwh: maxYearlyKwh > 0 ? maxYearlyKwh : undefined,
-          carbonOffsetKgPerMwh: sp?.carbonOffsetFactorKgPerMwh,
-        });
-      } catch {
-        notes.push("Solar API nu a răspuns.");
-      }
-    })();
+    const solarPromise = fetchSolarAtLocation(apiKey, target)
+      .then((s) => setSolar(s))
+      .catch((err: unknown) => {
+        notes.push(err instanceof Error ? err.message : "Solar API nu a răspuns.");
+      });
 
     await Promise.all([tzPromise, solarPromise]);
     setTzSolarNotes(notes);
@@ -882,60 +671,12 @@ function MapsInner({ apiKey }: { apiKey: string }) {
     setValError(null);
     setValResult(null);
     try {
-      const r = await fetch(
-        `https://addressvalidation.googleapis.com/v1:validateAddress?key=${encodeURIComponent(apiKey)}`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "X-Goog-Maps-Solution-ID": ATTRIBUTION_ID,
-          },
-          body: JSON.stringify({
-            address: {
-              regionCode: valRegion,
-              addressLines: [line],
-            },
-          }),
-          signal: AbortSignal.timeout(10000),
-        }
-      );
-      if (!r.ok) {
-        const t = await r.text().catch(() => "");
-        if (!checkRestQuota(r.status, t)) {
-          setValError(`Address Validation API a răspuns cu HTTP ${r.status}.`);
-        }
-        return;
+      const verdict = await validatePostalAddress(apiKey, line, valRegion);
+      setValResult(verdict);
+    } catch (err: unknown) {
+      if (!isQuotaError(err)) {
+        setValError(err instanceof Error ? err.message : "Nu am putut contacta Address Validation API.");
       }
-      const d = (await r.json()) as any;
-      const res = d?.result;
-      if (!res?.address) {
-        setValError("Nu am primit un verdict de validare pentru această adresă.");
-        return;
-      }
-      const meta = res.metadata || {};
-      const propertyType = meta.business
-        ? "Comercială / firmă"
-        : meta.residential
-          ? "Rezidențială"
-          : meta.poBox
-            ? "Căsuță poștală"
-            : "Nespecificat";
-      const loc = res.geocode?.location;
-      setValResult({
-        formattedAddress: res.address.formattedAddress || line,
-        granularity: res.verdict?.validationGranularity || "UNSPECIFIED",
-        addressComplete: Boolean(res.verdict?.addressComplete),
-        hasUnconfirmed: Boolean(res.verdict?.hasUnconfirmedComponents),
-        propertyType,
-        plusCode: res.geocode?.plusCode?.globalCode,
-        placeId: res.geocode?.placeId,
-        location:
-          typeof loc?.latitude === "number" && typeof loc?.longitude === "number"
-            ? { lat: loc.latitude, lng: loc.longitude }
-            : undefined,
-      });
-    } catch {
-      setValError("Nu am putut contacta Address Validation API.");
     } finally {
       setValLoading(false);
     }
@@ -947,7 +688,7 @@ function MapsInner({ apiKey }: { apiKey: string }) {
     <div className="flex flex-col gap-4">
       <div className="flex flex-col sm:flex-row sm:items-center gap-2">
         <div className="flex-1">
-          <PlaceSearchControl onSelectPlace={handleSelectPlace} />
+          <PlaceSearchControl apiKey={apiKey} onSelectPlace={handleSelectPlace} />
         </div>
         <button
           type="button"
@@ -1392,7 +1133,7 @@ function MapsInner({ apiKey }: { apiKey: string }) {
 }
 
 export function GoogleMapsPlatformPanel() {
-  const apiKey = (import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined)?.trim() || "";
+  const apiKey = getMapsApiKey();
 
   return (
     <section

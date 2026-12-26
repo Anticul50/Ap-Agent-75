@@ -34,7 +34,6 @@ import { PWAInstallButton } from "./PWAInstallControls";
 import { WhatsappSettings } from "./WhatsappSettings";
 import { ServerSettings } from "./ServerSettings";
 import { JulesEngineeringPanel } from "./JulesEngineeringPanel";
-import { PomeloBillingPanel } from "./PomeloBillingPanel";
 import { BusinessDisabilityMarketingPanel } from "./BusinessDisabilityMarketingPanel";
 import { AlphaSystemsPanel } from "./AlphaSystemsPanel";
 import { GoogleLookoutVisionPanel } from "./GoogleLookoutVisionPanel";
@@ -73,7 +72,6 @@ const SECTIONS = [
   ["ai_lab", "Google AI Stack & Creative Lab", "ScaNN Vector Search, JAX, Keras, Magenta & Model Explorer"],
   ["command_hub", "Centru de comandă", "Comenzi, scurtături și rapoarte"],
   ["jules", "Jules Coding Agent", "Inginer software autonom: integrare GitHub & motor intern"],
-  ["pomelo", "Pomelo Pay (Plăți)", "Plăți digitale, link-uri de plată, QR și încasări"],
   ["marketing", "Business Disability Marketing", "Promovare evenimente, campanii comerciale & PR automatizat"],
   ["alpha", "DeepMind Alpha Systems", "AlphaFold, AlphaGo, AlphaZero și AlphaCode"],
   ["decisions", "Gemini Decisions", "Evaluare calibrată Da/Nu, alegere și scor (gemini-decision-2)"],
@@ -144,7 +142,6 @@ export function IntegrationsHub({
   const showExternal = filter === "external";
   const showAi = filter === "ai";
   const showJules = filter === "jules";
-  const showPomelo = filter === "pomelo";
   const showMarketing = filter === "marketing";
   const showAlpha = filter === "alpha";
   const showDecisions = filter === "decisions";
@@ -209,9 +206,6 @@ export function IntegrationsHub({
 
       {/* Google Jules & Autonomous Engineering Engine (Integrare GitHub & Motor Reconstituit) */}
       {showJules && <JulesEngineeringPanel />}
-
-      {/* Pomelo Pay Billing & Payments Panel */}
-      {showPomelo && <PomeloBillingPanel />}
 
       {/* Business Disability Magazine & Marketing Automation Panel */}
       {showMarketing && <BusinessDisabilityMarketingPanel />}

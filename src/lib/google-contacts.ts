@@ -7,7 +7,7 @@ import { getInMemoryTokenMeta } from "./google-workspace-suite";
 async function gfetchWorkspace(url: string, init: RequestInit = {}): Promise<any> {
   const tokenMeta = getInMemoryTokenMeta();
   if (!tokenMeta?.token) {
-    throw new Error("Nu ești conectat la contul Google (sau accesul a expirat). Conectează-te din Google Workspace.");
+    throw new Error("Lipsește contul Google activ (nu ești conectat sau accesul a expirat). Conectează-te din Google Workspace.");
   }
   const res = await fetch(url, {
     ...init,
@@ -19,10 +19,24 @@ async function gfetchWorkspace(url: string, init: RequestInit = {}): Promise<any
   });
   if (!res.ok) {
     let detail = `HTTP ${res.status}`;
+    let reason = "";
     try {
       const json = await res.json();
       detail = json?.error?.message || detail;
+      reason = String(json?.error?.status || json?.error?.details?.[0]?.reason || "");
     } catch {}
+    if (res.status === 401) {
+      throw new Error("Sesiunea Google a expirat (401). Reconectează-te cu Google.");
+    }
+    if (res.status === 403) {
+      if (/ACCESS_TOKEN_SCOPE_INSUFFICIENT|insufficient/i.test(`${reason} ${detail}`)) {
+        throw new Error(`Lipsește permisiunea necesară în contul Google pentru Contacts (${detail}).`);
+      }
+      if (/has not been used|is disabled|SERVICE_DISABLED|accessNotConfigured/i.test(detail)) {
+        throw new Error("Serviciul Google People API nu este activat în proiectul Google Cloud.");
+      }
+      throw new Error(`Lipsește permisiunea Google Contacts (403): ${detail}`);
+    }
     throw new Error(`Google People API a răspuns cu eroarea: ${detail}`);
   }
   return res.status === 204 ? null : res.json();

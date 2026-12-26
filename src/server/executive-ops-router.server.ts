@@ -12,7 +12,6 @@ import { apConnectorUniversal, assertSafePublicHttpsUrl, safeConnectorFetch } fr
 import { globalScaNN } from "./google-ai-stack-router.server";
 import { getJulesTasksSnapshot } from "./jules-router.server";
 import { getMarketingSnapshot } from "./marketing-router.server";
-import { getPomeloSnapshot } from "./pomelo-router.server";
 
 export const executiveOpsRouter = Router();
 
@@ -66,7 +65,6 @@ loadVoiceHistory();
 loadReportsHistory();
 
 function collectLiveOperationalContext() {
-  const pomelo = getPomeloSnapshot();
   const efactura = apEfacturaVault.listRecords();
   const jules = getJulesTasksSnapshot();
   const campaigns = getMarketingSnapshot();
@@ -79,7 +77,6 @@ function collectLiveOperationalContext() {
   const publishedCampaigns = campaigns.filter((c) => c.status === "PUBLISHED").length;
 
   const hasExistingData =
-    pomelo.transactions.length > 0 ||
     efactura.length > 0 ||
     jules.length > 0 ||
     campaigns.length > 0 ||
@@ -91,12 +88,10 @@ function collectLiveOperationalContext() {
     if (storage.mode === "error") healthScore -= 15;
     if (failedJules > 0) healthScore -= Math.min(15, failedJules * 5);
     if (budget.remainingMonthlyEur <= 0.1) healthScore -= 10;
-    if (pomelo.pendingCount > 5) healthScore -= 5;
     healthScore = Math.max(40, healthScore);
   }
 
   return {
-    pomelo,
     efactura,
     efacturaTotal,
     jules,
@@ -120,16 +115,6 @@ executiveOpsRouter.get("/briefing", async (req, res) => {
     const useAi = req.query.ai === "1";
 
     const items = [
-      {
-        id: "pomelo",
-        category: "Financiar Pomelo",
-        title:
-          ctx.pomelo.transactions.length > 0
-            ? `${ctx.pomelo.transactions.length} tranzacții înregistrate (${ctx.pomelo.confirmedTotalRon.toFixed(2)} RON încasat, ${ctx.pomelo.pendingCount} în așteptare)`
-            : "Nicio tranzacție Pomelo emisă încă — registrul persistent este pregătit",
-        status: ctx.pomelo.pendingCount > 3 ? "warning" : "success",
-        section: "pomelo",
-      },
       {
         id: "efactura",
         category: "e-Factura SPV",
@@ -174,7 +159,6 @@ executiveOpsRouter.get("/briefing", async (req, res) => {
             {
               role: "user",
               content: `Pe baza datelor reale de pe server:
-- Pomelo: ${ctx.pomelo.transactions.length} tranzacții, ${ctx.pomelo.confirmedTotalRon} RON confirmat, ${ctx.pomelo.pendingCount} în așteptare.
 - e-Factura: ${ctx.efactura.length} documente, total ${ctx.efacturaTotal}.
 - Jules: ${ctx.jules.length} sarcini (${ctx.failedJules} eșuate).
 - Licitații SEAP/TED găsite: ${ctx.tenders.items.length}.
@@ -198,8 +182,8 @@ Formulează exact 3 recomandări operaționale concrete și concise în limba ro
     }
 
     if (recommendations.length === 0) {
-      if (ctx.pomelo.pendingCount > 0) {
-        recommendations.push(`Verificați cele ${ctx.pomelo.pendingCount} ordine de plată Pomelo aflate în așteptare.`);
+      if (ctx.efactura.length > 0) {
+        recommendations.push(`Verificați cele ${ctx.efactura.length} documente e-Factura înregistrate (total ${ctx.efacturaTotal.toFixed(2)}).`);
       }
       if (ctx.tenders.items.length > 0) {
         recommendations.push(`Analizați cele ${ctx.tenders.items.length} licitații SEAP/TED potrivite cuvintelor cheie.`);
@@ -253,13 +237,12 @@ executiveOpsRouter.post("/voice-command", async (req, res) => {
     const lower = query.toLowerCase();
     let intent = "general_executive";
 
-    if (/pomelo|plat|incas|factur|buget|cost|ban/i.test(lower)) intent = "financial_status";
+    if (/plat|incas|factur|buget|cost|ban/i.test(lower)) intent = "financial_status";
     else if (/jules|cod|build|eroar|ast|tsc/i.test(lower)) intent = "engineering_status";
     else if (/licitat|seap|ted/i.test(lower)) intent = "tenders_status";
     else if (/campan|market|pomelli/i.test(lower)) intent = "marketing_status";
 
     const liveContextSummary = `Date live din sistem acum:
-- Pomelo Pay: ${ctx.pomelo.transactions.length} tranzacții (${ctx.pomelo.confirmedTotalRon.toFixed(2)} RON confirmat, ${ctx.pomelo.pendingCount} în așteptare).
 - e-Factura Vault: ${ctx.efactura.length} documente (total ${ctx.efacturaTotal.toFixed(2)}).
 - Cost Guard AI: ${ctx.budget.monthlySpentEur.toFixed(4)} EUR cheltuiți luna asta, ${ctx.budget.remainingMonthlyEur.toFixed(4)} EUR rămași.
 - Jules AI: ${ctx.jules.length} sarcini (${ctx.failedJules} eșecuri tsc).
@@ -317,12 +300,12 @@ executiveOpsRouter.post("/reports/generate", async (req, res) => {
 
     const snapshotBlock =
       type === "financial"
-        ? `Tranzacții Pomelo: ${ctx.pomelo.transactions.length} (Încasat RON: ${ctx.pomelo.confirmedTotalRon.toFixed(2)}, În așteptare: ${ctx.pomelo.pendingCount}). Documente e-Factura: ${ctx.efactura.length} (Total: ${ctx.efacturaTotal.toFixed(2)}). Buget AI cheltuit: ${ctx.budget.monthlySpentEur.toFixed(4)} EUR.`
+        ? `Documente e-Factura: ${ctx.efactura.length} (Total: ${ctx.efacturaTotal.toFixed(2)}). Buget AI cheltuit: ${ctx.budget.monthlySpentEur.toFixed(4)} EUR.`
         : type === "engineering"
         ? `Sarcini Jules: ${ctx.jules.length} (Eșuate tsc: ${ctx.failedJules}). Documente indexate ScaNN: ${globalScaNN.size()}. Mod stocare: ${ctx.storage.mode}.`
         : type === "marketing"
         ? `Campanii Business Disability / Pomelli: ${ctx.campaigns.length} (Publicate: ${ctx.publishedCampaigns}). Titluri recente: ${ctx.campaigns.slice(0, 5).map((c) => c.title).join(", ") || "Niciuna"}.`
-        : `Sănătate sistem: ${ctx.healthScore === null ? "date insuficiente" : `${ctx.healthScore}%`}. Pomelo: ${ctx.pomelo.transactions.length} tranzacții (${ctx.pomelo.confirmedTotalRon.toFixed(2)} RON). e-Factura: ${ctx.efactura.length} documente. Jules: ${ctx.jules.length} sarcini. Licitații SEAP/TED: ${ctx.tenders.items.length}. Campanii: ${ctx.campaigns.length}. Buget AI rămas: ${ctx.budget.remainingMonthlyEur.toFixed(4)} EUR.`;
+        : `Sănătate sistem: ${ctx.healthScore === null ? "date insuficiente" : `${ctx.healthScore}%`}. e-Factura: ${ctx.efactura.length} documente (Total: ${ctx.efacturaTotal.toFixed(2)}). Jules: ${ctx.jules.length} sarcini. Licitații SEAP/TED: ${ctx.tenders.items.length}. Campanii: ${ctx.campaigns.length}. Buget AI rămas: ${ctx.budget.remainingMonthlyEur.toFixed(4)} EUR.`;
 
     const ai = await askAi({
       messages: [
@@ -483,21 +466,19 @@ executiveOpsRouter.post("/mcp/execute", async (req, res) => {
     }
 
     if (workflow === "financial_reconcile") {
-      const pomelo = getPomeloSnapshot();
       const invoices = apEfacturaVault.listRecords();
-      const invoiceNumbers = new Set(invoices.map((i) => i.invoiceNumber.toLowerCase()));
-      const matched = pomelo.transactions.filter((t) => invoiceNumbers.has(t.reference.toLowerCase()));
-      const unmatched = pomelo.transactions.filter((t) => !invoiceNumbers.has(t.reference.toLowerCase()));
+      const totalPayable = Number(
+        invoices.reduce((acc, r) => acc + Number(r.payableAmount || 0), 0).toFixed(2)
+      );
       return res.json({
         ok: true,
         workflow,
         durationMs: Date.now() - started,
-        summary: `Reconciliere reală: ${pomelo.transactions.length} tranzacții Pomelo vs ${invoices.length} documente e-Factura (${matched.length} potriviri exacte, ${unmatched.length} fără XML asociat).`,
+        summary: `Rezumat e-Factura: ${invoices.length} documente înregistrate, total ${totalPayable.toFixed(2)}.`,
         details: {
-          confirmedRon: pomelo.confirmedTotalRon,
-          pendingPomelo: pomelo.pendingCount,
-          matchedReferences: matched.map((m) => m.reference),
-          unmatchedReferences: unmatched.map((u) => u.reference),
+          documentsCount: invoices.length,
+          totalPayable,
+          invoiceNumbers: invoices.slice(0, 20).map((i) => i.invoiceNumber),
         },
       });
     }
