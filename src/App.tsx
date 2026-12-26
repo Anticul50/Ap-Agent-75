@@ -155,8 +155,10 @@ import {
   createAuraActionGuard,
   extractSheetRowValues,
   formatAuraToolStatusLine,
+  isRepeatUtterance,
   prepareSheetAddRowAction,
   READ_COMPUTE_ACTION_TYPES,
+  REPEATED_ACTION_NOTICE,
   runAuraReadTool,
   runConfirmedGoogleWriteAction,
   type AuraReadToolOutcome,
@@ -409,14 +411,24 @@ export default function App() {
     let startTimer: number | undefined;
     let alive = true;
 
+    const withTimeout5s = async (work: () => Promise<unknown>) => {
+      let timer: number | undefined;
+      try {
+        await Promise.race([
+          work().catch(() => {}),
+          new Promise<void>((resolve) => {
+            timer = window.setTimeout(resolve, 5_000);
+          }),
+        ]);
+      } finally {
+        if (timer !== undefined) window.clearTimeout(timer);
+      }
+    };
+
     const runStartupSequence = async () => {
-      try {
-        await refreshGoogle();
-      } catch {}
+      await withTimeout5s(() => Promise.resolve(refreshGoogle()));
       if (!alive) return;
-      try {
-        await refreshWaInbox();
-      } catch {}
+      await withTimeout5s(() => Promise.resolve(refreshWaInbox()));
       if (!alive) return;
       try {
         const { startAutoSync } = await import("./lib/state-sync");
@@ -1634,23 +1646,42 @@ export default function App() {
    */
   const executeAgentActions = (
     actions: AgentAction[],
-    opts?: { fromInternalData?: boolean; isVoice?: boolean }
+    opts?: { fromInternalData?: boolean; isVoice?: boolean; forceRepeat?: boolean; suppressSkippedNote?: boolean }
   ): string[] => {
     if (!Array.isArray(actions) || actions.length === 0) return [];
     // Regulă în cod: după un mesaj intern cu date ([Date …] / [Drive]), nu mai rulăm nicio acțiune din cele 7 de citire/calcul;
-    // la voce (și pentru citire/calcul) aceeași acțiune cu aceleași date nu rulează de două ori în 30 de secunde.
+    // la voce (și pentru citire/calcul) aceeași acțiune cu aceleași date nu rulează de două ori în 30 de secunde,
+    // decât dacă utilizatorul spune „din nou” (forceRepeat: true).
     const guard = actionGuardRef.current.filterActions(actions, {
       fromInternalData: Boolean(opts?.fromInternalData),
       isVoice: Boolean(opts?.isVoice || liveActiveRef.current),
+      forceRepeat: Boolean(opts?.forceRepeat),
     });
     const safeToRun = guard.allowed.filter(
       (a) => !(opts?.fromInternalData && READ_COMPUTE_ACTION_TYPES.has(String(a?.type || "")))
     );
-    if (safeToRun.length === 0) return [];
+
+    const skippedSummaries: string[] = [];
+    if (guard.skippedDuplicate.length > 0) {
+      skippedSummaries.push(REPEATED_ACTION_NOTICE);
+      setVoiceNotice(REPEATED_ACTION_NOTICE);
+      if (!opts?.suppressSkippedNote) {
+        addModelNote(REPEATED_ACTION_NOTICE);
+      }
+      if (liveActiveRef.current) {
+        sendLiveTextRef.current?.(
+          `[Aplicația AP Agent] Acțiunea NU a fost executată din nou (a fost sărită deoarece a rulat acum câteva secunde). NU spune că ai făcut-o. Spune exact: ${REPEATED_ACTION_NOTICE}`
+        );
+      } else if (!opts?.suppressSkippedNote && (opts?.isVoice || autoSpeakRef.current)) {
+        void speakTextRef.current?.(REPEATED_ACTION_NOTICE, null, true);
+      }
+    }
+
+    if (safeToRun.length === 0) return skippedSummaries;
 
     const safe: AgentAction[] = [];
     const waiting: Array<{ id: string; action: AgentAction; label: string }> = [];
-    const summaries: string[] = [];
+    const summaries: string[] = [...skippedSummaries];
     for (const proposed of safeToRun) {
       let act = proposed;
       // Confirmarea arată exact ce se va întâmpla: persoana și numărul reale, evenimentul găsit.
@@ -1745,6 +1776,13 @@ export default function App() {
       );
     }
     return [...done, ...summaries];
+  };
+
+  const repeatLastSkippedActions = (isVoice: boolean): string => {
+    const skipped = actionGuardRef.current.consumeSkippedActions();
+    if (skipped.length === 0) return "";
+    const results = executeAgentActions(skipped, { isVoice, forceRepeat: true });
+    return results.length > 0 ? results.join(" ") : "Am reluat acțiunea.";
   };
 
   const addModelNote = (text: string, executed?: string[], chart?: ChatChartData) => {
@@ -1964,9 +2002,17 @@ export default function App() {
       liveConfirmTimerRef.current = setTimeout(() => {
         const said = liveUserBufRef.current;
         liveUserBufRef.current = "";
-        if (pendingActionsRef.current.length === 0 || !said) return;
-        const result = isConfirmUtterance(said) ? confirmPendingActions() : isCancelUtterance(said) ? cancelPendingActions() : "";
-        if (result) sendLiveTextRef.current?.(`[Aplicația AP Agent] ${result} Spune-i utilizatorului rezultatul, pe scurt.`);
+        if (pendingActionsRef.current.length > 0) {
+          const result = isConfirmUtterance(said) ? confirmPendingActions() : isCancelUtterance(said) ? cancelPendingActions() : "";
+          if (result) {
+            sendLiveTextRef.current?.(`[Aplicația AP Agent] ${result} Spune-i utilizatorului rezultatul, pe scurt.`);
+            return;
+          }
+        }
+        if (isRepeatUtterance(said) && actionGuardRef.current.hasSkippedActions()) {
+          const result = repeatLastSkippedActions(true);
+          if (result) sendLiveTextRef.current?.(`[Aplicația AP Agent] ${result} Spune-i utilizatorului rezultatul, pe scurt.`);
+        }
       }, 900);
     },
     onOutputTranscript: (text) => {
@@ -2071,6 +2117,10 @@ export default function App() {
       if (pendingActionsRef.current.length > 0) {
         if (isConfirmUtterance(text)) return confirmPendingActions();
         if (isCancelUtterance(text)) return cancelPendingActions();
+      }
+      if (isRepeatUtterance(text) && actionGuardRef.current.hasSkippedActions()) {
+        const repeated = repeatLastSkippedActions(true);
+        if (repeated) return repeated;
       }
       // Comenzi vocale de accesibilitate: copiere rapidă și tastatură opțională automată.
       const norm = text
@@ -2527,6 +2577,15 @@ export default function App() {
         return;
       }
     }
+    // „Din nou” scris: reia ultima acțiune sărită de garda de 30 s, fără model.
+    if (!turnPolicy.isInternal && activeAttachments.length === 0 && isRepeatUtterance(cleanText) && actionGuardRef.current.hasSkippedActions()) {
+      const repeated = repeatLastSkippedActions(false);
+      if (repeated) {
+        addModelNote(repeated);
+        if (autoSpeak) void speakText(repeated);
+        return;
+      }
+    }
 
     // Comenzi scrise/dictate pentru copiere rapidă sau deschiderea automată a tastaturii la cerere de prompt.
     const normTyped = cleanText
@@ -2862,7 +2921,10 @@ export default function App() {
       if (res.ok && !data.error) recordAnswer(/ap-local-rules|deterministic/i.test(String(data.provider || "")) ? "gratuit" : "cloud");
       const executedActions = executeAgentActions(data.actions || [], {
         fromInternalData: turnPolicy.suppressReadCompute,
+        suppressSkippedNote: true,
       });
+      const skippedRepeated = executedActions.includes(REPEATED_ACTION_NOTICE);
+      const effectiveReply = skippedRepeated ? REPEATED_ACTION_NOTICE : reply;
       const chartData = pendingChartRef.current;
       pendingChartRef.current = null;
 
@@ -2877,7 +2939,7 @@ export default function App() {
         ruleSuggestion: !turnPolicy.isInternal && looksLikeStandingRule(cleanText) ? ruleTextFrom(cleanText) : undefined,
         id: (Date.now() + 1).toString(),
         role: "model",
-        text: reply,
+        text: effectiveReply,
         audioBase64: data.audioBase64 || null,
         executedActions: modelBadges,
         chart: chartData || undefined,
@@ -2902,10 +2964,10 @@ export default function App() {
           if (thr) {
             const nowIso = new Date().toISOString();
             const threadAdditions = turnPolicy.isInternal
-              ? [{ id: modelMsg.id, role: "model" as const, text: reply.slice(0, 1500), timestamp: nowIso }]
+              ? [{ id: modelMsg.id, role: "model" as const, text: effectiveReply.slice(0, 1500), timestamp: nowIso }]
               : [
                   { id: userMsg.id, role: "user" as const, text: cleanText, timestamp: nowIso },
-                  { id: modelMsg.id, role: "model" as const, text: reply.slice(0, 1500), timestamp: nowIso },
+                  { id: modelMsg.id, role: "model" as const, text: effectiveReply.slice(0, 1500), timestamp: nowIso },
                 ];
             saveThread({
               ...thr,
@@ -2947,7 +3009,7 @@ export default function App() {
       }
 
       if (autoSpeak) {
-        void speakText(reply);
+        void speakText(effectiveReply);
       }
     } catch (err: any) {
       if (abort.signal.aborted || err instanceof ReplyCutError) {

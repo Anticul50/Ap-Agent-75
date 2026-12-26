@@ -72,7 +72,7 @@ import type { AuditType } from "./src/lib/audit-engine.server";
 import { FIRESTORE_DATABASE_ID } from "./src/lib/firestore-database-id";
 import { adminDb, firestoreBlocked } from "./src/lib/firestore-admin.server";
 import { parseAgentReply, partialReply, textEmitter, type OnText } from "./src/sdk/reply-stream";
-import { durableFile, durableStatus, firestoreBackend, flushDurableData, saveBeforeResponse, setDurableStartupPromise, startDurableData, waitForDurableData } from "./src/lib/durable-data.server";
+import { durableFile, durableSettled, durableStatus, firestoreBackend, flushDurableData, saveBeforeResponse, setDurableStartupPromise, startDurableData, waitForDurableData } from "./src/lib/durable-data.server";
 import { buildWholeAppAwarenessBlock } from "./src/modules/ap-google-expansion/self-diagnostics.server";
 import {
   discoverFederatedResearchSources,
@@ -95,7 +95,11 @@ import { LAWS, findLaw, parseLawCommand } from "./src/lib/laws";
 
 // Încărcare lazy pentru modulele grele de pe server (pornesc abia la prima folosire).
 let _tendersMod: Promise<typeof import("./src/lib/tenders.server")> | null = null;
-const loadTenders = () => (_tendersMod ??= import("./src/lib/tenders.server"));
+const loadTenders = () =>
+  (_tendersMod ??= import("./src/lib/tenders.server").then(async (m) => {
+    await durableSettled();
+    return m;
+  }));
 
 let _pdfMod: Promise<typeof import("./src/lib/pdf-text.server")> | null = null;
 const readPdfText = async (...args: Parameters<typeof import("./src/lib/pdf-text.server").readPdfText>) =>
@@ -222,13 +226,19 @@ app.use(express.json({
 }));
 let _integrationsRouterPromise: Promise<any> | null = null;
 app.use("/api/integrations", (req, res, next) => {
-  (_integrationsRouterPromise ??= import("./src/server/ecosystem-integrations-router").then((m) => m.ecosystemIntegrationsRouter))
+  (_integrationsRouterPromise ??= import("./src/server/ecosystem-integrations-router").then(async (m) => {
+    await durableSettled();
+    return m.ecosystemIntegrationsRouter;
+  }))
     .then((router) => router(req, res, next))
     .catch(next);
 });
 let _mcpRouterPromise: Promise<any> | null = null;
 app.use("/api/mcp", (req, res, next) => {
-  (_mcpRouterPromise ??= import("./src/server/unified-mcp-router.server").then((m) => m.unifiedMcpRouter))
+  (_mcpRouterPromise ??= import("./src/server/unified-mcp-router.server").then(async (m) => {
+    await durableSettled();
+    return m.unifiedMcpRouter;
+  }))
     .then((router) => router(req, res, next))
     .catch(next);
 });

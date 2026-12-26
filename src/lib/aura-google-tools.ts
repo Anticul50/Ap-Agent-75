@@ -801,18 +801,38 @@ export interface AuraActionGuardResult {
   skippedDuplicate: AgentAction[];
 }
 
+export const REPEATED_ACTION_NOTICE =
+  "Am făcut asta acum câteva secunde. Spune «din nou» dacă vrei să repet.";
+
+export function isRepeatUtterance(text: string): boolean {
+  const norm = String(text || "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^\p{L}\p{N}\s]+/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return /^(?:(?:fa|executa|incearca|repeta|ruleaza)\s+)?din nou$/.test(norm);
+}
+
 export function createAuraActionGuard(dedupeWindowMs = 30_000) {
   const recentRuns = new Map<string, number>();
+  let lastSkipped: Array<{ action: AgentAction; at: number }> = [];
+
+  const pruneSkipped = (now: number) => {
+    lastSkipped = lastSkipped.filter((entry) => now - entry.at < Math.max(dedupeWindowMs, 60_000));
+  };
 
   return {
     filterActions(
       actions: AgentAction[],
-      opts: { fromInternalData?: boolean; isVoice?: boolean; nowMs?: number } = {}
+      opts: { fromInternalData?: boolean; isVoice?: boolean; forceRepeat?: boolean; nowMs?: number } = {}
     ): AuraActionGuardResult {
       const now = opts.nowMs ?? Date.now();
       for (const [sig, ts] of recentRuns.entries()) {
         if (now - ts >= dedupeWindowMs) recentRuns.delete(sig);
       }
+      pruneSkipped(now);
 
       const allowed: AgentAction[] = [];
       const blockedLoop: AgentAction[] = [];
@@ -828,7 +848,7 @@ export function createAuraActionGuard(dedupeWindowMs = 30_000) {
         if (shouldDedupe) {
           const sig = canonicalActionSignature(act);
           const prevAt = recentRuns.get(sig);
-          if (typeof prevAt === "number" && now - prevAt < dedupeWindowMs) {
+          if (!opts.forceRepeat && typeof prevAt === "number" && now - prevAt < dedupeWindowMs) {
             skippedDuplicate.push(act);
             continue;
           }
@@ -837,10 +857,25 @@ export function createAuraActionGuard(dedupeWindowMs = 30_000) {
         allowed.push(act);
       }
 
+      if (skippedDuplicate.length > 0) {
+        lastSkipped = skippedDuplicate.map((action) => ({ action, at: now }));
+      }
+
       return { allowed, blockedLoop, skippedDuplicate };
+    },
+    hasSkippedActions(nowMs = Date.now()): boolean {
+      pruneSkipped(nowMs);
+      return lastSkipped.length > 0;
+    },
+    consumeSkippedActions(nowMs = Date.now()): AgentAction[] {
+      pruneSkipped(nowMs);
+      const out = lastSkipped.map((entry) => entry.action);
+      lastSkipped = [];
+      return out;
     },
     reset() {
       recentRuns.clear();
+      lastSkipped = [];
     },
   };
 }

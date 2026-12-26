@@ -35,7 +35,7 @@ export interface DurableBackend {
 }
 
 type Merge = (remote: string, local: string) => string;
-type Entry = { name: string; reload?: () => void; merge: Merge; chain: Promise<void>; timer: NodeJS.Timeout | null; error: string; savedAt: string };
+type Entry = { name: string; reload?: () => void; merge: Merge; chain: Promise<void>; timer: NodeJS.Timeout | null; error: string; savedAt: string; synced: boolean };
 
 const entries = new Map<string, Entry>();
 let backend: DurableBackend | null = null;
@@ -77,21 +77,39 @@ export async function waitForDurableData(timeoutMs = 8000): Promise<boolean> {
 /** Înregistrează un fișier de date. `reload` recitește fișierul în memorie după ce vine o variantă nouă din cloud. */
 export function durableFile(name: string, opts: { reload?: () => void; merge?: Merge } = {}): DurableFile {
   const known = entries.get(name);
-  const entry: Entry = known || { name, merge: mergeJson, chain: Promise.resolve(), timer: null, error: "", savedAt: "" };
+  const entry: Entry = known || { name, merge: mergeJson, chain: Promise.resolve(), timer: null, error: "", savedAt: "", synced: false };
   if (opts.reload) entry.reload = opts.reload;
   if (opts.merge) entry.merge = opts.merge;
   entries.set(name, entry);
+  if (!known && backend) void sync(entry);
   const file = path.join(dataDir(), name);
   return {
     path: file,
     write(text) {
-      if (!initialSyncCompleted && !readSide()[name]) {
+      if ((!initialSyncCompleted || !entry.synced) && !readSide()[name]) {
         startupWrites.set(name, text);
       }
       writeLocal(file, text);
       schedule(entry, SAVE_DELAY_MS);
     },
   };
+}
+
+/** Așteaptă terminarea sincronizării curente (entry.chain) pentru toate fișierele înregistrate, cel mult timeoutMs. */
+export async function durableSettled(timeoutMs = 8000): Promise<boolean> {
+  let timedOut = false;
+  let timer: NodeJS.Timeout | null = null;
+  const timeout = new Promise<void>((resolve) => {
+    timer = setTimeout(() => {
+      timedOut = true;
+      resolve();
+    }, timeoutMs);
+    timer.unref?.();
+  });
+  const chains = [...entries.values()].map((e) => e.chain.catch(() => undefined));
+  await Promise.race([Promise.all(chains), timeout]);
+  if (timer) clearTimeout(timer);
+  return !timedOut;
 }
 
 /** Conectează Firestore și readuce datele. Se așteaptă înainte ca rutele /api să răspundă (cel mult 8 s). */
@@ -146,6 +164,7 @@ function sync(entry: Entry): Promise<void> {
   entry.chain = entry.chain.then(async () => {
     try {
       await syncOnce(entry);
+      entry.synced = true;
       entry.error = "";
     } catch (e: any) {
       entry.error = String(e?.message || e).slice(0, 300);
