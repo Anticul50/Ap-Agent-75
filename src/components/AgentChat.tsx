@@ -4,6 +4,7 @@ import { ExportButtons } from "./ExportButtons";
 import { RuleSuggestion } from "./RuleSuggestion";
 import { ChatGoogleChart } from "./ChatGoogleChart";
 import type { ChatChartData } from "../lib/google-charts";
+import type { Stage2CodeDiff } from "../lib/aura-stage2-tools";
 import { looksLikeStandingRule, ruleTextFrom } from "../sdk/correction-detect";
 import {
   Check,
@@ -82,7 +83,8 @@ export interface ChatMessage {
   ruleSuggestion?: string;
   attachments?: Array<{ id: string; name: string; kind: string; detectedFormat: string }>;
   chart?: ChatChartData;
-  actionButton?: { label: string; kind: "photo_pick" };
+  codeDiff?: Stage2CodeDiff;
+  actionButton?: { label: string; kind: "photo_pick" | "photo_fetch" };
 }
 
 interface AgentChatProps {
@@ -111,6 +113,7 @@ interface AgentChatProps {
   onToggleSpeaking: (text: string, audioBase64?: string | null) => void;
   onBackHome: () => void;
   onPhotoPick?: () => void;
+  onPhotoFetch?: () => void;
   hideInputForm?: boolean;
   embedded?: boolean;
   backLabel?: string;
@@ -141,6 +144,7 @@ export function AgentChat({
   onToggleSpeaking,
   onBackHome,
   onPhotoPick,
+  onPhotoFetch,
   hideInputForm = false,
   embedded = false,
   backLabel = "Acasă",
@@ -328,12 +332,77 @@ export function AgentChat({
                 </div>
               )}
 
-              {m.actionButton && m.actionButton.kind === "photo_pick" && (
+              {m.codeDiff && (
+                <div className="w-full mt-1 rounded-xl border border-purple-800/60 bg-[#0d0a1a] overflow-hidden">
+                  <div className="px-3 py-2 border-b border-purple-900/50 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="font-mono text-purple-100 break-all">{m.codeDiff.filePath}</span>
+                    <span className="flex items-center gap-2 tabular-nums">
+                      <span className="text-emerald-300 font-semibold">+{m.codeDiff.addedCount} adăugate</span>
+                      <span className="text-rose-300 font-semibold">-{m.codeDiff.removedCount} șterse</span>
+                    </span>
+                  </div>
+                  {m.codeDiff.isLong ? (
+                    <details className="group">
+                      <summary
+                        className="px-3 py-2 text-xs font-medium text-purple-200 cursor-pointer select-none hover:bg-purple-900/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400"
+                        aria-label={`Arată sau ascunde diferența completă pentru ${m.codeDiff.filePath} (+${m.codeDiff.addedCount} adăugate, -${m.codeDiff.removedCount} șterse)`}
+                      >
+                        Arată diferența completă ({m.codeDiff.diffText.split("\n").length} linii, ID: {m.codeDiff.previewId})
+                      </summary>
+                      <pre className="p-3 text-xs font-mono leading-relaxed overflow-x-auto border-t border-purple-900/40 whitespace-pre">
+                        {m.codeDiff.diffText.split("\n").map((line, idx) => (
+                          <div
+                            key={idx}
+                            className={
+                              line.startsWith("+")
+                                ? "text-emerald-300 bg-emerald-950/35"
+                                : line.startsWith("-")
+                                  ? "text-rose-300 bg-rose-950/35"
+                                  : line.startsWith("@@")
+                                    ? "text-sky-300 bg-sky-950/30"
+                                    : "text-slate-300"
+                            }
+                          >
+                            {line}
+                          </div>
+                        ))}
+                      </pre>
+                    </details>
+                  ) : (
+                    <pre
+                      aria-label={`Diferența de cod pentru ${m.codeDiff.filePath}`}
+                      className="p-3 text-xs font-mono leading-relaxed overflow-x-auto whitespace-pre"
+                    >
+                      {m.codeDiff.diffText.split("\n").map((line, idx) => (
+                        <div
+                          key={idx}
+                          className={
+                            line.startsWith("+")
+                              ? "text-emerald-300 bg-emerald-950/35"
+                              : line.startsWith("-")
+                                ? "text-rose-300 bg-rose-950/35"
+                                : line.startsWith("@@")
+                                  ? "text-sky-300 bg-sky-950/30"
+                                  : "text-slate-300"
+                          }
+                        >
+                          {line}
+                        </div>
+                      ))}
+                    </pre>
+                  )}
+                </div>
+              )}
+
+              {m.actionButton && (
                 <div className="mt-1">
                   <button
                     type="button"
-                    onClick={() => onPhotoPick?.()}
-                    className="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-sm font-medium border border-purple-400/40 transition-colors cursor-pointer"
+                    onClick={() => {
+                      if (m.actionButton?.kind === "photo_pick") onPhotoPick?.();
+                      else if (m.actionButton?.kind === "photo_fetch") onPhotoFetch?.();
+                    }}
+                    className="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-sm font-medium border border-purple-400/40 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-300"
                   >
                     {m.actionButton.label}
                   </button>

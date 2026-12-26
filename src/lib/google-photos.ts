@@ -144,3 +144,201 @@ export async function fetchPickedGooglePhotoBlob(baseUrl: string, mimeType = "im
   const blob = await res.blob();
   return blob.type ? blob : new Blob([blob], { type: mimeType });
 }
+
+export interface ActivePhotosSession {
+  sessionId: string;
+  pickerUri: string;
+  createdAt: number;
+}
+
+export type FetchPickedAttachResult =
+  | { status: "attached"; count: number; message: string }
+  | { status: "no_session" | "not_picked" | "empty" | "expired" | "error"; message: string };
+
+const ACTIVE_SESSION_KEY = "ap_google_photos_active_session_v1";
+const sessionListeners = new Set<() => void>();
+let inFlightAttachPromise: Promise<FetchPickedAttachResult> | null = null;
+let memoryActiveSession: ActivePhotosSession | null = null;
+
+function notifySessionListeners() {
+  for (const cb of sessionListeners) {
+    try {
+      cb();
+    } catch {}
+  }
+}
+
+export function saveActivePhotosSession(session: ActivePhotosSession): void {
+  memoryActiveSession = session;
+  try {
+    if (typeof sessionStorage !== "undefined") {
+      sessionStorage.setItem(ACTIVE_SESSION_KEY, JSON.stringify(session));
+    }
+  } catch {}
+  notifySessionListeners();
+}
+
+export function getActivePhotosSession(): ActivePhotosSession | null {
+  if (memoryActiveSession?.sessionId) return memoryActiveSession;
+  try {
+    if (typeof sessionStorage !== "undefined") {
+      const raw = sessionStorage.getItem(ACTIVE_SESSION_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed?.sessionId && parsed?.pickerUri) {
+          memoryActiveSession = {
+            sessionId: String(parsed.sessionId),
+            pickerUri: String(parsed.pickerUri),
+            createdAt: Number(parsed.createdAt || Date.now()),
+          };
+          return memoryActiveSession;
+        }
+      }
+    }
+  } catch {}
+  return null;
+}
+
+export function clearActivePhotosSession(): void {
+  memoryActiveSession = null;
+  try {
+    if (typeof sessionStorage !== "undefined") {
+      sessionStorage.removeItem(ACTIVE_SESSION_KEY);
+    }
+  } catch {}
+  notifySessionListeners();
+}
+
+export function subscribeActivePhotosSession(cb: () => void): () => void {
+  sessionListeners.add(cb);
+  return () => {
+    sessionListeners.delete(cb);
+  };
+}
+
+function isExpiredPhotosError(err: any): boolean {
+  const msg = String(err?.message || "").toLowerCase();
+  return /404|410|expirat|expired|not found|invalid.*session|nu exista/.test(msg);
+}
+
+async function blobToDataUrl(blob: Blob): Promise<string> {
+  if (typeof FileReader === "undefined" || blob.size <= 0 || blob.size > 8 * 1024 * 1024) return "";
+  return new Promise<string>((resolve) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(typeof reader.result === "string" ? reader.result : "");
+    reader.onerror = () => resolve("");
+    reader.readAsDataURL(blob);
+  });
+}
+
+/**
+ *flux unic (conversație + meniul „+”): creează sesiunea Google Photos Picker și o păstrează pentru preluare.
+ */
+export async function startChatGooglePhotosSession(): Promise<ActivePhotosSession> {
+  const created = await createGooglePhotosPickerSession();
+  const active: ActivePhotosSession = {
+    sessionId: created.sessionId,
+    pickerUri: created.pickerUri,
+    createdAt: Date.now(),
+  };
+  saveActivePhotosSession(active);
+  return active;
+}
+
+/**
+ * Flux unic (conversație + meniul „+”): verifică sesiunea salvată, descarcă pozele alese și le atașează în chat.
+ */
+export async function fetchAndAttachPickedPhotos(sessionId?: string): Promise<FetchPickedAttachResult> {
+  if (inFlightAttachPromise) return inFlightAttachPromise;
+
+  const sid = String(sessionId || getActivePhotosSession()?.sessionId || "").trim();
+  if (!sid) {
+    return {
+      status: "no_session",
+      message: "Nu există o sesiune Google Foto activă. Apasă „Alege poza” pentru a deschide Google Foto.",
+    };
+  }
+
+  inFlightAttachPromise = (async (): Promise<FetchPickedAttachResult> => {
+    try {
+      const state = await getGooglePhotosPickerSession(sid);
+      if (!state.mediaItemsSet) {
+        return {
+          status: "not_picked",
+          message: "Nu ai ales încă nicio poză în Google Foto. Alege o poză, apasă Done și apoi «Preia poza aleasă».",
+        };
+      }
+
+      const picked = await getPickedGooglePhotos(sid);
+      if (picked.length === 0) {
+        return {
+          status: "empty",
+          message: "Nu s-a ales nicio poză în această sesiune Google Foto.",
+        };
+      }
+
+      const uploaded: any[] = [];
+      let lastImageData: { imageBase64: string; mimeType: string; name: string } | undefined;
+
+      for (const item of picked.slice(0, 10)) {
+        const blob = await fetchPickedGooglePhotoBlob(item.baseUrl, item.mimeType);
+        const form = new FormData();
+        form.append("files", blob, item.filename || "google-photo.jpg");
+        const res = await apiFetch("/api/media/ingest", { method: "POST", body: form });
+        let data: any = null;
+        try {
+          data = await res.json();
+        } catch {
+          data = null;
+        }
+        if (!res.ok || !Array.isArray(data?.attachments) || data.attachments.length === 0) {
+          throw new Error(data?.error || "Serverul nu a putut atașa fotografia în conversație.");
+        }
+        uploaded.push(...data.attachments);
+        const dataUrl = await blobToDataUrl(blob);
+        if (dataUrl) {
+          lastImageData = {
+            imageBase64: dataUrl,
+            mimeType: item.mimeType || blob.type || "image/jpeg",
+            name: item.filename || "google-photo.jpg",
+          };
+        }
+      }
+
+      if (typeof window !== "undefined") {
+        const pendingKey = "__AP_PENDING_CHAT_ATTACHMENTS__";
+        const existing = Array.isArray((window as any)[pendingKey]) ? (window as any)[pendingKey] : [];
+        (window as any)[pendingKey] = [...existing, ...uploaded].slice(-10);
+        window.dispatchEvent(
+          new CustomEvent("ap-photo-for-chat", { detail: { attachments: uploaded, imageData: lastImageData } })
+        );
+      }
+
+      clearActivePhotosSession();
+      return {
+        status: "attached",
+        count: uploaded.length,
+        message:
+          uploaded.length === 1
+            ? "Am preluat și atașat poza aleasă din Google Foto. Acum pot s-o descriu sau să scanez documentul."
+            : `Am preluat și atașat ${uploaded.length} poze din Google Foto.`,
+      };
+    } catch (err: any) {
+      if (isExpiredPhotosError(err)) {
+        clearActivePhotosSession();
+        return {
+          status: "expired",
+          message: "Sesiunea Google Foto a expirat. Apasă «Alege poza» pentru a crea una nouă.",
+        };
+      }
+      return {
+        status: "error",
+        message: err?.message || "Nu am putut prelua poza aleasă din Google Foto.",
+      };
+    } finally {
+      inFlightAttachPromise = null;
+    }
+  })();
+
+  return inFlightAttachPromise;
+}

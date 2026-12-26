@@ -206,13 +206,28 @@ export function describeAction(action: AgentAction): string {
     case "jules_preview":
       return `pregătesc planul și previzualizarea modificării pentru „${action.filePath || action.title || action.prompt || "cod"}” (fără scriere)`;
     case "report_send": {
-      const ch = String(action.channel || "nespecificat");
-      const rec = String(action.recipient || action.to || ch);
-      return `TRIMIT raportul „${action.title || action.reportId || "selectat"}” pe canalul ${ch} către ${rec}`;
+      const ch = String(action.channel || "").toLowerCase();
+      const dest =
+        ch === "telegram"
+          ? "pe Telegram, la conversația ta configurată"
+          : ch === "slack"
+            ? "pe Slack, la canalul configurat"
+            : ch === "webhook"
+              ? "la webhook-ul configurat"
+              : "pe canalul nespecificat";
+      return `TRIMIT raportul „${action.title || action.reportId || "selectat"}” ${dest}`;
     }
     case "campaign_publish": {
-      const ch = String(action.channel || "nespecificat");
-      return `PUBLIC campania „${action.title || action.campaignId || "selectată"}” pe canalul ${ch}`;
+      const ch = String(action.channel || "").toLowerCase();
+      const dest =
+        ch === "telegram"
+          ? "pe Telegram, la conversația ta configurată"
+          : ch === "slack"
+            ? "pe Slack, la canalul configurat"
+            : ch === "webhook"
+              ? "la webhook-ul configurat"
+              : "pe canalul nespecificat";
+      return `PUBLIC campania „${action.title || action.campaignId || "selectată"}” ${dest}`;
     }
     case "flow_run": {
       const summary = action.flowSummary ? ` — ${action.flowSummary}` : "";
@@ -224,8 +239,8 @@ export function describeAction(action: AgentAction): string {
     }
     case "jules_apply": {
       const target = action.filePath || action.title || action.previewId || "previzualizare";
-      const where = action.repo ? ` prin Pull Request în ${action.repo}` : "";
-      return `aplic modificarea Jules pentru „${target}”${action.previewId ? ` (previzualizare ${action.previewId})` : ""}${where}`;
+      const repoName = String(action.repo || "Anticul50/Ap-Agent-75").trim();
+      return `aplic modificarea Jules pentru „${target}”${action.previewId ? ` (previzualizare ${action.previewId})` : ""} (Pull Request în ${repoName})`;
     }
     case "jules_rollback": {
       const target = action.filePath || action.title || action.previewId || "previzualizare";

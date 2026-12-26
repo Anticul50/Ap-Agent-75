@@ -349,13 +349,23 @@ test("Fix 1 — BUCLĂ: un AI care repetă mereu options_compare produce o singu
   assert.deepEqual(
     [...READ_COMPUTE_ACTION_TYPES].sort(),
     [
+      "briefing_read",
+      "campaign_draft",
       "contact_find",
+      "decision_check",
+      "document_scan",
+      "efactura_list",
       "gtask_list",
+      "jules_preview",
       "maps_place",
       "maps_route",
       "maps_weather",
       "options_compare",
+      "photo_describe",
+      "photo_pick",
       "plan_improve",
+      "protein_find",
+      "report_make",
     ]
   );
 

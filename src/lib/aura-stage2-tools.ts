@@ -52,8 +52,31 @@ export interface Stage2Deps {
   isProduction?: boolean;
 }
 
+export const DEFAULT_JULES_REPO = "Anticul50/Ap-Agent-75";
+
+export const STAGE2_OFFLINE_VERIFY_MESSAGE =
+  "Nu am putut verifica datele: nu am legătură cu serverul. Încearcă din nou.";
+
+export interface Stage2CodeDiff {
+  previewId: string;
+  filePath: string;
+  addedCount: number;
+  removedCount: number;
+  diffText: string;
+  isLong: boolean;
+}
+
+export interface Stage2ReadOutcomeDataWithDiff {
+  kind: "data";
+  tag: string;
+  summary: string;
+  dataText?: string;
+  codeDiff?: Stage2CodeDiff;
+}
+
 export type Stage2ReadOutcome =
   | AuraReadToolOutcome
+  | Stage2ReadOutcomeDataWithDiff
   | {
       kind: "button";
       tag: string;
@@ -195,6 +218,168 @@ function describeSceneDevices(scene: any): string {
   return unique.length > 0 ? unique.join(" · ") : "dispozitivele asociate scenei";
 }
 
+export function channelDestinationLabel(channel: string): string {
+  const ch = String(channel || "").trim().toLowerCase();
+  if (ch === "telegram") return "pe Telegram, la conversația ta configurată";
+  if (ch === "slack") return "pe Slack, la canalul configurat";
+  if (ch === "webhook") return "la webhook-ul configurat";
+  return "la destinația configurată a canalului";
+}
+
+function isCustomRecipientRequested(recipient?: string, to?: string, channel?: string): boolean {
+  const raw = String(recipient || to || "").trim();
+  if (!raw) return false;
+  const n = norm(raw);
+  const ch = norm(channel || "");
+  if (!n || n === ch) return false;
+  if (
+    /^(telegram|slack|webhook|canalul configurat|conversa[tț]ia configurat[aă]|conversa[tț]ia ta configurat[aă]|webhook-ul configurat|destina[tț]ia configurat[aă]|configurat)$/.test(
+      n
+    )
+  ) {
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Calculează diferența reală pe linii (LCS + 3 linii de context) fără trunchiere.
+ */
+export function computeUnifiedLineDiff(
+  before: string,
+  after: string,
+  contextLines = 3
+): { diffText: string; addedCount: number; removedCount: number; isLong: boolean } {
+  const oldLines = before.replace(/\r\n/g, "\n").split("\n");
+  const newLines = after.replace(/\r\n/g, "\n").split("\n");
+  if (before === "" && after === "") {
+    return { diffText: "(nicio modificare)", addedCount: 0, removedCount: 0, isLong: false };
+  }
+
+  // Eliminăm prefixul și sufixul identic pentru a păstra tabela LCS mică și rapidă chiar și pe fișiere mari.
+  let prefix = 0;
+  while (
+    prefix < oldLines.length &&
+    prefix < newLines.length &&
+    oldLines[prefix] === newLines[prefix]
+  ) {
+    prefix++;
+  }
+  let suffix = 0;
+  while (
+    suffix < oldLines.length - prefix &&
+    suffix < newLines.length - prefix &&
+    oldLines[oldLines.length - 1 - suffix] === newLines[newLines.length - 1 - suffix]
+  ) {
+    suffix++;
+  }
+
+  const a = oldLines.slice(prefix, oldLines.length - suffix);
+  const b = newLines.slice(prefix, newLines.length - suffix);
+
+  type Edit = { kind: " " | "+" | "-"; line: string; oldNo?: number; newNo?: number };
+  const middle: Edit[] = [];
+
+  if (a.length * b.length <= 2_500_000) {
+    const m = a.length;
+    const n = b.length;
+    const dp: Int32Array[] = Array.from({ length: m + 1 }, () => new Int32Array(n + 1));
+    for (let i = m - 1; i >= 0; i--) {
+      for (let j = n - 1; j >= 0; j--) {
+        if (a[i] === b[j]) {
+          dp[i]![j] = dp[i + 1]![j + 1]! + 1;
+        } else {
+          const down = dp[i + 1]![j]!;
+          const right = dp[i]![j + 1]!;
+          dp[i]![j] = down >= right ? down : right;
+        }
+      }
+    }
+    let i = 0;
+    let j = 0;
+    while (i < m && j < n) {
+      if (a[i] === b[j]) {
+        middle.push({ kind: " ", line: a[i]!, oldNo: prefix + i + 1, newNo: prefix + j + 1 });
+        i++;
+        j++;
+      } else if (dp[i + 1]![j]! >= dp[i]![j + 1]!) {
+        middle.push({ kind: "-", line: a[i]!, oldNo: prefix + i + 1 });
+        i++;
+      } else {
+        middle.push({ kind: "+", line: b[j]!, newNo: prefix + j + 1 });
+        j++;
+      }
+    }
+    while (i < m) {
+      middle.push({ kind: "-", line: a[i]!, oldNo: prefix + i + 1 });
+      i++;
+    }
+    while (j < n) {
+      middle.push({ kind: "+", line: b[j]!, newNo: prefix + j + 1 });
+      j++;
+    }
+  } else {
+    // Fallback pentru diff-uri uriașe: păstrăm toate liniile schimbate fără trunchiere.
+    for (let i = 0; i < a.length; i++) middle.push({ kind: "-", line: a[i]!, oldNo: prefix + i + 1 });
+    for (let j = 0; j < b.length; j++) middle.push({ kind: "+", line: b[j]!, newNo: prefix + j + 1 });
+  }
+
+  let addedCount = 0;
+  let removedCount = 0;
+  for (const e of middle) {
+    if (e.kind === "+") addedCount++;
+    else if (e.kind === "-") removedCount++;
+  }
+  if (addedCount === 0 && removedCount === 0) {
+    return { diffText: "(nicio modificare față de fișierul curent)", addedCount: 0, removedCount: 0, isLong: false };
+  }
+
+  const allEdits: Edit[] = [];
+  for (let p = 0; p < prefix; p++) {
+    allEdits.push({ kind: " ", line: oldLines[p]!, oldNo: p + 1, newNo: p + 1 });
+  }
+  allEdits.push(...middle);
+  for (let s = 0; s < suffix; s++) {
+    const oldIdx = oldLines.length - suffix + s;
+    const newIdx = newLines.length - suffix + s;
+    allEdits.push({ kind: " ", line: oldLines[oldIdx]!, oldNo: oldIdx + 1, newNo: newIdx + 1 });
+  }
+
+  const changedIdx: number[] = [];
+  for (let k = 0; k < allEdits.length; k++) {
+    if (allEdits[k]!.kind !== " ") changedIdx.push(k);
+  }
+
+  const ranges: Array<[number, number]> = [];
+  for (const idx of changedIdx) {
+    const start = Math.max(0, idx - contextLines);
+    const end = Math.min(allEdits.length - 1, idx + contextLines);
+    const last = ranges[ranges.length - 1];
+    if (last && start <= last[1] + 1) {
+      last[1] = Math.max(last[1], end);
+    } else {
+      ranges.push([start, end]);
+    }
+  }
+
+  const out: string[] = [];
+  for (const [start, end] of ranges) {
+    const slice = allEdits.slice(start, end + 1);
+    const firstOld = slice.find((e) => e.oldNo != null)?.oldNo ?? 1;
+    const firstNew = slice.find((e) => e.newNo != null)?.newNo ?? 1;
+    const oldSpan = slice.filter((e) => e.kind !== "+").length;
+    const newSpan = slice.filter((e) => e.kind !== "-").length;
+    out.push(`@@ -${firstOld},${oldSpan} +${firstNew},${newSpan} @@`);
+    for (const e of slice) {
+      out.push(`${e.kind}${e.line}`);
+    }
+  }
+
+  const diffText = out.join("\n");
+  const isLong = out.length > 24 || diffText.length > 1400;
+  return { diffText, addedCount, removedCount, isLong };
+}
+
 function findMatches<T extends Record<string, any>>(
   items: T[],
   idHint: string,
@@ -214,6 +399,20 @@ function findMatches<T extends Record<string, any>>(
     const name = norm(nameGetter(item));
     return name.includes(q) || q.includes(name);
   });
+}
+
+function formatMissingSelectionMessage<T extends Record<string, any>>(
+  items: T[],
+  labelGetter: (item: T) => string,
+  nounPlural: string,
+  verbPrompt: string
+): { candidates: string[]; message: string } {
+  const candidates = items.slice(0, 5).map(labelGetter);
+  const more = items.length > 5 ? ` (și încă ${items.length - 5})` : "";
+  return {
+    candidates,
+    message: `Nu ai precizat care ${nounPlural}. Iată opțiunile: ${candidates.join("; ")}${more}. Care vrei să ${verbPrompt}?`,
+  };
 }
 
 export async function runStage2ReadAction(act: AgentAction, deps: Stage2Deps = {}): Promise<Stage2ReadOutcome> {
@@ -542,24 +741,30 @@ export async function runStage2ReadAction(act: AgentAction, deps: Stage2Deps = {
       after: String(p.after ?? ""),
       planId: String(plan.id || ""),
       title: String(plan.title || act.title || ""),
-      repo: act.repo ? String(act.repo).trim() : undefined,
+      repo: String(act.repo || DEFAULT_JULES_REPO).trim(),
       applied: false,
     };
     deps.onPreviewCreated?.(previewRecord);
-    const dataText = [
+    const diff = computeUnifiedLineDiff(previewRecord.before, previewRecord.after, 3);
+    const summaryText = [
       `ID previzualizare: ${previewRecord.previewId}`,
       `Fișier: ${previewRecord.filePath}`,
-      `--- ÎNAINTE ---`,
-      clip(previewRecord.before || "(gol)", 800),
-      `--- DUPĂ ---`,
-      clip(previewRecord.after || "(gol)", 800),
-      `(Nu am scris nimic în fișier. Pentru aplicare, spune explicit să aplic previzualizarea ${previewRecord.previewId}.)`,
+      `Linii adăugate: +${diff.addedCount} · Linii șterse: -${diff.removedCount}`,
+      `(Diferența completă cu 3 linii de context este afișată direct utilizatorului în conversație. Nu am scris nimic în fișier.)`,
     ].join("\n");
     return {
       kind: "data",
       tag: "Jules Preview",
-      summary: `Previzualizare Jules pregătită pentru „${previewRecord.filePath}” (fără scriere).`,
-      dataText,
+      summary: `Previzualizare Jules pentru „${previewRecord.filePath}” (+${diff.addedCount} / -${diff.removedCount} linii, fără scriere).`,
+      dataText: summaryText,
+      codeDiff: {
+        previewId: previewRecord.previewId,
+        filePath: previewRecord.filePath,
+        addedCount: diff.addedCount,
+        removedCount: diff.removedCount,
+        diffText: diff.diffText,
+        isLong: diff.isLong,
+      },
     };
   }
 
@@ -592,15 +797,27 @@ export async function prepareStage2ConfirmAction(
     if (reports.length === 0) {
       return { status: "empty", message: "Nu există rapoarte generate de trimis." };
     }
+    const queryText = String(act.reportId || act.title || act.query || "").trim();
     const matches = findMatches(reports, act.reportId || "", act.title || act.query || "", (r) => r.title || r.id || "");
+    if (!queryText && reports.length > 1) {
+      const missing = formatMissingSelectionMessage(
+        reports,
+        (r) => `${r.title || r.id} (${r.type || "raport"})`,
+        "raport",
+        "îl trimit"
+      );
+      return { status: "ambiguous", candidates: missing.candidates, message: missing.message };
+    }
     if (matches.length === 0) {
       return {
         status: "empty",
-        message: `Nu am găsit raportul „${act.title || act.reportId || act.query || ""}”.`,
+        message: queryText
+          ? `Nu am găsit raportul „${queryText}”.`
+          : "Nu am putut identifica raportul de trimis.",
       };
     }
     if (matches.length > 1) {
-      const candidates = matches.map((r) => `${r.title || r.id} (${r.type || "raport"})`);
+      const candidates = matches.slice(0, 5).map((r) => `${r.title || r.id} (${r.type || "raport"})`);
       return {
         status: "ambiguous",
         candidates,
@@ -608,6 +825,14 @@ export async function prepareStage2ConfirmAction(
       };
     }
     const chosen = matches[0]!;
+    if (isCustomRecipientRequested(act.recipient, act.to, channel)) {
+      const dest = channelDestinationLabel(channel);
+      return {
+        status: "ambiguous",
+        candidates: [dest],
+        message: `Pe acest canal nu se poate trimite către persoana cerută; serverul trimite doar ${dest}. Vrei să trimit acolo?`,
+      };
+    }
     return {
       status: "ready",
       action: {
@@ -615,7 +840,8 @@ export async function prepareStage2ConfirmAction(
         reportId: String(chosen.id),
         title: String(chosen.title || chosen.id),
         channel,
-        recipient: String(act.recipient || act.to || channel),
+        recipient: undefined,
+        to: undefined,
       },
     };
   }
@@ -636,15 +862,27 @@ export async function prepareStage2ConfirmAction(
     if (campaigns.length === 0) {
       return { status: "empty", message: "Nu există campanii salvate de publicat." };
     }
+    const queryText = String(act.campaignId || act.title || act.query || "").trim();
     const matches = findMatches(campaigns, act.campaignId || "", act.title || act.query || "", (c) => c.title || c.id || "");
+    if (!queryText && campaigns.length > 1) {
+      const missing = formatMissingSelectionMessage(
+        campaigns,
+        (c) => `${c.title || c.id} (${c.status || "ciornă"})`,
+        "campanie",
+        "o public"
+      );
+      return { status: "ambiguous", candidates: missing.candidates, message: missing.message };
+    }
     if (matches.length === 0) {
       return {
         status: "empty",
-        message: `Nu am găsit campania „${act.title || act.campaignId || act.query || ""}”.`,
+        message: queryText
+          ? `Nu am găsit campania „${queryText}”.`
+          : "Nu am putut identifica campania de publicat.",
       };
     }
     if (matches.length > 1) {
-      const candidates = matches.map((c) => `${c.title || c.id} (${c.status || "ciornă"})`);
+      const candidates = matches.slice(0, 5).map((c) => `${c.title || c.id} (${c.status || "ciornă"})`);
       return {
         status: "ambiguous",
         candidates,
@@ -652,6 +890,14 @@ export async function prepareStage2ConfirmAction(
       };
     }
     const chosen = matches[0]!;
+    if (isCustomRecipientRequested(act.recipient, act.to, channel)) {
+      const dest = channelDestinationLabel(channel);
+      return {
+        status: "ambiguous",
+        candidates: [dest],
+        message: `Pe acest canal nu se poate trimite către persoana cerută; serverul trimite doar ${dest}. Vrei să public acolo?`,
+      };
+    }
     return {
       status: "ready",
       action: {
@@ -659,6 +905,8 @@ export async function prepareStage2ConfirmAction(
         campaignId: String(chosen.id),
         title: String(chosen.title || chosen.id),
         channel,
+        recipient: undefined,
+        to: undefined,
       },
     };
   }
@@ -672,15 +920,27 @@ export async function prepareStage2ConfirmAction(
     if (flows.length === 0) {
       return { status: "empty", message: "Nu există automatizări definite acum." };
     }
+    const queryText = String(act.flowId || act.title || act.query || "").trim();
     const matches = findMatches(flows, act.flowId || "", act.title || act.query || "", (f) => f.name || f.title || f.id || "");
+    if (!queryText && flows.length > 1) {
+      const missing = formatMissingSelectionMessage(
+        flows,
+        (f) => `${f.name || f.title || f.id}`,
+        "automatizare",
+        "o pornesc"
+      );
+      return { status: "ambiguous", candidates: missing.candidates, message: missing.message };
+    }
     if (matches.length === 0) {
       return {
         status: "empty",
-        message: `Nu am găsit automatizarea „${act.title || act.flowId || act.query || ""}”.`,
+        message: queryText
+          ? `Nu am găsit automatizarea „${queryText}”.`
+          : "Nu am putut identifica automatizarea de pornit.",
       };
     }
     if (matches.length > 1) {
-      const candidates = matches.map((f) => `${f.name || f.title || f.id}`);
+      const candidates = matches.slice(0, 5).map((f) => `${f.name || f.title || f.id}`);
       return {
         status: "ambiguous",
         candidates,
@@ -708,15 +968,27 @@ export async function prepareStage2ConfirmAction(
     if (scenes.length === 0) {
       return { status: "empty", message: "Nu există scene configurate în casă." };
     }
+    const queryText = String(act.sceneId || act.title || act.query || "").trim();
     const matches = findMatches(scenes, act.sceneId || "", act.title || act.query || "", (s) => s.name || s.id || "");
+    if (!queryText && scenes.length > 1) {
+      const missing = formatMissingSelectionMessage(
+        scenes,
+        (s) => `${s.name || s.id}`,
+        "scenă",
+        "o pornesc"
+      );
+      return { status: "ambiguous", candidates: missing.candidates, message: missing.message };
+    }
     if (matches.length === 0) {
       return {
         status: "empty",
-        message: `Nu am găsit scena „${act.title || act.sceneId || act.query || ""}”.`,
+        message: queryText
+          ? `Nu am găsit scena „${queryText}”.`
+          : "Nu am putut identifica scena de pornit.",
       };
     }
     if (matches.length > 1) {
-      const candidates = matches.map((s) => `${s.name || s.id}`);
+      const candidates = matches.slice(0, 5).map((s) => `${s.name || s.id}`);
       return {
         status: "ambiguous",
         candidates,
@@ -749,6 +1021,7 @@ export async function prepareStage2ConfirmAction(
         message: `Refuzat: ID-ul ${act.previewId} nu corespunde ultimei previzualizări arătate (${active.previewId}).`,
       };
     }
+    const repo = String(act.repo || active.repo || DEFAULT_JULES_REPO).trim();
     return {
       status: "ready",
       action: {
@@ -756,7 +1029,7 @@ export async function prepareStage2ConfirmAction(
         previewId: active.previewId,
         filePath: active.filePath,
         title: active.title || active.filePath,
-        repo: act.repo || active.repo,
+        repo,
       },
     };
   }
@@ -799,12 +1072,12 @@ export function runConfirmedStage2WriteAction(
     const id = String(act.reportId || "").trim();
     const channel = String(act.channel || "").trim();
     const title = String(act.title || id || "raport");
-    const rec = String(act.recipient || act.to || channel);
+    const dest = channelDestinationLabel(channel);
     return {
-      pendingLabel: `Trimit raportul „${title}” pe ${channel} către ${rec}`,
+      pendingLabel: `Trimit raportul „${title}” ${dest}`,
       failedPrefix: `Nu am putut trimite raportul „${title}”`,
       journalKey: "report_send",
-      journalDetail: `${title} -> ${channel} (${rec})`,
+      journalDetail: `${title} -> ${channel} (${dest})`,
       work: (async () => {
         if (!id || !channel) throw new Error("Lipsesc raportul sau canalul de trimitere.");
         const resp = await fetchJson(`/api/integrations/executive/reports/${encodeURIComponent(id)}/send`, {
@@ -815,7 +1088,7 @@ export function runConfirmedStage2WriteAction(
         if (!resp.ok || resp.data?.ok === false) {
           throw new Error(serverErrorMessage(resp, "Serverul nu a confirmat trimiterea raportului."));
         }
-        return `Făcut: raportul „${title}” a fost trimis pe ${channel} către ${rec}.`;
+        return `Făcut: raportul „${title}” a fost trimis ${dest}.`;
       })(),
     };
   }
@@ -824,11 +1097,12 @@ export function runConfirmedStage2WriteAction(
     const id = String(act.campaignId || "").trim();
     const channel = String(act.channel || "").trim();
     const title = String(act.title || id || "campanie");
+    const dest = channelDestinationLabel(channel);
     return {
-      pendingLabel: `Public campania „${title}” pe ${channel}`,
+      pendingLabel: `Public campania „${title}” ${dest}`,
       failedPrefix: `Nu am putut publica campania „${title}”`,
       journalKey: "campaign_publish",
-      journalDetail: `${title} -> ${channel}`,
+      journalDetail: `${title} -> ${channel} (${dest})`,
       work: (async () => {
         if (!id || !channel) throw new Error("Lipsesc campania sau canalul de publicare.");
         const resp = await fetchJson(`/api/integrations/marketing/campaigns/${encodeURIComponent(id)}/publish`, {
@@ -839,7 +1113,7 @@ export function runConfirmedStage2WriteAction(
         if (!resp.ok || resp.data?.ok === false) {
           throw new Error(serverErrorMessage(resp, "Serverul nu a confirmat publicarea campaniei."));
         }
-        return `Făcut: campania „${title}” a fost publicată pe ${channel}.`;
+        return `Făcut: campania „${title}” a fost publicată ${dest}.`;
       })(),
     };
   }
@@ -861,7 +1135,28 @@ export function runConfirmedStage2WriteAction(
         if (!resp.ok || resp.data?.ok === false) {
           throw new Error(serverErrorMessage(resp, "Serverul nu a confirmat pornirea automatizării."));
         }
-        return `Făcut: automatizarea „${title}” a fost pornită.`;
+        const run = resp.data?.run;
+        const runStatus = String(run?.status || "").trim().toLowerCase();
+        const steps: any[] = Array.isArray(run?.steps) ? run.steps : [];
+        const problemSteps = steps
+          .filter((s) => s?.status && s.status !== "success")
+          .map((s) => `${s.stepName || s.action || "pas"}: ${s.summary || s.status}`);
+
+        if (runStatus === "success") {
+          return `Făcut: automatizarea „${title}” a fost rulată cu succes.`;
+        }
+        if (runStatus === "partial") {
+          const detail =
+            problemSteps.length > 0
+              ? ` Pași cu probleme: ${problemSteps.join("; ")}.`
+              : " Unii pași nu au reușit.";
+          return `Făcut parțial: automatizarea „${title}”.${detail}`;
+        }
+        const reason =
+          problemSteps.length > 0
+            ? problemSteps.join("; ")
+            : `starea raportată de server este „${run?.status || "necunoscută"}”`;
+        throw new Error(`Automatizarea „${title}” nu a reușit (${reason}).`);
       })(),
     };
   }
@@ -892,24 +1187,24 @@ export function runConfirmedStage2WriteAction(
     const previewId = String(act.previewId || "").trim();
     const active = deps.activePreview;
     const filePath = String(act.filePath || active?.filePath || "").trim();
-    const repo = String(act.repo || active?.repo || "").trim();
+    const repo = String(act.repo || active?.repo || DEFAULT_JULES_REPO).trim();
     const title = String(act.title || filePath || previewId);
     const preferGithubPr = Boolean(deps.isProduction);
     return {
       pendingLabel: preferGithubPr
-        ? `Deschid Pull Request Jules pentru „${filePath || previewId}”`
+        ? `Deschid Pull Request Jules în ${repo} pentru „${filePath || previewId}”`
         : `Aplic modificarea Jules pentru „${filePath || previewId}”`,
       failedPrefix: `Nu am putut aplica modificarea Jules pentru „${filePath || previewId}”`,
       journalKey: "jules_apply",
-      journalDetail: `${previewId} (${filePath})`,
+      journalDetail: `${previewId} (${filePath}) -> ${repo}`,
       work: (async () => {
         if (!previewId || !active || active.previewId !== previewId) {
           throw new Error("Refuzat: nu există o previzualizare Jules activă corespunzătoare.");
         }
         const runGithubPr = async () => {
-          if (!repo || !/^[^/\s]+\/[^/\s]+$/.test(repo)) {
+          if (!/^[^/\s]+\/[^/\s]+$/.test(repo)) {
             throw new Error(
-              "În aplicația publicată, Jules deschide Pull Request prin GitHub. Lipsește repository-ul în format owner/repo (ex: cont/proiect)."
+              `Repository-ul GitHub nu este valid (format owner/repo). Implicit: ${DEFAULT_JULES_REPO}.`
             );
           }
           const prResp = await fetchJson("/api/integrations/jules/github-pr", {
@@ -922,7 +1217,7 @@ export function runConfirmedStage2WriteAction(
           }
           deps.onPreviewApplied?.(previewId);
           const prUrl = prResp.data?.pr?.url || prResp.data?.url || "";
-          return `Făcut: am deschis Pull Request Jules pentru „${filePath}”${prUrl ? ` (${prUrl})` : ""}.`;
+          return `Făcut: am deschis Pull Request Jules în ${repo} pentru „${filePath}”${prUrl ? ` (${prUrl})` : ""}.`;
         };
         if (preferGithubPr) {
           return runGithubPr();
@@ -932,8 +1227,15 @@ export function runConfirmedStage2WriteAction(
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ previewId }),
         });
-        if (resp.status === 409 && /publicat|github-pr|pr/i.test(String(resp.data?.error || ""))) {
-          return runGithubPr();
+        if (resp.status === 409) {
+          const code = String(resp.data?.code || "").trim();
+          if (code === "JULES_PRODUCTION_READONLY") {
+            return runGithubPr();
+          }
+          if (code === "JULES_PREVIEW_STALE") {
+            throw new Error("Fișierul s-a schimbat între timp, cere o previzualizare nouă.");
+          }
+          throw new Error(serverErrorMessage(resp, "Aplicarea a fost refuzată de server."));
         }
         if (!resp.ok || resp.data?.ok === false) {
           throw new Error(serverErrorMessage(resp, "Serverul nu a confirmat aplicarea modificării Jules."));

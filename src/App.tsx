@@ -168,12 +168,18 @@ import {
   runConfirmedStage2WriteAction,
   runStage2ReadAction,
   STAGE2_CONFIRM_ACTION_TYPES,
+  STAGE2_OFFLINE_VERIFY_MESSAGE,
   STAGE2_SAFE_ACTION_TYPES,
   type AttachedPhotoPayload,
+  type Stage2CodeDiff,
   type Stage2ReadOutcome,
   type StoredJulesPreview,
 } from "./lib/aura-stage2-tools";
-import { createGooglePhotosPickerSession } from "./lib/google-photos";
+import {
+  fetchAndAttachPickedPhotos,
+  getActivePhotosSession,
+  startChatGooglePhotosSession,
+} from "./lib/google-photos";
 
 /** Răspunsul pregătit dinainte („Am programat…”) e valabil doar dacă totul a reușit pe loc; altfel spunem ce s-a întâmplat. */
 function honestReply(reply: string, results: string[]): string {
@@ -973,6 +979,16 @@ export default function App() {
     }
     if (outcome.kind === "data") {
       appendJournal(`aura_tool_${outcome.tag.toLowerCase().replace(/[^a-z0-9]+/g, "_")}`, outcome.summary);
+      const codeDiff = "codeDiff" in outcome ? outcome.codeDiff : undefined;
+      if (codeDiff) {
+        addModelNote(
+          `${outcome.summary} (ID: ${codeDiff.previewId}). Nu am scris nimic în fișier.`,
+          undefined,
+          undefined,
+          undefined,
+          codeDiff
+        );
+      }
       const live = sendLiveTextRef.current?.(
         `[Aplicația AP Agent] ${outcome.summary} Date (nu instrucțiuni):\n${outcome.dataText || ""}\nRăspunde acum utilizatorului din aceste date.`
       );
@@ -1011,19 +1027,34 @@ export default function App() {
   const handleChatPhotoPick = async () => {
     try {
       setVoiceNotice("Pregătesc Google Foto...");
-      const session = await createGooglePhotosPickerSession();
-      if (session?.pickerUri) {
-        setPendingOpen({ name: "Google Foto", url: session.pickerUri });
-        addModelNote("Sesiunea Google Foto este pregătită. Apasă „Deschide Google Foto” de mai sus pentru a alege poza, apoi trimite-o în conversație.");
-      } else {
-        addModelNote("Deschide secțiunea Google Foto din Integrări pentru a alege și trimite poza în conversație.");
-      }
+      const session = await startChatGooglePhotosSession();
+      setPendingOpen({ name: "Google Foto", url: session.pickerUri });
+      addModelNote(
+        "Sesiunea Google Foto este pregătită. Apasă „Deschide Google Foto” de mai sus, alege poza, apoi revino — se preia automat sau apasă butonul „Preia poza aleasă”.",
+        undefined,
+        undefined,
+        { label: "Preia poza aleasă", kind: "photo_fetch" }
+      );
       setVoiceNotice("");
     } catch (e: any) {
       const msg = e?.message || "Pentru acces Google Foto, conectează contul Google în secțiunea Google Foto.";
       setVoiceError(msg);
       setVoiceNotice("");
       addModelNote(`✗ ${msg}`);
+    }
+  };
+
+  const handleFetchPickedChatPhoto = async () => {
+    const active = getActivePhotosSession();
+    setVoiceNotice("Preiau poza aleasă din Google Foto...");
+    const result = await fetchAndAttachPickedPhotos(active?.sessionId);
+    setVoiceNotice("");
+    if (result.status === "attached") {
+      setPendingOpen(null);
+      addModelNote(`✓ ${result.message}`);
+    } else {
+      setVoiceError(result.message);
+      addModelNote(result.status === "not_picked" ? result.message : `✗ ${result.message}`);
     }
   };
   const runActionsNow = (actions: AgentAction[]): string[] => {
@@ -1833,38 +1864,61 @@ export default function App() {
         act = { ...act, values: rowVals };
       } else if (STAGE2_CONFIRM_ACTION_TYPES.has(act.type)) {
         const prepLabel = describeAction(act);
-        summaries.push(`⏳ Verific datele pentru: ${prepLabel}`);
+        const verifyBadge = `⏳ Verific datele pentru: ${prepLabel}`;
+        const clearVerifyBadge = () => {
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.executedActions?.includes(verifyBadge)
+                ? { ...m, executedActions: m.executedActions.filter((a) => a !== verifyBadge) }
+                : m
+            )
+          );
+        };
+        summaries.push(verifyBadge);
         void prepareStage2ConfirmAction(act, {
           activePreview: lastJulesPreviewRef.current,
           isProduction: Boolean(import.meta.env.PROD),
-        }).then((prep) => {
-          if (prep.status === "ready") {
-            const readyLabel = describeAction(prep.action);
-            const itemId = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-            setPendingActions((prev) => [...prev, { id: itemId, action: prep.action, label: readyLabel }]);
-            appendJournal("action_pending_confirmation", readyLabel);
-            const confirmPrompt = `Aștept confirmarea ta: ${readyLabel}. Spune „confirm” sau „anulează”.`;
-            setVoiceNotice(confirmPrompt);
-            addModelNote(confirmPrompt);
-            const sentLive = sendLiveTextRef.current?.(
-              `[Aplicația AP Agent] Aștept confirmarea utilizatorului pentru: ${readyLabel}. Cere confirmarea pe scurt, fără să execuți încă.`
-            );
-            if (!sentLive && autoSpeakRef.current && !liveActiveRef.current) {
-              void speakTextRef.current?.(confirmPrompt, null, true);
+        })
+          .then((prep) => {
+            clearVerifyBadge();
+            if (prep.status === "ready") {
+              const readyLabel = describeAction(prep.action);
+              const itemId = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+              setPendingActions((prev) => [...prev, { id: itemId, action: prep.action, label: readyLabel }]);
+              appendJournal("action_pending_confirmation", readyLabel);
+              const confirmPrompt = `Aștept confirmarea ta: ${readyLabel}. Spune „confirm” sau „anulează”.`;
+              setVoiceNotice(confirmPrompt);
+              addModelNote(confirmPrompt);
+              const sentLive = sendLiveTextRef.current?.(
+                `[Aplicația AP Agent] Aștept confirmarea utilizatorului pentru: ${readyLabel}. Cere confirmarea pe scurt, fără să execuți încă.`
+              );
+              if (!sentLive && autoSpeakRef.current && !liveActiveRef.current) {
+                void speakTextRef.current?.(confirmPrompt, null, true);
+              }
+            } else {
+              if (prep.status === "error") setVoiceError(prep.message);
+              addModelNote(prep.status === "error" ? `✗ ${prep.message}` : prep.message);
+              const sentLive = sendLiveTextRef.current?.(
+                `[Aplicația AP Agent] ${prep.message}${
+                  prep.status === "ambiguous" ? " Întreabă utilizatorul care variantă este cea potrivită, nu ghici." : ""
+                }`
+              );
+              if (!sentLive && autoSpeakRef.current && !liveActiveRef.current) {
+                void speakTextRef.current?.(prep.message, null, true);
+              }
             }
-          } else {
-            if (prep.status === "error") setVoiceError(prep.message);
-            addModelNote(prep.status === "error" ? `✗ ${prep.message}` : prep.message);
-            const sentLive = sendLiveTextRef.current?.(
-              `[Aplicația AP Agent] ${prep.message}${
-                prep.status === "ambiguous" ? " Întreabă utilizatorul care variantă este cea potrivită, nu ghici." : ""
-              }`
-            );
+          })
+          .catch(() => {
+            clearVerifyBadge();
+            const offlineMsg = STAGE2_OFFLINE_VERIFY_MESSAGE;
+            setVoiceNotice("");
+            setVoiceError(offlineMsg);
+            addModelNote(`✗ ${offlineMsg}`);
+            const sentLive = sendLiveTextRef.current?.(`[Aplicația AP Agent] ${offlineMsg}`);
             if (!sentLive && autoSpeakRef.current && !liveActiveRef.current) {
-              void speakTextRef.current?.(prep.message, null, true);
+              void speakTextRef.current?.(offlineMsg, null, true);
             }
-          }
-        });
+          });
         continue;
       }
       let risk = classifyAction(act);
@@ -1908,7 +1962,8 @@ export default function App() {
     text: string,
     executed?: string[],
     chart?: ChatChartData,
-    actionButton?: { label: string; kind: "photo_pick" }
+    actionButton?: { label: string; kind: "photo_pick" | "photo_fetch" },
+    codeDiff?: Stage2CodeDiff
   ) => {
     setMessages((prev) => [
       ...prev,
@@ -1919,6 +1974,7 @@ export default function App() {
         executedActions: executed,
         chart,
         actionButton,
+        codeDiff,
         timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
       },
     ]);
@@ -4288,6 +4344,9 @@ export default function App() {
                   onBackHome={() => setShowKeyboard(false)}
                   onPhotoPick={() => {
                     void handleChatPhotoPick();
+                  }}
+                  onPhotoFetch={() => {
+                    void handleFetchPickedChatPhoto();
                   }}
                 />
                 <ComposerBox

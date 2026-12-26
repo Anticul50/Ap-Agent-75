@@ -1,7 +1,7 @@
 {
   "directiveId": "028-P0-GEMINI-LIVE-PROTECTION",
   "baselineStatus": "PROTECTED_BASELINE",
-  "generatedAtIso": "2026-12-26T19:43:00.540Z",
+  "generatedAtIso": "2026-12-26T21:59:50.246Z",
   "gitRevision": "NO_GIT_COMMIT",
   "detectedGeminiLiveConfig": {
     "sdkPackage": "@google/genai",
@@ -89,8 +89,8 @@
       "path": "src/App.tsx",
       "role": "Conectarea butonului vocal, LiveVoiceModal și nucleului cognitiv/memoriei AURA",
       "subsystem": "AURA_CORE_WIRING",
-      "sha256": "639b4b1d7197514aa8ab2c2878bb928f50ab729c88f852aa69dd08d6bdf4508e",
-      "sizeBytes": 242384
+      "sha256": "b5baf7b840b7d2aa784eeae91f27c91fba25de65b4adae48eb485acdba1f08cc",
+      "sizeBytes": 244437
     }
   ]
 }

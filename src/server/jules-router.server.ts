@@ -390,6 +390,7 @@ julesRouter.post("/apply", async (req, res) => {
 
     if (process.env.NODE_ENV === "production") {
       return res.status(409).json({
+        code: "JULES_PRODUCTION_READONLY",
         error:
           "În aplicația publicată, Jules nu scrie direct pe server. Folosește butonul «Trimite ca Pull Request pe GitHub».",
       });
@@ -401,12 +402,14 @@ julesRouter.post("/apply", async (req, res) => {
     } catch {
       pendingPreviews.delete(preview.id);
       return res.status(409).json({
+        code: "JULES_FILE_UNREADABLE",
         error: "Fișierul a fost șters sau nu mai poate fi citit după previzualizare. Generează o previzualizare nouă.",
       });
     }
     if (isPreviewStale(currentContent, preview.before)) {
       pendingPreviews.delete(preview.id);
       return res.status(409).json({
+        code: "JULES_PREVIEW_STALE",
         error: "Fișierul s-a schimbat după previzualizare. Aplicarea a fost refuzată; generează o previzualizare nouă.",
       });
     }

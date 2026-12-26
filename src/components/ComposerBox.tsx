@@ -14,7 +14,13 @@ import {
   Video,
   X,
 } from "lucide-react";
-import { createGooglePhotosPickerSession } from "../lib/google-photos";
+import {
+  fetchAndAttachPickedPhotos,
+  getActivePhotosSession,
+  startChatGooglePhotosSession,
+  subscribeActivePhotosSession,
+  type ActivePhotosSession,
+} from "../lib/google-photos";
 
 export interface UploadedAttachmentMeta {
   id: string;
@@ -101,6 +107,9 @@ export function ComposerBox({
     text: string;
     tone: "ok" | "error";
   } | null>(null);
+  const [activePhotosSession, setActivePhotosSession] = useState<ActivePhotosSession | null>(() =>
+    getActivePhotosSession()
+  );
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const plusBtnRef = useRef<HTMLButtonElement>(null);
@@ -147,7 +156,35 @@ export function ComposerBox({
       window.removeEventListener("ap-photo-for-chat", onPhotoEvent);
       window.removeEventListener("ap-focus-composer", onFocusComposer);
     };
-  }, [onAddAttachments]);
+  }, [onAddAttachments, onImageAttached]);
+
+  useEffect(() => {
+    const sync = () => setActivePhotosSession(getActivePhotosSession());
+    const unsub = subscribeActivePhotosSession(sync);
+    const tryAutoFetch = async () => {
+      const current = getActivePhotosSession();
+      if (!current) return;
+      const result = await fetchAndAttachPickedPhotos(current.sessionId);
+      if (result.status === "attached") {
+        setStatusNotice({ text: result.message, tone: "ok" });
+      } else if (result.status === "expired" || result.status === "empty") {
+        setStatusNotice({ text: result.message, tone: "error" });
+      }
+    };
+    const onFocus = () => {
+      void tryAutoFetch();
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") void tryAutoFetch();
+    };
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      unsub();
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, []);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -207,23 +244,30 @@ export function ComposerBox({
 
   const handleGooglePhotosPick = async () => {
     try {
-      setProcessingAttachment("Deschidere Google Photos Picker...");
-      const session = await createGooglePhotosPickerSession();
-      if (session?.pickerUri) {
-        setStatusNotice({
-          text: "Sesiunea Google Foto este pregătită. Deschide secțiunea Google Foto din Integrări pentru a alege și trimite pozele direct în conversație.",
-          tone: "ok",
-        });
-      } else {
-        setStatusNotice({
-          text: "Galeria Google Foto este disponibilă în secțiunea Google Foto.",
-          tone: "ok",
-        });
-      }
-    } catch {
+      setProcessingAttachment("Pregătesc Google Photos Picker...");
+      const session = await startChatGooglePhotosSession();
+      setActivePhotosSession(session);
       setStatusNotice({
-        text: "Pentru acces Google Foto, apasă „Conectează Google” în secțiunea Google Foto.",
+        text: "Sesiunea Google Foto este pregătită. Apasă „Deschide Google Foto”, alege poza, apoi revino (sau apasă „Preia poza aleasă”).",
+        tone: "ok",
+      });
+    } catch (err: any) {
+      setStatusNotice({
+        text: err?.message || "Pentru acces Google Foto, conectează contul Google din secțiunea Google Foto.",
         tone: "error",
+      });
+    } finally {
+      setProcessingAttachment(null);
+    }
+  };
+
+  const handleManualFetchPickedPhoto = async () => {
+    try {
+      setProcessingAttachment("Preiau poza aleasă din Google Foto...");
+      const result = await fetchAndAttachPickedPhotos(activePhotosSession?.sessionId);
+      setStatusNotice({
+        text: result.message,
+        tone: result.status === "attached" ? "ok" : "error",
       });
     } finally {
       setProcessingAttachment(null);
@@ -517,6 +561,30 @@ export function ComposerBox({
             {value.length > 0 ? `${value.length.toLocaleString("ro-RO")} caractere` : ""}
           </span>
         </div>
+
+        {activePhotosSession && (
+          <div className="mb-2 p-2.5 rounded-xl bg-indigo-950/50 border border-indigo-500/40 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="text-indigo-100">Sesiune Google Foto activă. Alege poza și revino în aplicație.</span>
+            <div className="flex flex-wrap items-center gap-2">
+              <a
+                href={activePhotosSession.pickerUri}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold"
+              >
+                Deschide Google Foto
+              </a>
+              <button
+                type="button"
+                onClick={() => void handleManualFetchPickedPhoto()}
+                disabled={Boolean(processingAttachment)}
+                className="px-3 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white font-semibold disabled:opacity-60"
+              >
+                Preia poza aleasă
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Attached files / images / video chips */}
         {attachments.length > 0 && (
