@@ -123,12 +123,28 @@ export function GooglePhotosPanel({ onSelectPhotoForChat }: GooglePhotosPanelPro
         throw new Error(data?.error || "Serverul nu a putut atașa fotografia în conversație.");
       }
 
+      let imageData: { imageBase64: string; mimeType: string; name: string } | undefined;
+      if (blob.size > 0 && blob.size <= 8 * 1024 * 1024) {
+        const dataUrl = await new Promise<string>((resolve) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(typeof reader.result === "string" ? reader.result : "");
+          reader.onerror = () => resolve("");
+          reader.readAsDataURL(blob);
+        });
+        if (dataUrl) {
+          imageData = {
+            imageBase64: dataUrl,
+            mimeType: item.mimeType || blob.type || "image/jpeg",
+            name: item.filename || "google-photo.jpg",
+          };
+        }
+      }
       if (typeof window !== "undefined") {
         // Păstrăm în memorie/eveniment pentru caseta de conversație chiar dacă e montată ulterior.
         const pendingKey = "__AP_PENDING_CHAT_ATTACHMENTS__";
         const existing = Array.isArray((window as any)[pendingKey]) ? (window as any)[pendingKey] : [];
         (window as any)[pendingKey] = [...existing, ...data.attachments].slice(-10);
-        window.dispatchEvent(new CustomEvent("ap-photo-for-chat", { detail: { attachments: data.attachments } }));
+        window.dispatchEvent(new CustomEvent("ap-photo-for-chat", { detail: { attachments: data.attachments, imageData } }));
       }
       onSelectPhotoForChat?.(item.baseUrl, item.filename);
       setSuccessNotice(`Fotografia „${item.filename}” a fost pregătită și atașată în conversație.`);

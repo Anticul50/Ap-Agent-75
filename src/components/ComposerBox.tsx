@@ -49,6 +49,7 @@ export interface ComposerBoxProps {
   attachments?: UploadedAttachmentMeta[];
   onAddAttachments?: (items: UploadedAttachmentMeta[]) => void;
   onRemoveAttachment?: (id: string) => void;
+  onImageAttached?: (img: { imageBase64: string; mimeType: string; name: string }) => void;
   listening: boolean;
   liveActive: boolean;
   processingVoice: boolean;
@@ -83,6 +84,7 @@ export function ComposerBox({
   attachments = [],
   onAddAttachments,
   onRemoveAttachment,
+  onImageAttached,
   listening,
   liveActive,
   processingVoice,
@@ -122,7 +124,11 @@ export function ComposerBox({
     };
     drainQueued();
     const onPhotoEvent = (ev: Event) => {
-      const items = (ev as CustomEvent)?.detail?.attachments;
+      const detail = (ev as CustomEvent)?.detail;
+      const items = detail?.attachments;
+      if (detail?.imageData?.imageBase64 && onImageAttached) {
+        onImageAttached(detail.imageData);
+      }
       if (Array.isArray(items) && items.length > 0) {
         (window as any)["__AP_PENDING_CHAT_ATTACHMENTS__"] = [];
         onAddAttachments(items);
@@ -274,6 +280,25 @@ export function ComposerBox({
           const items: UploadedAttachmentMeta[] = Array.isArray(data?.attachments) ? data.attachments : [];
           if (items.length === 0) failed.push(`${file.name}: nu a putut fi citit`);
           ok.push(...items);
+          if (
+            onImageAttached &&
+            items.length > 0 &&
+            (file.type.startsWith("image/") || /^image\//i.test(items[0]?.mimeType || "")) &&
+            file.size <= 8 * 1024 * 1024
+          ) {
+            const reader = new FileReader();
+            reader.onload = () => {
+              const result = typeof reader.result === "string" ? reader.result : "";
+              if (result) {
+                onImageAttached({
+                  imageBase64: result,
+                  mimeType: file.type || items[0]?.mimeType || "image/jpeg",
+                  name: file.name || items[0]?.name || "imagine",
+                });
+              }
+            };
+            reader.readAsDataURL(file);
+          }
           if (Array.isArray(data?.failed)) {
             for (const f of data.failed) failed.push(`${f.name}: ${f.error}`);
           }

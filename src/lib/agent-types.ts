@@ -153,7 +153,23 @@ export interface AgentAction {
     | "gtask_add"
     | "contact_add"
     | "sheet_add_row"
-    | "doc_create";
+    | "doc_create"
+    | "photo_describe"
+    | "document_scan"
+    | "photo_pick"
+    | "decision_check"
+    | "protein_find"
+    | "briefing_read"
+    | "report_make"
+    | "campaign_draft"
+    | "efactura_list"
+    | "jules_preview"
+    | "report_send"
+    | "campaign_publish"
+    | "flow_run"
+    | "scene_run"
+    | "jules_apply"
+    | "jules_rollback";
   title?: string;
   category?: "Muncă" | "Personal" | "Sănătate" | "Sistem";
   priority?: "ridicată" | "medie" | "scăzută";
@@ -207,4 +223,26 @@ export interface AgentAction {
   chartType?: "BarChart" | "ColumnChart" | "LineChart" | "PieChart";
   columns?: string[];
   rows?: Array<Array<string | number>>;
+  /** Etapa 2: foto/document, decizii, AlphaFold, rapoarte, campanii, fluxuri, scene, Jules */
+  imageBase64?: string;
+  mimeType?: string;
+  input?: string;
+  questions?: Record<string, any>;
+  uniprotId?: string;
+  reportType?: "operational" | "financial" | "engineering" | "marketing";
+  reportId?: string;
+  channel?: "telegram" | "slack" | "webhook";
+  recipient?: string;
+  campaignId?: string;
+  keyMessage?: string;
+  targetAudience?: string;
+  platform?: string;
+  flowId?: string;
+  sceneId?: string;
+  sceneDevices?: string;
+  flowSummary?: string;
+  filePath?: string;
+  previewId?: string;
+  repo?: string;
+  subdir?: string;
 }

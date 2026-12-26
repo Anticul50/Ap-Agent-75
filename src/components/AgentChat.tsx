@@ -82,6 +82,7 @@ export interface ChatMessage {
   ruleSuggestion?: string;
   attachments?: Array<{ id: string; name: string; kind: string; detectedFormat: string }>;
   chart?: ChatChartData;
+  actionButton?: { label: string; kind: "photo_pick" };
 }
 
 interface AgentChatProps {
@@ -109,6 +110,7 @@ interface AgentChatProps {
   onToggleListening: () => void;
   onToggleSpeaking: (text: string, audioBase64?: string | null) => void;
   onBackHome: () => void;
+  onPhotoPick?: () => void;
   hideInputForm?: boolean;
   embedded?: boolean;
   backLabel?: string;
@@ -138,6 +140,7 @@ export function AgentChat({
   onToggleListening,
   onToggleSpeaking,
   onBackHome,
+  onPhotoPick,
   hideInputForm = false,
   embedded = false,
   backLabel = "Acasă",
@@ -322,6 +325,18 @@ export function AgentChat({
               {m.chart && (
                 <div className="w-full mt-1">
                   <ChatGoogleChart chart={m.chart} />
+                </div>
+              )}
+
+              {m.actionButton && m.actionButton.kind === "photo_pick" && (
+                <div className="mt-1">
+                  <button
+                    type="button"
+                    onClick={() => onPhotoPick?.()}
+                    className="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-sm font-medium border border-purple-400/40 transition-colors cursor-pointer"
+                  >
+                    {m.actionButton.label}
+                  </button>
                 </div>
               )}
 

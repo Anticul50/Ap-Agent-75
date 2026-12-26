@@ -44,6 +44,16 @@ const SAFE: ReadonlySet<string> = new Set([
   "options_compare", // simulare Monte Carlo doar din cifre date
   "plan_improve", // planificare iterativă AlphaZero (sub plafon AI)
   "chart_show", // grafic Google Charts în conversație din cifre reale
+  "photo_describe", // descriere ultimă poză atașată (sub plafon AI)
+  "document_scan", // OCR ultimă poză de document (sub plafon AI)
+  "photo_pick", // afișează butonul „Alege poza” (nu deschide fereastra automat)
+  "decision_check", // evaluare decizii pe întrebările utilizatorului (sub plafon AI)
+  "protein_find", // consultare structură proteină AlphaFold DB
+  "briefing_read", // citire briefing executiv
+  "report_make", // generează raport (doar ciornă, nu trimite)
+  "campaign_draft", // generează ciornă de campanie (nu publică)
+  "efactura_list", // citire stare e-Factura
+  "jules_preview", // plan + previzualizare diff Jules (nu scrie nimic)
 ]);
 
 /** Acțiuni care cer confirmarea explicită a utilizatorului. */
@@ -60,6 +70,12 @@ const CONFIRM: ReadonlySet<string> = new Set([
   "contact_add", // adaugă un contact nou în Google Contacts
   "sheet_add_row", // scrie un rând nou în Google Sheets
   "doc_create", // creează un document nou în Google Docs
+  "report_send", // trimite raportul pe canalul ales
+  "campaign_publish", // publică/trimite campania pe canalul ales
+  "flow_run", // pornește o automatizare
+  "scene_run", // pornește o scenă din casă
+  "jules_apply", // aplică schimbarea Jules (sau deschide PR în producție)
+  "jules_rollback", // anulează schimbarea Jules după previzualizare/aplicare
 ]);
 
 export function classifyAction(action: AgentAction): ActionRisk {
@@ -169,6 +185,52 @@ export function describeAction(action: AgentAction): string {
     }
     case "doc_create":
       return `creez documentul Google Docs „${action.title || "Document AURA"}”`;
+    case "photo_describe":
+      return "descriu ultima poză atașată";
+    case "document_scan":
+      return "scanez ultima poză de document (OCR)";
+    case "photo_pick":
+      return "afișez butonul „Alege poza” pentru Google Foto";
+    case "decision_check":
+      return `evaluez decizia${action.title ? ` „${action.title}”` : ""} pe întrebările date`;
+    case "protein_find":
+      return `caut structura proteinei „${action.uniprotId || action.query || action.title || ""}” în AlphaFold`;
+    case "briefing_read":
+      return "citesc briefingul executiv";
+    case "report_make":
+      return `generez ciorna raportului${action.reportType ? ` (${action.reportType})` : ""}`;
+    case "campaign_draft":
+      return `generez ciorna campaniei „${action.title || ""}”`;
+    case "efactura_list":
+      return "citesc lista și starea e-Factura";
+    case "jules_preview":
+      return `pregătesc planul și previzualizarea modificării pentru „${action.filePath || action.title || action.prompt || "cod"}” (fără scriere)`;
+    case "report_send": {
+      const ch = String(action.channel || "nespecificat");
+      const rec = String(action.recipient || action.to || ch);
+      return `TRIMIT raportul „${action.title || action.reportId || "selectat"}” pe canalul ${ch} către ${rec}`;
+    }
+    case "campaign_publish": {
+      const ch = String(action.channel || "nespecificat");
+      return `PUBLIC campania „${action.title || action.campaignId || "selectată"}” pe canalul ${ch}`;
+    }
+    case "flow_run": {
+      const summary = action.flowSummary ? ` — ${action.flowSummary}` : "";
+      return `pornesc automatizarea „${action.title || action.flowId || "selectată"}”${summary}`;
+    }
+    case "scene_run": {
+      const devices = action.sceneDevices ? ` (dispozitive modificate: ${action.sceneDevices})` : "";
+      return `pornesc scena „${action.title || action.sceneId || "selectată"}”${devices}`;
+    }
+    case "jules_apply": {
+      const target = action.filePath || action.title || action.previewId || "previzualizare";
+      const where = action.repo ? ` prin Pull Request în ${action.repo}` : "";
+      return `aplic modificarea Jules pentru „${target}”${action.previewId ? ` (previzualizare ${action.previewId})` : ""}${where}`;
+    }
+    case "jules_rollback": {
+      const target = action.filePath || action.title || action.previewId || "previzualizare";
+      return `anulez (rollback) modificarea Jules pentru „${target}”${action.previewId ? ` (previzualizare ${action.previewId})` : ""}`;
+    }
     default:
       return `acțiunea „${String((action as any)?.type || "necunoscută")}”`;
   }

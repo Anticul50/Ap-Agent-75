@@ -163,6 +163,17 @@ import {
   runConfirmedGoogleWriteAction,
   type AuraReadToolOutcome,
 } from "./lib/aura-google-tools";
+import {
+  prepareStage2ConfirmAction,
+  runConfirmedStage2WriteAction,
+  runStage2ReadAction,
+  STAGE2_CONFIRM_ACTION_TYPES,
+  STAGE2_SAFE_ACTION_TYPES,
+  type AttachedPhotoPayload,
+  type Stage2ReadOutcome,
+  type StoredJulesPreview,
+} from "./lib/aura-stage2-tools";
+import { createGooglePhotosPickerSession } from "./lib/google-photos";
 
 /** Răspunsul pregătit dinainte („Am programat…”) e valabil doar dacă totul a reușit pe loc; altfel spunem ce s-a întâmplat. */
 function honestReply(reply: string, results: string[]): string {
@@ -913,6 +924,8 @@ export default function App() {
   const severalFound = (items: Array<{ title: string; startIso?: string; remindAt?: string }>) =>
     `✗ Găsesc mai multe: ${items.slice(0, 5).map((x) => `${x.title} (${(x.startIso || x.remindAt || "").replace("T", " ")})`).join("; ")}. Spune-mi care.`;
   const pendingChartRef = useRef<ChatChartData | null>(null);
+  const lastPhotoAttachmentRef = useRef<AttachedPhotoPayload | null>(null);
+  const lastJulesPreviewRef = useRef<StoredJulesPreview | null>(null);
   const actionGuardRef = useRef(createAuraActionGuard(30_000));
   const speakTextRef = useRef<((text: string, audio?: string | null, fallback?: boolean) => Promise<void> | void) | null>(null);
   const autoSpeakRef = useRef(false);
@@ -946,7 +959,18 @@ export default function App() {
         }
       });
 
-  const deliverAuraToolOutcome = (outcome: AuraReadToolOutcome) => {
+  const deliverAuraToolOutcome = (outcome: Stage2ReadOutcome) => {
+    if (outcome.kind === "button") {
+      appendJournal(`aura_tool_button_${outcome.button.kind}`, outcome.summary);
+      addModelNote(outcome.summary, undefined, undefined, outcome.button);
+      const live = sendLiveTextRef.current?.(
+        `[Aplicația AP Agent] ${outcome.summary} Nu deschide fereastra automat.`
+      );
+      if (!live && autoSpeakRef.current && !liveActiveRef.current) {
+        void speakTextRef.current?.(outcome.summary, null, true);
+      }
+      return;
+    }
     if (outcome.kind === "data") {
       appendJournal(`aura_tool_${outcome.tag.toLowerCase().replace(/[^a-z0-9]+/g, "_")}`, outcome.summary);
       const live = sendLiveTextRef.current?.(
@@ -963,7 +987,7 @@ export default function App() {
     if (outcome.kind === "ambiguous" || outcome.kind === "empty" || outcome.kind === "missing_input") {
       const promptText = outcome.directMessage || outcome.summary;
       const live = sendLiveTextRef.current?.(
-        `[Aplicația AP Agent] ${promptText}${outcome.kind === "ambiguous" ? " Întreabă utilizatorul care contact este cel potrivit, nu ghici." : ""}`
+        `[Aplicația AP Agent] ${promptText}${outcome.kind === "ambiguous" ? " Întreabă utilizatorul care este cel potrivit, nu ghici." : ""}`
       );
       if (live) return;
       addModelNote(promptText);
@@ -981,6 +1005,25 @@ export default function App() {
     );
     if (!live && autoSpeakRef.current && !liveActiveRef.current) {
       void speakTextRef.current?.(outcome.summary, null, true);
+    }
+  };
+
+  const handleChatPhotoPick = async () => {
+    try {
+      setVoiceNotice("Pregătesc Google Foto...");
+      const session = await createGooglePhotosPickerSession();
+      if (session?.pickerUri) {
+        setPendingOpen({ name: "Google Foto", url: session.pickerUri });
+        addModelNote("Sesiunea Google Foto este pregătită. Apasă „Deschide Google Foto” de mai sus pentru a alege poza, apoi trimite-o în conversație.");
+      } else {
+        addModelNote("Deschide secțiunea Google Foto din Integrări pentru a alege și trimite poza în conversație.");
+      }
+      setVoiceNotice("");
+    } catch (e: any) {
+      const msg = e?.message || "Pentru acces Google Foto, conectează contul Google în secțiunea Google Foto.";
+      setVoiceError(msg);
+      setVoiceNotice("");
+      addModelNote(`✗ ${msg}`);
     }
   };
   const runActionsNow = (actions: AgentAction[]): string[] => {
@@ -1360,6 +1403,47 @@ export default function App() {
         act.type === "doc_create"
       ) {
         const exec = runConfirmedGoogleWriteAction(act);
+        summaries.push(`⏳ ${exec.pendingLabel}`);
+        reportWhenDone(
+          exec.work,
+          (msg) => (typeof msg === "string" && msg ? msg : `Făcut: ${exec.pendingLabel}`),
+          exec.failedPrefix,
+          [exec.journalKey, exec.journalDetail]
+        );
+      } else if (STAGE2_SAFE_ACTION_TYPES.has(act.type)) {
+        const label = describeAction(act);
+        summaries.push(`⏳ ${label}`);
+        void runStage2ReadAction(act, {
+          lastPhoto: lastPhotoAttachmentRef.current,
+          activePreview: lastJulesPreviewRef.current,
+          onPreviewCreated: (preview) => {
+            lastJulesPreviewRef.current = preview;
+          },
+          isProduction: Boolean(import.meta.env.PROD),
+        })
+          .then(deliverAuraToolOutcome)
+          .catch((e) =>
+            deliverAuraToolOutcome({
+              kind: "error",
+              tag: act.type,
+              summary: e?.message || String(e || "Eroare la rularea uneltei."),
+            })
+          );
+      } else if (STAGE2_CONFIRM_ACTION_TYPES.has(act.type)) {
+        const exec = runConfirmedStage2WriteAction(act, {
+          activePreview: lastJulesPreviewRef.current,
+          onPreviewApplied: (previewId) => {
+            if (lastJulesPreviewRef.current?.previewId === previewId) {
+              lastJulesPreviewRef.current = { ...lastJulesPreviewRef.current, applied: true };
+            }
+          },
+          onPreviewRolledBack: (previewId) => {
+            if (lastJulesPreviewRef.current?.previewId === previewId) {
+              lastJulesPreviewRef.current = null;
+            }
+          },
+          isProduction: Boolean(import.meta.env.PROD),
+        });
         summaries.push(`⏳ ${exec.pendingLabel}`);
         reportWhenDone(
           exec.work,
@@ -1747,6 +1831,41 @@ export default function App() {
           continue;
         }
         act = { ...act, values: rowVals };
+      } else if (STAGE2_CONFIRM_ACTION_TYPES.has(act.type)) {
+        const prepLabel = describeAction(act);
+        summaries.push(`⏳ Verific datele pentru: ${prepLabel}`);
+        void prepareStage2ConfirmAction(act, {
+          activePreview: lastJulesPreviewRef.current,
+          isProduction: Boolean(import.meta.env.PROD),
+        }).then((prep) => {
+          if (prep.status === "ready") {
+            const readyLabel = describeAction(prep.action);
+            const itemId = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+            setPendingActions((prev) => [...prev, { id: itemId, action: prep.action, label: readyLabel }]);
+            appendJournal("action_pending_confirmation", readyLabel);
+            const confirmPrompt = `Aștept confirmarea ta: ${readyLabel}. Spune „confirm” sau „anulează”.`;
+            setVoiceNotice(confirmPrompt);
+            addModelNote(confirmPrompt);
+            const sentLive = sendLiveTextRef.current?.(
+              `[Aplicația AP Agent] Aștept confirmarea utilizatorului pentru: ${readyLabel}. Cere confirmarea pe scurt, fără să execuți încă.`
+            );
+            if (!sentLive && autoSpeakRef.current && !liveActiveRef.current) {
+              void speakTextRef.current?.(confirmPrompt, null, true);
+            }
+          } else {
+            if (prep.status === "error") setVoiceError(prep.message);
+            addModelNote(prep.status === "error" ? `✗ ${prep.message}` : prep.message);
+            const sentLive = sendLiveTextRef.current?.(
+              `[Aplicația AP Agent] ${prep.message}${
+                prep.status === "ambiguous" ? " Întreabă utilizatorul care variantă este cea potrivită, nu ghici." : ""
+              }`
+            );
+            if (!sentLive && autoSpeakRef.current && !liveActiveRef.current) {
+              void speakTextRef.current?.(prep.message, null, true);
+            }
+          }
+        });
+        continue;
       }
       let risk = classifyAction(act);
       if (act.type === "create_calendar_event" && (googleConnected().connected || googleToken)) risk = "confirm";
@@ -1785,7 +1904,12 @@ export default function App() {
     return results.length > 0 ? results.join(" ") : "Am reluat acțiunea.";
   };
 
-  const addModelNote = (text: string, executed?: string[], chart?: ChatChartData) => {
+  const addModelNote = (
+    text: string,
+    executed?: string[],
+    chart?: ChatChartData,
+    actionButton?: { label: string; kind: "photo_pick" }
+  ) => {
     setMessages((prev) => [
       ...prev,
       {
@@ -1794,6 +1918,7 @@ export default function App() {
         text,
         executedActions: executed,
         chart,
+        actionButton,
         timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
       },
     ]);
@@ -4161,12 +4286,18 @@ export default function App() {
                   onToggleListening={toggleListening}
                   onToggleSpeaking={toggleSpeaking}
                   onBackHome={() => setShowKeyboard(false)}
+                  onPhotoPick={() => {
+                    void handleChatPhotoPick();
+                  }}
                 />
                 <ComposerBox
                   fullWidth
                   value={inputMessage}
                   onChange={setInputMessage}
                   attachments={pendingAttachments}
+                  onImageAttached={(img) => {
+                    lastPhotoAttachmentRef.current = img;
+                  }}
                   onAddAttachments={(items) => {
                     setPendingAttachments((prev) => [...prev, ...items].slice(-10));
                     let ks = loadKnowledgeStore();

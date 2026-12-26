@@ -750,7 +750,7 @@ export async function prepareSheetAddRowAction(
   }
 }
 
-/** Cele 7 acțiuni de citire și calcul care nu trebuie re-executate într-o buclă după un mesaj cu date interne. */
+/** Acțiunile de citire, calcul și pregătire care nu trebuie re-executate într-o buclă după un mesaj cu date interne. */
 export const READ_COMPUTE_ACTION_TYPES: ReadonlySet<string> = new Set([
   "contact_find",
   "gtask_list",
@@ -759,6 +759,16 @@ export const READ_COMPUTE_ACTION_TYPES: ReadonlySet<string> = new Set([
   "maps_place",
   "options_compare",
   "plan_improve",
+  "photo_describe",
+  "document_scan",
+  "photo_pick",
+  "decision_check",
+  "protein_find",
+  "briefing_read",
+  "report_make",
+  "campaign_draft",
+  "efactura_list",
+  "jules_preview",
 ]);
 
 export function isInternalDataContextMessage(text: string): boolean {
@@ -777,6 +787,15 @@ export function formatAuraToolStatusLine(tagOrLabel: string): string {
   if (/^AlphaGo Monte Carlo$/i.test(clean)) return "Am calculat simularea Monte Carlo";
   if (/^AlphaZero/i.test(clean)) return "Am pregătit planul în AlphaZero";
   if (/^Google Drive/i.test(clean)) return "Am citit din Google Drive";
+  if (/^Lookout/i.test(clean)) return "Am analizat poza atașată";
+  if (/^Document OCR/i.test(clean)) return "Am scanat documentul atașat";
+  if (/^Decizii/i.test(clean)) return "Am evaluat decizia";
+  if (/^AlphaFold/i.test(clean)) return "Am citit structura din AlphaFold";
+  if (/^Briefing executiv/i.test(clean)) return "Am citit briefingul executiv";
+  if (/^Raport ciornă/i.test(clean)) return "Am generat ciorna raportului";
+  if (/^Campanie ciornă/i.test(clean)) return "Am generat ciorna campaniei";
+  if (/^e-Factura/i.test(clean)) return "Am citit din e-Factura";
+  if (/^Jules Preview/i.test(clean)) return "Am pregătit previzualizarea în Jules";
   return `Am citit din ${clean}`;
 }
 
