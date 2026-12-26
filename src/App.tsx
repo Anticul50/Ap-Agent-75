@@ -698,6 +698,324 @@ export default function App() {
     return [];
   });
 
+  // Etapa 3: Stare sincronizare & execuție în fundal („Lucrează și cu aplicația închisă”)
+  type BgResultItem = {
+    id: string;
+    kind: string;
+    title: string;
+    status: string;
+    summary: string;
+    error?: string;
+    at: string;
+    read?: boolean;
+    telegramStatus?: "sent" | "failed" | "not_configured";
+    telegramError?: string;
+    pendingConfirm?: boolean;
+    pendingActionPrompt?: string;
+  };
+  const [bgRunnerState, setBgRunnerState] = useState<{
+    enabled: boolean;
+    accessKeyConfigured: boolean;
+    ready: boolean;
+    busy: boolean;
+    error: string;
+    lastTickAt: string | null;
+    lastSummary: { executate: number; esuate: number; ratate: number } | null;
+    lastErrors: string[];
+    missingConfig: string[];
+    results: BgResultItem[];
+    pendingConfirm: BgResultItem[];
+  }>({
+    enabled: false,
+    accessKeyConfigured: false,
+    ready: false,
+    busy: false,
+    error: "",
+    lastTickAt: null,
+    lastSummary: null,
+    lastErrors: [],
+    missingConfig: ["AP_ACCESS_KEY", "AP_CRON_SECRET", "TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID"],
+    results: [],
+    pendingConfirm: [],
+  });
+  const bgEnabledRef = useRef(false);
+  const bgAccessKeyRef = useRef(false);
+  const bgReadyRef = useRef(false);
+  const bgLastRunNowRef = useRef(0);
+  const skipNextBgSyncRef = useRef(false);
+  const bgPrevRoutinesRef = useRef<Map<string, string>>(new Map(routines.map((r) => [r.id, JSON.stringify(r)])));
+  const bgPrevRemindersRef = useRef<Map<string, string>>(new Map(reminders.map((r) => [r.id, JSON.stringify(r)])));
+  const bgRoutineUpdatedRef = useRef<Record<string, number>>({});
+  const bgReminderUpdatedRef = useRef<Record<string, number>>({});
+  const bgRoutineTombstonesRef = useRef<Record<string, number>>((() => {
+    try {
+      const s = localStorage.getItem("ap_agent_routines_tombstones");
+      return s ? JSON.parse(s) || {} : {};
+    } catch {
+      return {};
+    }
+  })());
+  const bgReminderTombstonesRef = useRef<Record<string, number>>((() => {
+    try {
+      const s = localStorage.getItem("ap_agent_reminders_tombstones");
+      return s ? JSON.parse(s) || {} : {};
+    } catch {
+      return {};
+    }
+  })());
+  bgEnabledRef.current = bgRunnerState.enabled;
+  bgAccessKeyRef.current = bgRunnerState.accessKeyConfigured;
+  bgReadyRef.current = bgRunnerState.ready;
+
+  const applyBgServerPayload = useCallback((data: any, alsoMergeItems = false) => {
+    if (!data || typeof data !== "object") return;
+    setBgRunnerState((prev) => ({
+      ...prev,
+      enabled: typeof data.enabled === "boolean" ? data.enabled : prev.enabled,
+      ready: true,
+      error: "",
+      lastTickAt: data.lastTickAt ?? prev.lastTickAt,
+      lastSummary: data.lastSummary ?? prev.lastSummary,
+      lastErrors: Array.isArray(data.lastErrors) ? data.lastErrors : prev.lastErrors,
+      missingConfig: Array.isArray(data.missingConfig) ? data.missingConfig : prev.missingConfig,
+      results: Array.isArray(data.results) ? data.results : prev.results,
+      pendingConfirm: Array.isArray(data.pendingConfirm) ? data.pendingConfirm : prev.pendingConfirm,
+    }));
+    if (data.routineTombstones && typeof data.routineTombstones === "object") {
+      const next = { ...bgRoutineTombstonesRef.current };
+      for (const [id, ts] of Object.entries(data.routineTombstones)) {
+        const n = Number(ts);
+        if (Number.isFinite(n) && n > (next[id] || 0)) next[id] = n;
+      }
+      bgRoutineTombstonesRef.current = next;
+      try { localStorage.setItem("ap_agent_routines_tombstones", JSON.stringify(next)); } catch {}
+    }
+    if (data.reminderTombstones && typeof data.reminderTombstones === "object") {
+      const next = { ...bgReminderTombstonesRef.current };
+      for (const [id, ts] of Object.entries(data.reminderTombstones)) {
+        const n = Number(ts);
+        if (Number.isFinite(n) && n > (next[id] || 0)) next[id] = n;
+      }
+      bgReminderTombstonesRef.current = next;
+      try { localStorage.setItem("ap_agent_reminders_tombstones", JSON.stringify(next)); } catch {}
+    }
+    if (alsoMergeItems) {
+      if (Array.isArray(data.routines)) {
+        skipNextBgSyncRef.current = true;
+        setRoutines(
+          data.routines.map((rt: any) => {
+            if (rt?.id && typeof rt.updatedAt === "number") bgRoutineUpdatedRef.current[rt.id] = rt.updatedAt;
+            const { updatedAt: _u, ...rest } = rt || {};
+            return rest as Routine;
+          })
+        );
+      }
+      if (Array.isArray(data.reminders)) {
+        skipNextBgSyncRef.current = true;
+        setReminders(
+          data.reminders.map((rem: any) => {
+            if (rem?.id && typeof rem.updatedAt === "number") bgReminderUpdatedRef.current[rem.id] = rem.updatedAt;
+            const { updatedAt: _u, ...rest } = rem || {};
+            return rest as Reminder;
+          })
+        );
+      }
+    }
+  }, []);
+
+  const syncBgNow = useCallback(
+    async (opts?: { enabled?: boolean; forceMerge?: boolean }) => {
+      if (!bgAccessKeyRef.current) return null;
+      const nowTs = Date.now();
+      const payload = {
+        ...(typeof opts?.enabled === "boolean" ? { enabled: opts.enabled } : {}),
+        routines: routines.map((r) => ({ ...r, updatedAt: bgRoutineUpdatedRef.current[r.id] || nowTs })),
+        routineTombstones: bgRoutineTombstonesRef.current,
+        reminders: reminders.map((r) => ({ ...r, updatedAt: bgReminderUpdatedRef.current[r.id] || nowTs })),
+        reminderTombstones: bgReminderTombstonesRef.current,
+        tasks: tasks.slice(0, 60).map((t) => ({
+          id: t.id,
+          title: t.title,
+          priority: t.priority,
+          completed: t.completed,
+          status: t.status,
+          dueDate: t.dueDate,
+        })),
+      };
+      const resp = await fetch("/api/background/sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const json = await resp.json().catch(() => null);
+      if (!resp.ok) throw new Error(json?.error || `Eroare sincronizare (${resp.status})`);
+      applyBgServerPayload(json, Boolean(opts?.forceMerge));
+      return json;
+    },
+    [applyBgServerPayload, reminders, routines, tasks]
+  );
+
+  // Pornire: verifică AP_ACCESS_KEY; fără el NU trimite nimic către server.
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const stResp = await fetch("/api/access/status");
+        const stJson = await stResp.json().catch(() => null);
+        if (cancelled) return;
+        const hasKey = Boolean(stJson?.required);
+        bgAccessKeyRef.current = hasKey;
+        if (!hasKey) {
+          setBgRunnerState((prev) => ({ ...prev, accessKeyConfigured: false, ready: true }));
+          return;
+        }
+        setBgRunnerState((prev) => ({ ...prev, accessKeyConfigured: true }));
+        const resp = await fetch("/api/background/state");
+        const json = await resp.json().catch(() => null);
+        if (cancelled) return;
+        if (!resp.ok) {
+          setBgRunnerState((prev) => ({ ...prev, ready: true, error: json?.error || "" }));
+          return;
+        }
+        // Dacă serverul are deja date, le unim fără să pierdem rutinele/memento-urile locale.
+        const hasServerItems =
+          (Array.isArray(json?.routines) && json.routines.length > 0) ||
+          (Array.isArray(json?.reminders) && json.reminders.length > 0) ||
+          (json?.routineTombstones && Object.keys(json.routineTombstones).length > 0) ||
+          (json?.reminderTombstones && Object.keys(json.reminderTombstones).length > 0);
+        if (hasServerItems) {
+          applyBgServerPayload(json, false);
+          await syncBgNow({ forceMerge: true });
+        } else {
+          applyBgServerPayload(json, false);
+          await syncBgNow({ forceMerge: false });
+        }
+      } catch {
+        if (!cancelled) setBgRunnerState((prev) => ({ ...prev, ready: true }));
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Sincronizează automat orice adăugare / modificare / ștergere de rutine sau memento-uri (cu tombstones).
+  useEffect(() => {
+    const nowTs = Date.now();
+    const nextRtMap = new Map<string, string>();
+    for (const r of routines) {
+      const s = JSON.stringify(r);
+      nextRtMap.set(r.id, s);
+      if (bgPrevRoutinesRef.current.get(r.id) !== s) {
+        bgRoutineUpdatedRef.current[r.id] = nowTs;
+        if (bgRoutineTombstonesRef.current[r.id] && nowTs > bgRoutineTombstonesRef.current[r.id]) {
+          delete bgRoutineTombstonesRef.current[r.id];
+        }
+      }
+    }
+    for (const oldId of bgPrevRoutinesRef.current.keys()) {
+      if (!nextRtMap.has(oldId) && !skipNextBgSyncRef.current) {
+        bgRoutineTombstonesRef.current[oldId] = nowTs;
+        try { localStorage.setItem("ap_agent_routines_tombstones", JSON.stringify(bgRoutineTombstonesRef.current)); } catch {}
+      }
+    }
+    bgPrevRoutinesRef.current = nextRtMap;
+
+    const nextRemMap = new Map<string, string>();
+    for (const r of reminders) {
+      const s = JSON.stringify(r);
+      nextRemMap.set(r.id, s);
+      if (bgPrevRemindersRef.current.get(r.id) !== s) {
+        bgReminderUpdatedRef.current[r.id] = nowTs;
+        if (bgReminderTombstonesRef.current[r.id] && nowTs > bgReminderTombstonesRef.current[r.id]) {
+          delete bgReminderTombstonesRef.current[r.id];
+        }
+      }
+    }
+    for (const oldId of bgPrevRemindersRef.current.keys()) {
+      if (!nextRemMap.has(oldId) && !skipNextBgSyncRef.current) {
+        bgReminderTombstonesRef.current[oldId] = nowTs;
+        try { localStorage.setItem("ap_agent_reminders_tombstones", JSON.stringify(bgReminderTombstonesRef.current)); } catch {}
+      }
+    }
+    bgPrevRemindersRef.current = nextRemMap;
+
+    if (skipNextBgSyncRef.current) {
+      skipNextBgSyncRef.current = false;
+      return;
+    }
+    if (!bgReadyRef.current || !bgAccessKeyRef.current) return;
+    const t = setTimeout(() => {
+      void syncBgNow().catch((err) => {
+        setBgRunnerState((prev) => ({ ...prev, error: String(err?.message || err) }));
+      });
+    }, 600);
+    return () => clearTimeout(t);
+  }, [routines, reminders, syncBgNow]);
+
+  const handleBgToggleEnabled = useCallback(async () => {
+    if (!bgAccessKeyRef.current) return;
+    setBgRunnerState((prev) => ({ ...prev, busy: true, error: "" }));
+    try {
+      await syncBgNow({ enabled: !bgEnabledRef.current, forceMerge: true });
+    } catch (err: any) {
+      setBgRunnerState((prev) => ({ ...prev, error: String(err?.message || err) }));
+    } finally {
+      setBgRunnerState((prev) => ({ ...prev, busy: false }));
+    }
+  }, [syncBgNow]);
+
+  const handleBgRunNow = useCallback(async () => {
+    if (!bgAccessKeyRef.current) return;
+    setBgRunnerState((prev) => ({ ...prev, busy: true, error: "" }));
+    try {
+      await syncBgNow();
+      const resp = await fetch("/api/background/run-now", { method: "POST" });
+      const json = await resp.json().catch(() => null);
+      if (!resp.ok) throw new Error(json?.error || `Eroare execuție (${resp.status})`);
+      if (json?.state) applyBgServerPayload(json.state, true);
+      bgLastRunNowRef.current = Date.now();
+    } catch (err: any) {
+      setBgRunnerState((prev) => ({ ...prev, error: String(err?.message || err) }));
+    } finally {
+      setBgRunnerState((prev) => ({ ...prev, busy: false }));
+    }
+  }, [applyBgServerPayload, syncBgNow]);
+
+  const handleBgMarkAllRead = useCallback(async () => {
+    if (!bgAccessKeyRef.current) return;
+    try {
+      const resp = await fetch("/api/background/ack", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ markAllRead: true }),
+      });
+      const json = await resp.json().catch(() => null);
+      if (resp.ok) applyBgServerPayload(json, false);
+    } catch {}
+  }, [applyBgServerPayload]);
+
+  const handleBgResolvePending = useCallback(
+    async (id: string, promptToRun?: string) => {
+      if (promptToRun) {
+        void handleSendMessageRef.current?.(promptToRun);
+        setActiveView("home");
+      }
+      if (!bgAccessKeyRef.current) return;
+      try {
+        const resp = await fetch("/api/background/ack", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ resolvePendingId: id }),
+        });
+        const json = await resp.json().catch(() => null);
+        if (resp.ok) applyBgServerPayload(json, false);
+      } catch {}
+    },
+    [applyBgServerPayload]
+  );
+
   // Custom Voice Commands State
   const [customVoiceCommands, setCustomVoiceCommands] = useState<CustomVoiceCommand[]>(() => {
     try {
@@ -2527,6 +2845,21 @@ export default function App() {
       const isWeekday = dayOfWeek >= 1 && dayOfWeek <= 5;
       const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
 
+      // Etapa 3: Când „Lucrează și cu aplicația închisă” e pornit, doar serverul execută
+      // rutinele și memento-urile scadente (fără execuție dublă în browser).
+      if (bgEnabledRef.current && bgAccessKeyRef.current) {
+        if (Date.now() - bgLastRunNowRef.current >= 60_000) {
+          bgLastRunNowRef.current = Date.now();
+          void fetch("/api/background/run-now", { method: "POST" })
+            .then(async (r) => {
+              const j = await r.json().catch(() => null);
+              if (r.ok && j?.state) applyBgServerPayload(j.state, true);
+            })
+            .catch(() => {});
+        }
+        return;
+      }
+
       // 1. Verificare memento-uri
       setReminders((prev) => {
         let changed = false;
@@ -3954,6 +4287,42 @@ export default function App() {
         </div>
       )}
 
+      {/* Etapa 3: Sumar „Cât ai lipsit” la deschiderea aplicației */}
+      {(() => {
+        const unread = bgRunnerState.results.filter((r) => !r.read);
+        if (!unread.length && !bgRunnerState.pendingConfirm.length) return null;
+        return (
+          <div
+            role="region"
+            aria-label="Cât ai lipsit"
+            className="bg-[#181233] border-b border-purple-700/40 px-4 py-2.5 text-xs flex flex-wrap items-center justify-between gap-2 text-purple-100"
+          >
+            <span>
+              <strong>Cât ai lipsit:</strong> {unread.length} rezultate noi
+              {bgRunnerState.pendingConfirm.length > 0
+                ? ` · ${bgRunnerState.pendingConfirm.length} în așteptarea confirmării tale`
+                : ""}
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setActiveView("routines")}
+                className="min-h-[44px] px-3 rounded-lg bg-purple-700 hover:bg-purple-600 text-white font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-purple-300"
+              >
+                Vezi detalii
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleBgMarkAllRead()}
+                className="min-h-[44px] px-3 rounded-lg bg-purple-950 hover:bg-purple-900 text-purple-200 border border-purple-800/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-purple-300"
+              >
+                Marchează citite
+              </button>
+            </div>
+          </div>
+        );
+      })()}
+
       {/* Sidebar Drawer */}
       {sidebarOpen && (
         <div
@@ -4493,6 +4862,23 @@ export default function App() {
             }}
             onOpenCustomCommands={() => setActiveView("custom_commands")}
             onBackHome={() => setActiveView("home")}
+            background={{
+              enabled: bgRunnerState.enabled,
+              accessKeyConfigured: bgRunnerState.accessKeyConfigured,
+              busy: bgRunnerState.busy,
+              error: bgRunnerState.error,
+              lastTickAt: bgRunnerState.lastTickAt,
+              lastSummary: bgRunnerState.lastSummary,
+              lastErrors: bgRunnerState.lastErrors,
+              missingConfig: bgRunnerState.missingConfig,
+              unreadResults: bgRunnerState.results.filter((r) => !r.read),
+              pendingConfirm: bgRunnerState.pendingConfirm,
+              onToggleEnabled: () => void handleBgToggleEnabled(),
+              onRunNow: () => void handleBgRunNow(),
+              onMarkAllRead: () => void handleBgMarkAllRead(),
+              onApprovePending: (id, prompt) => void handleBgResolvePending(id, prompt),
+              onDismissPending: (id) => void handleBgResolvePending(id),
+            }}
           />
         )}
 

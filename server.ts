@@ -224,6 +224,95 @@ app.use(express.json({
     }
   },
 }));
+
+let _bgRunnerPromise: Promise<typeof import("./src/server/background-runner.server")> | null = null;
+const loadBackgroundRunner = () =>
+  (_bgRunnerPromise ??= import("./src/server/background-runner.server").then(async (m) => {
+    await durableSettled();
+    return m;
+  }));
+
+// Trezire externă (Cloud Scheduler / cron): protejată cu AP_CRON_SECRET (x-ap-cron, timp constant + rate-limit).
+// Răspunde STRICT cu numere, fără date personale.
+app.post("/api/background/tick", async (req, res) => {
+  try {
+    const bg = await loadBackgroundRunner();
+    const auth = bg.verifyCronSecret(req.headers, req.socket.remoteAddress);
+    if (!auth.ok) return res.status(auth.status).json({ error: auth.error });
+    await durableSettled();
+    const result = await bg.runDueWork(new Date());
+    res.json({
+      executate: result.executate,
+      esuate: result.esuate,
+      ratate: result.ratate,
+    });
+  } catch (err: any) {
+    console.warn("[background tick] eroare:", err?.message || err);
+    res.status(500).json({ error: "Eroare la execuția de fundal." });
+  }
+});
+
+// Sincronizare rutine/memento-uri + stare „Cât ai lipsit” (cere obligatoriu AP_ACCESS_KEY configurat).
+app.get("/api/background/state", async (_req, res) => {
+  if (!accessKeyConfigured()) {
+    return res.status(503).json({
+      error: "Configurează AP_ACCESS_KEY pe server înainte de sincronizarea rutinelor și mementourilor.",
+      accessKeyMissing: true,
+    });
+  }
+  const bg = await loadBackgroundRunner();
+  res.json(bg.getBackgroundPublicState());
+});
+
+app.post("/api/background/sync", async (req, res) => {
+  if (!accessKeyConfigured()) {
+    return res.status(503).json({
+      error: "Configurează AP_ACCESS_KEY pe server înainte de sincronizarea rutinelor și mementourilor.",
+      accessKeyMissing: true,
+    });
+  }
+  const bg = await loadBackgroundRunner();
+  const state = bg.syncBackgroundFromClient(req.body || {});
+  res.json(state);
+});
+
+app.post("/api/background/run-now", async (_req, res) => {
+  if (!accessKeyConfigured()) {
+    return res.status(503).json({
+      error: "Configurează AP_ACCESS_KEY pe server înainte de execuția de fundal.",
+      accessKeyMissing: true,
+    });
+  }
+  const bg = await loadBackgroundRunner();
+  await durableSettled();
+  const result = await bg.runDueWork(new Date());
+  res.json({
+    summary: {
+      executate: result.executate,
+      esuate: result.esuate,
+      ratate: result.ratate,
+    },
+    items: result.items,
+    state: bg.getBackgroundPublicState(),
+  });
+});
+
+app.post("/api/background/ack", async (req, res) => {
+  if (!accessKeyConfigured()) {
+    return res.status(503).json({
+      error: "Configurează AP_ACCESS_KEY pe server.",
+      accessKeyMissing: true,
+    });
+  }
+  const bg = await loadBackgroundRunner();
+  const state = bg.ackBackgroundResults({
+    ids: Array.isArray(req.body?.ids) ? req.body.ids : undefined,
+    markAllRead: Boolean(req.body?.markAllRead),
+    resolvePendingId: typeof req.body?.resolvePendingId === "string" ? req.body.resolvePendingId : undefined,
+  });
+  res.json(state);
+});
+
 let _integrationsRouterPromise: Promise<any> | null = null;
 app.use("/api/integrations", (req, res, next) => {
   (_integrationsRouterPromise ??= import("./src/server/ecosystem-integrations-router").then(async (m) => {

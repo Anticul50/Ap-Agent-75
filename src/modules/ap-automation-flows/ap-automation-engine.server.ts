@@ -45,20 +45,9 @@ function createId(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 }
 
-function getScheduleIntervalMs(preset?: FlowSchedulePreset): number {
-  switch (preset) {
-    case "every_15m":
-      return 15 * 60_000;
-    case "hourly":
-      return 60 * 60_000;
-    case "daily_0900":
-      return 24 * 60 * 60_000;
-    case "weekly_monday":
-      return 7 * 24 * 60 * 60_000;
-    default:
-      return 24 * 60 * 60_000;
-  }
-}
+// Programarea orară (daily_0900 / weekly_monday) se evaluează în ora Europe/Bucharest
+// în background-runner.server.ts (evaluateFlowScheduleSlot / runDueWork).
+void (null as FlowSchedulePreset | null);
 
 /**
  * Safe regex template interpolation (`{{trigger.text}}`, `{{last.summary}}`, `{{steps.s1.summary}}`, `{{now.date}}`).
@@ -416,17 +405,11 @@ export class APAutomationFlowsEngine {
   public startScheduler(): void {
     if (this.schedulerTimer) return;
     this.schedulerTimer = setInterval(() => {
-      const now = Date.now();
-      for (const flow of this.flows) {
-        if (!flow.enabled || flow.trigger.type !== "schedule") continue;
-        const interval = getScheduleIntervalMs(flow.trigger.schedulePreset);
-        const lastMs = flow.lastRunAt ? Date.parse(flow.lastRunAt) : 0;
-        if (!lastMs || now - lastMs >= interval) {
-          this.runFlow(flow.id, { triggerSource: "schedule", triggerText: "Execuție programată" }).catch(() => {
-            // logged inside run history
-          });
-        }
-      }
+      void import("../../server/background-runner.server")
+        .then((m) => m.runDueWork(new Date()))
+        .catch(() => {
+          // erorile sunt înregistrate în starea de fundal și istoricul rulărilor
+        });
     }, 60_000);
     if (typeof this.schedulerTimer.unref === "function") {
       this.schedulerTimer.unref();

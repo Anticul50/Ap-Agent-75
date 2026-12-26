@@ -549,6 +549,37 @@ julesRouter.post("/github-pr", async (req, res) => {
       return res.status(502).json({ error: "Nu am putut obține SHA-ul ramurii de bază." });
     }
 
+    // 2b. Citește fișierul din ramura implicită ÎNAINTE de a crea ramura și compară-l cu preview.before
+    const encodedPath = resolved.rel.split("/").map(encodeURIComponent).join("/");
+    const baseContentResp = await safeConnectorFetch(
+      `https://api.github.com/repos/${repo}/contents/${encodedPath}?ref=${encodeURIComponent(baseBranch)}`,
+      { headers: ghHeaders }
+    );
+    let existingFile: { sha?: string; content?: string; encoding?: string } = {};
+    if (baseContentResp.status === 404) {
+      // Fișier nou: nu există încă pe ramura implicită, continuăm.
+      existingFile = {};
+    } else if (!baseContentResp.ok) {
+      return res.status(502).json({
+        error: `Nu am putut citi fișierul „${resolved.rel}” din ramura implicită ${baseBranch} (HTTP ${baseContentResp.status}).`,
+      });
+    } else {
+      existingFile = (await baseContentResp.json()) as { sha?: string; content?: string; encoding?: string };
+      const remoteContent =
+        existingFile.encoding === "base64" && typeof existingFile.content === "string"
+          ? Buffer.from(existingFile.content.replace(/\s+/g, ""), "base64").toString("utf8")
+          : typeof existingFile.content === "string"
+            ? existingFile.content
+            : "";
+      if (isPreviewStale(remoteContent, preview.before)) {
+        pendingPreviews.delete(preview.id);
+        return res.status(409).json({
+          code: "JULES_PREVIEW_STALE",
+          error: "Fișierul s-a schimbat între timp, cere o previzualizare nouă.",
+        });
+      }
+    }
+
     // 3. Creează o ramură nouă (NICIODATĂ direct în main)
     const branchName = `jules/${Date.now()}-${crypto.randomBytes(3).toString("hex")}`;
     const createBranchResp = await safeConnectorFetch(`https://api.github.com/repos/${repo}/git/refs`, {
@@ -560,15 +591,8 @@ julesRouter.post("/github-pr", async (req, res) => {
       return res.status(502).json({ error: `Nu am putut crea ramura nouă (HTTP ${createBranchResp.status}).` });
     }
 
-    // 4. Obține SHA-ul fișierului existent pe ramura nouă
-    const contentResp = await safeConnectorFetch(
-      `https://api.github.com/repos/${repo}/contents/${resolved.rel}?ref=${encodeURIComponent(branchName)}`,
-      { headers: ghHeaders }
-    );
-    const existingFile = contentResp.ok ? ((await contentResp.json()) as { sha?: string }) : {};
-
-    // 5. Scrie modificarea DOAR pe ramura nouă
-    const putResp = await safeConnectorFetch(`https://api.github.com/repos/${repo}/contents/${resolved.rel}`, {
+    // 4. Scrie modificarea DOAR pe ramura nouă (folosind SHA-ul fișierului din ramura de bază, dacă există)
+    const putResp = await safeConnectorFetch(`https://api.github.com/repos/${repo}/contents/${encodedPath}`, {
       method: "PUT",
       headers: ghHeaders,
       body: JSON.stringify({

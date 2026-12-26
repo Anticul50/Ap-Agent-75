@@ -35,6 +35,41 @@ export interface RoutinesRemindersViewProps {
   onDeleteCalendarEvent?: (id: string) => void;
   onOpenCustomCommands?: () => void;
   onBackHome: () => void;
+  background?: {
+    enabled: boolean;
+    accessKeyConfigured: boolean;
+    busy: boolean;
+    error: string;
+    lastTickAt: string | null;
+    lastSummary: { executate: number; esuate: number; ratate: number } | null;
+    lastErrors: string[];
+    missingConfig: string[];
+    unreadResults: Array<{
+      id: string;
+      kind: string;
+      title: string;
+      status: string;
+      summary: string;
+      error?: string;
+      at: string;
+      telegramStatus?: "sent" | "failed" | "not_configured";
+      telegramError?: string;
+      pendingConfirm?: boolean;
+      pendingActionPrompt?: string;
+    }>;
+    pendingConfirm: Array<{
+      id: string;
+      title: string;
+      summary: string;
+      at: string;
+      pendingActionPrompt?: string;
+    }>;
+    onToggleEnabled: () => void;
+    onRunNow: () => void;
+    onMarkAllRead: () => void;
+    onApprovePending: (id: string, prompt?: string) => void;
+    onDismissPending: (id: string) => void;
+  };
 }
 
 interface RoutinePreset {
@@ -98,6 +133,7 @@ export function RoutinesRemindersView({
   onDeleteCalendarEvent,
   onOpenCustomCommands,
   onBackHome,
+  background,
 }: RoutinesRemindersViewProps) {
   const [activeTab, setActiveTab] = useState<"calendar" | "reminders" | "routines">("calendar");
 
@@ -806,6 +842,184 @@ export function RoutinesRemindersView({
       {/* TAB 3: ROUTINES */}
       {activeTab === "routines" && (
         <section className="flex flex-col gap-6">
+          {background && (
+            <div
+              className="bg-[#120f24] border border-purple-700/50 rounded-2xl p-4 flex flex-col gap-4 shadow-md"
+              role="region"
+              aria-label="Execuție în fundal — Lucrează și cu aplicația închisă"
+            >
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                <div>
+                  <h3 className="text-sm font-bold text-white">Lucrează și cu aplicația închisă</h3>
+                  <p className="text-xs text-purple-300/80 mt-0.5">
+                    Când e pornit, serverul execută rutinele, memento-urile, briefing-ul și licitațiile (ora Europe/Bucharest).
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={background.enabled}
+                    aria-label="Comută modul Lucrează și cu aplicația închisă"
+                    disabled={background.busy || !background.accessKeyConfigured}
+                    onClick={background.onToggleEnabled}
+                    className={`min-h-[44px] px-4 rounded-xl text-xs font-bold border transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-purple-400 disabled:opacity-50 ${
+                      background.enabled
+                        ? "bg-emerald-600/30 border-emerald-500/60 text-emerald-200 hover:bg-emerald-600/40"
+                        : "bg-purple-950/60 border-purple-700/60 text-purple-200 hover:bg-purple-900/60"
+                    }`}
+                  >
+                    {background.enabled ? "Pornit" : "Oprit"}
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Rulează acum tot ce este scadent"
+                    disabled={background.busy || !background.accessKeyConfigured}
+                    onClick={background.onRunNow}
+                    className="min-h-[44px] px-4 rounded-xl text-xs font-bold bg-purple-600 hover:bg-purple-500 text-white transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-purple-300 disabled:opacity-50"
+                  >
+                    {background.busy ? "Se rulează..." : "Rulează acum ce e scadent"}
+                  </button>
+                </div>
+              </div>
+
+              {!background.accessKeyConfigured && (
+                <div
+                  role="alert"
+                  className="text-xs text-amber-200 bg-amber-950/50 border border-amber-700/50 rounded-xl p-3"
+                >
+                  Configurează <span className="font-mono font-bold">AP_ACCESS_KEY</span> pe server înainte să sincronizezi rutinele și memento-urile sau să pornești lucrul cu aplicația închisă. Nu se trimit date fără cheia de acces.
+                </div>
+              )}
+
+              {background.error && (
+                <div
+                  role="alert"
+                  className="text-xs text-red-200 bg-red-950/50 border border-red-700/50 rounded-xl p-3"
+                >
+                  {background.error}
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                <div className="bg-purple-950/40 border border-purple-900/40 rounded-xl p-3 flex flex-col gap-1">
+                  <span className="text-purple-300/80 font-semibold">Ultima trezire</span>
+                  <span className="text-white font-medium">
+                    {background.lastTickAt
+                      ? new Date(background.lastTickAt).toLocaleString("ro-RO", { timeZone: "Europe/Bucharest" })
+                      : "Încă nu a rulat"}
+                  </span>
+                  {background.lastSummary && (
+                    <span className="text-purple-200/90 mt-1">
+                      Executate: {background.lastSummary.executate} · Eșuate: {background.lastSummary.esuate} · Ratate: {background.lastSummary.ratate}
+                    </span>
+                  )}
+                  {background.lastErrors.length > 0 && (
+                    <ul className="mt-1 space-y-0.5 text-red-300">
+                      {background.lastErrors.map((err, i) => (
+                        <li key={i}>• {err}</li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+
+                <div className="bg-purple-950/40 border border-purple-900/40 rounded-xl p-3 flex flex-col gap-1">
+                  <span className="text-purple-300/80 font-semibold">Configurări lipsă</span>
+                  {background.missingConfig.length === 0 ? (
+                    <span className="text-emerald-300">Totul este configurat.</span>
+                  ) : (
+                    <ul className="space-y-0.5 text-amber-200">
+                      {background.missingConfig.map((item) => (
+                        <li key={item}>• {item}</li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </div>
+
+              {background.pendingConfirm.length > 0 && (
+                <div className="bg-amber-950/35 border border-amber-700/50 rounded-xl p-3 flex flex-col gap-2">
+                  <h4 className="text-xs font-bold text-amber-200">
+                    În așteptarea confirmării tale ({background.pendingConfirm.length})
+                  </h4>
+                  {background.pendingConfirm.map((p) => (
+                    <div
+                      key={p.id}
+                      className="bg-black/25 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2"
+                    >
+                      <div className="text-xs">
+                        <div className="font-bold text-white">{p.title}</div>
+                        <div className="text-amber-100/85 mt-0.5">{p.summary}</div>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => background.onApprovePending(p.id, p.pendingActionPrompt)}
+                          aria-label={`Confirmă și execută ${p.title}`}
+                          className="min-h-[44px] px-3 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300"
+                        >
+                          Confirmă
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => background.onDismissPending(p.id)}
+                          aria-label={`Renunță la ${p.title}`}
+                          className="min-h-[44px] px-3 rounded-xl text-xs font-bold bg-purple-900/70 hover:bg-purple-800 text-purple-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-purple-300"
+                        >
+                          Renunță
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {background.unreadResults.length > 0 && (
+                <div className="bg-purple-950/50 border border-purple-800/50 rounded-xl p-3 flex flex-col gap-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <h4 className="text-xs font-bold text-purple-100">
+                      Cât ai lipsit ({background.unreadResults.length})
+                    </h4>
+                    <button
+                      type="button"
+                      onClick={background.onMarkAllRead}
+                      aria-label="Marchează toate rezultatele ca citite"
+                      className="min-h-[44px] px-3 rounded-xl text-xs font-semibold bg-purple-900/60 hover:bg-purple-800/70 text-purple-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-purple-300"
+                    >
+                      Marchează citite
+                    </button>
+                  </div>
+                  <div className="flex flex-col gap-2 max-h-64 overflow-y-auto">
+                    {background.unreadResults.map((item) => (
+                      <div key={item.id} className="bg-black/25 rounded-xl p-2.5 text-xs flex flex-col gap-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-bold text-white">{item.title}</span>
+                          <span className="text-[11px] text-purple-300/80">
+                            {new Date(item.at).toLocaleString("ro-RO", { timeZone: "Europe/Bucharest" })}
+                          </span>
+                        </div>
+                        <p className="text-purple-100/90 whitespace-pre-line">{item.summary}</p>
+                        {item.telegramStatus === "sent" && (
+                          <span className="text-[11px] text-emerald-300">Trimis pe Telegram</span>
+                        )}
+                        {item.telegramStatus === "failed" && (
+                          <span className="text-[11px] text-red-300">
+                            Telegram eșuat{item.telegramError ? `: ${item.telegramError}` : ""}
+                          </span>
+                        )}
+                        {item.telegramStatus === "not_configured" && (
+                          <span className="text-[11px] text-amber-200/90">
+                            Telegram neconfigurat — afișat doar aici
+                          </span>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Routine Templates / Presets */}
           <div className="flex flex-col gap-3">
             <div className="flex items-center justify-between">
