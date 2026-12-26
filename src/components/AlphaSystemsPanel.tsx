@@ -80,7 +80,7 @@ export function AlphaSystemsPanel() {
           iterations: Number(iterations) || 5000,
           options: mcOptions.map((o) => ({
             label: o.label.trim(),
-            winProbability: Number(o.winProbability) / 100,
+            winProbability: Number(String(o.winProbability).replace(",", ".")),
             winPayoff: Number(o.winPayoff),
             lossPayoff: Number(o.lossPayoff),
           })),
@@ -272,6 +272,7 @@ export function AlphaSystemsPanel() {
                     type="number"
                     min={0}
                     max={100}
+                    step="any"
                     value={opt.winProbability}
                     onChange={(e) => setMcOptions((prev) => prev.map((item, i) => (i === idx ? { ...item, winProbability: e.target.value } : item)))}
                     className="min-h-[44px] bg-[#1b1538] border border-purple-900/60 rounded-lg px-3 text-sm text-white"

@@ -23,7 +23,7 @@ export interface AlphaFoldStructure {
 
 export interface MonteCarloOptionInput {
   label: string;
-  winProbability: number; // 0..1
+  winProbability: number; // procent 0..100 (1 = 1%, 0.5 = 0.5%)
   winPayoff: number;
   lossPayoff: number;
 }
@@ -262,18 +262,22 @@ export function runAlphaGoMonteCarlo(
       throw new Error(`Pentru „${label}” lipsesc cifre reale (${missing.join(", ")}). Spune-mi-le ca să pot calcula, nu le inventez.`);
     }
 
-    const rawProb = Number(opt.winProbability);
-    const winProbability = rawProb > 1 && rawProb <= 100 ? rawProb / 100 : rawProb;
+    const rawProbInput =
+      typeof opt.winProbability === "string"
+        ? (opt.winProbability as string).trim().replace(/%$/, "").replace(",", ".")
+        : opt.winProbability;
+    const winProbabilityPct = Number(rawProbInput);
     const winPayoff = Number(opt.winPayoff);
     const lossPayoff = Number(opt.lossPayoff);
 
-    if (!Number.isFinite(winProbability) || winProbability < 0 || winProbability > 1) {
-      throw new Error(`Probabilitatea pentru „${label}” trebuie să fie între 0 și 1 (sau 0%–100%).`);
+    if (!Number.isFinite(winProbabilityPct) || winProbabilityPct < 0 || winProbabilityPct > 100) {
+      throw new Error(`Probabilitatea pentru „${label}” trebuie să fie un procent între 0 și 100 (1 = 1%, 0,5 = 0,5%).`);
     }
     if (!Number.isFinite(winPayoff) || !Number.isFinite(lossPayoff)) {
       throw new Error(`Câștigurile/pierderile pentru „${label}” trebuie să fie numere valide.`);
     }
-    return { label, winProbability, winPayoff, lossPayoff };
+    const probFraction = winProbabilityPct / 100;
+    return { label, winProbabilityPct, probFraction, winPayoff, lossPayoff };
   });
 
   const results: MonteCarloOptionResult[] = normalized.map((opt) => {
@@ -283,7 +287,7 @@ export function runAlphaGoMonteCarlo(
     const samples: number[] = [];
 
     for (let i = 0; i < iterations; i++) {
-      const won = rng() < opt.winProbability;
+      const won = rng() < opt.probFraction;
       const val = won ? opt.winPayoff : opt.lossPayoff;
       if (won) wins++;
       sum += val;
@@ -294,11 +298,11 @@ export function runAlphaGoMonteCarlo(
     samples.sort((a, b) => a - b);
     const mean = sum / iterations;
     const variance = Math.max(0, sumSq / iterations - mean * mean);
-    const theoreticalEV = opt.winProbability * opt.winPayoff + (1 - opt.winProbability) * opt.lossPayoff;
+    const theoreticalEV = opt.probFraction * opt.winPayoff + (1 - opt.probFraction) * opt.lossPayoff;
 
     return {
       label: opt.label,
-      winProbability: Number(opt.winProbability.toFixed(4)),
+      winProbability: Number(opt.winProbabilityPct.toFixed(4)),
       winPayoff: opt.winPayoff,
       lossPayoff: opt.lossPayoff,
       theoreticalExpectedValue: Number(theoreticalEV.toFixed(2)),

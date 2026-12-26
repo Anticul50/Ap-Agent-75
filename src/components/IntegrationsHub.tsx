@@ -13,38 +13,136 @@ import {
   Shield,
   Sparkles,
 } from "lucide-react";
-import { GoogleWorkspaceSuitePanel } from "./GoogleWorkspaceSuitePanel";
-import { GoogleMapsPlatformPanel } from "./GoogleMapsPlatformPanel";
-import { NativeCapabilitiesPanel } from "./NativeCapabilitiesPanel";
-import { ProactiveIntelligencePanel } from "./ProactiveIntelligencePanel";
-import { Google40TechHub } from "./Google40TechHub";
-import { ExternalEcosystemHub } from "./ExternalEcosystemHub";
-import { APConnectionManager } from "./APConnectionManager";
-import { APNangoAdapterPanel } from "../modules/ap-nango-adapter/APNangoAdapterPanel";
-import { APKnowledgeWorkspace } from "../modules/ap-knowledge-workspace/APKnowledgeWorkspace";
-import { APAutomationFlowsPanel } from "../modules/ap-automation-flows/APAutomationFlowsPanel";
-import { APEfacturaPanel } from "../modules/ap-efactura-intelligence/APEfacturaPanel";
-import { APOpenEcosystemPanel } from "../modules/ap-open-ecosystem/APOpenEcosystemPanel";
-import { APGoogleExpansionPanel } from "../modules/ap-google-expansion/APGoogleExpansionPanel";
-import { APExecutiveCommandHub } from "../modules/ap-google-expansion/APExecutiveCommandHub";
-import { APEncryptedBackupPanel } from "../modules/ap-google-expansion/APEncryptedBackupPanel";
-import { InstantPublicApisHub } from "./InstantPublicApisHub";
-import { LocalAiBridgePanel } from "./LocalAiBridgePanel";
-import { PWAInstallButton } from "./PWAInstallControls";
-import { WhatsappSettings } from "./WhatsappSettings";
-import { ServerSettings } from "./ServerSettings";
-import { JulesEngineeringPanel } from "./JulesEngineeringPanel";
-import { BusinessDisabilityMarketingPanel } from "./BusinessDisabilityMarketingPanel";
-import { AlphaSystemsPanel } from "./AlphaSystemsPanel";
-import { GoogleLookoutVisionPanel } from "./GoogleLookoutVisionPanel";
-import { ExecutiveBriefingPanel } from "./ExecutiveBriefingPanel";
-import { VoiceAssistantPanel } from "./VoiceAssistantPanel";
-import { APExecutiveReportGenerator } from "./APExecutiveReportGenerator";
-import { APOpenSourceMCPHub } from "./APOpenSourceMCPHub";
-import { GoogleAiStackLabPanel } from "./GoogleAiStackLabPanel";
-import { ClaudeMcpConnectorPanel } from "./ClaudeMcpConnectorPanel";
-import { GeminiDecisionsPanel } from "./GeminiDecisionsPanel";
-import { GamefaceCameraSwitchPanel } from "./GamefaceCameraSwitchPanel";
+import { lazyView } from "../lib/lazy-view";
+
+const GoogleWorkspaceSuitePanel = lazyView<typeof import("./GoogleWorkspaceSuitePanel").GoogleWorkspaceSuitePanel>(
+  () => import("./GoogleWorkspaceSuitePanel"),
+  "GoogleWorkspaceSuitePanel"
+);
+const GoogleMapsPlatformPanel = lazyView<typeof import("./GoogleMapsPlatformPanel").GoogleMapsPlatformPanel>(
+  () => import("./GoogleMapsPlatformPanel"),
+  "GoogleMapsPlatformPanel"
+);
+const NativeCapabilitiesPanel = lazyView<typeof import("./NativeCapabilitiesPanel").NativeCapabilitiesPanel>(
+  () => import("./NativeCapabilitiesPanel"),
+  "NativeCapabilitiesPanel"
+);
+const ProactiveIntelligencePanel = lazyView<typeof import("./ProactiveIntelligencePanel").ProactiveIntelligencePanel>(
+  () => import("./ProactiveIntelligencePanel"),
+  "ProactiveIntelligencePanel"
+);
+const Google40TechHub = lazyView<typeof import("./Google40TechHub").Google40TechHub>(
+  () => import("./Google40TechHub"),
+  "Google40TechHub"
+);
+const ExternalEcosystemHub = lazyView<typeof import("./ExternalEcosystemHub").ExternalEcosystemHub>(
+  () => import("./ExternalEcosystemHub"),
+  "ExternalEcosystemHub"
+);
+const APConnectionManager = lazyView<typeof import("./APConnectionManager").APConnectionManager>(
+  () => import("./APConnectionManager"),
+  "APConnectionManager"
+);
+const APNangoAdapterPanel = lazyView<typeof import("../modules/ap-nango-adapter/APNangoAdapterPanel").APNangoAdapterPanel>(
+  () => import("../modules/ap-nango-adapter/APNangoAdapterPanel"),
+  "APNangoAdapterPanel"
+);
+const APKnowledgeWorkspace = lazyView<typeof import("../modules/ap-knowledge-workspace/APKnowledgeWorkspace").APKnowledgeWorkspace>(
+  () => import("../modules/ap-knowledge-workspace/APKnowledgeWorkspace"),
+  "APKnowledgeWorkspace"
+);
+const APAutomationFlowsPanel = lazyView<typeof import("../modules/ap-automation-flows/APAutomationFlowsPanel").APAutomationFlowsPanel>(
+  () => import("../modules/ap-automation-flows/APAutomationFlowsPanel"),
+  "APAutomationFlowsPanel"
+);
+const APEfacturaPanel = lazyView<typeof import("../modules/ap-efactura-intelligence/APEfacturaPanel").APEfacturaPanel>(
+  () => import("../modules/ap-efactura-intelligence/APEfacturaPanel"),
+  "APEfacturaPanel"
+);
+const APOpenEcosystemPanel = lazyView<typeof import("../modules/ap-open-ecosystem/APOpenEcosystemPanel").APOpenEcosystemPanel>(
+  () => import("../modules/ap-open-ecosystem/APOpenEcosystemPanel"),
+  "APOpenEcosystemPanel"
+);
+const APGoogleExpansionPanel = lazyView<typeof import("../modules/ap-google-expansion/APGoogleExpansionPanel").APGoogleExpansionPanel>(
+  () => import("../modules/ap-google-expansion/APGoogleExpansionPanel"),
+  "APGoogleExpansionPanel"
+);
+const APExecutiveCommandHub = lazyView<typeof import("../modules/ap-google-expansion/APExecutiveCommandHub").APExecutiveCommandHub>(
+  () => import("../modules/ap-google-expansion/APExecutiveCommandHub"),
+  "APExecutiveCommandHub"
+);
+const APEncryptedBackupPanel = lazyView<typeof import("../modules/ap-google-expansion/APEncryptedBackupPanel").APEncryptedBackupPanel>(
+  () => import("../modules/ap-google-expansion/APEncryptedBackupPanel"),
+  "APEncryptedBackupPanel"
+);
+const InstantPublicApisHub = lazyView<typeof import("./InstantPublicApisHub").InstantPublicApisHub>(
+  () => import("./InstantPublicApisHub"),
+  "InstantPublicApisHub"
+);
+const LocalAiBridgePanel = lazyView<typeof import("./LocalAiBridgePanel").LocalAiBridgePanel>(
+  () => import("./LocalAiBridgePanel"),
+  "LocalAiBridgePanel"
+);
+const PWAInstallButton = lazyView<typeof import("./PWAInstallControls").PWAInstallButton>(
+  () => import("./PWAInstallControls"),
+  "PWAInstallButton"
+);
+const WhatsappSettings = lazyView<typeof import("./WhatsappSettings").WhatsappSettings>(
+  () => import("./WhatsappSettings"),
+  "WhatsappSettings"
+);
+const ServerSettings = lazyView<typeof import("./ServerSettings").ServerSettings>(
+  () => import("./ServerSettings"),
+  "ServerSettings"
+);
+const JulesEngineeringPanel = lazyView<typeof import("./JulesEngineeringPanel").JulesEngineeringPanel>(
+  () => import("./JulesEngineeringPanel"),
+  "JulesEngineeringPanel"
+);
+const BusinessDisabilityMarketingPanel = lazyView<typeof import("./BusinessDisabilityMarketingPanel").BusinessDisabilityMarketingPanel>(
+  () => import("./BusinessDisabilityMarketingPanel"),
+  "BusinessDisabilityMarketingPanel"
+);
+const AlphaSystemsPanel = lazyView<typeof import("./AlphaSystemsPanel").AlphaSystemsPanel>(
+  () => import("./AlphaSystemsPanel"),
+  "AlphaSystemsPanel"
+);
+const GoogleLookoutVisionPanel = lazyView<typeof import("./GoogleLookoutVisionPanel").GoogleLookoutVisionPanel>(
+  () => import("./GoogleLookoutVisionPanel"),
+  "GoogleLookoutVisionPanel"
+);
+const ExecutiveBriefingPanel = lazyView<typeof import("./ExecutiveBriefingPanel").ExecutiveBriefingPanel>(
+  () => import("./ExecutiveBriefingPanel"),
+  "ExecutiveBriefingPanel"
+);
+const VoiceAssistantPanel = lazyView<typeof import("./VoiceAssistantPanel").VoiceAssistantPanel>(
+  () => import("./VoiceAssistantPanel"),
+  "VoiceAssistantPanel"
+);
+const APExecutiveReportGenerator = lazyView<typeof import("./APExecutiveReportGenerator").APExecutiveReportGenerator>(
+  () => import("./APExecutiveReportGenerator"),
+  "APExecutiveReportGenerator"
+);
+const APOpenSourceMCPHub = lazyView<typeof import("./APOpenSourceMCPHub").APOpenSourceMCPHub>(
+  () => import("./APOpenSourceMCPHub"),
+  "APOpenSourceMCPHub"
+);
+const GoogleAiStackLabPanel = lazyView<typeof import("./GoogleAiStackLabPanel").GoogleAiStackLabPanel>(
+  () => import("./GoogleAiStackLabPanel"),
+  "GoogleAiStackLabPanel"
+);
+const ClaudeMcpConnectorPanel = lazyView<typeof import("./ClaudeMcpConnectorPanel").ClaudeMcpConnectorPanel>(
+  () => import("./ClaudeMcpConnectorPanel"),
+  "ClaudeMcpConnectorPanel"
+);
+const GeminiDecisionsPanel = lazyView<typeof import("./GeminiDecisionsPanel").GeminiDecisionsPanel>(
+  () => import("./GeminiDecisionsPanel"),
+  "GeminiDecisionsPanel"
+);
+const GamefaceCameraSwitchPanel = lazyView<typeof import("./GamefaceCameraSwitchPanel").GamefaceCameraSwitchPanel>(
+  () => import("./GamefaceCameraSwitchPanel"),
+  "GamefaceCameraSwitchPanel"
+);
 
 interface IntegrationsHubProps {
   /** Secțiunea cu care se deschide; gol = lista de categorii. */

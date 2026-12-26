@@ -32,6 +32,7 @@ export const WORKSPACE_SCOPES = [
   "https://www.googleapis.com/auth/presentations",
   "https://www.googleapis.com/auth/tasks",
   "https://www.googleapis.com/auth/contacts.readonly",
+  "https://www.googleapis.com/auth/contacts",
   "https://www.googleapis.com/auth/forms.body",
   "https://www.googleapis.com/auth/forms.responses.readonly",
   "https://www.googleapis.com/auth/chat.spaces.readonly",
@@ -68,6 +69,7 @@ let isSigningIn = false;
 let cachedAccessToken: string | null = null;
 let cachedTokenExpiresAt = 0;
 let cachedEmail: string | undefined;
+let cachedGrantedScopes: Set<string> | null = null;
 
 // Multi-account Gmail sessions stored strictly in RAM (cleared on sign-out / refresh)
 const gmailAccountsMap = new Map<string, GmailAccountSession>();
@@ -166,6 +168,7 @@ export function getInMemoryTokenMeta(): {
     if (cachedAccessToken && Date.now() >= cachedTokenExpiresAt - 60_000) {
       cachedAccessToken = null;
       cachedTokenExpiresAt = 0;
+      cachedGrantedScopes = null;
     }
     return { token: null };
   }
@@ -174,6 +177,11 @@ export function getInMemoryTokenMeta(): {
     email: cachedEmail || auth.currentUser?.email || undefined,
     minutesLeft: Math.max(1, Math.round((cachedTokenExpiresAt - Date.now()) / 60_000)),
   };
+}
+
+export function getGrantedWorkspaceScopes(): ReadonlySet<string> | null {
+  if (!getInMemoryTokenMeta().token) return null;
+  return cachedGrantedScopes;
 }
 
 export function listConnectedGmailAccounts(): GmailAccountInfo[] {
@@ -286,6 +294,7 @@ export function clearInMemoryAccessToken(): void {
   cachedAccessToken = null;
   cachedTokenExpiresAt = 0;
   cachedEmail = undefined;
+  cachedGrantedScopes = null;
   gmailAccountsMap.clear();
   activeGmailKey = null;
   notifyTokenListeners();
@@ -303,17 +312,40 @@ export function initWorkspaceAuth(
       } else if (!isSigningIn) {
         cachedAccessToken = null;
         cachedTokenExpiresAt = 0;
+        cachedGrantedScopes = null;
         onAuthFailure?.();
       }
     } else {
       cachedAccessToken = null;
       cachedTokenExpiresAt = 0;
       cachedEmail = undefined;
+      cachedGrantedScopes = null;
       gmailAccountsMap.clear();
       activeGmailKey = null;
       onAuthFailure?.();
     }
   });
+}
+
+async function refreshGrantedScopesInMemory(token: string, rawScopeString?: unknown): Promise<void> {
+  if (typeof rawScopeString === "string" && rawScopeString.trim()) {
+    cachedGrantedScopes = new Set(rawScopeString.trim().split(/\s+/).filter(Boolean));
+    return;
+  }
+  try {
+    const res = await fetch("https://oauth2.googleapis.com/tokeninfo", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ access_token: token }).toString(),
+    });
+    if (!res.ok) return;
+    const info = await res.json().catch(() => null);
+    if (typeof info?.scope === "string" && info.scope.trim()) {
+      cachedGrantedScopes = new Set(info.scope.trim().split(/\s+/).filter(Boolean));
+    }
+  } catch {
+    // Dacă tokeninfo nu răspunde, API-ul țintă va raporta 403 ACCESS_TOKEN_SCOPE_INSUFFICIENT la apel.
+  }
 }
 
 export async function workspaceSignIn(): Promise<{ user: User; accessToken: string }> {
@@ -332,6 +364,11 @@ export async function workspaceSignIn(): Promise<{ user: User; accessToken: stri
     cachedAccessToken = credential.accessToken;
     cachedTokenExpiresAt = expiresAt;
     cachedEmail = result.user?.email || undefined;
+    cachedGrantedScopes = null;
+    void refreshGrantedScopesInMemory(
+      credential.accessToken,
+      (result as any)?._tokenResponse?.scope
+    );
 
     if (cachedEmail) {
       upsertGmailAccount({
@@ -422,6 +459,7 @@ export async function workspaceLogout(): Promise<void> {
   cachedAccessToken = null;
   cachedTokenExpiresAt = 0;
   cachedEmail = undefined;
+  cachedGrantedScopes = null;
   gmailAccountsMap.clear();
   activeGmailKey = null;
 
@@ -517,6 +555,47 @@ export async function listDriveFiles(query = "", pageSize = 12): Promise<Workspa
     `https://www.googleapis.com/drive/v3/files?${params.toString()}`
   );
   return data?.files || [];
+}
+
+export async function searchSpreadsheetsByName(query: string, pageSize = 10): Promise<WorkspaceDriveFile[]> {
+  const clean = query.trim().replace(/['\\]/g, " ");
+  const plain = clean.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const nameFilter = clean
+    ? plain !== clean
+      ? `(name contains '${clean}' or name contains '${plain}')`
+      : `name contains '${clean}'`
+    : "";
+  const q = [
+    "trashed=false",
+    "mimeType='application/vnd.google-apps.spreadsheet'",
+    nameFilter,
+  ]
+    .filter(Boolean)
+    .join(" and ");
+  const params = new URLSearchParams({
+    q,
+    pageSize: String(pageSize),
+    orderBy: "modifiedTime desc",
+    fields: "files(id,name,mimeType,modifiedTime,webViewLink)",
+    includeItemsFromAllDrives: "true",
+    supportsAllDrives: "true",
+  });
+  const data = await workspaceFetch<{ files?: WorkspaceDriveFile[] }>(
+    `https://www.googleapis.com/drive/v3/files?${params.toString()}`
+  );
+  return data?.files || [];
+}
+
+export async function getDriveFileMeta(fileId: string): Promise<WorkspaceDriveFile | null> {
+  const safeId = encodeURIComponent(fileId.trim());
+  if (!safeId) return null;
+  try {
+    return await workspaceFetch<WorkspaceDriveFile>(
+      `https://www.googleapis.com/drive/v3/files/${safeId}?fields=id,name,mimeType,modifiedTime,webViewLink&supportsAllDrives=true`
+    );
+  } catch {
+    return null;
+  }
 }
 
 let pickerScriptPromise: Promise<void> | null = null;

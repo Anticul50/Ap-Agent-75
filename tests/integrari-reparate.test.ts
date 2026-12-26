@@ -51,8 +51,8 @@ test("2. AlphaGo Monte Carlo și AlphaCode sandbox izolat funcționează real", 
   };
   const mc = runAlphaGoMonteCarlo(
     [
-      { label: "A", winProbability: 0.9, winPayoff: 100, lossPayoff: 0 },
-      { label: "B", winProbability: 0.2, winPayoff: 100, lossPayoff: -10 },
+      { label: "A", winProbability: 90, winPayoff: 100, lossPayoff: 0 },
+      { label: "B", winProbability: 20, winPayoff: 100, lossPayoff: -10 },
     ],
     2000,
     rng

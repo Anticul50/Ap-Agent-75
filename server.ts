@@ -34,7 +34,15 @@ import { registerVoiceHybridRoutes, makeSttProviders, makeTtsProviders, type Gem
 import { hybridSpeak, hybridTranscribe } from "./src/voice-hybrid/server/hybrid";
 import { buildConversationGuidance, type ClientClock } from "./src/sdk/conversation-guidance";
 import { createDefaultProviders } from "./src/sdk/providers.config";
-import { rankTextsBySense, selectMemoryBySense, semanticMemoryStatus, warmUpSemanticMemory } from "./src/sdk/semantic-memory";
+import {
+  isShortConversationalQuery,
+  prepareSkillVectors,
+  rankTextsBySense,
+  selectMemoryBySense,
+  SEMANTIC_TIMEOUT_MS,
+  semanticMemoryStatus,
+  warmUpSemanticMemory,
+} from "./src/sdk/semantic-memory";
 import { AP_AGENT_OPERATIONAL_PROFILE, CONSTITUTION_KERNEL, CONSTITUTION_VERSION, CONSTITUTIONAL_RETRY_NOTE, isGenericRefusal } from "./src/sdk/constitution";
 import { COGNITIVE_ENGINE_DIRECTIVE, buildAdaptiveCognitiveHint } from "./src/sdk/cognitive-kernel";
 import { CONVERSATION_ENGINE_DIRECTIVE, buildConversationIntelHint } from "./src/sdk/conversation-intelligence";
@@ -50,30 +58,22 @@ import { isSafePublicHttpUrl, readLimited, safeFetch, safeFetchPage } from "./sr
 import { guardLiveVoice } from "./src/lib/live-voice-guard.server";
 import { renderStyleForPrompt, resolveStyle } from "./src/sdk/response-styles";
 import { accessGuard, accessKeyConfigured, blockPrivateFiles } from "./src/lib/access-guard.server";
-import { unifiedMcpRouter } from "./src/server/unified-mcp-router.server";
 import { waConfigured, waInbox, waIngest, waSend, waSignatureOk, waVerify } from "./src/lib/whatsapp-cloud.server";
-import { runTenders, setTenderKeywords, startTenderSchedule, tendersStatus } from "./src/lib/tenders.server";
 import { restoreLedger } from "./src/lib/cost-ledger-admin.server";
 import { askAi, assertAiBudget, parseJsonReply, saveSpend, shareRouter, trackAi } from "./src/lib/ai.server";
 import { DEEPSEEK_MODEL, OPENROUTER_CHAT_URL, SAFE_HOSTS, openRouterKey } from "./src/lib/openrouter.server";
-import { readPdfText } from "./src/lib/pdf-text.server";
-import { runStrategy } from "./src/sdk/strategy";
 import firebaseAppletConfig from "./firebase-applet-config.json";
 import {
   fetchWeatherLive,
   fetchWebPageText,
   searchWebLive,
 } from "./src/lib/web-search.server";
-import { gatherAuditEvidence, scrapeWebDeep, type AuditType } from "./src/lib/audit-engine.server";
-import { searchCompanies } from "./src/lib/company-search.server";
+import type { AuditType } from "./src/lib/audit-engine.server";
 import { FIRESTORE_DATABASE_ID } from "./src/lib/firestore-database-id";
 import { adminDb, firestoreBlocked } from "./src/lib/firestore-admin.server";
 import { parseAgentReply, partialReply, textEmitter, type OnText } from "./src/sdk/reply-stream";
 import { durableFile, durableStatus, firestoreBackend, flushDurableData, saveBeforeResponse, setDurableStartupPromise, startDurableData, waitForDurableData } from "./src/lib/durable-data.server";
-import { ecosystemIntegrationsRouter } from "./src/server/ecosystem-integrations-router";
 import { buildWholeAppAwarenessBlock } from "./src/modules/ap-google-expansion/self-diagnostics.server";
-import { searchScientificSources } from "./src/lib/scientific-knowledge.server";
-import { analyzeSourceFileAst, inspectWorkspaceRepository } from "./src/lib/repository-knowledge.server";
 import {
   discoverFederatedResearchSources,
   executeHybridResearchRun,
@@ -84,17 +84,58 @@ import {
   executeHybridCreativeRun,
   getCreativeEngineServerStatus,
 } from "./src/lib/creative-runtime.server";
-import { executeServerStrategicCycle } from "./src/lib/strategy-runtime.server";
 import { STRATEGIC_CAPABILITIES_30, STRATEGIC_RED_TEAM_20 } from "./src/sdk/strategic-intelligence";
 import { verifyWhatsappSignature, ingestWebhookPayload, sendWhatsAppMessage, getAdvancedInbox } from "./src/lib/whatsapp-advanced.server";
-import { executeWebIntelligenceFetch } from "./src/lib/web-intelligence-runtime.server";
 import { WEB_RED_TEAM_20 } from "./src/sdk/web-intelligence";
 import {
   OPERATIONAL_GUARDRAILS_SUMMARY,
   selectRelevantSkillsText,
 } from "./src/lib/operational-skills";
 import { LAWS, findLaw, parseLawCommand } from "./src/lib/laws";
-import { readLaw } from "./src/lib/laws.server";
+
+// Încărcare lazy pentru modulele grele de pe server (pornesc abia la prima folosire).
+let _tendersMod: Promise<typeof import("./src/lib/tenders.server")> | null = null;
+const loadTenders = () => (_tendersMod ??= import("./src/lib/tenders.server"));
+
+let _pdfMod: Promise<typeof import("./src/lib/pdf-text.server")> | null = null;
+const readPdfText = async (...args: Parameters<typeof import("./src/lib/pdf-text.server").readPdfText>) =>
+  (await (_pdfMod ??= import("./src/lib/pdf-text.server"))).readPdfText(...args);
+
+let _auditMod: Promise<typeof import("./src/lib/audit-engine.server")> | null = null;
+const gatherAuditEvidence = async (...args: Parameters<typeof import("./src/lib/audit-engine.server").gatherAuditEvidence>) =>
+  (await (_auditMod ??= import("./src/lib/audit-engine.server"))).gatherAuditEvidence(...args);
+const scrapeWebDeep = async (...args: Parameters<typeof import("./src/lib/audit-engine.server").scrapeWebDeep>) =>
+  (await (_auditMod ??= import("./src/lib/audit-engine.server"))).scrapeWebDeep(...args);
+
+let _companyMod: Promise<typeof import("./src/lib/company-search.server")> | null = null;
+const searchCompanies = async (...args: Parameters<typeof import("./src/lib/company-search.server").searchCompanies>) =>
+  (await (_companyMod ??= import("./src/lib/company-search.server"))).searchCompanies(...args);
+
+let _sciMod: Promise<typeof import("./src/lib/scientific-knowledge.server")> | null = null;
+const searchScientificSources = async (...args: Parameters<typeof import("./src/lib/scientific-knowledge.server").searchScientificSources>) =>
+  (await (_sciMod ??= import("./src/lib/scientific-knowledge.server"))).searchScientificSources(...args);
+
+let _repoMod: Promise<typeof import("./src/lib/repository-knowledge.server")> | null = null;
+const analyzeSourceFileAst = async (...args: Parameters<typeof import("./src/lib/repository-knowledge.server").analyzeSourceFileAst>) =>
+  (await (_repoMod ??= import("./src/lib/repository-knowledge.server"))).analyzeSourceFileAst(...args);
+const inspectWorkspaceRepository = async (...args: Parameters<typeof import("./src/lib/repository-knowledge.server").inspectWorkspaceRepository>) =>
+  (await (_repoMod ??= import("./src/lib/repository-knowledge.server"))).inspectWorkspaceRepository(...args);
+
+let _strategyRuntimeMod: Promise<typeof import("./src/lib/strategy-runtime.server")> | null = null;
+const executeServerStrategicCycle = async (...args: Parameters<typeof import("./src/lib/strategy-runtime.server").executeServerStrategicCycle>) =>
+  (await (_strategyRuntimeMod ??= import("./src/lib/strategy-runtime.server"))).executeServerStrategicCycle(...args);
+
+let _strategyMod: Promise<typeof import("./src/sdk/strategy")> | null = null;
+const runStrategy = async (...args: Parameters<typeof import("./src/sdk/strategy").runStrategy>) =>
+  (await (_strategyMod ??= import("./src/sdk/strategy"))).runStrategy(...args);
+
+let _webIntelMod: Promise<typeof import("./src/lib/web-intelligence-runtime.server")> | null = null;
+const executeWebIntelligenceFetch = async (...args: Parameters<typeof import("./src/lib/web-intelligence-runtime.server").executeWebIntelligenceFetch>) =>
+  (await (_webIntelMod ??= import("./src/lib/web-intelligence-runtime.server"))).executeWebIntelligenceFetch(...args);
+
+let _lawsMod: Promise<typeof import("./src/lib/laws.server")> | null = null;
+const readLaw = async (...args: Parameters<typeof import("./src/lib/laws.server").readLaw>) =>
+  (await (_lawsMod ??= import("./src/lib/laws.server"))).readLaw(...args);
 import {
   describeApsResults,
   parseLibraryCommand,
@@ -179,8 +220,18 @@ app.use(express.json({
     }
   },
 }));
-app.use("/api/integrations", ecosystemIntegrationsRouter);
-app.use("/api/mcp", unifiedMcpRouter);
+let _integrationsRouterPromise: Promise<any> | null = null;
+app.use("/api/integrations", (req, res, next) => {
+  (_integrationsRouterPromise ??= import("./src/server/ecosystem-integrations-router").then((m) => m.ecosystemIntegrationsRouter))
+    .then((router) => router(req, res, next))
+    .catch(next);
+});
+let _mcpRouterPromise: Promise<any> | null = null;
+app.use("/api/mcp", (req, res, next) => {
+  (_mcpRouterPromise ??= import("./src/server/unified-mcp-router.server").then((m) => m.unifiedMcpRouter))
+    .then((router) => router(req, res, next))
+    .catch(next);
+});
 
 // WhatsApp Business (Cloud API, coexistență): webhook Meta + căsuța și trimiterea (cu „da” în aplicație).
 app.get("/api/whatsapp/webhook", (req, res) => {
@@ -248,8 +299,11 @@ app.post("/api/web/fetch", async (req, res) => {
   }
 });
 
-// Licitații (SEAP/SICAP + TED): lista potrivirilor, rulare la cerere, cuvintele urmărite.
-app.get("/api/tenders", (_req, res) => res.json(tendersStatus()));
+// Licitații (SEAP/SICAP + TED): lista potrivirilor, rulare la cerere, cuvintele urmărite (modul încărcat lazy).
+app.get("/api/tenders", async (_req, res) => {
+  const t = await loadTenders();
+  res.json(t.tendersStatus());
+});
 
 // Extrage textul unui PDF trimis de aplicație (de ex. din Google Drive).
 app.post("/api/extract-file", async (req, res) => {
@@ -263,11 +317,19 @@ app.post("/api/extract-file", async (req, res) => {
   }
 });
 app.post("/api/tenders/run", async (_req, res) => {
-  await runTenders(7).catch(() => {});
-  res.json(tendersStatus());
+  const t = await loadTenders();
+  await t.runTenders(7).catch(() => {});
+  res.json(t.tendersStatus());
 });
-app.put("/api/tenders/keywords", (req, res) => res.json({ keywords: setTenderKeywords(req.body?.keywords) }));
-startTenderSchedule();
+app.put("/api/tenders/keywords", async (req, res) => {
+  const t = await loadTenders();
+  res.json({ keywords: t.setTenderKeywords(req.body?.keywords) });
+});
+setTimeout(() => {
+  void loadTenders()
+    .then((t) => t.startTenderSchedule())
+    .catch((err) => console.warn("[tenders] Inițializare întârziată:", err));
+}, 15_000).unref?.();
 // AP Cost Guard: readucem cheltuielile lunii din Firestore (pe Cloud Run), ca limita să nu se reseteze la repornire.
 void restoreLedger(defaultBudgetGuard, (firebaseAppletConfig as any).projectId, FIRESTORE_DATABASE_ID).then(
   (ok) => ok && console.log("[Cost Guard] evidența lunii readusă din Firestore.")
@@ -421,8 +483,8 @@ const ROUTER_JSON_FORMAT = `
 
 Răspunde DOAR cu un obiect JSON valid, fără alt text: {"reply": "...", "actions": [...]}.
 - "reply": răspunsul tău în română, după regulile de mai sus.
-- "actions": listă (de obicei goală). Tipuri permise: add_task {title, category, priority, dueDate}, complete_task {title}, add_reminder {title, remindAt "YYYY-MM-DDTHH:mm" ora locală, repeat once|daily|weekdays}, edit_reminder {query, title, remindAt}, read_reminders {}, create_calendar_event {title, startIso "YYYY-MM-DDTHH:mm", endIso, location, description}, edit_calendar_event {query, title, startIso, endIso, location}, read_calendar_events {}, add_routine {title, triggerTime "HH:mm", days, prompt}, save_memory {key, value, memoryType}, delete_memory {key}, request_device_access {resource contacts|location|clipboard|files}, hunter_save_company {title, cui}, hunter_update_prospect {title sau cui, stage identificat|calificat|contactat|discuție|ofertă|negociere|câștigat|pierdut, nextStep, nextDate "YYYY-MM-DD", note}, module_note {title modulul, note}, module_add_step {title modulul, nextStep, nextDate}, module_complete_step {title modulul, nextStep}, open_module {title modulul, value \"admin\" opțional}, start_work {title, value obiectivul complet}, clear_chat {}, restore_chat {}, calendar_add {title, remindAt, value minute, note}, gmail_draft {to, title subiect, value text}, whatsapp_message {to telefon, title nume, value text}, whatsapp_send {to, title, value}, gmail_send {to, title subiect, value text}, drive_find {value cuvinte}, grant_permission {value permisiunea}, revoke_permission {value}, finance_add {value suma, category incasare|cheltuiala|factura, to cine, note, dueDate}, finance_paid {title client}, run_team_agent {value nume}, start_strategy {title, value întrebarea completă}, contact_find {query nume/email/telefon}, gtask_list {}, maps_weather {location oraș/adresă}, maps_route {origin plecare, destination destinație, travelMode DRIVING|WALKING|TRANSIT}, maps_place {query loc/adresă}, options_compare {title, options [{label, winProbability 0..100, winPayoff, lossPayoff}], iterations}, plan_improve {title, value obiectivul complet}, chart_show {title, chartType ColumnChart|BarChart|LineChart|PieChart, columns [...], rows [[eticheta, numar]]}, meet_create {title opțional}, gtask_add {title, note opțional}, contact_add {title nume, email opțional, phone opțional}, sheet_add_row {spreadsheetId, range "A1", values [...]}, doc_create {title, value text inițial opțional}.
-- Propune acțiuni doar când utilizatorul le cere sau sunt clar utile. Nu inventa alte tipuri. Nu propune din nou o acțiune când mesajul începe cu „[Date ”. Pentru options_compare sau chart_show, NU inventa cifre lipsă: cere-le utilizatorului.
+- "actions": listă (de obicei goală). Tipuri permise: add_task {title, category, priority, dueDate}, complete_task {title}, add_reminder {title, remindAt "YYYY-MM-DDTHH:mm" ora locală, repeat once|daily|weekdays}, edit_reminder {query, title, remindAt}, read_reminders {}, create_calendar_event {title, startIso "YYYY-MM-DDTHH:mm", endIso, location, description}, edit_calendar_event {query, title, startIso, endIso, location}, read_calendar_events {}, add_routine {title, triggerTime "HH:mm", days, prompt}, save_memory {key, value, memoryType}, delete_memory {key}, request_device_access {resource contacts|location|clipboard|files}, hunter_save_company {title, cui}, hunter_update_prospect {title sau cui, stage identificat|calificat|contactat|discuție|ofertă|negociere|câștigat|pierdut, nextStep, nextDate "YYYY-MM-DD", note}, module_note {title modulul, note}, module_add_step {title modulul, nextStep, nextDate}, module_complete_step {title modulul, nextStep}, open_module {title modulul, value \"admin\" opțional}, start_work {title, value obiectivul complet}, clear_chat {}, restore_chat {}, calendar_add {title, remindAt, value minute, note}, gmail_draft {to, title subiect, value text}, whatsapp_message {to telefon, title nume, value text}, whatsapp_send {to, title, value}, gmail_send {to, title subiect, value text}, drive_find {value cuvinte}, grant_permission {value permisiunea}, revoke_permission {value}, finance_add {value suma, category incasare|cheltuiala|factura, to cine, note, dueDate}, finance_paid {title client}, run_team_agent {value nume}, start_strategy {title, value întrebarea completă}, contact_find {query nume/email/telefon}, gtask_list {}, maps_weather {location oraș/adresă}, maps_route {origin plecare, destination destinație, travelMode DRIVING|WALKING|TRANSIT}, maps_place {query loc/adresă}, options_compare {title, options [{label, winProbability procent 0..100 (ex. 1=1%, 0.5=0.5%), winPayoff, lossPayoff}], iterations}, plan_improve {title, value obiectivul complet}, chart_show {title, chartType ColumnChart|BarChart|LineChart|PieChart, columns [...], rows [[eticheta, numar]]}, meet_create {title opțional}, gtask_add {title, note opțional}, contact_add {title nume, email opțional, phone opțional}, sheet_add_row {title numele foii Google Sheets, spreadsheetId opțional dacă e cunoscut, range "A1", values [...]}, doc_create {title, value text inițial opțional}.
+- Propune acțiuni doar când utilizatorul le cere sau sunt clar utile. Nu inventa alte tipuri. Nu propune din nou o acțiune când mesajul începe cu „[Date ” sau „[Drive]”. Pentru options_compare sau chart_show, NU inventa cifre lipsă: cere-le utilizatorului. Pentru sheet_add_row, pune numele foii în title și valorile exacte în values; nu cere utilizatorului ID-ul foii.
 - Tu nu ai căutare web în acest pas, dar sistemul are. Dacă răspunsul cere informații de pe internet, actuale sau verificate online, NU spune că nu poți naviga: răspunde exact {"reply": "__NEED_WEB__", "actions": []}.`;
 
 const agencyOrchestrator = new ApAgencyOrchestrator(hybridRouter);
@@ -468,7 +530,7 @@ const AGENT_RESPONSE_SCHEMA = {
         properties: {
           type: {
             type: Type.STRING,
-            description: "Una dintre: add_task, complete_task, add_reminder, edit_reminder, read_reminders, create_calendar_event (calendarul local din aplicație), edit_calendar_event, read_calendar_events, add_routine, save_memory, delete_memory, request_device_access, hunter_save_company (adaugă o firmă în lista de prospecți Hunter: title = numele, cui opțional), hunter_update_prospect (actualizează o firmă din Hunter: title sau cui, stage, nextStep, nextDate, note), module_note (title = modulul AP, note), module_add_step (title = modulul, nextStep, nextDate opțional), module_complete_step (title = modulul, nextStep = pasul de bifat), open_module (title = modulul; value = admin pentru redacție/administrare; deschide adresa salvată în dosar), start_work (lucru atent în fundal pentru sarcini mari: title = scurt, value = obiectivul complet, cu tot contextul și linkurile), clear_chat (golește conversația/caseta de transcriere de pe ecran), restore_chat (o readuce), calendar_add (adaugă în Google Calendar: title, remindAt YYYY-MM-DDTHH:mm sau YYYY-MM-DD pentru toată ziua, value = durata în minute, note opțional), gmail_draft (pregătește o CIORNĂ în Gmail, nu o trimite: to = adresa, title = subiectul, value = textul complet), whatsapp_message (deschide WhatsApp cu mesajul scris, utilizatorul apasă el Trimite: to = numărul de telefon dacă e cunoscut, title = numele persoanei, value = textul mesajului), whatsapp_send (TRIMITE prin WhatsApp Business, doar dacă e legat și persoana a scris în ultimele 24 h: to = numărul, title = numele, value = textul), gmail_send (TRIMITE un e-mail: to = adresa, title = subiectul, value = textul; când utilizatorul cere clar trimiterea, altfel gmail_draft), drive_find (caută în Google Drive și citește cel mai potrivit fișier: value = cuvintele de căutare; după rezultat poți răspunde din conținut), start_strategy (ANALIZĂ STRATEGICĂ în fundal: cercetare cu surse, ipoteze, scenarii pesimist/realist/optimist calculate, șansa de a atinge ținta, red team, recomandare; pentru „e realist să…”, „merită să…”, „ce șanse am să…”, decizii de business; title = titlu scurt, value = întrebarea completă cu ținta, termenul și cifrele cunoscute), finance_add (notează bani spuși de utilizator: value = suma, category = incasare|cheltuiala|factura, to = clientul sau furnizorul, note, dueDate YYYY-MM-DD pentru facturi), finance_paid (factură încasată: title = clientul), run_team_agent (rulează acum un agent din echipă: value = numele sau departamentul), grant_permission (utilizatorul îți dă o permisiune generală: value = permisiunea, în cuvintele lui; se ține minte permanent), revoke_permission (o retrage: value = câteva cuvinte din ea), contact_find (caută în Google Contacts: query = numele/email/telefon; dacă găsește mai multe contacte întreabă care, nu ghici), gtask_list (citește sarcinile deschise din Google Tasks), maps_weather (vremea prin Google Maps: location = orașul sau adresa), maps_route (rută Google Maps: origin = plecare, destination = destinație, travelMode = DRIVING|WALKING|TRANSIT), maps_place (caută loc/adresă în Google Maps: query), options_compare (compară opțiuni Monte Carlo DOAR dacă utilizatorul a dat explicit șansele și sumele: options = [{label, winProbability, winPayoff, lossPayoff}], iterations opțional; dacă lipsesc cifre, cere-le, NU inventa!), plan_improve (îmbunătățește un plan iterativ în 3 runde AlphaZero: title, value = obiectivul complet), chart_show (grafic Google Charts în conversație DOAR din cifre reale: title, chartType ColumnChart|BarChart|LineChart|PieChart, columns, rows), meet_create (creează o ședință Google Meet — cere confirmare), gtask_add (adaugă sarcină în Google Tasks — cere confirmare: title, note opțional), contact_add (adaugă contact în Google Contacts — cere confirmare: title = nume, email opțional, phone opțional), sheet_add_row (adaugă rând în Google Sheets — cere confirmare: spreadsheetId, range, values), doc_create (creează document Google Docs — cere confirmare: title, value = text inițial opțional)",
+            description: "Una dintre: add_task, complete_task, add_reminder, edit_reminder, read_reminders, create_calendar_event (calendarul local din aplicație), edit_calendar_event, read_calendar_events, add_routine, save_memory, delete_memory, request_device_access, hunter_save_company (adaugă o firmă în lista de prospecți Hunter: title = numele, cui opțional), hunter_update_prospect (actualizează o firmă din Hunter: title sau cui, stage, nextStep, nextDate, note), module_note (title = modulul AP, note), module_add_step (title = modulul, nextStep, nextDate opțional), module_complete_step (title = modulul, nextStep = pasul de bifat), open_module (title = modulul; value = admin pentru redacție/administrare; deschide adresa salvată în dosar), start_work (lucru atent în fundal pentru sarcini mari: title = scurt, value = obiectivul complet, cu tot contextul și linkurile), clear_chat (golește conversația/caseta de transcriere de pe ecran), restore_chat (o readuce), calendar_add (adaugă în Google Calendar: title, remindAt YYYY-MM-DDTHH:mm sau YYYY-MM-DD pentru toată ziua, value = durata în minute, note opțional), gmail_draft (pregătește o CIORNĂ în Gmail, nu o trimite: to = adresa, title = subiectul, value = textul complet), whatsapp_message (deschide WhatsApp cu mesajul scris, utilizatorul apasă el Trimite: to = numărul de telefon dacă e cunoscut, title = numele persoanei, value = textul mesajului), whatsapp_send (TRIMITE prin WhatsApp Business, doar dacă e legat și persoana a scris în ultimele 24 h: to = numărul, title = numele, value = textul), gmail_send (TRIMITE un e-mail: to = adresa, title = subiectul, value = textul; când utilizatorul cere clar trimiterea, altfel gmail_draft), drive_find (caută în Google Drive și citește cel mai potrivit fișier: value = cuvintele de căutare; după rezultat poți răspunde din conținut), start_strategy (ANALIZĂ STRATEGICĂ în fundal: cercetare cu surse, ipoteze, scenarii pesimist/realist/optimist calculate, șansa de a atinge ținta, red team, recomandare; pentru „e realist să…”, „merită să…”, „ce șanse am să…”, decizii de business; title = titlu scurt, value = întrebarea completă cu ținta, termenul și cifrele cunoscute), finance_add (notează bani spuși de utilizator: value = suma, category = incasare|cheltuiala|factura, to = clientul sau furnizorul, note, dueDate YYYY-MM-DD pentru facturi), finance_paid (factură încasată: title = clientul), run_team_agent (rulează acum un agent din echipă: value = numele sau departamentul), grant_permission (utilizatorul îți dă o permisiune generală: value = permisiunea, în cuvintele lui; se ține minte permanent), revoke_permission (o retrage: value = câteva cuvinte din ea), contact_find (caută în Google Contacts: query = numele/email/telefon; dacă găsește mai multe contacte întreabă care, nu ghici), gtask_list (citește sarcinile deschise din Google Tasks), maps_weather (vremea prin Google Maps: location = orașul sau adresa), maps_route (rută Google Maps: origin = plecare, destination = destinație, travelMode = DRIVING|WALKING|TRANSIT), maps_place (caută loc/adresă în Google Maps: query), options_compare (compară opțiuni Monte Carlo DOAR dacă utilizatorul a dat explicit șansele și sumele: options = [{label, winProbability (procent 0..100, unde 1 înseamnă 1% și 0.5 înseamnă 0,5%), winPayoff, lossPayoff}], iterations opțional; dacă lipsesc cifre, cere-le, NU inventa!), plan_improve (îmbunătățește un plan iterativ în 3 runde AlphaZero: title, value = obiectivul complet), chart_show (grafic Google Charts în conversație DOAR din cifre reale: title, chartType ColumnChart|BarChart|LineChart|PieChart, columns, rows), meet_create (creează o ședință Google Meet — cere confirmare), gtask_add (adaugă sarcină în Google Tasks — cere confirmare: title, note opțional), contact_add (adaugă contact în Google Contacts — cere confirmare: title = nume, email opțional, phone opțional), sheet_add_row (adaugă rând în Google Sheets — cere confirmare: title = numele foii Google Sheets, spreadsheetId opțional dacă e cunoscut — NU cere ID-ul utilizatorului!, range, values), doc_create (creează document Google Docs — cere confirmare: title, value = text inițial opțional)",
           },
           title: {
             type: Type.STRING,
@@ -547,7 +609,7 @@ const AGENT_RESPONSE_SCHEMA = {
           travelMode: { type: Type.STRING, description: "Pentru maps_route: DRIVING, WALKING sau TRANSIT." },
           email: { type: Type.STRING, description: "Pentru contact_add: adresa de e-mail a contactului." },
           phone: { type: Type.STRING, description: "Pentru contact_add: numărul de telefon al contactului." },
-          spreadsheetId: { type: Type.STRING, description: "Pentru sheet_add_row: ID-ul foii Google Sheets." },
+          spreadsheetId: { type: Type.STRING, description: "Pentru sheet_add_row: ID-ul foii Google Sheets doar dacă e deja cunoscut; altfel lasă gol și pune numele foii în title (aplicația caută în Drive; nu cere ID-ul utilizatorului)." },
           range: { type: Type.STRING, description: "Pentru sheet_add_row: intervalul/foaia (ex. A1 sau Foaie1!A1)." },
           values: {
             type: Type.ARRAY,
@@ -561,7 +623,10 @@ const AGENT_RESPONSE_SCHEMA = {
               type: Type.OBJECT,
               properties: {
                 label: { type: Type.STRING },
-                winProbability: { type: Type.NUMBER },
+                winProbability: {
+                  type: Type.NUMBER,
+                  description: "Șansa de câștig în procente, mereu de la 0 la 100 (1 înseamnă 1%, 0.5 înseamnă 0,5%).",
+                },
                 winPayoff: { type: Type.NUMBER },
                 lossPayoff: { type: Type.NUMBER },
               },
@@ -1279,12 +1344,65 @@ async function runAgentTurnOnce({
           )
           .join("\n\n")
       : "";
-  // Competențele: 0–3 alese pentru cerere (cuvinte-cheie + sens); doar ele intră complet în context.
-  const chosenSkills = await selectSkillsForTurn(sanitizedMessage, {
-    disabled: Array.isArray(disabledSkills) ? disabledSkills.map(String) : [],
-    enabled: Array.isArray(enabledSkills) ? enabledSkills.map(String) : [],
-    rank: (q, texts) => rankTextsBySense(q, texts, (t) => embedTextCached(t, "skills-sense")),
+  // Competențele + memoria după sens rulează ÎN PARALEL, cu maximum 1,2 s în total.
+  // Pentru mesaje scurte („salut”, „mulțumesc”), sărim peste căutarea după sens.
+  // Dacă nu ajunge timpul, revenim imediat la selecția pe cuvinte-cheie.
+  const disabledList = Array.isArray(disabledSkills) ? disabledSkills.map(String) : [];
+  const enabledList = Array.isArray(enabledSkills) ? enabledSkills.map(String) : [];
+  const memoryCandidates = Array.isArray(memory) ? memory : [];
+  const skipSense = isShortConversationalQuery(sanitizedMessage);
+  const semanticDeadline = Date.now() + SEMANTIC_TIMEOUT_MS;
+  const remainingSemanticMs = () => Math.max(0, semanticDeadline - Date.now());
+  const withDeadline = <T,>(promise: Promise<T>, fallback: T): Promise<T> => {
+    const ms = remainingSemanticMs();
+    if (ms <= 0) return Promise.resolve(fallback);
+    return new Promise<T>((resolve) => {
+      const timer = setTimeout(() => resolve(fallback), ms);
+      promise.then(
+        (v) => {
+          clearTimeout(timer);
+          resolve(v);
+        },
+        () => {
+          clearTimeout(timer);
+          resolve(fallback);
+        }
+      );
+    });
+  };
+
+  const keywordSkillsFallback = await selectSkillsForTurn(sanitizedMessage, {
+    disabled: disabledList,
+    enabled: enabledList,
   });
+  const [chosenSkills, bySense] = skipSense
+    ? [keywordSkillsFallback, null]
+    : await Promise.all([
+        withDeadline(
+          selectSkillsForTurn(sanitizedMessage, {
+            disabled: disabledList,
+            enabled: enabledList,
+            rank: (q, texts) =>
+              rankTextsBySense(
+                q,
+                texts,
+                (t) => embedTextCached(t, "skills-sense"),
+                Math.max(50, remainingSemanticMs())
+              ),
+          }),
+          keywordSkillsFallback
+        ),
+        withDeadline(
+          selectMemoryBySense(
+            sanitizedMessage,
+            memoryCandidates,
+            14,
+            (text) => embedTextCached(text, "memory-sense"),
+            Math.max(50, remainingSemanticMs())
+          ),
+          null
+        ),
+      ]);
   if (skillsSink) {
     skillsSink.length = 0;
     skillsSink.push(...chosenSkills.map((s) => s.name));
@@ -1318,15 +1436,7 @@ async function runAgentTurnOnce({
       : googleRelevant
       ? "\n\nGmail/Calendar: nu sunt conectate pe acest dispozitiv. Dacă utilizatorul vrea, spune-i: Setări → Google → Conectează. Nu inventa e-mailuri sau întâlniri."
       : "";
-  // Memoria după sens: dintre candidații trimiși de aplicație, cele mai relevante după înțeles
-  // (model local -> Gemini -> selecția pe cuvinte de până acum).
-  const bySense = await selectMemoryBySense(
-    sanitizedMessage,
-    Array.isArray(memory) ? memory : [],
-    14,
-    (text) => embedTextCached(text, "memory-sense")
-  );
-  const memoryForTurn = bySense ? bySense.items : Array.isArray(memory) ? memory.slice(0, 14) : [];
+  const memoryForTurn = bySense ? bySense.items : memoryCandidates.slice(0, 14);
   const dynamicInstruction =
     getSystemInstruction(assistantName) +
     (constitutionRetry ? CONSTITUTIONAL_RETRY_NOTE : "") +
@@ -4111,6 +4221,18 @@ async function startServer() {
   const port = Number(process.env.PORT) || 3000;
   server.listen(port, "0.0.0.0", () => {
     console.log(`Serverul rulează pe http://0.0.0.0:${port}`);
+    // Pregătim vectorii competențelor o singură dată după pornire și îi păstrăm pe disc.
+    const warmupTimer = setTimeout(() => {
+      const skillTexts = SKILL_CATALOG.map((s) => `${s.name}. ${s.l0} ${s.l1}`);
+      void prepareSkillVectors(skillTexts, (t) => embedTextCached(t, "skills-warmup"))
+        .then((res) => {
+          if (res.provider !== "none") {
+            console.log(`[competențe] Vectori pregătiți (${res.provider}, noi: ${res.prepared}).`);
+          }
+        })
+        .catch(() => {});
+    }, 3000);
+    warmupTimer.unref?.();
   });
 }
 

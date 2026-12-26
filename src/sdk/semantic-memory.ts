@@ -14,15 +14,36 @@
 import { embedBge, openRouterKey } from "../lib/openrouter.server";
 import { createHash } from "node:crypto";
 import os from "node:os";
+import fs from "node:fs";
 import path from "node:path";
 
 export const LOCAL_EMBED_MODEL = "Xenova/paraphrase-multilingual-MiniLM-L12-v2";
 const RETRY_AFTER_FAILURE_MS = 10 * 60 * 1000;
-const SEMANTIC_TIMEOUT_MS = 6000;
+export const SEMANTIC_TIMEOUT_MS = 1200;
 const LOCAL_EMBED_BATCH_SIZE = 8;
 const MAX_UNCACHED_GEMINI_EMBEDS = 24;
+const GEMINI_EMBED_CONCURRENCY = 5;
 const MIN_FREE_RAM_MB_FOR_LOCAL_EMBED = 1600;
 const MAX_RSS_MB_FOR_LOCAL_EMBED = 520;
+const DISK_CACHE_MAX_ENTRIES = 2500;
+const DISK_CACHE_FILE = path.join(
+  process.env.AP_DATA_DIR || path.join(process.cwd(), ".ap-agent-data"),
+  "semantic-vectors.json"
+);
+
+const SHORT_ACK_RE =
+  /^(salut|sal|buna|bună|buna ziua|bună ziua|buna seara|bună seara|buna dimineata|bună dimineața|neata|neața|hei|hey|hi|hello|alo|mersi|multumesc|mulțumesc|multumesc mult|mulțumesc mult|ms|thanks|thank you|ok|okay|bine|super|perfect|gata|inteles|înțeles|da|nu|pa|la revedere|ciao|noapte buna|noapte bună|de acord|sigur|cu placere|cu plăcere|npc|n-ai pentru ce)[!.?,…\s]*$/i;
+
+/** Mesaje scurte conversaționale („salut”, „mulțumesc”, „ok”) pentru care sărim peste căutarea după sens. */
+export function isShortConversationalQuery(query: string): boolean {
+  const q = String(query || "").trim();
+  if (!q) return true;
+  if (SHORT_ACK_RE.test(q)) return true;
+  const words = q.replace(/[^\p{L}\p{N}\s'-]/gu, " ").trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return true;
+  if (words.length <= 1 && q.length <= 12) return true;
+  return false;
+}
 
 function hasEnoughRamForLocalEmbed(): { ok: boolean; reason?: string } {
   if (process.env.AP_FORCE_LOCAL_EMBED === "1") return { ok: true };
@@ -51,15 +72,63 @@ const state = {
 let extractor: any = null;
 let loadingPromise: Promise<boolean> | null = null;
 const vectorCache = new Map<string, number[]>(); // cheie: furnizor + hash text
+let diskCacheLoaded = false;
+let skillVectorsPrepared = false;
+let skillVectorsPromise: Promise<{ prepared: number; provider: Provider | "disk" | "none" }> | null = null;
+let saveDiskTimer: ReturnType<typeof setTimeout> | null = null;
 
 function cacheKey(provider: Provider, text: string): string {
   return `${provider}:${createHash("sha256").update(text).digest("hex")}`;
+}
+
+function loadDiskCacheOnce(): void {
+  if (diskCacheLoaded) return;
+  diskCacheLoaded = true;
+  try {
+    if (!fs.existsSync(DISK_CACHE_FILE)) return;
+    const raw = JSON.parse(fs.readFileSync(DISK_CACHE_FILE, "utf8"));
+    if (!raw || typeof raw !== "object") return;
+    const entries = Object.entries(raw as Record<string, unknown>);
+    for (const [k, v] of entries.slice(-DISK_CACHE_MAX_ENTRIES)) {
+      if (Array.isArray(v) && v.length > 0 && typeof v[0] === "number") {
+        vectorCache.set(k, v as number[]);
+      }
+    }
+  } catch {
+    // ignorăm cache-ul corupt de pe disc
+  }
+}
+
+function scheduleSaveDiskCache(providerPrefix?: Provider): void {
+  if (saveDiskTimer) return;
+  saveDiskTimer = setTimeout(() => {
+    saveDiskTimer = null;
+    try {
+      const dir = path.dirname(DISK_CACHE_FILE);
+      fs.mkdirSync(dir, { recursive: true });
+      const out: Record<string, number[]> = {};
+      let count = 0;
+      for (const [k, v] of vectorCache.entries()) {
+        if (count >= DISK_CACHE_MAX_ENTRIES) break;
+        if (!providerPrefix || k.startsWith(`${providerPrefix}:`) || k.includes(":")) {
+          out[k] = v;
+          count++;
+        }
+      }
+      fs.writeFileSync(DISK_CACHE_FILE, JSON.stringify(out), "utf8");
+    } catch {
+      // nu blocăm serverul dacă discul nu e disponibil
+    }
+  }, 500);
+  saveDiskTimer.unref?.();
 }
 
 function remember(key: string, vec: number[]) {
   if (vectorCache.size > 20000) vectorCache.delete(vectorCache.keys().next().value as string);
   vectorCache.set(key, vec);
 }
+
+loadDiskCacheOnce();
 
 export function semanticMemoryStatus() {
   return {
@@ -135,26 +204,111 @@ async function embedWithBge(texts: string[]): Promise<number[][] | null> {
   return all.every(Boolean) ? (all as number[][]) : null;
 }
 
+async function runWithConcurrency<T, R>(
+  items: T[],
+  limit: number,
+  worker: (item: T, index: number) => Promise<R>
+): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let nextIdx = 0;
+  const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    for (;;) {
+      const idx = nextIdx++;
+      if (idx >= items.length) return;
+      results[idx] = await worker(items[idx]!, idx);
+    }
+  });
+  await Promise.all(workers);
+  return results;
+}
+
 async function embedWith(
   embedOne: (text: string) => Promise<number[]>,
-  texts: string[]
+  texts: string[],
+  maxUncached = MAX_UNCACHED_GEMINI_EMBEDS
 ): Promise<number[][] | null> {
-  const uncachedCount = texts.reduce((n, t) => n + (vectorCache.has(cacheKey("gemini", t)) ? 0 : 1), 0);
-  if (uncachedCount > MAX_UNCACHED_GEMINI_EMBEDS) {
+  loadDiskCacheOnce();
+  const missingUnique = [...new Set(texts.filter((t) => !vectorCache.has(cacheKey("gemini", t))))];
+  if (missingUnique.length > maxUncached) {
     return null;
   }
-  const vecs: number[][] = [];
-  for (const t of texts) {
-    const key = cacheKey("gemini", t);
-    let v = vectorCache.get(key);
-    if (!v) {
-      v = await embedOne(t);
-      if (!v || v.length === 0) return null;
-      remember(key, v);
-    }
-    vecs.push(v);
+  if (missingUnique.length > 0) {
+    let failed = false;
+    await runWithConcurrency(missingUnique, GEMINI_EMBED_CONCURRENCY, async (t) => {
+      if (failed) return;
+      try {
+        const v = await embedOne(t);
+        if (!v || v.length === 0) {
+          failed = true;
+          return;
+        }
+        remember(cacheKey("gemini", t), v);
+      } catch {
+        failed = true;
+      }
+    });
+    if (failed) return null;
   }
-  return vecs;
+  const vecs = texts.map((t) => vectorCache.get(cacheKey("gemini", t)));
+  return vecs.every(Boolean) ? (vecs as number[][]) : null;
+}
+
+/**
+ * Pregătește o singură dată după pornire vectorii competențelor și îi salvează pe disc.
+ * Dacă sunt deja în cache-ul de pe disc, nu mai face apeluri de rețea.
+ */
+export async function prepareSkillVectors(
+  texts: string[],
+  geminiEmbed?: (text: string) => Promise<number[]>
+): Promise<{ prepared: number; provider: Provider | "disk" | "none" }> {
+  if (skillVectorsPrepared) return { prepared: 0, provider: "disk" };
+  if (skillVectorsPromise) return skillVectorsPromise;
+  loadDiskCacheOnce();
+  const unique = [...new Set(texts.map((t) => t.trim()).filter(Boolean))];
+  if (unique.length === 0) {
+    skillVectorsPrepared = true;
+    return { prepared: 0, provider: "none" };
+  }
+  skillVectorsPromise = (async () => {
+    try {
+      const missingBge = unique.filter((t) => !vectorCache.has(cacheKey("bge", t)));
+      const missingLocal = unique.filter((t) => !vectorCache.has(cacheKey("local", t)));
+      const missingGemini = unique.filter((t) => !vectorCache.has(cacheKey("gemini", t)));
+      if (missingBge.length === 0 || missingLocal.length === 0 || missingGemini.length === 0) {
+        skillVectorsPrepared = true;
+        return { prepared: 0, provider: "disk" as const };
+      }
+
+      if (openRouterKey()) {
+        const vecs = await embedWithBge(unique);
+        if (vecs) {
+          scheduleSaveDiskCache("bge");
+          skillVectorsPrepared = true;
+          return { prepared: missingBge.length, provider: "bge" as const };
+        }
+      }
+
+      const localVecs = await withTimeout(embedLocal(unique), 8000);
+      if (localVecs) {
+        scheduleSaveDiskCache("local");
+        skillVectorsPrepared = true;
+        return { prepared: missingLocal.length, provider: "local" as const };
+      }
+
+      if (geminiEmbed) {
+        const gemVecs = await embedWith(geminiEmbed, unique, Math.max(MAX_UNCACHED_GEMINI_EMBEDS, unique.length));
+        if (gemVecs) {
+          scheduleSaveDiskCache("gemini");
+          skillVectorsPrepared = true;
+          return { prepared: missingGemini.length, provider: "gemini" as const };
+        }
+      }
+      return { prepared: 0, provider: "none" as const };
+    } finally {
+      skillVectorsPromise = null;
+    }
+  })();
+  return skillVectorsPromise;
 }
 
 function cosine(a: number[], b: number[]): number {
@@ -200,22 +354,25 @@ export async function selectMemoryBySense<T extends MemoryLike>(
   query: string,
   items: T[],
   limit: number,
-  geminiEmbed?: (text: string) => Promise<number[]>
+  geminiEmbed?: (text: string) => Promise<number[]>,
+  timeoutMs = SEMANTIC_TIMEOUT_MS
 ): Promise<{ items: T[]; provider: Provider } | null> {
   const q = query.trim();
-  if (!q || !Array.isArray(items) || items.length <= limit) return null;
+  if (!q || isShortConversationalQuery(q) || !Array.isArray(items) || items.length <= limit) return null;
   const t0 = Date.now();
+  const deadline = t0 + timeoutMs;
+  const remaining = () => Math.max(0, deadline - Date.now());
   const texts = items.map(memoryText);
 
   let provider: Provider = "bge";
-  let vecs = await embedWithBge([q, ...texts]);
-  if (!vecs) {
+  let vecs = remaining() > 50 ? await withTimeout(embedWithBge([q, ...texts]), remaining()) : null;
+  if (!vecs && remaining() > 50) {
     provider = "local";
-    vecs = await withTimeout(embedLocal([q, ...texts]), SEMANTIC_TIMEOUT_MS);
+    vecs = await withTimeout(embedLocal([q, ...texts]), remaining());
   }
-  if (!vecs && geminiEmbed) {
+  if (!vecs && geminiEmbed && remaining() > 50) {
     provider = "gemini";
-    vecs = await withTimeout(embedWith(geminiEmbed, [q, ...texts]), SEMANTIC_TIMEOUT_MS);
+    vecs = await withTimeout(embedWith(geminiEmbed, [q, ...texts]), remaining());
   }
   if (!vecs) {
     state.lastProvider = "lexical";
@@ -236,17 +393,23 @@ export async function selectMemoryBySense<T extends MemoryLike>(
 
 /**
  * Asemănarea după sens dintre o cerere și o listă de texte (0..1 aprox.).
- * Model local -> Gemini; null dacă niciunul nu e disponibil.
+ * bge/local -> Gemini, în limita de timp; null dacă niciunul nu e disponibil.
  */
 export async function rankTextsBySense(
   query: string,
   texts: string[],
-  geminiEmbed?: (text: string) => Promise<number[]>
+  geminiEmbed?: (text: string) => Promise<number[]>,
+  timeoutMs = SEMANTIC_TIMEOUT_MS
 ): Promise<number[] | null> {
   const q = query.trim();
-  if (!q || texts.length === 0) return null;
-  let vecs = await withTimeout(embedLocal([q, ...texts]), SEMANTIC_TIMEOUT_MS);
-  if (!vecs && geminiEmbed) vecs = await withTimeout(embedWith(geminiEmbed, [q, ...texts]), SEMANTIC_TIMEOUT_MS);
+  if (!q || isShortConversationalQuery(q) || texts.length === 0) return null;
+  const deadline = Date.now() + timeoutMs;
+  const remaining = () => Math.max(0, deadline - Date.now());
+  let vecs = remaining() > 50 ? await withTimeout(embedWithBge([q, ...texts]), remaining()) : null;
+  if (!vecs && remaining() > 50) vecs = await withTimeout(embedLocal([q, ...texts]), remaining());
+  if (!vecs && geminiEmbed && remaining() > 50) {
+    vecs = await withTimeout(embedWith(geminiEmbed, [q, ...texts]), remaining());
+  }
   if (!vecs) return null;
   const [qv, ...iv] = vecs;
   return iv.map((v) => cosine(qv!, v));

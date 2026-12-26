@@ -17,9 +17,13 @@ import {
   createGoogleDoc,
   createGoogleMeetSpace,
   createWorkspaceTask,
+  getDriveFileMeta,
+  getGrantedWorkspaceScopes,
   getInMemoryTokenMeta,
   listWorkspaceTasks,
+  searchSpreadsheetsByName,
   WorkspaceApiError,
+  type WorkspaceDriveFile,
 } from "./google-workspace-suite";
 import {
   computeMapsRoute,
@@ -70,15 +74,18 @@ export function validateExplicitMonteCarloOptions(
       };
     }
 
-    const rawProb = Number(opt!.winProbability);
-    const winProbability = rawProb > 1 && rawProb <= 100 ? rawProb / 100 : rawProb;
+    const rawProbInput =
+      typeof opt!.winProbability === "string"
+        ? opt!.winProbability.trim().replace(/%$/, "").replace(",", ".")
+        : opt!.winProbability;
+    const winProbability = Number(rawProbInput);
     const winPayoff = Number(opt!.winPayoff);
     const lossPayoff = Number(opt!.lossPayoff);
 
-    if (!Number.isFinite(winProbability) || winProbability < 0 || winProbability > 1) {
+    if (!Number.isFinite(winProbability) || winProbability < 0 || winProbability > 100) {
       return {
         ok: false,
-        missingMessage: `Șansa pentru „${label}” trebuie să fie între 0 și 100% (sau 0–1). Care este șansa exactă?`,
+        missingMessage: `Șansa pentru „${label}” trebuie să fie un procent între 0 și 100 (1 înseamnă 1%, 0,5 înseamnă 0,5%). Care este șansa exactă?`,
       };
     }
     if (!Number.isFinite(winPayoff) || !Number.isFinite(lossPayoff)) {
@@ -115,7 +122,10 @@ export function formatGoogleToolError(
     if (/has not been used|is disabled|SERVICE_DISABLED|accessNotConfigured/i.test(msg)) {
       return `Serviciul ${serviceName} nu este activat în proiectul Google Cloud.`;
     }
-    return `Lipsește permisiunea necesară în contul Google pentru ${serviceName}${requiredScope ? ` (${requiredScope})` : ""}. Reconectează contul din Google Workspace.`;
+    if (requiredScope === "https://www.googleapis.com/auth/contacts") {
+      return `Lipsește permisiunea necesară în contul Google pentru ${serviceName} (${requiredScope}). Contul Google este conectat fără această permisiune și trebuie reconectat din Integrări → Google Workspace.`;
+    }
+    return `Lipsește permisiunea necesară în contul Google pentru ${serviceName}${requiredScope ? ` (${requiredScope})` : ""}. Reconectează contul din Integrări → Google Workspace.`;
   }
   return msg;
 }
@@ -130,12 +140,15 @@ export interface AuraReadToolOutcome {
 
 export interface AuraGoogleToolDeps {
   hasGoogleToken?: () => boolean;
+  hasContactWriteScope?: () => boolean;
   searchContacts?: (query: string, max?: number) => Promise<ContactItem[]>;
   listTasks?: () => Promise<Array<{ id: string; title: string; status: string; due?: string; notes?: string }>>;
   createMeet?: () => Promise<{ name: string; meetingUri: string; meetingCode: string }>;
   createTask?: (title: string, notes?: string) => Promise<{ id: string; title: string }>;
   createContact?: (input: { name: string; email?: string; phone?: string }) => Promise<{ ok: boolean; resourceName?: string; error?: string }>;
   appendSheet?: (spreadsheetId: string, range: string, rowValues: string[]) => Promise<{ updatedRange?: string }>;
+  searchSpreadsheets?: (query: string, pageSize?: number) => Promise<WorkspaceDriveFile[]>;
+  getDriveFileMeta?: (fileId: string) => Promise<WorkspaceDriveFile | null>;
   createDoc?: (title: string, initialText?: string) => Promise<{ documentId: string; title: string; url: string }>;
   mapsApiKey?: string;
   consumeMapsQuota?: () => { allowed: boolean; used: number; remaining: number; limit: number };
@@ -544,9 +557,21 @@ export function runConfirmedGoogleWriteAction(
     const email = act.email ? String(act.email).trim() : undefined;
     const phone = act.phone ? String(act.phone).trim() : undefined;
     const createContact = deps.createContact ?? createGoogleContact;
+    const checkContactWriteScope =
+      deps.hasContactWriteScope ??
+      (deps.createContact
+        ? () => true
+        : () => {
+            const granted = getGrantedWorkspaceScopes();
+            if (!granted) return true;
+            return granted.has("https://www.googleapis.com/auth/contacts");
+          });
     const work = (async () => {
       if (!name) throw new Error("Lipsește numele contactului.");
       if (!hasGoogleToken()) throw new WorkspaceApiError("Nu ești conectat la Google.", 401);
+      if (!checkContactWriteScope()) {
+        throw new WorkspaceApiError("ACCESS_TOKEN_SCOPE_INSUFFICIENT", 403);
+      }
       const res = await createContact({ name, email, phone });
       if (!res?.ok) {
         throw new Error(res?.error || "Google Contacts nu a confirmat salvarea contactului.");
@@ -566,28 +591,28 @@ export function runConfirmedGoogleWriteAction(
 
   if (act.type === "sheet_add_row") {
     const spreadsheetId = String(act.spreadsheetId || act.key || "").trim();
+    const sheetName = String(act.title || act.query || spreadsheetId || "Google Sheets").trim();
     const range = String(act.range || "A1").trim();
-    const values = Array.isArray(act.values)
-      ? act.values.map((v) => String(v))
-      : typeof act.value === "string" && act.value.trim()
-        ? act.value.split("|").map((s) => s.trim())
-        : [];
+    const values = extractSheetRowValues(act);
+    const valuesText = values.join(" | ");
     const appendSheet = deps.appendSheet ?? appendGoogleSheetRow;
     const work = (async () => {
-      if (!spreadsheetId) throw new Error("Lipsește ID-ul foii Google Sheets.");
+      if (!spreadsheetId) {
+        throw new Error("Nu am identificat foaia Google Sheets în Drive. Spune-mi numele foii.");
+      }
       if (values.length === 0) throw new Error("Lipsesc valorile rândului de adăugat în Google Sheets.");
       if (!hasGoogleToken()) throw new WorkspaceApiError("Nu ești conectat la Google.", 401);
       const res = await appendSheet(spreadsheetId, range, values);
-      return `Făcut: am adăugat rândul în Google Sheets (${res.updatedRange || range})`;
+      return `Făcut: am adăugat în foaia „${sheetName}” rândul [${valuesText}] (${res.updatedRange || range})`;
     })().catch((err) => {
       throw new Error(formatGoogleToolError(err, "Google Sheets", "https://www.googleapis.com/auth/spreadsheets"));
     });
     return {
       work,
-      pendingLabel: `Adaug rând în Google Sheets (${spreadsheetId || "fără ID"})`,
+      pendingLabel: `Adaug rând în „${sheetName}”: [${valuesText}]`,
       failedPrefix: "Nu am putut scrie în Google Sheets",
       journalKey: "google_sheets_append",
-      journalDetail: `${spreadsheetId} @ ${range}`,
+      journalDetail: `${sheetName} (${spreadsheetId}) @ ${range}: [${valuesText}]`,
     };
   }
 
@@ -609,5 +634,258 @@ export function runConfirmedGoogleWriteAction(
     failedPrefix: "Nu am putut crea documentul Google Docs",
     journalKey: "google_docs_create",
     journalDetail: title,
+  };
+}
+
+export function extractSheetRowValues(act: AgentAction): string[] {
+  if (Array.isArray(act.values)) {
+    return act.values.map((v) => String(v));
+  }
+  if (typeof act.value === "string" && act.value.trim()) {
+    return act.value.split("|").map((s) => s.trim());
+  }
+  return [];
+}
+
+export type SheetPrepareOutcome =
+  | { status: "ready"; action: AgentAction }
+  | { status: "ambiguous"; message: string; matches: WorkspaceDriveFile[] }
+  | { status: "error"; message: string };
+
+/**
+ * Pregătește acțiunea `sheet_add_row`:
+ * - validează că există valori exacte de scris;
+ * - dacă lipsește `spreadsheetId`, caută foaia după nume în Google Drive;
+ * - dacă găsește mai multe foi, cere alegerea utilizatorului fără să ghicească;
+ * - nu cere niciodată ID-ul foii utilizatorului.
+ */
+export async function prepareSheetAddRowAction(
+  act: AgentAction,
+  deps: AuraGoogleToolDeps = {}
+): Promise<SheetPrepareOutcome> {
+  const rowValues = extractSheetRowValues(act);
+  if (rowValues.length === 0) {
+    return {
+      status: "error",
+      message: "Lipsesc valorile exacte care trebuie scrise în foaia Google Sheets.",
+    };
+  }
+
+  const existingId = String(act.spreadsheetId || act.key || "").trim();
+  const rawName = String(act.title || act.query || "").trim();
+  const hasGoogleToken = deps.hasGoogleToken ?? (() => Boolean(getInMemoryTokenMeta().token));
+
+  if (existingId) {
+    let resolvedTitle = rawName;
+    if (!resolvedTitle && hasGoogleToken()) {
+      const getMeta = deps.getDriveFileMeta ?? getDriveFileMeta;
+      const meta = await getMeta(existingId).catch(() => null);
+      if (meta?.name) resolvedTitle = meta.name;
+    }
+    return {
+      status: "ready",
+      action: {
+        ...act,
+        spreadsheetId: existingId,
+        title: resolvedTitle || existingId,
+        values: rowValues,
+        range: String(act.range || "A1").trim(),
+      },
+    };
+  }
+
+  if (!rawName) {
+    return {
+      status: "error",
+      message: "Spune-mi numele foii Google Sheets în care vrei să adaug rândul.",
+    };
+  }
+
+  if (!hasGoogleToken()) {
+    return {
+      status: "error",
+      message: "Lipsește contul Google activ pentru Google Drive și Sheets. Conectează-te din Integrări → Google Workspace.",
+    };
+  }
+
+  try {
+    const searchSheets = deps.searchSpreadsheets ?? searchSpreadsheetsByName;
+    const matches = await searchSheets(rawName, 8);
+    if (matches.length === 0) {
+      return {
+        status: "error",
+        message: `Nu am găsit nicio foaie Google Sheets cu numele „${rawName}” în Google Drive.`,
+      };
+    }
+    if (matches.length > 1) {
+      const list = matches
+        .slice(0, 6)
+        .map(
+          (f, idx) =>
+            `${idx + 1}. ${f.name}${f.modifiedTime ? ` (modificat ${f.modifiedTime.slice(0, 10)})` : ""}`
+        )
+        .join("\n");
+      return {
+        status: "ambiguous",
+        matches,
+        message: `Am găsit ${matches.length} foi Google Sheets pentru „${rawName}”:\n${list}\n\nCare dintre ele este cea potrivită?`,
+      };
+    }
+    const chosen = matches[0]!;
+    return {
+      status: "ready",
+      action: {
+        ...act,
+        spreadsheetId: chosen.id,
+        title: chosen.name,
+        values: rowValues,
+        range: String(act.range || "A1").trim(),
+      },
+    };
+  } catch (err) {
+    return {
+      status: "error",
+      message: formatGoogleToolError(err, "Google Drive / Sheets", "https://www.googleapis.com/auth/drive.readonly"),
+    };
+  }
+}
+
+/** Cele 7 acțiuni de citire și calcul care nu trebuie re-executate într-o buclă după un mesaj cu date interne. */
+export const READ_COMPUTE_ACTION_TYPES: ReadonlySet<string> = new Set([
+  "contact_find",
+  "gtask_list",
+  "maps_weather",
+  "maps_route",
+  "maps_place",
+  "options_compare",
+  "plan_improve",
+]);
+
+export function isInternalDataContextMessage(text: string): boolean {
+  const trimmed = String(text || "").trimStart();
+  return /^\[Date\b/i.test(trimmed) || /^\[Drive\]/i.test(trimmed);
+}
+
+export function formatAuraToolStatusLine(tagOrLabel: string): string {
+  const clean = String(tagOrLabel || "").trim();
+  if (!clean) return "Am citit datele cerute.";
+  if (/^Google Contacts$/i.test(clean)) return "Am citit din Google Contacts";
+  if (/^Google Tasks$/i.test(clean)) return "Am citit din Google Tasks";
+  if (/^Google Maps Weather$/i.test(clean)) return "Am citit vremea din Google Maps";
+  if (/^Google Maps Routes$/i.test(clean)) return "Am calculat ruta în Google Maps";
+  if (/^Google Maps Places$/i.test(clean)) return "Am căutat locuri în Google Maps";
+  if (/^AlphaGo Monte Carlo$/i.test(clean)) return "Am calculat simularea Monte Carlo";
+  if (/^AlphaZero/i.test(clean)) return "Am pregătit planul în AlphaZero";
+  if (/^Google Drive/i.test(clean)) return "Am citit din Google Drive";
+  return `Am citit din ${clean}`;
+}
+
+function canonicalizeValue(val: unknown): unknown {
+  if (val === null || typeof val !== "object") return val;
+  if (Array.isArray(val)) return val.map(canonicalizeValue);
+  const out: Record<string, unknown> = {};
+  for (const key of Object.keys(val as Record<string, unknown>).sort()) {
+    const v = (val as Record<string, unknown>)[key];
+    if (v !== undefined) out[key] = canonicalizeValue(v);
+  }
+  return out;
+}
+
+export function canonicalActionSignature(act: AgentAction): string {
+  return JSON.stringify(canonicalizeValue(act));
+}
+
+export interface AuraActionGuardResult {
+  allowed: AgentAction[];
+  blockedLoop: AgentAction[];
+  skippedDuplicate: AgentAction[];
+}
+
+export function createAuraActionGuard(dedupeWindowMs = 30_000) {
+  const recentRuns = new Map<string, number>();
+
+  return {
+    filterActions(
+      actions: AgentAction[],
+      opts: { fromInternalData?: boolean; isVoice?: boolean; nowMs?: number } = {}
+    ): AuraActionGuardResult {
+      const now = opts.nowMs ?? Date.now();
+      for (const [sig, ts] of recentRuns.entries()) {
+        if (now - ts >= dedupeWindowMs) recentRuns.delete(sig);
+      }
+
+      const allowed: AgentAction[] = [];
+      const blockedLoop: AgentAction[] = [];
+      const skippedDuplicate: AgentAction[] = [];
+
+      for (const act of actions || []) {
+        const type = String(act?.type || "");
+        if (opts.fromInternalData && READ_COMPUTE_ACTION_TYPES.has(type)) {
+          blockedLoop.push(act);
+          continue;
+        }
+        const shouldDedupe = opts.isVoice || READ_COMPUTE_ACTION_TYPES.has(type);
+        if (shouldDedupe) {
+          const sig = canonicalActionSignature(act);
+          const prevAt = recentRuns.get(sig);
+          if (typeof prevAt === "number" && now - prevAt < dedupeWindowMs) {
+            skippedDuplicate.push(act);
+            continue;
+          }
+          recentRuns.set(sig, now);
+        }
+        allowed.push(act);
+      }
+
+      return { allowed, blockedLoop, skippedDuplicate };
+    },
+    reset() {
+      recentRuns.clear();
+    },
+  };
+}
+
+export interface InternalDataTurnPolicyResult<T extends { role: "user" | "model"; text: string }> {
+  isInternal: boolean;
+  visibleMessagesToAppend: T[];
+  apiHistory: Array<{ role: "user" | "model"; text: string }>;
+  learnInMemory: boolean;
+  suppressReadCompute: boolean;
+  statusLine?: string;
+}
+
+export function applyInternalDataMessageTurnPolicy<
+  T extends { role: "user" | "model"; text: string }
+>(input: {
+  cleanText: string;
+  userMessageForVisibleChat: T;
+  existingMessages: T[];
+  internalStatusLine?: string;
+}): InternalDataTurnPolicyResult<T> {
+  const isInternal =
+    isInternalDataContextMessage(input.cleanText) || Boolean(input.internalStatusLine?.trim());
+
+  if (!isInternal) {
+    return {
+      isInternal: false,
+      visibleMessagesToAppend: [input.userMessageForVisibleChat],
+      apiHistory: [...input.existingMessages, input.userMessageForVisibleChat]
+        .slice(-30)
+        .map((m) => ({ role: m.role, text: m.text })),
+      learnInMemory: true,
+      suppressReadCompute: false,
+    };
+  }
+
+  return {
+    isInternal: true,
+    visibleMessagesToAppend: [],
+    apiHistory: [
+      ...input.existingMessages.map((m) => ({ role: m.role, text: m.text })),
+      { role: "user" as const, text: input.cleanText },
+    ].slice(-30),
+    learnInMemory: false,
+    suppressReadCompute: true,
+    statusLine: input.internalStatusLine?.trim() || undefined,
   };
 }

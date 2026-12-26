@@ -30,7 +30,9 @@ async function gfetchWorkspace(url: string, init: RequestInit = {}): Promise<any
     }
     if (res.status === 403) {
       if (/ACCESS_TOKEN_SCOPE_INSUFFICIENT|insufficient/i.test(`${reason} ${detail}`)) {
-        throw new Error(`Lipsește permisiunea necesară în contul Google pentru Contacts (${detail}).`);
+        throw new Error(
+          `Lipsește permisiunea necesară în contul Google pentru Contacte (https://www.googleapis.com/auth/contacts). Contul este conectat fără ea și trebuie reconectat din Integrări → Google Workspace (${detail}).`
+        );
       }
       if (/has not been used|is disabled|SERVICE_DISABLED|accessNotConfigured/i.test(detail)) {
         throw new Error("Serviciul Google People API nu este activat în proiectul Google Cloud.");

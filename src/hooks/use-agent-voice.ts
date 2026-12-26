@@ -245,6 +245,22 @@ export function useAgentVoice({
   const userCanceledSpeechRef = useRef(false);
   const startingMicRef = useRef(false);
   const [vadMetrics, setVadMetrics] = useState<VadMetrics | null>(null);
+  const lastMicUiUpdateRef = useRef(0);
+  const lastVadUiUpdateRef = useRef(0);
+  const setMicLevelThrottled = (value: number) => {
+    const now = performance.now();
+    if (value === 0 || now - lastMicUiUpdateRef.current >= 100) {
+      lastMicUiUpdateRef.current = now;
+      setMicLevel(value);
+    }
+  };
+  const setVadMetricsThrottled = (m: VadMetrics | null) => {
+    const now = performance.now();
+    if (m === null || now - lastVadUiUpdateRef.current >= 100) {
+      lastVadUiUpdateRef.current = now;
+      setVadMetrics(m);
+    }
+  };
 
   const listeningRef = useRef(false);
   listeningRef.current = listening;
@@ -1535,7 +1551,7 @@ export function useAgentVoice({
             }
             const rms = Math.sqrt(sumSq / dataArray.length);
             const normalized = Math.min(1, rms * 6.0);
-            setMicLevel(normalized);
+            setMicLevelThrottled(normalized);
 
             const nyquist = (ctx.sampleRate || 44100) / 2;
             let fw = 0;
@@ -1546,7 +1562,7 @@ export function useAgentVoice({
             }
             const centroid = magSum > 0 ? fw / magSum : 0;
             const isSpeechNow = rms > 0.015 && centroid > 180 && centroid < 4500;
-            setVadMetrics({
+            setVadMetricsThrottled({
               rms,
               spectralCentroid: centroid,
               isSpeech: isSpeechNow,
@@ -1676,7 +1692,7 @@ export function useAgentVoice({
     if (!wakeWordEnabledRef.current || externalMicBusyRef.current || listeningRef.current) return;
     if (!engineRef.current) {
       engineRef.current = new EnergyVadEngine({
-        onMetrics: (m) => setVadMetrics(m),
+        onMetrics: (m) => setVadMetricsThrottled(m),
         onUtterance: (utterance) => {
           void handleHandsFreeUtterance(utterance);
         },
@@ -1698,7 +1714,7 @@ export function useAgentVoice({
     setWakeWordEnabled(next);
     if (!engineRef.current) {
       engineRef.current = new EnergyVadEngine({
-        onMetrics: (m) => setVadMetrics(m),
+        onMetrics: (m) => setVadMetricsThrottled(m),
         onUtterance: (utterance) => {
           void handleHandsFreeUtterance(utterance);
         },
@@ -1730,7 +1746,7 @@ export function useAgentVoice({
       if (externalMicBusyRef.current) return;
       if (!engineRef.current) {
         engineRef.current = new EnergyVadEngine({
-          onMetrics: (m) => setVadMetrics(m),
+          onMetrics: (m) => setVadMetricsThrottled(m),
           onUtterance: (utterance) => {
             void handleHandsFreeUtterance(utterance);
           },

@@ -157,8 +157,16 @@ export function describeAction(action: AgentAction): string {
       return `adaug în Google Tasks sarcina „${action.title || action.value || ""}”`;
     case "contact_add":
       return `adaug în Google Contacts pe „${action.title || action.to || ""}”${action.email ? ` (${action.email})` : ""}${action.phone ? ` · ${action.phone}` : ""}`;
-    case "sheet_add_row":
-      return `adaug un rând nou în Google Sheets${action.spreadsheetId ? ` (foaia ${action.spreadsheetId})` : ""}${action.range ? `, interval ${action.range}` : ""}`;
+    case "sheet_add_row": {
+      const sheetName = String(action.title || action.query || action.spreadsheetId || "nespecificată").trim();
+      const rowVals = Array.isArray(action.values)
+        ? action.values.map((v) => String(v))
+        : typeof action.value === "string" && action.value.trim()
+          ? action.value.split("|").map((s) => s.trim())
+          : [];
+      const valsText = rowVals.length > 0 ? `: [${rowVals.join(" | ")}]` : "";
+      return `adaug rândul în foaia Google Sheets „${sheetName}”${action.range ? ` (interval ${action.range})` : ""}${valsText}`;
+    }
     case "doc_create":
       return `creez documentul Google Docs „${action.title || "Document AURA"}”`;
     default:
