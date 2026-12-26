@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   Bell,
   Calendar as CalendarIcon,
@@ -64,6 +64,10 @@ export interface RoutinesRemindersViewProps {
       at: string;
       pendingActionPrompt?: string;
     }>;
+    focusResultId?: string | null;
+    onClearFocusResult?: () => void;
+    approvingIds?: Record<string, boolean>;
+    notice?: string;
     onToggleEnabled: () => void;
     onRunNow: () => void;
     onMarkAllRead: () => void;
@@ -135,7 +139,22 @@ export function RoutinesRemindersView({
   onBackHome,
   background,
 }: RoutinesRemindersViewProps) {
-  const [activeTab, setActiveTab] = useState<"calendar" | "reminders" | "routines">("calendar");
+  const [activeTab, setActiveTab] = useState<"calendar" | "reminders" | "routines">(() =>
+    background?.focusResultId ? "routines" : "calendar"
+  );
+
+  useEffect(() => {
+    const targetId = background?.focusResultId;
+    if (!targetId) return;
+    setActiveTab("routines");
+    const timer = window.setTimeout(() => {
+      const el = document.getElementById(`bg-result-${targetId}`);
+      if (el && typeof el.scrollIntoView === "function") {
+        el.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+    }, 80);
+    return () => window.clearTimeout(timer);
+  }, [background?.focusResultId]);
 
   // Routine form
   const [routineTitle, setRoutineTitle] = useState("");
@@ -892,6 +911,15 @@ export function RoutinesRemindersView({
                 </div>
               )}
 
+              {background.notice && !background.error && (
+                <div
+                  role="status"
+                  className="text-xs text-amber-200 bg-amber-950/40 border border-amber-700/40 rounded-xl p-3"
+                >
+                  {background.notice}
+                </div>
+              )}
+
               {background.error && (
                 <div
                   role="alert"
@@ -942,10 +970,17 @@ export function RoutinesRemindersView({
                   <h4 className="text-xs font-bold text-amber-200">
                     În așteptarea confirmării tale ({background.pendingConfirm.length})
                   </h4>
-                  {background.pendingConfirm.map((p) => (
+                  {background.pendingConfirm.map((p) => {
+                    const isFocused = background.focusResultId === p.id;
+                    const isApproving = Boolean(background.approvingIds?.[p.id]);
+                    return (
                     <div
                       key={p.id}
-                      className="bg-black/25 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2"
+                      id={`bg-result-${p.id}`}
+                      onClick={isFocused ? background.onClearFocusResult : undefined}
+                      className={`bg-black/25 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 transition-shadow ${
+                        isFocused ? "ring-2 ring-amber-400" : ""
+                      }`}
                     >
                       <div className="text-xs">
                         <div className="font-bold text-white">{p.title}</div>
@@ -954,23 +989,26 @@ export function RoutinesRemindersView({
                       <div className="flex items-center gap-2 shrink-0">
                         <button
                           type="button"
+                          disabled={isApproving}
                           onClick={() => background.onApprovePending(p.id, p.pendingActionPrompt)}
                           aria-label={`Confirmă și execută ${p.title}`}
-                          className="min-h-[44px] px-3 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300"
+                          className="min-h-[44px] px-3 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300 disabled:opacity-50"
                         >
-                          Confirmă
+                          {isApproving ? "Se trimite..." : "Confirmă"}
                         </button>
                         <button
                           type="button"
+                          disabled={isApproving}
                           onClick={() => background.onDismissPending(p.id)}
                           aria-label={`Renunță la ${p.title}`}
-                          className="min-h-[44px] px-3 rounded-xl text-xs font-bold bg-purple-900/70 hover:bg-purple-800 text-purple-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-purple-300"
+                          className="min-h-[44px] px-3 rounded-xl text-xs font-bold bg-purple-900/70 hover:bg-purple-800 text-purple-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-purple-300 disabled:opacity-50"
                         >
                           Renunță
                         </button>
                       </div>
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
 
@@ -990,8 +1028,17 @@ export function RoutinesRemindersView({
                     </button>
                   </div>
                   <div className="flex flex-col gap-2 max-h-64 overflow-y-auto">
-                    {background.unreadResults.map((item) => (
-                      <div key={item.id} className="bg-black/25 rounded-xl p-2.5 text-xs flex flex-col gap-1">
+                    {background.unreadResults.map((item) => {
+                      const isFocused = background.focusResultId === item.id;
+                      return (
+                      <div
+                        key={item.id}
+                        id={`bg-result-${item.id}`}
+                        onClick={isFocused ? background.onClearFocusResult : undefined}
+                        className={`bg-black/25 rounded-xl p-2.5 text-xs flex flex-col gap-1 transition-shadow ${
+                          isFocused ? "ring-2 ring-amber-400" : ""
+                        }`}
+                      >
                         <div className="flex items-center justify-between gap-2">
                           <span className="font-bold text-white">{item.title}</span>
                           <span className="text-[11px] text-purple-300/80">
@@ -1013,7 +1060,8 @@ export function RoutinesRemindersView({
                           </span>
                         )}
                       </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
               )}

@@ -21,14 +21,38 @@ import { adminDb } from "../lib/firestore-admin.server";
 import { FIRESTORE_DATABASE_ID } from "../lib/firestore-database-id";
 import type { Reminder, Routine } from "../lib/agent-types";
 import { accessKeyConfigured } from "../lib/access-guard.server";
+import {
+  BUCHAREST_TZ,
+  REMINDER_CATCHUP_MIN,
+  bucharestParts,
+  bucharestWallToUtcMs,
+  looksLikeSideEffectPrompt,
+  nextReminderOccurrenceBucharest,
+  resolveRepeatedReminderSchedule,
+  type BucharestParts,
+  type RepeatedReminderResolution,
+} from "../lib/background-schedule-shared";
 
-export const BUCHAREST_TZ = "Europe/Bucharest";
+export {
+  BUCHAREST_TZ,
+  REMINDER_CATCHUP_MIN,
+  bucharestParts,
+  bucharestWallToUtcMs,
+  looksLikeSideEffectPrompt,
+  nextReminderOccurrenceBucharest,
+  resolveRepeatedReminderSchedule,
+  type BucharestParts,
+  type RepeatedReminderResolution,
+};
 export const ROUTINE_CATCHUP_MIN = 3 * 60; // 3 ore
 export const BRIEFING_CATCHUP_MIN = 3 * 60; // 3 ore
-export const REMINDER_CATCHUP_MIN = 24 * 60; // 24 ore
 export const BRIEFING_TIME = "08:30";
 export const MAX_RETRIES = 2; // 1 încercare inițială + cel mult 2 reîncercări
 export const STALE_RUNNING_MS = 10 * 60_000; // 10 minute pentru recuperare după cădere
+export const LOCK_WRITE_TIMEOUT_MS = 3_000; // 3 secunde plafon scriere blocaj
+export const LOCK_RETENTION_MS = 7 * 24 * 60 * 60_000; // 7 zile
+export const LOCK_CLEANUP_INTERVAL_MS = 24 * 60 * 60_000; // cel mult o dată pe zi
+export const LOCK_CLEANUP_BATCH_LIMIT = 200;
 const MAX_RESULTS = 120;
 const MAX_EXECUTED_KEYS = 800;
 const MAX_NOTIFIED_TENDERS = 1500;
@@ -103,134 +127,27 @@ export interface BackgroundState {
   flowFailureNotified?: Record<string, boolean>;
   results: BackgroundResultItem[];
   lastTickAt?: string;
+  lastLockCleanupAt?: string;
   lastSummary?: { executate: number; esuate: number; ratate: number };
   lastErrors: string[];
 }
 
-export interface BucharestParts {
-  dateKey: string; // YYYY-MM-DD
-  year: number;
-  month: number;
-  day: number;
-  hour: number; // 0..23
-  minute: number; // 0..59
-  minutesOfDay: number;
-  weekday: string; // Mon, Tue, Wed, Thu, Fri, Sat, Sun
-  isWeekday: boolean;
-  isWeekend: boolean;
-  isMonday: boolean;
-}
-
-const bucharestFormatter = new Intl.DateTimeFormat("en-GB", {
-  timeZone: BUCHAREST_TZ,
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-  weekday: "short",
-  hour: "2-digit",
-  minute: "2-digit",
-  hour12: false,
-});
-
-export function bucharestParts(date: Date): BucharestParts {
-  const parts = bucharestFormatter.formatToParts(date);
-  const map: Record<string, string> = {};
-  for (const p of parts) {
-    if (p.type !== "literal") map[p.type] = p.value;
-  }
-  const year = Number(map.year || 1970);
-  const month = Number(map.month || 1);
-  const day = Number(map.day || 1);
-  const rawHour = Number(map.hour || 0);
-  const hour = rawHour === 24 ? 0 : rawHour;
-  const minute = Number(map.minute || 0);
-  const weekday = String(map.weekday || "Mon");
-  const isWeekend = weekday === "Sat" || weekday === "Sun";
-  const isWeekday = !isWeekend;
-  const isMonday = weekday === "Mon";
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return {
-    dateKey: `${year}-${pad(month)}-${pad(day)}`,
-    year,
-    month,
-    day,
-    hour,
-    minute,
-    minutesOfDay: hour * 60 + minute,
-    weekday,
-    isWeekday,
-    isWeekend,
-    isMonday,
-  };
-}
-
 /**
- * Convertește o oră locală din Europe/Bucharest ("YYYY-MM-DDTHH:mm") în timestamp UTC (ms),
- * ținând cont exact de ora de vară/iarnă (EET +02:00 / EEST +03:00).
+ * Repară memento-urile repetate ("daily"/"weekdays") rămase blocate cu fired: true.
+ * Folosește aceeași regulă partajată ca runDueWork: dacă cea mai recentă apariție <= now
+ * are <= 24h, o păstrează ca să sune în loc să sară peste ea la ziua următoare.
  */
-export function bucharestWallToUtcMs(wallDateTime: string): number | null {
-  const m = /^(\d{4})-(\d{2})-(\d{2})[T\s](\d{2}):(\d{2})/.exec(String(wallDateTime || "").trim());
-  if (!m) return null;
-  const year = Number(m[1]);
-  const month = Number(m[2]);
-  const day = Number(m[3]);
-  const hour = Number(m[4]);
-  const minute = Number(m[5]);
-  if (![year, month, day, hour, minute].every(Number.isFinite)) return null;
-
-  const targetUtcApprox = Date.UTC(year, month - 1, day, hour, minute);
-  let guess = targetUtcApprox;
-  for (let i = 0; i < 2; i++) {
-    const bp = bucharestParts(new Date(guess));
-    const bpAsUtc = Date.UTC(bp.year, bp.month - 1, bp.day, bp.hour, bp.minute);
-    const offsetMs = bpAsUtc - guess;
-    guess = targetUtcApprox - offsetMs;
-  }
-  return guess;
-}
-
-/**
- * Calculează următoarea apariție ("YYYY-MM-DDTHH:mm") în ora Europe/Bucharest pentru un memento repetat.
- * Avansează zi cu zi (sărind weekendul pentru "weekdays") până când momentul rezultat este strict > afterDate.
- */
-export function nextReminderOccurrenceBucharest(
-  remindAt: string,
-  repeat: "daily" | "weekdays",
-  afterDate: Date
-): string {
-  const m = /^(\d{4})-(\d{2})-(\d{2})[T\s](\d{2}):(\d{2})/.exec(String(remindAt || "").trim());
-  const pad = (n: number) => String(n).padStart(2, "0");
-  const afterBp = bucharestParts(afterDate);
-  let y = m ? Number(m[1]) : afterBp.year;
-  let mo = m ? Number(m[2]) : afterBp.month;
-  let d = m ? Number(m[3]) : afterBp.day;
-  const hh = m ? Number(m[4]) : afterBp.hour;
-  const mm = m ? Number(m[5]) : afterBp.minute;
-  const afterMs = afterDate.getTime();
-
-  for (let i = 0; i < 4000; i++) {
-    // Avansăm cu o zi calendaristică folosind UTC (fără risc de drift DST).
-    const nextCal = new Date(Date.UTC(y, mo - 1, d + 1, 12, 0, 0));
-    y = nextCal.getUTCFullYear();
-    mo = nextCal.getUTCMonth() + 1;
-    d = nextCal.getUTCDate();
-    const candidate = `${y}-${pad(mo)}-${pad(d)}T${pad(hh)}:${pad(mm)}`;
-    const dow = nextCal.getUTCDay(); // 0=Sun, 6=Sat
-    if (repeat === "weekdays" && (dow === 0 || dow === 6)) continue;
-    const candMs = bucharestWallToUtcMs(candidate);
-    if (candMs !== null && candMs > afterMs) return candidate;
-  }
-  const fallback = new Date(Date.UTC(afterBp.year, afterBp.month - 1, afterBp.day + 1, 12, 0, 0));
-  return `${fallback.getUTCFullYear()}-${pad(fallback.getUTCMonth() + 1)}-${pad(fallback.getUTCDate())}T${pad(hh)}:${pad(mm)}`;
-}
-
-/** Repară memento-urile repetate ("daily"/"weekdays") rămase blocate cu fired: true. */
 export function repairStuckRepeatedReminders(reminders: Record<string, SyncedReminder>, now: Date): boolean {
   let changed = false;
   for (const rem of Object.values(reminders)) {
     if (!rem || !rem.active) continue;
     if ((rem.repeat === "daily" || rem.repeat === "weekdays") && rem.fired) {
-      rem.remindAt = nextReminderOccurrenceBucharest(rem.remindAt, rem.repeat, now);
+      const res = resolveRepeatedReminderSchedule(rem.remindAt, rem.repeat, now);
+      if (res.action === "fire_and_advance" && res.fireRemindAt) {
+        rem.remindAt = res.fireRemindAt;
+      } else {
+        rem.remindAt = res.nextRemindAt;
+      }
       rem.fired = false;
       rem.updatedAt = Math.max(rem.updatedAt || 0, now.getTime());
       changed = true;
@@ -315,64 +232,7 @@ export function evaluateFlowScheduleSlot(
   return null;
 }
 
-/**
- * Verifică dacă un prompt cere acțiuni cu efect extern / confirmare umană.
- * Acoperă formele articulate și cu pronume în română, fără să blocheze simpla citire.
- */
-export function looksLikeSideEffectPrompt(prompt: string): string | null {
-  const s = String(prompt || "")
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "");
 
-  // Evităm false-positive-uri evidente de citire/rezumat (ex: „Rezumă noutățile despre plata TVA”, „Ce comandă am de pregătit”).
-  const isPureReadQuestion =
-    /^\s*(ce|care|cate|cati|cand|unde|cum|de ce|rezuma|arata|listeaza|verifica|spune|explica|descrie|gaseste|cauta|citeste)\b/.test(s) &&
-    !/\b(si\s+(trimite|scrie|sterge|elimina|publica|posteaza|anuleaza|plateste|achita|transfera|modifica|rescrie|editeaza|comanda))\b/.test(s);
-  if (isPureReadQuestion) return null;
-
-  // Trimitere mesaj/email/factură/ofertă (inclusiv forme cu pronume: „trimite-i”, „scrie-i”, „scrie-le”, „dă-i mesaj”)
-  if (
-    /\b(trimite(?:-[a-z]+)?|expediaza(?:-[a-z]+)?|scrie(?:-[a-z]+)?|raspunde(?:-[a-z]+)?|da(?:-[a-z]+)?\s+mesaj|send)\b/.test(s) &&
-    /\b(email\w*|mail\w*|mesaj\w*|whatsapp|sms|telegram|slack|raport\w*|campani\w*|ofert\w*|factur\w*|lui|ei|lor|mariei|ion|client\w*|coleg\w*|echip\w*|persoana|catre)\b/.test(s)
-  ) {
-    return "Trimitere mesaj/raport/factură către o persoană sau canal extern — necesită confirmarea ta în aplicație.";
-  }
-
-  // Publicare / postare
-  if (/\b(publica(?:-[a-z]+)?|posteaza(?:-[a-z]+)?|publish|post)\b/.test(s)) {
-    return "Publicare conținut — necesită confirmarea ta în aplicație.";
-  }
-
-  // Ștergere / anulare întâlniri sau date (inclusiv forme articulate: „fișierul”, „întâlnirea”, „evenimentul”)
-  if (
-    /\b(sterge(?:-[a-z]+)?|elimina(?:-[a-z]+)?|goleste(?:-[a-z]+)?|delete|remove)\b/.test(s) &&
-    /\b(fisier\w*|document\w*|folder\w*|email\w*|mail\w*|contact\w*|eveniment\w*|intalnir\w*|sedint\w*|calendar\w*|sheet\w*|tabel\w*|baza\w*|not\w*|sarcin\w*|task\w*|rutin\w*|mement\w*|mesaj\w*|foto\w*|poz\w*)\b/.test(s)
-  ) {
-    return "Ștergere date — necesită confirmarea ta în aplicație.";
-  }
-  if (
-    /\b(anuleaza(?:-[a-z]+)?|reprogrameaza(?:-[a-z]+)?|muta(?:-[a-z]+)?)\b/.test(s) &&
-    /\b(intalnir\w*|sedint\w*|eveniment\w*|programar\w*|apel\w*|rezervar\w*|comanda\b|abonament\w*)\b/.test(s)
-  ) {
-    return "Anulare/modificare programare sau întâlnire — necesită confirmarea ta în aplicație.";
-  }
-
-  // Acțiuni financiare (doar forme verbale/imperative — nu „despre plata TVA” sau „ce comandă am de pregătit”)
-  if (
-    /\b(plateste(?:-[a-z]+)?|achita(?:-[a-z]+)?|transfera(?:-[a-z]+)?|cumpara(?:-[a-z]+)?|efectueaza\s+plata|fa\s+plata|emite\s+factura|pay)\b/.test(s) ||
-    /\b(plaseaza|trimite)\s+(o\s+)?comand\w*\b/.test(s)
-  ) {
-    return "Acțiune financiară/plată — necesită confirmarea ta în aplicație.";
-  }
-
-  // Modificare cod
-  if (/\b(modifica\s+cod\w*|pull request|commit|push|deploy|jules|rescrie\s+fisier\w*|editeaza\s+cod\w*)\b/.test(s)) {
-    return "Modificare cod — necesită confirmarea ta în aplicație.";
-  }
-
-  return null;
-}
 
 /** Verifică dacă un prompt cere citirea datelor Google (inaccesibile offline). */
 export function mentionsGooglePrivateData(prompt: string): boolean {
@@ -848,6 +708,33 @@ export async function claimKeyInFirestore(
   }
 }
 
+function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T | undefined> {
+  return new Promise((resolve) => {
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (!settled) {
+        settled = true;
+        resolve(undefined);
+      }
+    }, timeoutMs);
+    promise
+      .then((val) => {
+        if (!settled) {
+          settled = true;
+          clearTimeout(timer);
+          resolve(val);
+        }
+      })
+      .catch(() => {
+        if (!settled) {
+          settled = true;
+          clearTimeout(timer);
+          resolve(undefined);
+        }
+      });
+  });
+}
+
 async function finishKeyInFirestore(key: string, entry: ExecutedKeyEntry): Promise<void> {
   const db = await adminDb((firebaseAppletConfig as any).projectId, FIRESTORE_DATABASE_ID).catch(() => null);
   if (!db) return;
@@ -859,6 +746,27 @@ async function finishKeyInFirestore(key: string, entry: ExecutedKeyEntry): Promi
     .doc(docId)
     .set({ key, ...entry })
     .catch(() => {});
+}
+
+export async function cleanupOldLocksInFirestore(nowMs: number = Date.now()): Promise<number> {
+  const db = await adminDb((firebaseAppletConfig as any).projectId, FIRESTORE_DATABASE_ID).catch(() => null);
+  if (!db) return 0;
+  const cutoffIso = new Date(nowMs - LOCK_RETENTION_MS).toISOString();
+  const snap = await db
+    .collection("server_state")
+    .doc("background_locks")
+    .collection("keys")
+    .where("updatedAt", "<", cutoffIso)
+    .limit(LOCK_CLEANUP_BATCH_LIMIT)
+    .get()
+    .catch(() => null);
+  if (!snap || snap.empty) return 0;
+  const batch = db.batch();
+  for (const doc of snap.docs) {
+    batch.delete(doc.ref);
+  }
+  await batch.commit().catch(() => {});
+  return snap.docs.length;
 }
 
 // ── Telegram notifier (fără afirmații false de livrare) ──
@@ -932,6 +840,8 @@ export interface RunDueWorkDeps {
     nowIso: string,
     opts: { canSend?: boolean; catchupExpired?: boolean }
   ) => Promise<RemoteClaimResult>;
+  finishKeyRemote?: (key: string, entry: ExecutedKeyEntry) => Promise<void>;
+  cleanupOldLocks?: (nowMs: number) => Promise<number>;
   saveState?: () => void;
   getState?: () => BackgroundState;
   bypassEnabledCheck?: boolean;
@@ -1168,7 +1078,11 @@ export async function runDueWork(now: Date = new Date(), deps: RunDueWorkDeps = 
           };
           st.executedKeys[key] = entry;
           persist();
-          if (!deps.claimKeyRemote) void finishKeyInFirestore(key, entry);
+          if (deps.finishKeyRemote) {
+            await withTimeout(deps.finishKeyRemote(key, entry), LOCK_WRITE_TIMEOUT_MS);
+          } else if (!deps.claimKeyRemote) {
+            await withTimeout(finishKeyInFirestore(key, entry), LOCK_WRITE_TIMEOUT_MS);
+          }
           return { ok: false, action: "interrupted", reason: entry.lastError! };
         }
 
@@ -1181,7 +1095,11 @@ export async function runDueWork(now: Date = new Date(), deps: RunDueWorkDeps = 
           };
           st.executedKeys[key] = entry;
           persist();
-          if (!deps.claimKeyRemote) void finishKeyInFirestore(key, entry);
+          if (deps.finishKeyRemote) {
+            await withTimeout(deps.finishKeyRemote(key, entry), LOCK_WRITE_TIMEOUT_MS);
+          } else if (!deps.claimKeyRemote) {
+            await withTimeout(finishKeyInFirestore(key, entry), LOCK_WRITE_TIMEOUT_MS);
+          }
           return { ok: false, action: "exhausted", reason: entry.lastError! };
         }
 
@@ -1217,12 +1135,16 @@ export async function runDueWork(now: Date = new Date(), deps: RunDueWorkDeps = 
     return { ok: true, startAttempt };
   };
 
-  const finishKey = (key: string, status: ExecutionStatus, attempts: number, lastError?: string) => {
+  const finishKey = async (key: string, status: ExecutionStatus, attempts: number, lastError?: string) => {
     const entry: ExecutedKeyEntry = { status, attempts, lastError, updatedAt: new Date().toISOString() };
     st.executedKeys[key] = entry;
     activeKeys.delete(key);
     persist();
-    if (!deps.claimKeyRemote) void finishKeyInFirestore(key, entry);
+    if (deps.finishKeyRemote) {
+      await withTimeout(deps.finishKeyRemote(key, entry), LOCK_WRITE_TIMEOUT_MS);
+    } else if (!deps.claimKeyRemote) {
+      await withTimeout(finishKeyInFirestore(key, entry), LOCK_WRITE_TIMEOUT_MS);
+    }
   };
 
   const backgroundOn = deps.bypassEnabledCheck ? true : st.enabled;
@@ -1262,7 +1184,7 @@ export async function runDueWork(now: Date = new Date(), deps: RunDueWorkDeps = 
       }
 
       if (catchupExpired) {
-        finishKey(key, "missed", 0, `Întârziere de ${lateMin} minute (peste limita de 3 ore).`);
+        await finishKey(key, "missed", 0, `Întârziere de ${lateMin} minute (peste limita de 3 ore).`);
         ratate++;
         await recordResult(
           {
@@ -1279,7 +1201,7 @@ export async function runDueWork(now: Date = new Date(), deps: RunDueWorkDeps = 
 
       const sideEffectReason = looksLikeSideEffectPrompt(rt.prompt);
       if (sideEffectReason) {
-        finishKey(key, "done", 0);
+        await finishKey(key, "done", 0);
         executate++;
         await recordResult(
           {
@@ -1297,7 +1219,7 @@ export async function runDueWork(now: Date = new Date(), deps: RunDueWorkDeps = 
       }
 
       if (mentionsGooglePrivateData(rt.prompt)) {
-        finishKey(key, "done", 0);
+        await finishKey(key, "done", 0);
         executate++;
         await recordResult(
           {
@@ -1323,7 +1245,7 @@ export async function runDueWork(now: Date = new Date(), deps: RunDueWorkDeps = 
       );
 
       if (res.ok) {
-        finishKey(key, "done", res.attempts);
+        await finishKey(key, "done", res.attempts);
         rt.lastRun = `${bp.dateKey}T${String(bp.hour).padStart(2, "0")}:${String(bp.minute).padStart(2, "0")}`;
         rt.updatedAt = Math.max(rt.updatedAt || 0, nowMs);
         executate++;
@@ -1332,7 +1254,7 @@ export async function runDueWork(now: Date = new Date(), deps: RunDueWorkDeps = 
           true
         );
       } else {
-        finishKey(key, "failed", res.attempts, res.error);
+        await finishKey(key, "failed", res.attempts, res.error);
         esuate++;
         errors.push(`${rt.title}: ${res.error}`);
         await recordResult(
@@ -1352,22 +1274,87 @@ export async function runDueWork(now: Date = new Date(), deps: RunDueWorkDeps = 
     }
   }
 
-  // ── 2. Memento-uri scadente (recuperare 24h; repetatele trec la următoarea dată din România) ──
+  // ── 2. Memento-uri scadente (recuperare 24h; repetatele nu sar peste cea de azi după pauză) ──
   if (backgroundOn) {
     for (const rem of Object.values(st.reminders)) {
       if (!rem.active || rem.fired || !rem.remindAt) continue;
-      const dueMs = bucharestWallToUtcMs(rem.remindAt);
-      if (dueMs === null) continue;
 
-      if (enabledAtMs !== null && dueMs < enabledAtMs) {
-        if (rem.repeat === "daily" || rem.repeat === "weekdays") {
-          rem.remindAt = nextReminderOccurrenceBucharest(rem.remindAt, rem.repeat, new Date(Math.max(nowMs, enabledAtMs)));
+      if (rem.repeat === "daily" || rem.repeat === "weekdays") {
+        const resolved = resolveRepeatedReminderSchedule(rem.remindAt, rem.repeat, now);
+        if (resolved.action === "wait") continue;
+
+        const eligibleMissed = resolved.missedOccurrences.filter((wall) => {
+          if (enabledAtMs === null) return true;
+          const ms = bucharestWallToUtcMs(wall);
+          return ms !== null && ms >= enabledAtMs;
+        });
+
+        const fireWall = resolved.action === "fire_and_advance" ? resolved.fireRemindAt : undefined;
+        const fireMs = fireWall ? bucharestWallToUtcMs(fireWall) : null;
+        const fireEligible = Boolean(fireWall && (enabledAtMs === null || (fireMs !== null && fireMs >= enabledAtMs)));
+
+        if (eligibleMissed.length > 0) {
+          const firstMissed = eligibleMissed[0];
+          const lastMissed = eligibleMissed[eligibleMissed.length - 1];
+          const missedKey = `reminder:${rem.id}:missed:${firstMissed}:${lastMissed}`;
+          const missedClaim = await claimKey(missedKey, { catchupExpired: true });
+          if (missedClaim.ok) {
+            await finishKey(
+              missedKey,
+              "missed",
+              0,
+              `${eligibleMissed.length} apariții ratate (${firstMissed} – ${lastMissed}).`
+            );
+            ratate++;
+            await recordResult(
+              {
+                key: missedKey,
+                kind: "reminder",
+                title: rem.title,
+                status: "missed",
+                summary:
+                  eligibleMissed.length === 1
+                    ? `Memento ratat (apariția din ${firstMissed}, peste 24 de ore întârziere).`
+                    : `Memento ratat: ${eligibleMissed.length} apariții anterioare (${firstMissed} – ${lastMissed}, peste 24 de ore întârziere).`,
+              },
+              true
+            );
+          }
+        }
+
+        if (fireEligible && fireWall) {
+          const key = `reminder:${rem.id}:${fireWall}`;
+          const claim = await claimKey(key, { catchupExpired: false });
+          if (claim.ok) {
+            rem.remindAt = resolved.nextRemindAt;
+            rem.fired = false;
+            rem.updatedAt = Math.max(rem.updatedAt || 0, nowMs);
+            await finishKey(key, "done", 1);
+            executate++;
+            await recordResult(
+              {
+                key,
+                kind: "reminder",
+                title: rem.title,
+                status: "done",
+                summary: `Memento: ${rem.title} (programat ${fireWall}, ora București). Următoarea dată: ${rem.remindAt}.`,
+              },
+              true
+            );
+          }
+        } else {
+          rem.remindAt = resolved.nextRemindAt;
           rem.fired = false;
           rem.updatedAt = Math.max(rem.updatedAt || 0, nowMs);
           persist();
         }
-        continue; // nu executăm și nu marcăm „ratat” ce era înainte de enabledAt
+        continue;
       }
+
+      // Memento "once"
+      const dueMs = bucharestWallToUtcMs(rem.remindAt);
+      if (dueMs === null) continue;
+      if (enabledAtMs !== null && dueMs < enabledAtMs) continue;
 
       const lateMin = Math.floor((nowMs - dueMs) / 60_000);
       if (lateMin < 0) continue;
@@ -1378,17 +1365,11 @@ export async function runDueWork(now: Date = new Date(), deps: RunDueWorkDeps = 
       if (!claim.ok) continue;
 
       const originalRemindAt = rem.remindAt;
-      if (rem.repeat === "daily" || rem.repeat === "weekdays") {
-        rem.remindAt = nextReminderOccurrenceBucharest(rem.remindAt, rem.repeat, now);
-        rem.fired = false;
-        rem.updatedAt = Math.max(rem.updatedAt || 0, nowMs);
-      } else {
-        rem.fired = true;
-        rem.updatedAt = Math.max(rem.updatedAt || 0, nowMs);
-      }
+      rem.fired = true;
+      rem.updatedAt = Math.max(rem.updatedAt || 0, nowMs);
 
       if (catchupExpired) {
-        finishKey(key, "missed", 0, `Întârziere de ${Math.round(lateMin / 60)} ore (peste limita de 24 ore).`);
+        await finishKey(key, "missed", 0, `Întârziere de ${Math.round(lateMin / 60)} ore (peste limita de 24 ore).`);
         ratate++;
         await recordResult(
           {
@@ -1403,7 +1384,7 @@ export async function runDueWork(now: Date = new Date(), deps: RunDueWorkDeps = 
         continue;
       }
 
-      finishKey(key, "done", 1);
+      await finishKey(key, "done", 1);
       executate++;
       await recordResult(
         {
@@ -1411,7 +1392,7 @@ export async function runDueWork(now: Date = new Date(), deps: RunDueWorkDeps = 
           kind: "reminder",
           title: rem.title,
           status: "done",
-          summary: `Memento: ${rem.title} (programat ${originalRemindAt}, ora București).${rem.repeat !== "once" ? ` Următoarea dată: ${rem.remindAt}.` : ""}`,
+          summary: `Memento: ${rem.title} (programat ${originalRemindAt}, ora București).`,
         },
         true
       );
@@ -1441,7 +1422,7 @@ export async function runDueWork(now: Date = new Date(), deps: RunDueWorkDeps = 
 
         if (allFailed) {
           const reason = `Toate sursele de licitații au eșuat (${failedSources.map((s) => `${s}: ${srcErrors[s]}`).join("; ")}).`;
-          finishKey(tKey, "failed", res.attempts, reason);
+          await finishKey(tKey, "failed", res.attempts, reason);
           esuate++;
           errors.push(reason);
           await recordResult(
@@ -1456,7 +1437,7 @@ export async function runDueWork(now: Date = new Date(), deps: RunDueWorkDeps = 
           if (fresh.length > 0) {
             st.latestNewTenders = fresh.slice(0, 10).map((it) => ({ id: it.id, source: it.source, title: it.title }));
           }
-          finishKey(tKey, "done", res.attempts);
+          await finishKey(tKey, "done", res.attempts);
           executate++;
 
           if (fresh.length > 0 || failedSources.length > 0) {
@@ -1487,7 +1468,7 @@ export async function runDueWork(now: Date = new Date(), deps: RunDueWorkDeps = 
           }
         }
       } else {
-        finishKey(tKey, "failed", res.attempts, res.error);
+        await finishKey(tKey, "failed", res.attempts, res.error);
         esuate++;
         errors.push(`Licitații: ${res.error}`);
         await recordResult(
@@ -1521,7 +1502,7 @@ export async function runDueWork(now: Date = new Date(), deps: RunDueWorkDeps = 
       const claim = await claimKey(bKey, { catchupExpired });
       if (claim.ok) {
         if (catchupExpired) {
-          finishKey(bKey, "missed", 0, `Întârziere de ${bLateMin} minute (peste limita de 3 ore).`);
+          await finishKey(bKey, "missed", 0, `Întârziere de ${bLateMin} minute (peste limita de 3 ore).`);
           ratate++;
           await recordResult(
             {
@@ -1591,7 +1572,7 @@ export async function runDueWork(now: Date = new Date(), deps: RunDueWorkDeps = 
           );
 
           if (res.ok) {
-            finishKey(bKey, "done", res.attempts);
+            await finishKey(bKey, "done", res.attempts);
             executate++;
             await recordResult(
               {
@@ -1604,7 +1585,7 @@ export async function runDueWork(now: Date = new Date(), deps: RunDueWorkDeps = 
               true
             );
           } else {
-            finishKey(bKey, "failed", res.attempts, res.error);
+            await finishKey(bKey, "failed", res.attempts, res.error);
             esuate++;
             errors.push(`Briefing: ${res.error}`);
             await recordResult(
@@ -1664,7 +1645,7 @@ export async function runDueWork(now: Date = new Date(), deps: RunDueWorkDeps = 
     }
 
     if (slot.missed) {
-      finishKey(slot.key, "missed", 0, `Întârziere peste 3 ore (${slot.scheduledLabel}).`);
+      await finishKey(slot.key, "missed", 0, `Întârziere peste 3 ore (${slot.scheduledLabel}).`);
       ratate++;
       await recordResult(
         {
@@ -1675,7 +1656,7 @@ export async function runDueWork(now: Date = new Date(), deps: RunDueWorkDeps = 
           summary: `Automatizarea programată (${slot.scheduledLabel}) a fost ratată.`,
         },
         backgroundOn && !slot.isHighFreq,
-        backgroundOn
+        backgroundOn && !slot.isHighFreq
       );
       continue;
     }
@@ -1691,11 +1672,11 @@ export async function runDueWork(now: Date = new Date(), deps: RunDueWorkDeps = 
 
     if (!res.ok || res.value.status === "error") {
       const reason = res.ok ? res.value.error || res.value.status : res.error;
-      finishKey(slot.key, "failed", res.attempts, reason);
+      await finishKey(slot.key, "failed", res.attempts, reason);
       esuate++;
       errors.push(`${flow.name}: ${reason}`);
       const alreadyNotified = Boolean(st.flowFailureNotified[flow.id]);
-      const shouldNotifyTg = backgroundOn && (!slot.isHighFreq || !alreadyNotified);
+      const shouldAlert = backgroundOn && (!slot.isHighFreq || !alreadyNotified);
       if (slot.isHighFreq) st.flowFailureNotified[flow.id] = true;
       await recordResult(
         {
@@ -1706,8 +1687,8 @@ export async function runDueWork(now: Date = new Date(), deps: RunDueWorkDeps = 
           summary: `Automatizarea a eșuat: ${reason}`,
           error: reason,
         },
-        shouldNotifyTg,
-        backgroundOn
+        shouldAlert,
+        shouldAlert
       );
       continue;
     }
@@ -1715,8 +1696,11 @@ export async function runDueWork(now: Date = new Date(), deps: RunDueWorkDeps = 
     const flowStatus = res.value.status;
     if (flowStatus === "partial") {
       const failedList = res.value.failedSteps?.length ? res.value.failedSteps.join("; ") : res.value.error || "pași nespecificați";
-      finishKey(slot.key, "done", res.attempts, failedList);
+      await finishKey(slot.key, "done", res.attempts, failedList);
       executate++;
+      const alreadyNotified = Boolean(st.flowFailureNotified[flow.id]);
+      const shouldAlert = backgroundOn && (!slot.isHighFreq || !alreadyNotified);
+      if (slot.isHighFreq) st.flowFailureNotified[flow.id] = true;
       await recordResult(
         {
           key: slot.key,
@@ -1725,12 +1709,12 @@ export async function runDueWork(now: Date = new Date(), deps: RunDueWorkDeps = 
           status: "partial",
           summary: `Făcut parțial. Pași care nu au mers: ${failedList}`,
         },
-        backgroundOn && !slot.isHighFreq,
-        backgroundOn
+        shouldAlert,
+        shouldAlert
       );
     } else if (flowStatus === "skipped") {
       const reason = res.value.error || res.value.summary || "condiție neîndeplinită";
-      finishKey(slot.key, "done", res.attempts, reason);
+      await finishKey(slot.key, "done", res.attempts, reason);
       executate++;
       await recordResult(
         {
@@ -1741,24 +1725,52 @@ export async function runDueWork(now: Date = new Date(), deps: RunDueWorkDeps = 
           summary: `Nu a rulat. Motiv: ${reason}`,
         },
         backgroundOn && !slot.isHighFreq,
-        backgroundOn
+        backgroundOn && !slot.isHighFreq
       );
     } else {
       // success
-      if (st.flowFailureNotified[flow.id]) delete st.flowFailureNotified[flow.id];
-      finishKey(slot.key, "done", res.attempts);
+      const wasAlerted = Boolean(st.flowFailureNotified[flow.id]);
+      if (wasAlerted) delete st.flowFailureNotified[flow.id];
+      await finishKey(slot.key, "done", res.attempts);
       executate++;
-      await recordResult(
-        {
-          key: slot.key,
-          kind: "flow",
-          title: flow.name,
-          status: "done",
-          summary: res.value.summary || "Executat.",
-        },
-        backgroundOn && !slot.isHighFreq,
-        backgroundOn
-      );
+      if (backgroundOn && slot.isHighFreq) {
+        // Automatizările la 15m/oră care reușesc rămân în istoricul propriu; trimitem un singur mesaj doar la revenire.
+        if (wasAlerted) {
+          await recordResult(
+            {
+              key: slot.key,
+              kind: "flow",
+              title: flow.name,
+              status: "done",
+              summary: `Automatizarea merge din nou.${res.value.summary ? ` ${res.value.summary}` : ""}`,
+            },
+            true,
+            true
+          );
+        }
+      } else {
+        await recordResult(
+          {
+            key: slot.key,
+            kind: "flow",
+            title: flow.name,
+            status: "done",
+            summary: res.value.summary || "Executat.",
+          },
+          backgroundOn,
+          backgroundOn
+        );
+      }
+    }
+  }
+
+  // Curățăm blocajele Firestore mai vechi de 7 zile cel mult o dată pe zi (max 200/batch).
+  const lastCleanupMs = st.lastLockCleanupAt ? Date.parse(st.lastLockCleanupAt) || 0 : 0;
+  if (nowMs - lastCleanupMs >= LOCK_CLEANUP_INTERVAL_MS) {
+    const cleanupFn = deps.cleanupOldLocks || (deps.claimKeyRemote ? undefined : cleanupOldLocksInFirestore);
+    if (cleanupFn) {
+      await withTimeout(cleanupFn(nowMs), LOCK_WRITE_TIMEOUT_MS);
+      st.lastLockCleanupAt = nowIso;
     }
   }
 

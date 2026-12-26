@@ -15,6 +15,7 @@ import {
   repairStuckRepeatedReminders,
   resetBackgroundStateForTest,
   resetCronRateLimiterForTest,
+  resolveRepeatedReminderSchedule,
   runDueWork,
   sendTelegramShort,
   STALE_RUNNING_MS,
@@ -22,6 +23,11 @@ import {
   verifyCronSecret,
   type BackgroundState,
 } from "../src/server/background-runner.server";
+import {
+  BG_FALLBACK_REMINDERS_AFTER_MS,
+  decideLocalScheduleMode,
+  retryDelayForBgAttempt,
+} from "../src/lib/background-schedule-shared";
 import { BudgetExceededError } from "../src/lib/ai.server";
 
 const ROOT = process.cwd();
@@ -424,7 +430,8 @@ test("Punctul 3: memento-uri repetate (daily/weekdays) trec la următoarea dată
 
   assert.equal(repairStuckRepeatedReminders(st.reminders, fridayNow), true);
   assert.equal(st.reminders.stuck.fired, false);
-  assert.equal(st.reminders.stuck.remindAt, "2026-06-13T08:00");
+  // Apariția de azi (08:00, acum 65 min <= 24h) NU se sare — rămâne ca să sune.
+  assert.equal(st.reminders.stuck.remindAt, "2026-06-12T08:00");
 
   await runDueWork(fridayNow, {
     getState: () => st,
@@ -438,6 +445,8 @@ test("Punctul 3: memento-uri repetate (daily/weekdays) trec la următoarea dată
     sendTelegram: async () => ({ status: "not_configured" }),
   });
 
+  assert.equal(st.reminders.stuck.fired, false);
+  assert.equal(st.reminders.stuck.remindAt, "2026-06-13T08:00");
   assert.equal(st.reminders.dueWd.fired, false);
   assert.equal(st.reminders.dueWd.remindAt, "2026-06-15T09:00");
 });
@@ -707,4 +716,205 @@ test("GitHub PR cu fișier schimbat: verificarea JULES_PREVIEW_STALE în interio
 
   const envSrc = fs.readFileSync(path.join(ROOT, ".env.example"), "utf8");
   assert.match(envSrc, /^AP_CRON_SECRET=$/m);
+});
+
+test("Ultima rundă · Punctul 1: memento-uri fără server (hint 0/lipsă = local imediat; hint 1 = pauză 2 min, apoi memento local + rutine pauză) și backoff 15/30/60s", () => {
+  assert.deepEqual(
+    decideLocalScheduleMode({ hint: null, serverStatus: "unknown", unreachableMs: 0 }),
+    { runLocalReminders: true, runLocalRoutines: true, pausedNotice: "" }
+  );
+  assert.deepEqual(
+    decideLocalScheduleMode({ hint: "0", serverStatus: "unknown", unreachableMs: 0 }),
+    { runLocalReminders: true, runLocalRoutines: true, pausedNotice: "" }
+  );
+
+  const waiting = decideLocalScheduleMode({
+    hint: "1",
+    serverStatus: "unknown",
+    unreachableMs: BG_FALLBACK_REMINDERS_AFTER_MS - 1000,
+  });
+  assert.equal(waiting.runLocalReminders, false);
+  assert.equal(waiting.runLocalRoutines, false);
+
+  const fallback = decideLocalScheduleMode({
+    hint: "1",
+    serverStatus: "unknown",
+    unreachableMs: BG_FALLBACK_REMINDERS_AFTER_MS,
+  });
+  assert.equal(fallback.runLocalReminders, true);
+  assert.equal(fallback.runLocalRoutines, false);
+  assert.match(fallback.pausedNotice, /rutinele.*pauză/i);
+
+  assert.equal(retryDelayForBgAttempt(0), 15_000);
+  assert.equal(retryDelayForBgAttempt(1), 30_000);
+  assert.equal(retryDelayForBgAttempt(2), 60_000);
+  assert.equal(retryDelayForBgAttempt(5), 60_000);
+});
+
+test("Ultima rundă · Punctul 3: memento repetat după pauză nu sare peste cea de azi (30 dec -> 1 ian 10:05)", async () => {
+  // 1 ianuarie 2027, 10:05 ora României (UTC+2 iarna -> 08:05 UTC)
+  const wakeNow = new Date("2027-01-01T08:05:00.000Z");
+  const resolved = resolveRepeatedReminderSchedule("2026-12-30T10:00", "daily", wakeNow);
+  assert.equal(resolved.action, "fire_and_advance");
+  assert.equal(resolved.fireRemindAt, "2027-01-01T10:00");
+  assert.equal(resolved.nextRemindAt, "2027-01-02T10:00");
+  assert.deepEqual(resolved.missedOccurrences, ["2026-12-30T10:00", "2026-12-31T10:00"]);
+
+  const st = makeState({
+    reminders: {
+      daily10: {
+        id: "daily10",
+        title: "Raport de la 10",
+        remindAt: "2026-12-30T10:00",
+        repeat: "daily",
+        active: true,
+        fired: false,
+        updatedAt: 100,
+      },
+    },
+  });
+
+  const res = await runDueWork(wakeNow, {
+    getState: () => st,
+    saveState: () => {},
+    claimKeyRemote: noopClaim,
+    runTenders: async () => ({ items: [], errors: {}, totalSources: 3 }),
+    listFlows: async () => [],
+    getWaUnreadCount: async () => ({ ok: true, count: 0 }),
+    getBnrRate: async () => null,
+    getWeather: async () => null,
+    sendTelegram: async () => ({ status: "not_configured" }),
+  });
+
+  assert.equal(st.reminders.daily10.remindAt, "2027-01-02T10:00");
+  assert.equal(st.reminders.daily10.fired, false);
+
+  const missedItems = res.items.filter((i) => i.kind === "reminder" && i.status === "missed");
+  const doneItems = res.items.filter((i) => i.kind === "reminder" && i.status === "done");
+  assert.equal(missedItems.length, 1, "Aparițiile mai vechi trebuie rezumate într-un singur mesaj „ratat”.");
+  assert.match(missedItems[0].summary, /2026-12-30T10:00.*2026-12-31T10:00/);
+  assert.equal(doneItems.length, 1, "Apariția de azi (1 ian 10:00) trebuie anunțată.");
+  assert.match(doneItems[0].summary, /2027-01-01T10:00/);
+  assert.match(doneItems[0].summary, /2027-01-02T10:00/);
+});
+
+test("Ultima rundă · Punctul 7: automatizările la 15m/oră nu intră în rezultate la succes; eșec/parțial o dată + mesaj la revenire", async () => {
+  const st = makeState({ enabled: true });
+  const tgMessages: string[] = [];
+  let mode: "success" | "partial" | "error" = "success";
+
+  const makeDeps = () => ({
+    getState: () => st,
+    saveState: () => {},
+    claimKeyRemote: noopClaim,
+    runTenders: async () => ({ items: [], errors: {}, totalSources: 3 }),
+    listFlows: async () => [
+      { id: "f15", name: "Sincron 15m", enabled: true, trigger: { type: "schedule", schedulePreset: "every_15m" } },
+    ],
+    runFlow: async () => {
+      if (mode === "success") return { status: "success", summary: "OK" };
+      if (mode === "partial") return { status: "partial", failedSteps: ["stepA"] };
+      return { status: "error", error: "503" };
+    },
+    getWaUnreadCount: async () => ({ ok: true, count: 0 }),
+    getBnrRate: async () => null,
+    getWeather: async () => null,
+    sendTelegram: async (t: string) => {
+      tgMessages.push(t);
+      return { status: "sent" as const };
+    },
+  });
+
+  // 1. Succes normal: nu intră în „Cât ai lipsit” și nu trimite Telegram
+  const t1 = new Date("2026-06-15T06:00:00.000Z"); // 09:00
+  const r1 = await runDueWork(t1, makeDeps());
+  assert.equal(r1.items.some((i) => i.title === "Sincron 15m"), false);
+  assert.equal(tgMessages.filter((m) => m.includes("Sincron 15m")).length, 0);
+
+  // 2. Primul parțial: apare o dată pe ecran și pe Telegram
+  mode = "partial";
+  const t2 = new Date("2026-06-15T06:15:00.000Z"); // 09:15
+  const r2 = await runDueWork(t2, makeDeps());
+  assert.equal(r2.items.filter((i) => i.title === "Sincron 15m" && i.status === "partial").length, 1);
+  assert.equal(tgMessages.filter((m) => m.includes("Sincron 15m")).length, 1);
+
+  // 3. Al doilea eșec consecutiv (înainte de revenire): NU se repetă nici pe ecran, nici pe Telegram
+  mode = "error";
+  const t3 = new Date("2026-06-15T06:30:00.000Z"); // 09:30
+  const r3 = await runDueWork(t3, makeDeps());
+  assert.equal(r3.items.filter((i) => i.title === "Sincron 15m").length, 0);
+  assert.equal(tgMessages.filter((m) => m.includes("Sincron 15m")).length, 1);
+
+  // 4. Revenire (success): un singur mesaj „merge din nou” pe ecran și pe Telegram
+  mode = "success";
+  const t4 = new Date("2026-06-15T06:45:00.000Z"); // 09:45
+  const r4 = await runDueWork(t4, makeDeps());
+  const recovered = r4.items.filter((i) => i.title === "Sincron 15m");
+  assert.equal(recovered.length, 1);
+  assert.match(recovered[0].summary, /merge din nou/i);
+  assert.equal(tgMessages.filter((m) => m.includes("Sincron 15m")).length, 2);
+
+  // 5. Următorul succes: liniște din nou
+  const t5 = new Date("2026-06-15T07:00:00.000Z"); // 10:00
+  const r5 = await runDueWork(t5, makeDeps());
+  assert.equal(r5.items.filter((i) => i.title === "Sincron 15m").length, 0);
+  assert.equal(tgMessages.filter((m) => m.includes("Sincron 15m")).length, 2);
+});
+
+test("Ultima rundă · Punctul 8: confirmări fără nume fixe, comenzi compuse blocate, rapoarte/rezumate permise", () => {
+  assert.ok(looksLikeSideEffectPrompt("Trimite-i Anei documentele"));
+  assert.ok(looksLikeSideEffectPrompt("Anunță-l pe Radu că întârzii"));
+  assert.ok(looksLikeSideEffectPrompt("Citește sarcinile, apoi trimite-le lui Ion pe mail"));
+
+  assert.equal(looksLikeSideEffectPrompt("Scrie un raport cu sarcinile de azi"), null);
+  assert.equal(looksLikeSideEffectPrompt("Fă-mi rezumatul task-urilor"), null);
+  assert.equal(looksLikeSideEffectPrompt("Rezumă noutățile despre plata TVA"), null);
+
+  const sharedSrc = fs.readFileSync(path.join(ROOT, "src/lib/background-schedule-shared.ts"), "utf8").toLowerCase();
+  assert.equal(/\bmariei\b/.test(sharedSrc), false, "Nu trebuie să existe nume fixe (mariei) în regex.");
+  assert.equal(/\bion\b/.test(sharedSrc), false, "Nu trebuie să existe nume fixe (ion) în regex.");
+});
+
+test("Ultima rundă · Punctul 5, 4, 6 și 9: contracte App.tsx (Promise<boolean>, dublu-click, Vezi detalii, 120s) + await finishKeyRemote", async () => {
+  const appSrc = fs.readFileSync(path.join(ROOT, "src/App.tsx"), "utf8");
+  assert.match(appSrc, /Promise<boolean>/, "handleSendMessage trebuie să întoarcă Promise<boolean>.");
+  assert.match(appSrc, /const sentOk = await handleSendMessageRef\.current\(promptToRun\);[\s\S]*if \(!sentOk\)/);
+  assert.match(appSrc, /bgApprovingIdsRef\.current\.has\(id\)/, "Protecție dublu-click la Confirmă.");
+  assert.match(appSrc, /openRoutinesResultId:\s*latest\.id/, "Vezi detalii deschide doar Rutine la acel rezultat.");
+  assert.match(appSrc, /const BG_RUN_NOW_TIMEOUT_MS = 120_000;/);
+  assert.match(appSrc, /bgRunNowInFlightRef\.current/);
+
+  // Punctul 9: runDueWork așteaptă scrierea cheii finale înainte să returneze
+  let finished = false;
+  const st = makeState({
+    reminders: {
+      rAwait: {
+        id: "rAwait",
+        title: "Test await lock",
+        remindAt: "2026-06-15T09:00",
+        repeat: "once",
+        active: true,
+        fired: false,
+        updatedAt: 100,
+      },
+    },
+  });
+  await runDueWork(new Date("2026-06-15T06:05:00.000Z"), {
+    getState: () => st,
+    saveState: () => {},
+    claimKeyRemote: noopClaim,
+    finishKeyRemote: async (key) => {
+      if (key === "reminder:rAwait:2026-06-15T09:00") {
+        await new Promise((r) => setTimeout(r, 40));
+        finished = true;
+      }
+    },
+    runTenders: async () => ({ items: [], errors: {}, totalSources: 3 }),
+    listFlows: async () => [],
+    getWaUnreadCount: async () => ({ ok: true, count: 0 }),
+    getBnrRate: async () => null,
+    getWeather: async () => null,
+    sendTelegram: async () => ({ status: "not_configured" }),
+  });
+  assert.equal(finished, true, "runDueWork trebuie să aștepte finishKeyRemote înainte de a răspunde.");
 });

@@ -103,6 +103,11 @@ import { ComposerBox, type UploadedAttachmentMeta } from "./components/ComposerB
 import type { GestureEvent } from "./lib/vision-local";
 import { OPEN_LIBRARY_EVENT } from "./lib/library-search";
 import { lazyView } from "./lib/lazy-view";
+import {
+  decideLocalScheduleMode,
+  resolveRepeatedReminderSchedule,
+  retryDelayForBgAttempt,
+} from "./lib/background-schedule-shared";
 // Ecranele mari se încarcă doar când le deschizi.
 const IntegrationsHub = lazyView<typeof import("./components/IntegrationsHub").IntegrationsHub>(() => import("./components/IntegrationsHub"), "IntegrationsHub");
 const CompanySearchPanel = lazyView<typeof import("./components/CompanySearchPanel").CompanySearchPanel>(() => import("./components/CompanySearchPanel"), "CompanySearchPanel");
@@ -584,6 +589,7 @@ export default function App() {
     text: string;
     actionLabel?: string;
     actionPrompt?: string;
+    openRoutinesResultId?: string;
   } | null>(null);
 
   const setDueAlert = useCallback(
@@ -594,6 +600,7 @@ export default function App() {
             text: string;
             actionLabel?: string;
             actionPrompt?: string;
+            openRoutinesResultId?: string;
           }
         | string
         | null
@@ -707,56 +714,14 @@ export default function App() {
     summary: string;
     error?: string;
     at: string;
+    key?: string;
     read?: boolean;
     telegramStatus?: "sent" | "failed" | "not_configured";
     telegramError?: string;
     pendingConfirm?: boolean;
     pendingActionPrompt?: string;
   };
-  const nextRepeatedReminderBucharest = (remindAt: string, repeat: "daily" | "weekdays", afterDate: Date): string => {
-    const pad = (n: number) => String(n).padStart(2, "0");
-    const fmt = new Intl.DateTimeFormat("en-GB", {
-      timeZone: "Europe/Bucharest",
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: false,
-    });
-    const toWallUtc = (wall: string): number => {
-      const mm = /^(\d{4})-(\d{2})-(\d{2})[T\s](\d{2}):(\d{2})/.exec(wall);
-      if (!mm) return 0;
-      const target = Date.UTC(+mm[1], +mm[2] - 1, +mm[3], +mm[4], +mm[5]);
-      let guess = target;
-      for (let i = 0; i < 2; i++) {
-        const ps = Object.fromEntries(fmt.formatToParts(new Date(guess)).filter((p) => p.type !== "literal").map((p) => [p.type, p.value]));
-        const h = Number(ps.hour) === 24 ? 0 : Number(ps.hour);
-        const asUtc = Date.UTC(+ps.year, +ps.month - 1, +ps.day, h, +ps.minute);
-        guess = target - (asUtc - guess);
-      }
-      return guess;
-    };
-    const m = /^(\d{4})-(\d{2})-(\d{2})[T\s](\d{2}):(\d{2})/.exec(String(remindAt || "").trim());
-    const afterPs = Object.fromEntries(fmt.formatToParts(afterDate).filter((p) => p.type !== "literal").map((p) => [p.type, p.value]));
-    let y = m ? Number(m[1]) : Number(afterPs.year);
-    let mo = m ? Number(m[2]) : Number(afterPs.month);
-    let d = m ? Number(m[3]) : Number(afterPs.day);
-    const hh = m ? Number(m[4]) : (Number(afterPs.hour) === 24 ? 0 : Number(afterPs.hour));
-    const mi = m ? Number(m[5]) : Number(afterPs.minute);
-    const afterMs = afterDate.getTime();
-    for (let i = 0; i < 4000; i++) {
-      const nextCal = new Date(Date.UTC(y, mo - 1, d + 1, 12, 0, 0));
-      y = nextCal.getUTCFullYear();
-      mo = nextCal.getUTCMonth() + 1;
-      d = nextCal.getUTCDate();
-      const dow = nextCal.getUTCDay();
-      if (repeat === "weekdays" && (dow === 0 || dow === 6)) continue;
-      const cand = `${y}-${pad(mo)}-${pad(d)}T${pad(hh)}:${pad(mi)}`;
-      if (toWallUtc(cand) > afterMs) return cand;
-    }
-    return remindAt;
-  };
+  const BG_RUN_NOW_TIMEOUT_MS = 120_000;
   const fetchWithTimeout = async (url: string, init: RequestInit | undefined, timeoutMs = 10_000): Promise<Response> => {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), timeoutMs);
@@ -780,14 +745,15 @@ export default function App() {
       localStorage.setItem(key, JSON.stringify(map));
     } catch {}
   };
-  const initialBgHint = (() => {
+  const initialBgHintRaw: "1" | "0" | null = (() => {
     try {
       const v = localStorage.getItem("ap_bg_enabled_hint");
-      return v === "1" ? true : false;
+      return v === "1" ? "1" : v === "0" ? "0" : null;
     } catch {
-      return false;
+      return null;
     }
   })();
+  const initialBgHint = initialBgHintRaw === "1";
 
   const [bgRunnerState, setBgRunnerState] = useState<{
     enabled: boolean;
@@ -795,6 +761,7 @@ export default function App() {
     ready: boolean;
     busy: boolean;
     error: string;
+    notice: string;
     lastTickAt: string | null;
     lastSummary: { executate: number; esuate: number; ratate: number } | null;
     lastErrors: string[];
@@ -807,6 +774,7 @@ export default function App() {
     ready: false,
     busy: false,
     error: "",
+    notice: "",
     lastTickAt: null,
     lastSummary: null,
     lastErrors: [],
@@ -814,9 +782,19 @@ export default function App() {
     results: [],
     pendingConfirm: [],
   });
+  const [bgFocusResultId, setBgFocusResultId] = useState<string | null>(null);
+  const [bgApprovingIds, setBgApprovingIds] = useState<Record<string, boolean>>({});
+  const bgApprovingIdsRef = useRef<Set<string>>(new Set());
   const bgEnabledRef = useRef(initialBgHint);
-  // "unknown" până când serverul răspunde clar; local rulează DOAR când știm sigur că e "off".
-  const bgModeKnownRef = useRef<"unknown" | "on" | "off">("unknown");
+  const bgHintRef = useRef<"1" | "0" | null>(initialBgHintRaw);
+  // Dacă ap_bg_enabled_hint este "0" sau lipsește, pornim direct pe "off" ca să sune local inclusiv offline.
+  // Doar când hint este "1" pornim în "unknown" și așteptăm serverul (după 2 min memento-urile sună local).
+  const bgModeKnownRef = useRef<"unknown" | "on" | "off">(initialBgHintRaw === "1" ? "unknown" : "off");
+  const bgUnreachableSinceRef = useRef<number>(0);
+  const bgRetryAttemptRef = useRef<number>(0);
+  const bgRetryTimerRef = useRef<number | null>(null);
+  const bgStateCheckInFlightRef = useRef<boolean>(false);
+  const bgRunNowInFlightRef = useRef<boolean>(false);
   const bgAccessKeyRef = useRef(false);
   const bgReadyRef = useRef(false);
   const bgLastRunNowRef = useRef(0);
@@ -838,11 +816,30 @@ export default function App() {
       return new Set<string>();
     }
   })());
+  const bgLocalAnnouncedRemKeysRef = useRef<Set<string>>((() => {
+    try {
+      const s = localStorage.getItem("ap_bg_local_announced_rems");
+      const arr = s ? JSON.parse(s) : [];
+      return new Set(Array.isArray(arr) ? arr.map(String) : []);
+    } catch {
+      return new Set<string>();
+    }
+  })());
+  const rememberLocalAnnouncedReminder = useCallback((id: string, remindAt: string) => {
+    const key = `${id}:${remindAt}`;
+    bgLocalAnnouncedRemKeysRef.current.add(key);
+    try {
+      localStorage.setItem(
+        "ap_bg_local_announced_rems",
+        JSON.stringify([...bgLocalAnnouncedRemKeysRef.current].slice(-200))
+      );
+    } catch {}
+  }, []);
   bgEnabledRef.current = bgRunnerState.enabled;
   bgAccessKeyRef.current = bgRunnerState.accessKeyConfigured;
   bgReadyRef.current = bgRunnerState.ready;
 
-  // Reparăm la pornire memento-urile repetate blocate local cu fired: true.
+  // Reparăm la pornire memento-urile repetate blocate local cu fired: true (aceeași funcție ca serverul).
   useEffect(() => {
     const now = new Date();
     setReminders((prev) => {
@@ -852,7 +849,12 @@ export default function App() {
           changed = true;
           const updatedAt = Date.now();
           bgReminderUpdatedRef.current[r.id] = updatedAt;
-          return { ...r, remindAt: nextRepeatedReminderBucharest(r.remindAt, r.repeat, now), fired: false };
+          const resolved = resolveRepeatedReminderSchedule(r.remindAt, r.repeat, now);
+          const nextRemindAt =
+            resolved.action === "fire_and_advance" && resolved.fireRemindAt
+              ? resolved.fireRemindAt
+              : resolved.nextRemindAt;
+          return { ...r, remindAt: nextRemindAt, fired: false };
         }
         return r;
       });
@@ -864,7 +866,21 @@ export default function App() {
   const announceNewBgResults = useCallback(
     (results: BgResultItem[]) => {
       if (!Array.isArray(results) || !results.length) return;
-      const freshUnread = results.filter((r) => r && !r.read && r.id && !bgAnnouncedIdsRef.current.has(r.id));
+      const freshUnread = results.filter((r) => {
+        if (!r || r.read || !r.id || bgAnnouncedIdsRef.current.has(r.id)) return false;
+        // Nu re-anunțăm un memento care a sunat deja local cât serverul nu a răspuns.
+        if (r.key && r.key.startsWith("reminder:")) {
+          const shortKey = r.key.slice("reminder:".length);
+          if (bgLocalAnnouncedRemKeysRef.current.has(shortKey)) {
+            bgAnnouncedIdsRef.current.add(r.id);
+            return false;
+          }
+        }
+        return true;
+      });
+      try {
+        localStorage.setItem("ap_bg_announced_ids", JSON.stringify([...bgAnnouncedIdsRef.current].slice(-150)));
+      } catch {}
       if (!freshUnread.length) return;
       for (const item of freshUnread) bgAnnouncedIdsRef.current.add(item.id);
       try {
@@ -872,11 +888,12 @@ export default function App() {
       } catch {}
       const latest = freshUnread[0];
       const alertText = `${latest.title}: ${String(latest.summary || "").split("\n")[0]}`.slice(0, 220);
+      // „Vezi detalii” deschide doar secțiunea Rutine la acest rezultat — execuția pornește doar din „Confirmă”.
       setDueAlert({
         id: `bg-alert-${latest.id}`,
         text: alertText,
         actionLabel: "Vezi detalii",
-        actionPrompt: latest.pendingConfirm && latest.pendingActionPrompt ? latest.pendingActionPrompt : undefined,
+        openRoutinesResultId: latest.id,
       });
       appendJournal(`bg_${latest.kind}`, alertText);
       if (typeof window !== "undefined" && "Notification" in window && Notification.permission === "granted") {
@@ -900,6 +917,9 @@ export default function App() {
       if (typeof data.enabled === "boolean") {
         bgEnabledRef.current = data.enabled;
         bgModeKnownRef.current = data.enabled ? "on" : "off";
+        bgHintRef.current = data.enabled ? "1" : "0";
+        bgUnreachableSinceRef.current = 0;
+        bgRetryAttemptRef.current = 0;
         try {
           localStorage.setItem("ap_bg_enabled_hint", data.enabled ? "1" : "0");
         } catch {}
@@ -910,6 +930,7 @@ export default function App() {
         enabled: typeof data.enabled === "boolean" ? data.enabled : prev.enabled,
         ready: true,
         error: "",
+        notice: "",
         lastTickAt: data.lastTickAt ?? prev.lastTickAt,
         lastSummary: data.lastSummary ?? prev.lastSummary,
         lastErrors: Array.isArray(data.lastErrors) ? data.lastErrors : prev.lastErrors,
@@ -1035,20 +1056,61 @@ export default function App() {
     [applyBgServerPayload, reminders, routines, tasks]
   );
 
-  // Pornire: citește întâi starea serverului (limită 10 s); fără AP_ACCESS_KEY NU trimite nimic.
+  // Pornire și reîncercare automată (15 s, 30 s, apoi 60 s; imediat la „online” și visibilitychange).
+  const syncBgNowRef = useRef(syncBgNow);
+  syncBgNowRef.current = syncBgNow;
   useEffect(() => {
     let cancelled = false;
-    void (async () => {
+    let needsRetry = false;
+
+    const clearRetryTimer = () => {
+      if (bgRetryTimerRef.current !== null) {
+        window.clearTimeout(bgRetryTimerRef.current);
+        bgRetryTimerRef.current = null;
+      }
+    };
+
+    const scheduleRetry = () => {
+      clearRetryTimer();
+      needsRetry = true;
+      if (bgUnreachableSinceRef.current === 0 && bgHintRef.current === "1") {
+        bgUnreachableSinceRef.current = Date.now();
+      }
+      const delay = retryDelayForBgAttempt(bgRetryAttemptRef.current);
+      bgRetryAttemptRef.current += 1;
+      bgRetryTimerRef.current = window.setTimeout(() => {
+        bgRetryTimerRef.current = null;
+        if (!cancelled) void checkBgServerState();
+      }, delay);
+    };
+
+    const checkBgServerState = async () => {
+      if (bgStateCheckInFlightRef.current || cancelled) return;
+      bgStateCheckInFlightRef.current = true;
       try {
         const stResp = await fetchWithTimeout("/api/access/status", undefined, 10_000);
         const stJson = await stResp.json().catch(() => null);
         if (cancelled) return;
+        if (!stResp.ok) {
+          scheduleRetry();
+          setBgRunnerState((prev) => ({
+            ...prev,
+            ready: true,
+            error: "Nu am putut verifica starea modului de fundal. Reîncerc automat.",
+          }));
+          return;
+        }
         const hasKey = Boolean(stJson?.required);
         bgAccessKeyRef.current = hasKey;
         if (!hasKey) {
+          needsRetry = false;
+          clearRetryTimer();
           bgModeKnownRef.current = "off";
+          bgHintRef.current = "0";
+          bgUnreachableSinceRef.current = 0;
+          bgRetryAttemptRef.current = 0;
           try { localStorage.setItem("ap_bg_enabled_hint", "0"); } catch {}
-          setBgRunnerState((prev) => ({ ...prev, enabled: false, accessKeyConfigured: false, ready: true, error: "" }));
+          setBgRunnerState((prev) => ({ ...prev, enabled: false, accessKeyConfigured: false, ready: true, error: "", notice: "" }));
           return;
         }
         setBgRunnerState((prev) => ({ ...prev, accessKeyConfigured: true }));
@@ -1056,32 +1118,63 @@ export default function App() {
         const json = await resp.json().catch(() => null);
         if (cancelled) return;
         if (!resp.ok) {
-          // Dacă nu știm sigur starea serverului, rămânem "unknown" (nu rulăm local dublu).
+          scheduleRetry();
           setBgRunnerState((prev) => ({
             ...prev,
             ready: true,
-            error: json?.error || "Serverul nu a putut confirma starea modului de fundal.",
+            error: json?.error || "Serverul nu a putut confirma starea modului de fundal. Reîncerc automat.",
           }));
           return;
         }
+        needsRetry = false;
+        clearRetryTimer();
+        bgUnreachableSinceRef.current = 0;
+        bgRetryAttemptRef.current = 0;
         // 1. Aplicăm întâi ștergerile și versiunile mai noi de pe server.
         applyBgServerPayload(json, true, true);
         // 2. Trimitem apoi DOAR diferențele locale reale.
-        await syncBgNow({ forceMerge: true, onlyDiffAgainst: json });
+        await syncBgNowRef.current({ forceMerge: true, onlyDiffAgainst: json });
       } catch (err: any) {
         if (cancelled) return;
+        scheduleRetry();
         const isTimeout = err?.name === "AbortError";
+        const hintOn = bgHintRef.current === "1";
         setBgRunnerState((prev) => ({
           ...prev,
           ready: true,
-          error: isTimeout
-            ? "Serverul nu a răspuns în 10 secunde. Rutinele și memento-urile locale sunt puse pe pauză până se confirmă starea."
-            : "Nu am putut contacta serverul. Rutinele și memento-urile locale sunt puse pe pauză până se confirmă starea.",
+          error: hintOn
+            ? isTimeout
+              ? "Serverul nu a răspuns în 10 secunde. Rutinele rămân pe pauză; după 2 minute memento-urile sună local. Reîncerc automat."
+              : "Nu am putut contacta serverul. Rutinele rămân pe pauză; după 2 minute memento-urile sună local. Reîncerc automat."
+            : isTimeout
+            ? "Serverul nu a răspuns în 10 secunde. Memento-urile și rutinele rulează local. Reîncerc automat."
+            : "Fără conexiune la server. Memento-urile și rutinele rulează local. Reîncerc automat.",
         }));
+      } finally {
+        bgStateCheckInFlightRef.current = false;
       }
-    })();
+    };
+
+    const onOnline = () => {
+      if (needsRetry) {
+        clearRetryTimer();
+        void checkBgServerState();
+      }
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible" && needsRetry) {
+        clearRetryTimer();
+        void checkBgServerState();
+      }
+    };
+    window.addEventListener("online", onOnline);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    void checkBgServerState();
     return () => {
       cancelled = true;
+      clearRetryTimer();
+      window.removeEventListener("online", onOnline);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -1171,11 +1264,12 @@ export default function App() {
   }, [syncBgNow]);
 
   const handleBgRunNow = useCallback(async () => {
-    if (!bgAccessKeyRef.current) return;
+    if (!bgAccessKeyRef.current || bgRunNowInFlightRef.current) return;
+    bgRunNowInFlightRef.current = true;
     setBgRunnerState((prev) => ({ ...prev, busy: true, error: "" }));
     try {
       await syncBgNow();
-      const resp = await fetchWithTimeout("/api/background/run-now", { method: "POST" }, 10_000);
+      const resp = await fetchWithTimeout("/api/background/run-now", { method: "POST" }, BG_RUN_NOW_TIMEOUT_MS);
       const json = await resp.json().catch(() => null);
       if (!resp.ok) throw new Error(json?.error || `Eroare execuție (${resp.status})`);
       if (json?.state) applyBgServerPayload(json.state, true, true);
@@ -1184,9 +1278,10 @@ export default function App() {
       const isTimeout = err?.name === "AbortError";
       setBgRunnerState((prev) => ({
         ...prev,
-        error: isTimeout ? "Serverul nu a răspuns în 10 secunde." : String(err?.message || err),
+        error: isTimeout ? "Serverul nu a răspuns în 120 de secunde." : String(err?.message || err),
       }));
     } finally {
+      bgRunNowInFlightRef.current = false;
       setBgRunnerState((prev) => ({ ...prev, busy: false }));
     }
   }, [applyBgServerPayload, syncBgNow]);
@@ -1210,23 +1305,29 @@ export default function App() {
 
   const handleBgResolvePending = useCallback(
     async (id: string, promptToRun?: string, decision: "approved" | "rejected" = "approved") => {
-      if (decision === "approved" && promptToRun) {
-        try {
-          if (!handleSendMessageRef.current) {
-            throw new Error("Chat-ul nu este pregătit încă.");
-          }
-          await handleSendMessageRef.current(promptToRun);
-          setActiveView("home");
-        } catch (err: any) {
-          setBgRunnerState((prev) => ({
-            ...prev,
-            error: `Nu am putut trimite acțiunea în chat, rămâne în așteptare: ${String(err?.message || err)}`,
-          }));
-          return;
-        }
-      }
-      if (!bgAccessKeyRef.current) return;
+      if (bgApprovingIdsRef.current.has(id)) return;
+      bgApprovingIdsRef.current.add(id);
+      setBgApprovingIds((prev) => ({ ...prev, [id]: true }));
       try {
+        if (decision === "approved" && promptToRun) {
+          if (!handleSendMessageRef.current) {
+            setBgRunnerState((prev) => ({
+              ...prev,
+              error: "Chat-ul nu este pregătit încă — acțiunea rămâne în așteptare.",
+            }));
+            return;
+          }
+          const sentOk = await handleSendMessageRef.current(promptToRun);
+          if (!sentOk) {
+            setBgRunnerState((prev) => ({
+              ...prev,
+              error: "Mesajul nu a primit răspuns — acțiunea rămâne în așteptarea confirmării.",
+            }));
+            return;
+          }
+          setActiveView("home");
+        }
+        if (!bgAccessKeyRef.current) return;
         const resp = await fetchWithTimeout(
           "/api/background/ack",
           {
@@ -1237,9 +1338,22 @@ export default function App() {
           10_000
         );
         const json = await resp.json().catch(() => null);
-        if (resp.ok) applyBgServerPayload(json, false, false);
+        if (!resp.ok) {
+          throw new Error(json?.error || `Eroare confirmare (${resp.status})`);
+        }
+        applyBgServerPayload(json, false, false);
       } catch (err: any) {
-        setBgRunnerState((prev) => ({ ...prev, error: String(err?.message || err) }));
+        setBgRunnerState((prev) => ({
+          ...prev,
+          error: `Acțiunea nu a putut fi confirmată: ${String(err?.message || err)}`,
+        }));
+      } finally {
+        bgApprovingIdsRef.current.delete(id);
+        setBgApprovingIds((prev) => {
+          const next = { ...prev };
+          delete next[id];
+          return next;
+        });
       }
     },
     [applyBgServerPayload]
@@ -3060,7 +3174,7 @@ export default function App() {
   liveActiveRef.current = liveActive;
 
   const proactiveSuppressedRef = useRef<Set<string>>(new Set());
-  const handleSendMessageRef = useRef<((textToSend?: string, opts?: { internalStatusLine?: string }) => Promise<void>) | null>(null);
+  const handleSendMessageRef = useRef<((textToSend?: string, opts?: { internalStatusLine?: string }) => Promise<boolean>) | null>(null);
 
   // Live Reminder, Routine & Proactive Signal scheduler (checks every 15 seconds)
   useEffect(() => {
@@ -3074,64 +3188,125 @@ export default function App() {
       const isWeekday = dayOfWeek >= 1 && dayOfWeek <= 5;
       const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
 
-      // Etapa 3: Rulăm local rutinele și memento-urile DOAR când știm sigur că modul de fundal e oprit.
-      // Semnalele proactive (pasul 3 de mai jos) rulează mereu, în ambele moduri.
-      const runLocalSchedules = bgModeKnownRef.current === "off";
+      // Etapa 3: decide ce rulează local (memento-uri fără server după 2 min când hint="1", rutine pe pauză).
+      const unreachableMs = bgUnreachableSinceRef.current > 0 ? Date.now() - bgUnreachableSinceRef.current : 0;
+      const localMode = decideLocalScheduleMode({
+        hint: bgHintRef.current,
+        serverStatus: bgModeKnownRef.current,
+        unreachableMs,
+      });
+      if (localMode.pausedNotice) {
+        setBgRunnerState((prev) => (prev.notice === localMode.pausedNotice ? prev : { ...prev, notice: localMode.pausedNotice }));
+      } else {
+        setBgRunnerState((prev) => (prev.notice ? { ...prev, notice: "" } : prev));
+      }
+
       if (bgModeKnownRef.current === "on" && bgAccessKeyRef.current) {
-        if (Date.now() - bgLastRunNowRef.current >= 60_000) {
+        if (!bgRunNowInFlightRef.current && Date.now() - bgLastRunNowRef.current >= 60_000) {
           bgLastRunNowRef.current = Date.now();
-          void fetchWithTimeout("/api/background/run-now", { method: "POST" }, 10_000)
+          bgRunNowInFlightRef.current = true;
+          void fetchWithTimeout("/api/background/run-now", { method: "POST" }, BG_RUN_NOW_TIMEOUT_MS)
             .then(async (r) => {
               const j = await r.json().catch(() => null);
               if (r.ok && j?.state) applyBgServerPayload(j.state, true, true);
             })
             .catch((err: any) => {
               if (err?.name === "AbortError") {
-                setBgRunnerState((prev) => ({ ...prev, error: "Serverul nu a răspuns în 10 secunde." }));
+                setBgRunnerState((prev) => ({ ...prev, error: "Serverul nu a răspuns în 120 de secunde." }));
               }
+            })
+            .finally(() => {
+              bgRunNowInFlightRef.current = false;
             });
         }
       }
 
-      if (runLocalSchedules) {
-        // 1. Verificare memento-uri
+      if (localMode.runLocalReminders) {
+        // 1. Verificare memento-uri (aceeași funcție partajată ca serverul)
         setReminders((prev) => {
           let changed = false;
           const updated = prev.map((r) => {
-            if (!r.active || r.fired) return r;
+            if (!r.active || r.fired || !r.remindAt) return r;
+            if (r.repeat === "daily" || r.repeat === "weekdays") {
+              const resolved = resolveRepeatedReminderSchedule(r.remindAt, r.repeat, now);
+              if (resolved.action === "wait") return r;
+              changed = true;
+              const fireWall = resolved.action === "fire_and_advance" ? resolved.fireRemindAt : undefined;
+              const missedCount = resolved.missedOccurrences.length;
+
+              if (fireWall) {
+                const key = `${r.id}:${fireWall}`;
+                if (!bgLocalAnnouncedRemKeysRef.current.has(key)) {
+                  rememberLocalAnnouncedReminder(r.id, fireWall);
+                  const alertText =
+                    missedCount > 0
+                      ? `Memento: ${r.title} (${missedCount} apariții anterioare ratate)`
+                      : `Memento: ${r.title}`;
+                  setDueAlert({
+                    id: `rem-due-${r.id}-${fireWall}`,
+                    text: alertText,
+                    actionLabel: "Amână 15m",
+                    actionPrompt: `amintește-mi peste 15 minute: ${r.title}`,
+                  });
+                  appendJournal("reminder_triggered", r.title);
+                  if (
+                    typeof window !== "undefined" &&
+                    "Notification" in window &&
+                    Notification.permission === "granted"
+                  ) {
+                    try {
+                      new Notification(`AP Agent — Memento`, {
+                        body: r.title,
+                        icon: "/favicon.ico",
+                      });
+                    } catch {}
+                  }
+                  if (autoSpeak) {
+                    void speakText(alertText);
+                  }
+                }
+              } else if (missedCount > 0) {
+                const firstM = resolved.missedOccurrences[0];
+                const lastM = resolved.missedOccurrences[missedCount - 1];
+                const missedText =
+                  missedCount === 1
+                    ? `Memento ratat: ${r.title} (${firstM})`
+                    : `Memento ratat: ${r.title} (${missedCount} apariții: ${firstM} – ${lastM})`;
+                setDueAlert({ id: `rem-missed-${r.id}-${lastM}`, text: missedText });
+                appendJournal("reminder_missed", missedText);
+              }
+              return { ...r, remindAt: resolved.nextRemindAt, fired: false };
+            }
+
             if (r.remindAt <= nowLocal) {
               changed = true;
-              const alertText = `Memento: ${r.title}`;
-              setDueAlert({
-                id: `rem-due-${r.id}`,
-                text: alertText,
-                actionLabel: "Amână 15m",
-                actionPrompt: `amintește-mi peste 15 minute: ${r.title}`,
-              });
-              appendJournal("reminder_triggered", r.title);
+              if (!bgLocalAnnouncedRemKeysRef.current.has(`${r.id}:${r.remindAt}`)) {
+                rememberLocalAnnouncedReminder(r.id, r.remindAt);
+                const alertText = `Memento: ${r.title}`;
+                setDueAlert({
+                  id: `rem-due-${r.id}`,
+                  text: alertText,
+                  actionLabel: "Amână 15m",
+                  actionPrompt: `amintește-mi peste 15 minute: ${r.title}`,
+                });
+                appendJournal("reminder_triggered", r.title);
 
-              if (
-                typeof window !== "undefined" &&
-                "Notification" in window &&
-                Notification.permission === "granted"
-              ) {
-                try {
-                  new Notification(`AP Agent — Memento`, {
-                    body: r.title,
-                    icon: "/favicon.ico",
-                  });
-                } catch {}
-              }
+                if (
+                  typeof window !== "undefined" &&
+                  "Notification" in window &&
+                  Notification.permission === "granted"
+                ) {
+                  try {
+                    new Notification(`AP Agent — Memento`, {
+                      body: r.title,
+                      icon: "/favicon.ico",
+                    });
+                  } catch {}
+                }
 
-              if (autoSpeak) {
-                void speakText(alertText);
-              }
-              if (r.repeat === "daily" || r.repeat === "weekdays") {
-                return {
-                  ...r,
-                  remindAt: nextRepeatedReminderBucharest(r.remindAt, r.repeat, now),
-                  fired: false,
-                };
+                if (autoSpeak) {
+                  void speakText(alertText);
+                }
               }
               return { ...r, fired: true };
             }
@@ -3139,7 +3314,9 @@ export default function App() {
           });
           return changed ? updated : prev;
         });
+      }
 
+      if (localMode.runLocalRoutines) {
         // 2. Verificare și execuție automată a rutinelor programate
         setRoutines((prev) => {
           let changed = false;
@@ -3265,11 +3442,11 @@ export default function App() {
   const handleSendMessage = async (
     textToSend?: string,
     sendOptions?: { internalStatusLine?: string }
-  ) => {
+  ): Promise<boolean> => {
     handleSendMessageRef.current = handleSendMessage;
     const activeAttachments = textToSend ? [] : pendingAttachments;
     const rawText = (textToSend ?? inputMessage).trim();
-    if (!rawText && activeAttachments.length === 0) return;
+    if (!rawText && activeAttachments.length === 0) return false;
 
     const effectiveRawText =
       rawText ||
@@ -3330,7 +3507,7 @@ export default function App() {
       const answer = isConfirmUtterance(cleanText) ? confirmPendingActions() : isCancelUtterance(cleanText) ? cancelPendingActions() : "";
       if (answer) {
         if (autoSpeak) void speakText(answer);
-        return;
+        return true;
       }
     }
     // „Din nou” scris: reia ultima acțiune sărită de garda de 30 s, fără model.
@@ -3339,7 +3516,7 @@ export default function App() {
       if (repeated) {
         addModelNote(repeated);
         if (autoSpeak) void speakText(repeated);
-        return;
+        return true;
       }
     }
 
@@ -3374,7 +3551,7 @@ export default function App() {
         },
       ]);
       if (autoSpeak) void speakText(msgText);
-      return;
+      return true;
     }
     if (
       !turnPolicy.isInternal &&
@@ -3433,12 +3610,13 @@ export default function App() {
           void handleSendMessageRef.current?.(quick.dispatchedPrompt);
         }, 450);
       }
-      return;
+      return true;
     }
 
     // Nivelul 1.2: Căutare firme (Zona 2 Hunter: ANAF, GLEIF, Wikipedia + Dosar PDF local)
     const companyQuery = !turnPolicy.isInternal && activeAttachments.length === 0 ? parseCompanySearchCommand(cleanText) : null;
     if (companyQuery) {
+      let companyOk = false;
       setIsLoading(true);
       try {
         const res = await fetch(`/api/company/search?q=${encodeURIComponent(companyQuery)}`);
@@ -3470,6 +3648,7 @@ export default function App() {
         appendJournal("company_search", companyQuery);
         recordAnswer("gratuit");
         if (autoSpeak) void speakText(reply);
+        companyOk = true;
       } catch (err: any) {
         const errMsg = `Nu am putut căuta firma „${companyQuery}”: ${err?.message || "eroare de conexiune"}.`;
         setMessages((prev) => [
@@ -3486,7 +3665,7 @@ export default function App() {
       } finally {
         setIsLoading(false);
       }
-      return;
+      return companyOk;
     }
 
     // Nivelul 1.5: NLP pentru comenzi compuse (multi-intenție)
@@ -3541,7 +3720,7 @@ export default function App() {
             void handleSendMessageRef.current?.(convIntent.actionPayload.prompt);
           }, 450);
         }
-        return;
+        return true;
       }
     }
 
@@ -3611,17 +3790,17 @@ export default function App() {
     };
 
     if (isOffline()) {
-      if (await runLocal("fără internet")) return;
+      if (await runLocal("fără internet")) return true;
       queueOffline();
-      return;
+      return false;
     }
-    if (getLocalMode() === "always" && (await runLocal("ales: mereu pe telefon"))) return;
+    if (getLocalMode() === "always" && (await runLocal("ales: mereu pe telefon"))) return true;
 
     // În timpul unei sesiuni Gemini Live, ce scrii merge chiar în sesiune, ca Live să vadă mesajul.
     if (!turnPolicy.isInternal && liveActive && activeAttachments.length === 0 && sendLiveTextRef.current?.(cleanText)) {
       // Mesajul tău e deja în conversație; răspunsul vine prin voce și transcrierea Live.
       appendJournal("live_text", cleanText.slice(0, 120));
-      return;
+      return true;
     }
 
     if (!turnPolicy.isInternal && !isConversationPersistenceOptedOut()) {
@@ -3671,7 +3850,7 @@ export default function App() {
       // Serverul nu a ajuns la niciun model (fără chei, limită de cost, furnizori căzuți): răspunde telefonul.
       if (/ap-local-rules|deterministic/i.test(String(data.provider || "")) && localUsable()) {
         setIsLoading(false);
-        if (await runLocal("niciun model în cloud")) return;
+        if (await runLocal("niciun model în cloud")) return true;
       }
       const reply = data.reply || data.error || "Sistemul a procesat cererea.";
       if (res.ok && !data.error) recordAnswer(/ap-local-rules|deterministic/i.test(String(data.provider || "")) ? "gratuit" : "cloud");
@@ -3767,6 +3946,7 @@ export default function App() {
       if (autoSpeak) {
         void speakText(effectiveReply);
       }
+      return Boolean(res.ok && !data.error);
     } catch (err: any) {
       if (abort.signal.aborted || err instanceof ReplyCutError) {
         // Oprit de tine sau conexiune căzută la mijloc: păstrăm ce s-a scris, fără să trimitem cererea din nou.
@@ -3783,10 +3963,15 @@ export default function App() {
             timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
           },
         ]);
+        return false;
       } else if (isNetworkError(err)) {
-        if (!(await runLocal("serverul nu răspunde"))) queueOffline();
+        if (await runLocal("serverul nu răspunde")) return true;
+        queueOffline();
+        return false;
+      } else {
+        setVoiceError("Eroare la comunicarea cu serverul: " + (err?.message || "necunoscută"));
+        return false;
       }
-      else setVoiceError("Eroare la comunicarea cu serverul: " + (err?.message || "necunoscută"));
     } finally {
       if (chatAbortRef.current === abort) chatAbortRef.current = null;
       setDraftReplyThrottled("");
@@ -4504,19 +4689,34 @@ export default function App() {
             <span className="truncate max-w-xl text-purple-100">{dueAlert.text}</span>
           </div>
           <div className="flex items-center gap-2 shrink-0">
-            {dueAlert.actionPrompt && (
+            {dueAlert.openRoutinesResultId ? (
               <button
                 type="button"
                 onClick={() => {
-                  const prompt = dueAlert.actionPrompt;
+                  const targetId = dueAlert.openRoutinesResultId || null;
                   setDueAlert(null);
-                  if (prompt) void handleSendMessage(prompt);
+                  setBgFocusResultId(targetId);
+                  setActiveView("routines");
                 }}
-                className="px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-md transition-colors"
+                className="px-3 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-md transition-colors"
               >
-                <Play className="w-3.5 h-3.5" />
-                <span>{dueAlert.actionLabel || "Execută acum"}</span>
+                <span>{dueAlert.actionLabel || "Vezi detalii"}</span>
               </button>
+            ) : (
+              dueAlert.actionPrompt && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const prompt = dueAlert.actionPrompt;
+                    setDueAlert(null);
+                    if (prompt) void handleSendMessage(prompt);
+                  }}
+                  className="px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-md transition-colors"
+                >
+                  <Play className="w-3.5 h-3.5" />
+                  <span>{dueAlert.actionLabel || "Execută acum"}</span>
+                </button>
+              )
             )}
             <button
               type="button"
@@ -5109,12 +5309,16 @@ export default function App() {
               accessKeyConfigured: bgRunnerState.accessKeyConfigured,
               busy: bgRunnerState.busy,
               error: bgRunnerState.error,
+              notice: bgRunnerState.notice,
               lastTickAt: bgRunnerState.lastTickAt,
               lastSummary: bgRunnerState.lastSummary,
               lastErrors: bgRunnerState.lastErrors,
               missingConfig: bgRunnerState.missingConfig,
               unreadResults: bgRunnerState.results.filter((r) => !r.read),
               pendingConfirm: bgRunnerState.pendingConfirm,
+              focusResultId: bgFocusResultId,
+              onClearFocusResult: () => setBgFocusResultId(null),
+              approvingIds: bgApprovingIds,
               onToggleEnabled: () => void handleBgToggleEnabled(),
               onRunNow: () => void handleBgRunNow(),
               onMarkAllRead: () => void handleBgMarkAllRead(),
