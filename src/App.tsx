@@ -713,6 +713,82 @@ export default function App() {
     pendingConfirm?: boolean;
     pendingActionPrompt?: string;
   };
+  const nextRepeatedReminderBucharest = (remindAt: string, repeat: "daily" | "weekdays", afterDate: Date): string => {
+    const pad = (n: number) => String(n).padStart(2, "0");
+    const fmt = new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Europe/Bucharest",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    });
+    const toWallUtc = (wall: string): number => {
+      const mm = /^(\d{4})-(\d{2})-(\d{2})[T\s](\d{2}):(\d{2})/.exec(wall);
+      if (!mm) return 0;
+      const target = Date.UTC(+mm[1], +mm[2] - 1, +mm[3], +mm[4], +mm[5]);
+      let guess = target;
+      for (let i = 0; i < 2; i++) {
+        const ps = Object.fromEntries(fmt.formatToParts(new Date(guess)).filter((p) => p.type !== "literal").map((p) => [p.type, p.value]));
+        const h = Number(ps.hour) === 24 ? 0 : Number(ps.hour);
+        const asUtc = Date.UTC(+ps.year, +ps.month - 1, +ps.day, h, +ps.minute);
+        guess = target - (asUtc - guess);
+      }
+      return guess;
+    };
+    const m = /^(\d{4})-(\d{2})-(\d{2})[T\s](\d{2}):(\d{2})/.exec(String(remindAt || "").trim());
+    const afterPs = Object.fromEntries(fmt.formatToParts(afterDate).filter((p) => p.type !== "literal").map((p) => [p.type, p.value]));
+    let y = m ? Number(m[1]) : Number(afterPs.year);
+    let mo = m ? Number(m[2]) : Number(afterPs.month);
+    let d = m ? Number(m[3]) : Number(afterPs.day);
+    const hh = m ? Number(m[4]) : (Number(afterPs.hour) === 24 ? 0 : Number(afterPs.hour));
+    const mi = m ? Number(m[5]) : Number(afterPs.minute);
+    const afterMs = afterDate.getTime();
+    for (let i = 0; i < 4000; i++) {
+      const nextCal = new Date(Date.UTC(y, mo - 1, d + 1, 12, 0, 0));
+      y = nextCal.getUTCFullYear();
+      mo = nextCal.getUTCMonth() + 1;
+      d = nextCal.getUTCDate();
+      const dow = nextCal.getUTCDay();
+      if (repeat === "weekdays" && (dow === 0 || dow === 6)) continue;
+      const cand = `${y}-${pad(mo)}-${pad(d)}T${pad(hh)}:${pad(mi)}`;
+      if (toWallUtc(cand) > afterMs) return cand;
+    }
+    return remindAt;
+  };
+  const fetchWithTimeout = async (url: string, init: RequestInit | undefined, timeoutMs = 10_000): Promise<Response> => {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+    try {
+      return await fetch(url, { ...(init || {}), signal: ctrl.signal });
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+  const readJsonMap = (key: string): Record<string, number> => {
+    try {
+      const s = localStorage.getItem(key);
+      const parsed = s ? JSON.parse(s) : null;
+      return parsed && typeof parsed === "object" ? parsed : {};
+    } catch {
+      return {};
+    }
+  };
+  const persistJsonMap = (key: string, map: Record<string, number>) => {
+    try {
+      localStorage.setItem(key, JSON.stringify(map));
+    } catch {}
+  };
+  const initialBgHint = (() => {
+    try {
+      const v = localStorage.getItem("ap_bg_enabled_hint");
+      return v === "1" ? true : false;
+    } catch {
+      return false;
+    }
+  })();
+
   const [bgRunnerState, setBgRunnerState] = useState<{
     enabled: boolean;
     accessKeyConfigured: boolean;
@@ -726,7 +802,7 @@ export default function App() {
     results: BgResultItem[];
     pendingConfirm: BgResultItem[];
   }>({
-    enabled: false,
+    enabled: initialBgHint,
     accessKeyConfigured: false,
     ready: false,
     busy: false,
@@ -738,100 +814,200 @@ export default function App() {
     results: [],
     pendingConfirm: [],
   });
-  const bgEnabledRef = useRef(false);
+  const bgEnabledRef = useRef(initialBgHint);
+  // "unknown" până când serverul răspunde clar; local rulează DOAR când știm sigur că e "off".
+  const bgModeKnownRef = useRef<"unknown" | "on" | "off">("unknown");
   const bgAccessKeyRef = useRef(false);
   const bgReadyRef = useRef(false);
   const bgLastRunNowRef = useRef(0);
-  const skipNextBgSyncRef = useRef(false);
+  const skipNextBgRtSyncRef = useRef(false);
+  const skipNextBgRemSyncRef = useRef(false);
   const bgPrevRoutinesRef = useRef<Map<string, string>>(new Map(routines.map((r) => [r.id, JSON.stringify(r)])));
   const bgPrevRemindersRef = useRef<Map<string, string>>(new Map(reminders.map((r) => [r.id, JSON.stringify(r)])));
-  const bgRoutineUpdatedRef = useRef<Record<string, number>>({});
-  const bgReminderUpdatedRef = useRef<Record<string, number>>({});
-  const bgRoutineTombstonesRef = useRef<Record<string, number>>((() => {
+  const bgPrevTasksSnapRef = useRef<string>(JSON.stringify(tasks.slice(0, 60).map((t) => ({ id: t.id, title: t.title, priority: t.priority, completed: t.completed, status: t.status, dueDate: t.dueDate }))));
+  const bgRoutineUpdatedRef = useRef<Record<string, number>>(readJsonMap("ap_agent_routines_updated_at"));
+  const bgReminderUpdatedRef = useRef<Record<string, number>>(readJsonMap("ap_agent_reminders_updated_at"));
+  const bgRoutineTombstonesRef = useRef<Record<string, number>>(readJsonMap("ap_agent_routines_tombstones"));
+  const bgReminderTombstonesRef = useRef<Record<string, number>>(readJsonMap("ap_agent_reminders_tombstones"));
+  const bgAnnouncedIdsRef = useRef<Set<string>>((() => {
     try {
-      const s = localStorage.getItem("ap_agent_routines_tombstones");
-      return s ? JSON.parse(s) || {} : {};
+      const s = localStorage.getItem("ap_bg_announced_ids");
+      const arr = s ? JSON.parse(s) : [];
+      return new Set(Array.isArray(arr) ? arr.map(String) : []);
     } catch {
-      return {};
-    }
-  })());
-  const bgReminderTombstonesRef = useRef<Record<string, number>>((() => {
-    try {
-      const s = localStorage.getItem("ap_agent_reminders_tombstones");
-      return s ? JSON.parse(s) || {} : {};
-    } catch {
-      return {};
+      return new Set<string>();
     }
   })());
   bgEnabledRef.current = bgRunnerState.enabled;
   bgAccessKeyRef.current = bgRunnerState.accessKeyConfigured;
   bgReadyRef.current = bgRunnerState.ready;
 
-  const applyBgServerPayload = useCallback((data: any, alsoMergeItems = false) => {
-    if (!data || typeof data !== "object") return;
-    setBgRunnerState((prev) => ({
-      ...prev,
-      enabled: typeof data.enabled === "boolean" ? data.enabled : prev.enabled,
-      ready: true,
-      error: "",
-      lastTickAt: data.lastTickAt ?? prev.lastTickAt,
-      lastSummary: data.lastSummary ?? prev.lastSummary,
-      lastErrors: Array.isArray(data.lastErrors) ? data.lastErrors : prev.lastErrors,
-      missingConfig: Array.isArray(data.missingConfig) ? data.missingConfig : prev.missingConfig,
-      results: Array.isArray(data.results) ? data.results : prev.results,
-      pendingConfirm: Array.isArray(data.pendingConfirm) ? data.pendingConfirm : prev.pendingConfirm,
-    }));
-    if (data.routineTombstones && typeof data.routineTombstones === "object") {
-      const next = { ...bgRoutineTombstonesRef.current };
-      for (const [id, ts] of Object.entries(data.routineTombstones)) {
-        const n = Number(ts);
-        if (Number.isFinite(n) && n > (next[id] || 0)) next[id] = n;
-      }
-      bgRoutineTombstonesRef.current = next;
-      try { localStorage.setItem("ap_agent_routines_tombstones", JSON.stringify(next)); } catch {}
-    }
-    if (data.reminderTombstones && typeof data.reminderTombstones === "object") {
-      const next = { ...bgReminderTombstonesRef.current };
-      for (const [id, ts] of Object.entries(data.reminderTombstones)) {
-        const n = Number(ts);
-        if (Number.isFinite(n) && n > (next[id] || 0)) next[id] = n;
-      }
-      bgReminderTombstonesRef.current = next;
-      try { localStorage.setItem("ap_agent_reminders_tombstones", JSON.stringify(next)); } catch {}
-    }
-    if (alsoMergeItems) {
-      if (Array.isArray(data.routines)) {
-        skipNextBgSyncRef.current = true;
-        setRoutines(
-          data.routines.map((rt: any) => {
-            if (rt?.id && typeof rt.updatedAt === "number") bgRoutineUpdatedRef.current[rt.id] = rt.updatedAt;
-            const { updatedAt: _u, ...rest } = rt || {};
-            return rest as Routine;
-          })
-        );
-      }
-      if (Array.isArray(data.reminders)) {
-        skipNextBgSyncRef.current = true;
-        setReminders(
-          data.reminders.map((rem: any) => {
-            if (rem?.id && typeof rem.updatedAt === "number") bgReminderUpdatedRef.current[rem.id] = rem.updatedAt;
-            const { updatedAt: _u, ...rest } = rem || {};
-            return rest as Reminder;
-          })
-        );
-      }
-    }
+  // Reparăm la pornire memento-urile repetate blocate local cu fired: true.
+  useEffect(() => {
+    const now = new Date();
+    setReminders((prev) => {
+      let changed = false;
+      const next = prev.map((r) => {
+        if (r.active && (r.repeat === "daily" || r.repeat === "weekdays") && r.fired) {
+          changed = true;
+          const updatedAt = Date.now();
+          bgReminderUpdatedRef.current[r.id] = updatedAt;
+          return { ...r, remindAt: nextRepeatedReminderBucharest(r.remindAt, r.repeat, now), fired: false };
+        }
+        return r;
+      });
+      if (changed) persistJsonMap("ap_agent_reminders_updated_at", bgReminderUpdatedRef.current);
+      return changed ? next : prev;
+    });
   }, []);
 
+  const announceNewBgResults = useCallback(
+    (results: BgResultItem[]) => {
+      if (!Array.isArray(results) || !results.length) return;
+      const freshUnread = results.filter((r) => r && !r.read && r.id && !bgAnnouncedIdsRef.current.has(r.id));
+      if (!freshUnread.length) return;
+      for (const item of freshUnread) bgAnnouncedIdsRef.current.add(item.id);
+      try {
+        localStorage.setItem("ap_bg_announced_ids", JSON.stringify([...bgAnnouncedIdsRef.current].slice(-150)));
+      } catch {}
+      const latest = freshUnread[0];
+      const alertText = `${latest.title}: ${String(latest.summary || "").split("\n")[0]}`.slice(0, 220);
+      setDueAlert({
+        id: `bg-alert-${latest.id}`,
+        text: alertText,
+        actionLabel: "Vezi detalii",
+        actionPrompt: latest.pendingConfirm && latest.pendingActionPrompt ? latest.pendingActionPrompt : undefined,
+      });
+      appendJournal(`bg_${latest.kind}`, alertText);
+      if (typeof window !== "undefined" && "Notification" in window && Notification.permission === "granted") {
+        try {
+          new Notification(`AP Agent — ${latest.title}`, {
+            body: String(latest.summary || "").slice(0, 180),
+            icon: "/favicon.ico",
+          });
+        } catch {}
+      }
+      if (autoSpeak) {
+        void speakText(alertText);
+      }
+    },
+    [autoSpeak]
+  );
+
+  const applyBgServerPayload = useCallback(
+    (data: any, alsoMergeItems = false, announce = true) => {
+      if (!data || typeof data !== "object") return;
+      if (typeof data.enabled === "boolean") {
+        bgEnabledRef.current = data.enabled;
+        bgModeKnownRef.current = data.enabled ? "on" : "off";
+        try {
+          localStorage.setItem("ap_bg_enabled_hint", data.enabled ? "1" : "0");
+        } catch {}
+      }
+      const nextResults: BgResultItem[] = Array.isArray(data.results) ? data.results : [];
+      setBgRunnerState((prev) => ({
+        ...prev,
+        enabled: typeof data.enabled === "boolean" ? data.enabled : prev.enabled,
+        ready: true,
+        error: "",
+        lastTickAt: data.lastTickAt ?? prev.lastTickAt,
+        lastSummary: data.lastSummary ?? prev.lastSummary,
+        lastErrors: Array.isArray(data.lastErrors) ? data.lastErrors : prev.lastErrors,
+        missingConfig: Array.isArray(data.missingConfig) ? data.missingConfig : prev.missingConfig,
+        results: Array.isArray(data.results) ? data.results : prev.results,
+        pendingConfirm: Array.isArray(data.pendingConfirm) ? data.pendingConfirm : prev.pendingConfirm,
+      }));
+      if (announce && nextResults.length) announceNewBgResults(nextResults);
+
+      if (data.routineTombstones && typeof data.routineTombstones === "object") {
+        const next = { ...bgRoutineTombstonesRef.current };
+        for (const [id, ts] of Object.entries(data.routineTombstones)) {
+          const n = Number(ts);
+          if (Number.isFinite(n) && n > (next[id] || 0)) next[id] = n;
+        }
+        bgRoutineTombstonesRef.current = next;
+        persistJsonMap("ap_agent_routines_tombstones", next);
+      }
+      if (data.reminderTombstones && typeof data.reminderTombstones === "object") {
+        const next = { ...bgReminderTombstonesRef.current };
+        for (const [id, ts] of Object.entries(data.reminderTombstones)) {
+          const n = Number(ts);
+          if (Number.isFinite(n) && n > (next[id] || 0)) next[id] = n;
+        }
+        bgReminderTombstonesRef.current = next;
+        persistJsonMap("ap_agent_reminders_tombstones", next);
+      }
+      if (alsoMergeItems) {
+        if (Array.isArray(data.routines)) {
+          const cleanRoutines: Routine[] = [];
+          const nextUpd: Record<string, number> = { ...bgRoutineUpdatedRef.current };
+          for (const rt of data.routines) {
+            if (!rt?.id) continue;
+            if (typeof rt.updatedAt === "number") nextUpd[rt.id] = rt.updatedAt;
+            const { updatedAt: _u, scheduleSetAt: _s, ...rest } = rt;
+            cleanRoutines.push(rest as Routine);
+          }
+          bgRoutineUpdatedRef.current = nextUpd;
+          persistJsonMap("ap_agent_routines_updated_at", nextUpd);
+          bgPrevRoutinesRef.current = new Map(cleanRoutines.map((r) => [r.id, JSON.stringify(r)]));
+          skipNextBgRtSyncRef.current = true;
+          setRoutines(cleanRoutines);
+        }
+        if (Array.isArray(data.reminders)) {
+          const cleanReminders: Reminder[] = [];
+          const nextUpd: Record<string, number> = { ...bgReminderUpdatedRef.current };
+          for (const rem of data.reminders) {
+            if (!rem?.id) continue;
+            if (typeof rem.updatedAt === "number") nextUpd[rem.id] = rem.updatedAt;
+            const { updatedAt: _u, ...rest } = rem;
+            cleanReminders.push(rest as Reminder);
+          }
+          bgReminderUpdatedRef.current = nextUpd;
+          persistJsonMap("ap_agent_reminders_updated_at", nextUpd);
+          bgPrevRemindersRef.current = new Map(cleanReminders.map((r) => [r.id, JSON.stringify(r)]));
+          skipNextBgRemSyncRef.current = true;
+          setReminders(cleanReminders);
+        }
+      }
+    },
+    [announceNewBgResults]
+  );
+
   const syncBgNow = useCallback(
-    async (opts?: { enabled?: boolean; forceMerge?: boolean }) => {
+    async (opts?: { enabled?: boolean; forceMerge?: boolean; onlyDiffAgainst?: any }) => {
       if (!bgAccessKeyRef.current) return null;
-      const nowTs = Date.now();
+      const serverSnapshot = opts?.onlyDiffAgainst;
+      // Elementele fără dată cunoscută se trimit cu updatedAt: 0 (NU cu ora curentă!).
+      let payloadRoutines = routines.map((r) => ({ ...r, updatedAt: bgRoutineUpdatedRef.current[r.id] || 0 }));
+      let payloadReminders = reminders.map((r) => ({ ...r, updatedAt: bgReminderUpdatedRef.current[r.id] || 0 }));
+
+      if (serverSnapshot) {
+        const srvRt = new Map<string, any>((serverSnapshot.routines || []).map((x: any) => [x.id, x]));
+        const srvRtTs: Record<string, number> = serverSnapshot.routineTombstones || {};
+        payloadRoutines = payloadRoutines.filter((r) => {
+          const delTs = srvRtTs[r.id] || 0;
+          if (delTs > 0 && delTs >= r.updatedAt) return false;
+          const srv = srvRt.get(r.id);
+          if (!srv) return true;
+          return r.updatedAt > Number(srv.updatedAt || 0);
+        });
+
+        const srvRem = new Map<string, any>((serverSnapshot.reminders || []).map((x: any) => [x.id, x]));
+        const srvRemTs: Record<string, number> = serverSnapshot.reminderTombstones || {};
+        payloadReminders = payloadReminders.filter((r) => {
+          const delTs = srvRemTs[r.id] || 0;
+          if (delTs > 0 && delTs >= r.updatedAt) return false;
+          const srv = srvRem.get(r.id);
+          if (!srv) return true;
+          return r.updatedAt > Number(srv.updatedAt || 0);
+        });
+      }
+
       const payload = {
         ...(typeof opts?.enabled === "boolean" ? { enabled: opts.enabled } : {}),
-        routines: routines.map((r) => ({ ...r, updatedAt: bgRoutineUpdatedRef.current[r.id] || nowTs })),
+        routines: payloadRoutines,
         routineTombstones: bgRoutineTombstonesRef.current,
-        reminders: reminders.map((r) => ({ ...r, updatedAt: bgReminderUpdatedRef.current[r.id] || nowTs })),
+        reminders: payloadReminders,
         reminderTombstones: bgReminderTombstonesRef.current,
         tasks: tasks.slice(0, 60).map((t) => ({
           id: t.id,
@@ -842,56 +1018,66 @@ export default function App() {
           dueDate: t.dueDate,
         })),
       };
-      const resp = await fetch("/api/background/sync", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
+      const resp = await fetchWithTimeout(
+        "/api/background/sync",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        },
+        10_000
+      );
       const json = await resp.json().catch(() => null);
       if (!resp.ok) throw new Error(json?.error || `Eroare sincronizare (${resp.status})`);
-      applyBgServerPayload(json, Boolean(opts?.forceMerge));
+      applyBgServerPayload(json, Boolean(opts?.forceMerge), true);
       return json;
     },
     [applyBgServerPayload, reminders, routines, tasks]
   );
 
-  // Pornire: verifică AP_ACCESS_KEY; fără el NU trimite nimic către server.
+  // Pornire: citește întâi starea serverului (limită 10 s); fără AP_ACCESS_KEY NU trimite nimic.
   useEffect(() => {
     let cancelled = false;
     void (async () => {
       try {
-        const stResp = await fetch("/api/access/status");
+        const stResp = await fetchWithTimeout("/api/access/status", undefined, 10_000);
         const stJson = await stResp.json().catch(() => null);
         if (cancelled) return;
         const hasKey = Boolean(stJson?.required);
         bgAccessKeyRef.current = hasKey;
         if (!hasKey) {
-          setBgRunnerState((prev) => ({ ...prev, accessKeyConfigured: false, ready: true }));
+          bgModeKnownRef.current = "off";
+          try { localStorage.setItem("ap_bg_enabled_hint", "0"); } catch {}
+          setBgRunnerState((prev) => ({ ...prev, enabled: false, accessKeyConfigured: false, ready: true, error: "" }));
           return;
         }
         setBgRunnerState((prev) => ({ ...prev, accessKeyConfigured: true }));
-        const resp = await fetch("/api/background/state");
+        const resp = await fetchWithTimeout("/api/background/state", undefined, 10_000);
         const json = await resp.json().catch(() => null);
         if (cancelled) return;
         if (!resp.ok) {
-          setBgRunnerState((prev) => ({ ...prev, ready: true, error: json?.error || "" }));
+          // Dacă nu știm sigur starea serverului, rămânem "unknown" (nu rulăm local dublu).
+          setBgRunnerState((prev) => ({
+            ...prev,
+            ready: true,
+            error: json?.error || "Serverul nu a putut confirma starea modului de fundal.",
+          }));
           return;
         }
-        // Dacă serverul are deja date, le unim fără să pierdem rutinele/memento-urile locale.
-        const hasServerItems =
-          (Array.isArray(json?.routines) && json.routines.length > 0) ||
-          (Array.isArray(json?.reminders) && json.reminders.length > 0) ||
-          (json?.routineTombstones && Object.keys(json.routineTombstones).length > 0) ||
-          (json?.reminderTombstones && Object.keys(json.reminderTombstones).length > 0);
-        if (hasServerItems) {
-          applyBgServerPayload(json, false);
-          await syncBgNow({ forceMerge: true });
-        } else {
-          applyBgServerPayload(json, false);
-          await syncBgNow({ forceMerge: false });
-        }
-      } catch {
-        if (!cancelled) setBgRunnerState((prev) => ({ ...prev, ready: true }));
+        // 1. Aplicăm întâi ștergerile și versiunile mai noi de pe server.
+        applyBgServerPayload(json, true, true);
+        // 2. Trimitem apoi DOAR diferențele locale reale.
+        await syncBgNow({ forceMerge: true, onlyDiffAgainst: json });
+      } catch (err: any) {
+        if (cancelled) return;
+        const isTimeout = err?.name === "AbortError";
+        setBgRunnerState((prev) => ({
+          ...prev,
+          ready: true,
+          error: isTimeout
+            ? "Serverul nu a răspuns în 10 secunde. Rutinele și memento-urile locale sunt puse pe pauză până se confirmă starea."
+            : "Nu am putut contacta serverul. Rutinele și memento-urile locale sunt puse pe pauză până se confirmă starea.",
+        }));
       }
     })();
     return () => {
@@ -900,59 +1086,77 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Sincronizează automat orice adăugare / modificare / ștergere de rutine sau memento-uri (cu tombstones).
+  // Sincronizează automat orice adăugare / modificare / ștergere de rutine, memento-uri sau sarcini.
   useEffect(() => {
     const nowTs = Date.now();
-    const nextRtMap = new Map<string, string>();
-    for (const r of routines) {
-      const s = JSON.stringify(r);
-      nextRtMap.set(r.id, s);
-      if (bgPrevRoutinesRef.current.get(r.id) !== s) {
-        bgRoutineUpdatedRef.current[r.id] = nowTs;
-        if (bgRoutineTombstonesRef.current[r.id] && nowTs > bgRoutineTombstonesRef.current[r.id]) {
-          delete bgRoutineTombstonesRef.current[r.id];
+    let rtMetaChanged = false;
+    let remMetaChanged = false;
+    let hasLocalDiff = false;
+
+    if (skipNextBgRtSyncRef.current) {
+      skipNextBgRtSyncRef.current = false;
+    } else {
+      const nextRtMap = new Map<string, string>();
+      for (const r of routines) {
+        const s = JSON.stringify(r);
+        nextRtMap.set(r.id, s);
+        if (bgPrevRoutinesRef.current.get(r.id) !== s) {
+          bgRoutineUpdatedRef.current[r.id] = nowTs;
+          rtMetaChanged = true;
+          hasLocalDiff = true;
         }
       }
-    }
-    for (const oldId of bgPrevRoutinesRef.current.keys()) {
-      if (!nextRtMap.has(oldId) && !skipNextBgSyncRef.current) {
-        bgRoutineTombstonesRef.current[oldId] = nowTs;
-        try { localStorage.setItem("ap_agent_routines_tombstones", JSON.stringify(bgRoutineTombstonesRef.current)); } catch {}
-      }
-    }
-    bgPrevRoutinesRef.current = nextRtMap;
-
-    const nextRemMap = new Map<string, string>();
-    for (const r of reminders) {
-      const s = JSON.stringify(r);
-      nextRemMap.set(r.id, s);
-      if (bgPrevRemindersRef.current.get(r.id) !== s) {
-        bgReminderUpdatedRef.current[r.id] = nowTs;
-        if (bgReminderTombstonesRef.current[r.id] && nowTs > bgReminderTombstonesRef.current[r.id]) {
-          delete bgReminderTombstonesRef.current[r.id];
+      for (const oldId of bgPrevRoutinesRef.current.keys()) {
+        if (!nextRtMap.has(oldId)) {
+          bgRoutineTombstonesRef.current[oldId] = nowTs;
+          persistJsonMap("ap_agent_routines_tombstones", bgRoutineTombstonesRef.current);
+          hasLocalDiff = true;
         }
       }
+      bgPrevRoutinesRef.current = nextRtMap;
+      if (rtMetaChanged) persistJsonMap("ap_agent_routines_updated_at", bgRoutineUpdatedRef.current);
     }
-    for (const oldId of bgPrevRemindersRef.current.keys()) {
-      if (!nextRemMap.has(oldId) && !skipNextBgSyncRef.current) {
-        bgReminderTombstonesRef.current[oldId] = nowTs;
-        try { localStorage.setItem("ap_agent_reminders_tombstones", JSON.stringify(bgReminderTombstonesRef.current)); } catch {}
-      }
-    }
-    bgPrevRemindersRef.current = nextRemMap;
 
-    if (skipNextBgSyncRef.current) {
-      skipNextBgSyncRef.current = false;
-      return;
+    if (skipNextBgRemSyncRef.current) {
+      skipNextBgRemSyncRef.current = false;
+    } else {
+      const nextRemMap = new Map<string, string>();
+      for (const r of reminders) {
+        const s = JSON.stringify(r);
+        nextRemMap.set(r.id, s);
+        if (bgPrevRemindersRef.current.get(r.id) !== s) {
+          bgReminderUpdatedRef.current[r.id] = nowTs;
+          remMetaChanged = true;
+          hasLocalDiff = true;
+        }
+      }
+      for (const oldId of bgPrevRemindersRef.current.keys()) {
+        if (!nextRemMap.has(oldId)) {
+          bgReminderTombstonesRef.current[oldId] = nowTs;
+          persistJsonMap("ap_agent_reminders_tombstones", bgReminderTombstonesRef.current);
+          hasLocalDiff = true;
+        }
+      }
+      bgPrevRemindersRef.current = nextRemMap;
+      if (remMetaChanged) persistJsonMap("ap_agent_reminders_updated_at", bgReminderUpdatedRef.current);
     }
-    if (!bgReadyRef.current || !bgAccessKeyRef.current) return;
+
+    const nextTasksSnap = JSON.stringify(
+      tasks.slice(0, 60).map((t) => ({ id: t.id, title: t.title, priority: t.priority, completed: t.completed, status: t.status, dueDate: t.dueDate }))
+    );
+    if (nextTasksSnap !== bgPrevTasksSnapRef.current) {
+      bgPrevTasksSnapRef.current = nextTasksSnap;
+      hasLocalDiff = true;
+    }
+
+    if (!hasLocalDiff || !bgReadyRef.current || !bgAccessKeyRef.current) return;
     const t = setTimeout(() => {
       void syncBgNow().catch((err) => {
         setBgRunnerState((prev) => ({ ...prev, error: String(err?.message || err) }));
       });
     }, 600);
     return () => clearTimeout(t);
-  }, [routines, reminders, syncBgNow]);
+  }, [routines, reminders, tasks, syncBgNow]);
 
   const handleBgToggleEnabled = useCallback(async () => {
     if (!bgAccessKeyRef.current) return;
@@ -971,13 +1175,17 @@ export default function App() {
     setBgRunnerState((prev) => ({ ...prev, busy: true, error: "" }));
     try {
       await syncBgNow();
-      const resp = await fetch("/api/background/run-now", { method: "POST" });
+      const resp = await fetchWithTimeout("/api/background/run-now", { method: "POST" }, 10_000);
       const json = await resp.json().catch(() => null);
       if (!resp.ok) throw new Error(json?.error || `Eroare execuție (${resp.status})`);
-      if (json?.state) applyBgServerPayload(json.state, true);
+      if (json?.state) applyBgServerPayload(json.state, true, true);
       bgLastRunNowRef.current = Date.now();
     } catch (err: any) {
-      setBgRunnerState((prev) => ({ ...prev, error: String(err?.message || err) }));
+      const isTimeout = err?.name === "AbortError";
+      setBgRunnerState((prev) => ({
+        ...prev,
+        error: isTimeout ? "Serverul nu a răspuns în 10 secunde." : String(err?.message || err),
+      }));
     } finally {
       setBgRunnerState((prev) => ({ ...prev, busy: false }));
     }
@@ -986,32 +1194,53 @@ export default function App() {
   const handleBgMarkAllRead = useCallback(async () => {
     if (!bgAccessKeyRef.current) return;
     try {
-      const resp = await fetch("/api/background/ack", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ markAllRead: true }),
-      });
+      const resp = await fetchWithTimeout(
+        "/api/background/ack",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ markAllRead: true }),
+        },
+        10_000
+      );
       const json = await resp.json().catch(() => null);
-      if (resp.ok) applyBgServerPayload(json, false);
+      if (resp.ok) applyBgServerPayload(json, false, false);
     } catch {}
   }, [applyBgServerPayload]);
 
   const handleBgResolvePending = useCallback(
-    async (id: string, promptToRun?: string) => {
-      if (promptToRun) {
-        void handleSendMessageRef.current?.(promptToRun);
-        setActiveView("home");
+    async (id: string, promptToRun?: string, decision: "approved" | "rejected" = "approved") => {
+      if (decision === "approved" && promptToRun) {
+        try {
+          if (!handleSendMessageRef.current) {
+            throw new Error("Chat-ul nu este pregătit încă.");
+          }
+          await handleSendMessageRef.current(promptToRun);
+          setActiveView("home");
+        } catch (err: any) {
+          setBgRunnerState((prev) => ({
+            ...prev,
+            error: `Nu am putut trimite acțiunea în chat, rămâne în așteptare: ${String(err?.message || err)}`,
+          }));
+          return;
+        }
       }
       if (!bgAccessKeyRef.current) return;
       try {
-        const resp = await fetch("/api/background/ack", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ resolvePendingId: id }),
-        });
+        const resp = await fetchWithTimeout(
+          "/api/background/ack",
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ resolvePendingId: id, decision }),
+          },
+          10_000
+        );
         const json = await resp.json().catch(() => null);
-        if (resp.ok) applyBgServerPayload(json, false);
-      } catch {}
+        if (resp.ok) applyBgServerPayload(json, false, false);
+      } catch (err: any) {
+        setBgRunnerState((prev) => ({ ...prev, error: String(err?.message || err) }));
+      }
     },
     [applyBgServerPayload]
   );
@@ -2845,120 +3074,133 @@ export default function App() {
       const isWeekday = dayOfWeek >= 1 && dayOfWeek <= 5;
       const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
 
-      // Etapa 3: Când „Lucrează și cu aplicația închisă” e pornit, doar serverul execută
-      // rutinele și memento-urile scadente (fără execuție dublă în browser).
-      if (bgEnabledRef.current && bgAccessKeyRef.current) {
+      // Etapa 3: Rulăm local rutinele și memento-urile DOAR când știm sigur că modul de fundal e oprit.
+      // Semnalele proactive (pasul 3 de mai jos) rulează mereu, în ambele moduri.
+      const runLocalSchedules = bgModeKnownRef.current === "off";
+      if (bgModeKnownRef.current === "on" && bgAccessKeyRef.current) {
         if (Date.now() - bgLastRunNowRef.current >= 60_000) {
           bgLastRunNowRef.current = Date.now();
-          void fetch("/api/background/run-now", { method: "POST" })
+          void fetchWithTimeout("/api/background/run-now", { method: "POST" }, 10_000)
             .then(async (r) => {
               const j = await r.json().catch(() => null);
-              if (r.ok && j?.state) applyBgServerPayload(j.state, true);
+              if (r.ok && j?.state) applyBgServerPayload(j.state, true, true);
             })
-            .catch(() => {});
+            .catch((err: any) => {
+              if (err?.name === "AbortError") {
+                setBgRunnerState((prev) => ({ ...prev, error: "Serverul nu a răspuns în 10 secunde." }));
+              }
+            });
         }
-        return;
       }
 
-      // 1. Verificare memento-uri
-      setReminders((prev) => {
-        let changed = false;
-        const updated = prev.map((r) => {
-          if (!r.active || r.fired) return r;
-          if (r.remindAt <= nowLocal) {
-            changed = true;
-            const alertText = `Memento: ${r.title}`;
-            setDueAlert({
-              id: `rem-due-${r.id}`,
-              text: alertText,
-              actionLabel: "Amână 15m",
-              actionPrompt: `amintește-mi peste 15 minute: ${r.title}`,
-            });
-            appendJournal("reminder_triggered", r.title);
+      if (runLocalSchedules) {
+        // 1. Verificare memento-uri
+        setReminders((prev) => {
+          let changed = false;
+          const updated = prev.map((r) => {
+            if (!r.active || r.fired) return r;
+            if (r.remindAt <= nowLocal) {
+              changed = true;
+              const alertText = `Memento: ${r.title}`;
+              setDueAlert({
+                id: `rem-due-${r.id}`,
+                text: alertText,
+                actionLabel: "Amână 15m",
+                actionPrompt: `amintește-mi peste 15 minute: ${r.title}`,
+              });
+              appendJournal("reminder_triggered", r.title);
 
-            if (
-              typeof window !== "undefined" &&
-              "Notification" in window &&
-              Notification.permission === "granted"
-            ) {
-              try {
-                new Notification(`AP Agent — Memento`, {
-                  body: r.title,
-                  icon: "/favicon.ico",
-                });
-              } catch {}
-            }
+              if (
+                typeof window !== "undefined" &&
+                "Notification" in window &&
+                Notification.permission === "granted"
+              ) {
+                try {
+                  new Notification(`AP Agent — Memento`, {
+                    body: r.title,
+                    icon: "/favicon.ico",
+                  });
+                } catch {}
+              }
 
-            if (autoSpeak) {
-              void speakText(alertText);
+              if (autoSpeak) {
+                void speakText(alertText);
+              }
+              if (r.repeat === "daily" || r.repeat === "weekdays") {
+                return {
+                  ...r,
+                  remindAt: nextRepeatedReminderBucharest(r.remindAt, r.repeat, now),
+                  fired: false,
+                };
+              }
+              return { ...r, fired: true };
             }
-            return { ...r, fired: true };
-          }
-          return r;
+            return r;
+          });
+          return changed ? updated : prev;
         });
-        return changed ? updated : prev;
-      });
 
-      // 2. Verificare și execuție automată a rutinelor programate
-      setRoutines((prev) => {
-        let changed = false;
-        const updated = prev.map((rt) => {
-          if (!rt.active || !rt.triggerTime) return rt;
-          if (rt.lastRun && rt.lastRun.startsWith(todayIso)) return rt;
+        // 2. Verificare și execuție automată a rutinelor programate
+        setRoutines((prev) => {
+          let changed = false;
+          const updated = prev.map((rt) => {
+            if (!rt.active || !rt.triggerTime) return rt;
+            if (rt.lastRun && rt.lastRun.startsWith(todayIso)) return rt;
 
-          const matchesDay =
-            rt.days === "Zilnic" ||
-            (rt.days === "Luni-Vineri" && isWeekday) ||
-            (rt.days === "Weekend" && isWeekend);
+            const matchesDay =
+              rt.days === "Zilnic" ||
+              (rt.days === "Luni-Vineri" && isWeekday) ||
+              (rt.days === "Weekend" && isWeekend);
 
-          if (!matchesDay) return rt;
+            if (!matchesDay) return rt;
 
-          const [hh, mm] = rt.triggerTime.split(":").map(Number);
-          if (!Number.isFinite(hh) || !Number.isFinite(mm)) return rt;
-          const targetMinutes = hh * 60 + mm;
+            const [hh, mm] = rt.triggerTime.split(":").map(Number);
+            if (!Number.isFinite(hh) || !Number.isFinite(mm)) return rt;
+            const targetMinutes = hh * 60 + mm;
 
-          // Declanșează automat când ora coincide
-          if (currentMinutes >= targetMinutes && currentMinutes <= targetMinutes + 15) {
-            changed = true;
-            const runTimestamp = `${todayIso}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
+            // Declanșează automat când ora coincide
+            if (currentMinutes >= targetMinutes && currentMinutes <= targetMinutes + 15) {
+              changed = true;
+              const runTimestamp = `${todayIso}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
 
-            setDueAlert({
-              id: `rt-due-${rt.id}`,
-              text: `Rutină activată [${rt.triggerTime}]: „${rt.title}”`,
-              actionLabel: "Re-execută",
-              actionPrompt: rt.prompt,
-            });
+              setDueAlert({
+                id: `rt-due-${rt.id}`,
+                text: `Rutină activată [${rt.triggerTime}]: „${rt.title}”`,
+                actionLabel: "Re-execută",
+                actionPrompt: rt.prompt,
+              });
 
-            appendJournal("routine_auto_executed", `${rt.title} (${rt.triggerTime})`);
+              appendJournal("routine_auto_executed", `${rt.title} (${rt.triggerTime})`);
 
-            if (
-              typeof window !== "undefined" &&
-              "Notification" in window &&
-              Notification.permission === "granted"
-            ) {
-              try {
-                new Notification(`AP Agent — Rutină: ${rt.title}`, {
-                  body: `Ora ${rt.triggerTime}: ${rt.prompt}`,
-                  icon: "/favicon.ico",
-                });
-              } catch {}
+              if (
+                typeof window !== "undefined" &&
+                "Notification" in window &&
+                Notification.permission === "granted"
+              ) {
+                try {
+                  new Notification(`AP Agent — Rutină: ${rt.title}`, {
+                    body: `Ora ${rt.triggerTime}: ${rt.prompt}`,
+                    icon: "/favicon.ico",
+                  });
+                } catch {}
+              }
+
+              if (autoSpeak) {
+                void speakText(`Este ora ${rt.triggerTime}. Rulez rutina: ${rt.title}.`);
+              }
+
+              // Trimite automat promptul către agent
+              setTimeout(() => {
+                void handleSendMessageRef.current?.(rt.prompt);
+              }, 800);
+
+              return { ...rt, lastRun: runTimestamp };
             }
-
-            if (autoSpeak) {
-              void speakText(`Este ora ${rt.triggerTime}. Rulez rutina: ${rt.title}.`);
-            }
-
-            // Trimite automat promptul către agent
-            setTimeout(() => {
-              void handleSendMessageRef.current?.(rt.prompt);
-            }, 800);
-
-            return { ...rt, lastRun: runTimestamp };
-          }
-          return rt;
+            return rt;
+          });
+          return changed ? updated : prev;
         });
-        return changed ? updated : prev;
-      });
+      }
 
       // 3. Semnale proactive (blocaje critice, atenționări)
       const signals = evaluateProactiveSignals({
@@ -4876,8 +5118,8 @@ export default function App() {
               onToggleEnabled: () => void handleBgToggleEnabled(),
               onRunNow: () => void handleBgRunNow(),
               onMarkAllRead: () => void handleBgMarkAllRead(),
-              onApprovePending: (id, prompt) => void handleBgResolvePending(id, prompt),
-              onDismissPending: (id) => void handleBgResolvePending(id),
+              onApprovePending: (id, prompt) => void handleBgResolvePending(id, prompt, "approved"),
+              onDismissPending: (id) => void handleBgResolvePending(id, undefined, "rejected"),
             }}
           />
         )}

@@ -305,10 +305,13 @@ app.post("/api/background/ack", async (req, res) => {
     });
   }
   const bg = await loadBackgroundRunner();
+  const rawDecision = req.body?.decision;
+  const decision = rawDecision === "rejected" ? "rejected" : rawDecision === "approved" ? "approved" : undefined;
   const state = bg.ackBackgroundResults({
     ids: Array.isArray(req.body?.ids) ? req.body.ids : undefined,
     markAllRead: Boolean(req.body?.markAllRead),
     resolvePendingId: typeof req.body?.resolvePendingId === "string" ? req.body.resolvePendingId : undefined,
+    decision,
   });
   res.json(state);
 });
