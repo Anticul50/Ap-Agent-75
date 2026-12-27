@@ -776,13 +776,14 @@ export function parseIntentFromSegment(
   }
 
   // 7. Navigation: "deschide sarcini", "mergi la rutine", "arată istoricul", "deschide secțiunea de memento-uri"
-  if (/\b(?:deschide|mergi la|arata|arată|navigheaza la|sectiunea de)\s+(?:sectiunea\s+de\s+)?(sarcini|taskuri|rutine|memento(?:-uri)?|mementouri|hunter|chat|istoric|memorie|biblioteca|comenzi|nlp)\b/.test(t)) {
-    const viewMatch = /\b(sarcini|taskuri|rutine|memento(?:-uri)?|mementouri|hunter|chat|istoric|memorie|biblioteca|comenzi|nlp)\b/.exec(t);
+  if (/\b(?:deschide|mergi la|arata|arată|navigheaza la|sectiunea de)\s+(?:sectiunea\s+de\s+)?(sarcini|taskuri|rutine|memento(?:-uri)?|mementouri|hunter|chat|istoric|memorie|biblioteca|comenzi|nlp|intalniri(?:le)?)\b/.test(t)) {
+    const viewMatch = /\b(sarcini|taskuri|rutine|memento(?:-uri)?|mementouri|hunter|chat|istoric|memorie|biblioteca|comenzi|nlp|intalniri(?:le)?)\b/.exec(t);
     const rawWord = viewMatch ? viewMatch[1] : "chat";
     let targetView = "chat";
     if (rawWord === "sarcini" || rawWord === "taskuri") targetView = "tasks";
     else if (rawWord === "rutine" || rawWord?.startsWith("memento")) targetView = "routines";
     else if (rawWord === "hunter") targetView = "hunter";
+    else if (rawWord?.startsWith("intalniri")) targetView = "meetings";
     else if (rawWord === "comenzi") targetView = "custom_commands";
     else if (rawWord === "nlp") targetView = "voice_nlp";
     else if (rawWord === "istoric") targetView = "history";

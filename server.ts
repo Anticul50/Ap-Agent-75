@@ -325,6 +325,12 @@ app.use("/api/integrations", (req, res, next) => {
     .then((router) => router(req, res, next))
     .catch(next);
 });
+let _meetingRouterPromise: Promise<any> | null = null;
+app.use("/api/meetings", (req, res, next) => {
+  (_meetingRouterPromise ??= import("./src/server/meeting-notes.server").then((m) => m.createMeetingRouter()))
+    .then((router) => router(req, res, next))
+    .catch(next);
+});
 let _mcpRouterPromise: Promise<any> | null = null;
 app.use("/api/mcp", (req, res, next) => {
   (_mcpRouterPromise ??= import("./src/server/unified-mcp-router.server").then(async (m) => {

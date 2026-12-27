@@ -4,7 +4,7 @@ import { addModuleNote, addModuleStep, completeModuleStep, findModule, moduleOpe
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect, useRef, useMemo, useCallback } from "react";
+import React, { useState, useEffect, useRef, useMemo, useCallback, useSyncExternalStore } from "react";
 import { tryQuickCommand } from "./sdk/quick-commands";
 import { parseExactCopyCommand } from "./sdk/copy-command";
 import { getDisabledSkills, getEnabledSkills, setDisabledSkills, setEnabledSkills } from "./sdk/skills-prefs";
@@ -45,6 +45,8 @@ import { LocalOcrScanner } from "./components/LocalOcrScanner";
 import { phoneNotificationsSnapshot } from "./lib/phone-notifications";
 import { tendersSnapshot } from "./lib/tenders";
 import { startWork } from "./lib/work-client";
+import { MeetingRecordingBar } from "./components/MeetingRecordingBar";
+import { getRecorderState, setMeetingSanitizer, subscribeRecorder } from "./lib/meeting-recorder";
 import { DeviceGrantsSettings } from "./components/DeviceGrantsSettings";
 import { looksLikeStandingRule, ruleTextFrom } from "./sdk/correction-detect";
 import { getAmendments, logRefusalIfAny } from "./sdk/constitution-prefs";
@@ -79,7 +81,7 @@ import {
   Circle, Trash2, Calendar as CalendarIcon, Clock, FileText, Settings, Activity,
   Sparkles, RefreshCw, Search, Shield, BookOpen, Layers,
   AlertCircle, Menu, X, Cpu, Globe, BookMarked, Share2,
-  CheckSquare, Mail, Bell, Smartphone, Languages, Play, Users, Briefcase, Wrench, Folder
+  CheckSquare, Mail, Bell, Smartphone, Languages, Play, Users, Briefcase, Wrench, Folder, NotebookPen
 } from "lucide-react";
 import { useAgentVoice, bargeInEnabled, setBargeInEnabled } from "./hooks/use-agent-voice";
 import { useGeminiLive } from "./hooks/use-gemini-live";
@@ -128,6 +130,7 @@ const AgentMemoryEngine = lazyView<typeof import("./components/AgentMemoryEngine
 const RoutinesRemindersView = lazyView<typeof import("./components/RoutinesRemindersView").RoutinesRemindersView>(() => import("./components/RoutinesRemindersView"), "RoutinesRemindersView");
 const CustomVoiceCommandsView = lazyView<typeof import("./components/CustomVoiceCommandsView").CustomVoiceCommandsView>(() => import("./components/CustomVoiceCommandsView"), "CustomVoiceCommandsView");
 const VoiceNlpInspectorView = lazyView<typeof import("./components/VoiceNlpInspectorView").VoiceNlpInspectorView>(() => import("./components/VoiceNlpInspectorView"), "VoiceNlpInspectorView");
+const MeetingNotesView = lazyView<typeof import("./components/MeetingNotesView").MeetingNotesView>(() => import("./components/MeetingNotesView"), "MeetingNotesView");
 const ProjectsView = lazyView<typeof import("./components/ProjectsView").ProjectsView>(() => import("./components/ProjectsView"), "ProjectsView");
 const FirebaseSyncPanel = lazyView<typeof import("./components/FirebaseSyncPanel").FirebaseSyncPanel>(() => import("./components/FirebaseSyncPanel"), "FirebaseSyncPanel");
 import {
@@ -231,6 +234,7 @@ export default function App() {
     | "tools"
     | "devices"
     | "projects"
+    | "meetings"
   >("home");
 
   const safeGetStorage = (key: string, fallback = ""): string => {
@@ -241,6 +245,7 @@ export default function App() {
     }
   };
 
+  const MEETING_MIC_NOTICE = "Înregistrez o întâlnire. Oprește întâi înregistrarea, apoi vorbim.";
   const [assistantName, setAssistantName] = useState(
     () => safeGetStorage("ap_assistant_name", "AP Agent")
   );
@@ -3067,6 +3072,9 @@ export default function App() {
   });
   sendLiveTextRef.current = sendLiveText;
 
+  // Cât se înregistrează o întâlnire, microfonul e ocupat: nu pornesc nici vocea, nici „Agent…”.
+  useEffect(() => setMeetingSanitizer((t) => sanitizeForAi(t, privacyConfig).sanitizedText), [privacyConfig]);
+  const meetingRecording = useSyncExternalStore(subscribeRecorder, () => Boolean(getRecorderState().activeId));
   const {
     listening,
     processing: processingVoice,
@@ -3096,7 +3104,7 @@ export default function App() {
     reminders,
     routines,
     // Gemini Live ocupă vocea din clipa în care începe conectarea, nu doar după.
-    externalMicBusy: liveActive || liveConnecting,
+    externalMicBusy: liveActive || liveConnecting || meetingRecording,
     history: messages.map((m) => ({ role: m.role, text: m.text })),
     // „Confirm” / „Anulează” rostite cât timp există acțiuni în așteptare: răspund direct, fără model.
     interceptUtterance: (text: string) => {
@@ -4295,6 +4303,7 @@ export default function App() {
    * Cele două nu rulează niciodată împreună.
    */
   const startHybridListening = () => {
+    if (meetingRecording) return void setVoiceNotice(MEETING_MIC_NOTICE);
     if (isOffline() && !listening) {
       setVoiceNotice(`${OFFLINE_CAPABILITIES} Vocea are nevoie de internet; scrie comanda în chat.`);
       return;
@@ -4309,6 +4318,10 @@ export default function App() {
 
   /** Pornește Gemini Live doar după ce lanțul hibrid a tăcut și și-a anulat răspunsul în curs. */
   const startLive = (mode?: "live" | "translate", lang?: string) => {
+    if (meetingRecording) {
+      setVoiceNotice(MEETING_MIC_NOTICE);
+      return Promise.resolve();
+    }
     if (isOffline()) {
       setVoiceNotice(`${OFFLINE_CAPABILITIES} Gemini Live are nevoie de internet; scrie comanda în chat.`);
       return Promise.resolve();
@@ -4543,7 +4556,7 @@ export default function App() {
   }, [reminders, platform]);
 
   // Cât timp agentul ascultă, gândește sau vorbește, nu căutăm „Agent…” (nu se aude pe el însuși).
-  const voiceBusy = listening || speaking || processingVoice || liveActive || liveConnecting || liveSpeaking;
+  const voiceBusy = listening || speaking || processingVoice || liveActive || liveConnecting || liveSpeaking || meetingRecording;
   useEffect(() => {
     webWakeRef.current?.setPaused(voiceBusy);
     if (platform === "android") nativeSetSpeaking(voiceBusy);
@@ -4607,6 +4620,7 @@ export default function App() {
     { view: "tools", label: "Instrumente", Icon: Wrench },
     { view: "integrations", label: "Integrări", Icon: Share2 },
     { view: "routines", label: "Rutine", Icon: Bell },
+    { view: "meetings", label: "Întâlniri", Icon: NotebookPen },
     { view: "projects", label: "Proiecte", Icon: Folder },
     { view: "team", label: "Echipa AP", Icon: Users },
     { view: "history", label: "Istoric", Icon: Clock },
@@ -4620,6 +4634,11 @@ export default function App() {
     setSidebarOpen(false);
   };
   const talking = listening || liveActive;
+  const releaseMicForMeeting = async () => {
+    if (liveActive || liveConnecting) stopLiveSession();
+    stopVoiceAll(true);
+    await new Promise((r) => setTimeout(r, 300)); // telefonul eliberează microfonul
+  };
   const toggleTalk = () => {
     unlockAudio(true);
     if (speaking || liveSpeaking) {
@@ -4770,6 +4789,7 @@ export default function App() {
       </aside>
       {/* Top Header Bar */}
       <MapsQuotaBanner />
+      <MeetingRecordingBar onOpen={() => setActiveView("meetings")} />
       <header className="h-16 px-4 flex items-center justify-between border-b border-purple-900/30 bg-[#0b0914]/90 backdrop-blur-md sticky top-0 z-40">
         <div className="flex items-center gap-3">
           <button
@@ -5824,6 +5844,27 @@ export default function App() {
               <p className="text-sm text-purple-300/80 max-w-md">Sincronizarea multi-dispozitiv avansată, bridge-ul IoT și comenzi hardware dedicate vor fi activate în curând.</p>
             </div>
           </div>
+        )}
+
+        {activeView === "meetings" && (
+          <MeetingNotesView
+            onBack={() => setActiveView("home")}
+            onBeforeRecord={releaseMicForMeeting}
+            onAddTask={(title, due) => {
+              setTasks((prev) => [
+                { id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, title, category: "Muncă", priority: "medie", status: "Planificată", completed: false, dueDate: due || "Fără termen" },
+                ...prev,
+              ]);
+              appendJournal("meeting_add_task", title);
+            }}
+            onRemember={(key, value) => {
+              const saved = upsertMemory(memoryItems, memoryEdges, { key, value, memoryType: "episodica", source: "Notițe de întâlnire", priority: 3, sharedWith: ["AP Agent"] });
+              setMemoryItems(saved.items);
+              setMemoryEdges(saved.edges);
+              appendJournal("meeting_remember", key);
+            }}
+            onSpeak={(t) => void speakText(t, null, true)}
+          />
         )}
 
         {activeView === "projects" && (
