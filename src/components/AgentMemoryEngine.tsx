@@ -618,7 +618,7 @@ export function AgentMemoryEngine({
                               setEditingId(m.id);
                               setEditValue(m.value);
                             }}
-                            className="p-1.5 rounded-lg text-purple-300 hover:text-white hover:bg-purple-900/40"
+                            className="p-1.5 min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-lg text-purple-300 hover:text-white hover:bg-purple-900/40"
                             title="Actualizează (păstrează istoric temporal)"
                           >
                             <Pencil className="w-3.5 h-3.5" />
@@ -627,7 +627,7 @@ export function AgentMemoryEngine({
                         <button
                           type="button"
                           onClick={() => handleDeleteMemory(m.id)}
-                          className="p-1.5 rounded-lg text-purple-400 hover:text-rose-400 hover:bg-purple-900/40"
+                          className="p-1.5 min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-lg text-purple-400 hover:text-rose-400 hover:bg-purple-900/40"
                           title="Șterge definitiv"
                         >
                           <Trash2 className="w-3.5 h-3.5" />

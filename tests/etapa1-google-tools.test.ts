@@ -356,6 +356,7 @@ test("Fix 1 — BUCLĂ: un AI care repetă mereu options_compare produce o singu
       "document_scan",
       "efactura_list",
       "gtask_list",
+      "history_search",
       "jules_preview",
       "maps_place",
       "maps_route",

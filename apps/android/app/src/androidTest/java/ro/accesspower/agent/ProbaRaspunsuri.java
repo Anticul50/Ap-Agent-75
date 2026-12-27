@@ -94,9 +94,14 @@ public class ProbaRaspunsuri extends Instrumentation {
             out.putString("rezultat", "RASPUNSURI-OK");
             finish(Activity.RESULT_OK, out);
         } catch (Throwable e) {
-            out.putString("rezultat", "RASPUNSURI-EROARE: " + e);
+            out.putString("rezultat", "RASPUNSURI-EROARE: " + e + " la rândul " + line(e));
             finish(Activity.RESULT_CANCELED, out);
         }
+    }
+
+    private static String line(Throwable e) {
+        for (StackTraceElement x : e.getStackTrace()) if (x.getClassName().endsWith("ProbaRaspunsuri") && "onStart".equals(x.getMethodName())) return String.valueOf(x.getLineNumber());
+        return "?";
     }
 
     private String last = "";
@@ -113,7 +118,7 @@ public class ProbaRaspunsuri extends Instrumentation {
     private static Notification find(NotificationManager nm) {
         for (int i = 0; i < 40; i++) {
             StatusBarNotification[] s = nm.getActiveNotifications();
-            if (s.length > 0) return s[0].getNotification();
+            for (StatusBarNotification x : s) if (x.getNotification().actions != null) return x.getNotification(); // confirmarea de dinainte nu are butoane
             SystemClock.sleep(250);
         }
         throw new IllegalStateException("notificarea nu a apărut");

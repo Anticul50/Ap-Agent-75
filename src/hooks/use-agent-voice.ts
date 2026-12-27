@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { getDisabledSkills, getEnabledSkills } from "../sdk/skills-prefs";
 import { getActiveStylePayload } from "../sdk/response-style-prefs";
 import { preferencesForTurn } from "../sdk/preferences-profile";
+import { skillsForTurn } from "../lib/own-skills";
 import { googleSnapshot } from "../lib/google-workspace";
 import { whatsappSnapshot } from "../lib/whatsapp";
 import { tendersSnapshot } from "../lib/tenders";
@@ -568,7 +569,7 @@ export function useAgentVoice({
           fastVoice: true,
           disabledSkills: getDisabledSkills(),
           enabledSkills: getEnabledSkills(),
-          preferences: [...grantsLines(), ...preferencesForTurn()].filter(Boolean),
+          preferences: [...grantsLines(), ...preferencesForTurn(), ...skillsForTurn(clean)].filter(Boolean),
           modulesContext: modulesSnapshot(),
           googleContext: [googleSnapshot(), whatsappSnapshot(), tendersSnapshot(), financeSnapshot(), teamSnapshot(), phoneNotificationsSnapshot(), strategiesSnapshot()].filter(Boolean).join("\n\n"),
           constitutionAmendments: getAmendments(),
@@ -1423,7 +1424,7 @@ export function useAgentVoice({
                 fastVoice: true,
                 disabledSkills: getDisabledSkills(),
                 enabledSkills: getEnabledSkills(),
-                preferences: [...grantsLines(), ...preferencesForTurn()].filter(Boolean),
+                preferences: [...grantsLines(), ...preferencesForTurn(), ...skillsForTurn(combined)].filter(Boolean),
                 modulesContext: modulesSnapshot(),
                 googleContext: [googleSnapshot(), whatsappSnapshot(), tendersSnapshot(), financeSnapshot(), teamSnapshot(), phoneNotificationsSnapshot(), strategiesSnapshot()].filter(Boolean).join("\n\n"),
                 constitutionAmendments: getAmendments(),

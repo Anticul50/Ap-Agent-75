@@ -2,6 +2,8 @@ import { useState, useSyncExternalStore } from "react";
 import { learningOn, ownSkills, setLearningOn } from "../lib/own-skills";
 import { card, field, ghost, label, primary } from "./ui-kit";
 
+const times = (n: number) => (n === 1 ? "o dată" : `de ${n}${n >= 20 ? " de" : ""} ori`);
+
 /** Setări → Competențe: ce a învățat Aura singură, din munca ei. */
 export function OwnSkillsPanel() {
   const list = useSyncExternalStore(ownSkills.subscribe, ownSkills.get);
@@ -39,7 +41,7 @@ export function OwnSkillsPanel() {
                 <p>Când: {s.when}</p>
                 <ol className="list-decimal pl-5 flex flex-col gap-1">{s.steps.map((x, i) => <li key={i}>{x}</li>)}</ol>
                 {s.avoid.length > 0 && <p>De evitat: {s.avoid.join("; ")}</p>}
-                <p className="text-purple-200">Folosită de {s.uses} ori{s.version > 1 ? `, îmbunătățită de ${s.version - 1} ori` : ""}.</p>
+                <p className="text-purple-200">{s.uses ? `Folosită ${times(s.uses)}` : "Încă nefolosită"}{s.version > 1 ? `, îmbunătățită ${times(s.version - 1)}` : ""}.</p>
                 <div className="flex flex-wrap gap-2">
                   <button type="button" onClick={() => setEdit({ id: s.id, when: s.when, steps: s.steps.join("\n") })} aria-label={`Schimbă: ${s.name}`} className={ghost}>Schimbă</button>
                   {s.before && <button type="button" onClick={() => { ownSkills.set(list.map((x) => (x.id === s.id ? { ...x, ...s.before!, before: undefined, version: x.version - 1, updatedAt: new Date().toISOString() } : x))); setMsg("Am revenit la varianta dinainte."); }} aria-label={`Varianta dinainte: ${s.name}`} className={ghost}>Varianta dinainte</button>}
