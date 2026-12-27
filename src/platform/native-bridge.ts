@@ -99,6 +99,7 @@ interface APNativeApi {
   openAppInfo?(): string;
   handsBegin?(text: string): string;
   handsLook?(): string;
+  handsCrop?(index: number): string;
   handsAct?(stepJson: string): string;
   handsSay?(text: string): void;
   handsAsk?(text: string): void;
@@ -126,6 +127,8 @@ interface APNativeApi {
   takeLockReplies?(): string;
   replyToNotification?(key: string, text: string): string;
   teamNotify?(title: string, body: string): void;
+  // Vibrații (fără sunet și fără ecran): "" = a reușit, altfel motivul
+  vibrate?(patternJson: string): string;
 }
 
 interface APHeadlessApi {

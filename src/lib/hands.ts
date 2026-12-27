@@ -4,6 +4,8 @@
  */
 import type { Autonomy } from "./autonomy";
 import type { AgentAction } from "./agent-types";
+import { createButtonNameSession, screenSignature } from "./button-names";
+import { vibrateHaptic } from "./haptics";
 import { foldText } from "./local-list";
 import { matchApp, type PhoneApp } from "./phone-controls";
 
@@ -17,6 +19,10 @@ export interface ScreenNode {
   off?: boolean;
   secret?: boolean;
   id?: string;
+  /** Poziția pe ecran („l,t,r,b”) pentru butoane fără nume, ca să nu fie întrebate de două ori. */
+  box?: string;
+  /** Nume recunoscut din imagine (sau din memoria locală a butoanelor fără nume). */
+  guessed?: string;
 }
 export interface Screen {
   pkg: string;
@@ -47,7 +53,8 @@ const SETTINGS_APP = /settings|setari/i;
 export function needsYes(step: HandStep, screen: Screen, mode: Autonomy, typed: string): string {
   if (step.do !== "tap" && step.do !== "enter" && step.do !== "type") return "";
   const n = screen.nodes.find((x) => x.i === step.i);
-  const name = n?.t || n?.id || "";
+  const guessed = Boolean(n && !n.t && n.guessed);
+  const name = n?.t || (guessed ? `probabil: ${n!.guessed}` : n?.id || "");
   const what = step.do === "type" ? `Scriu „${step.text || ""}”${name ? ` în „${name}”` : ""}` : step.do === "enter" ? "Apăs tasta de trimis de pe tastatură" : name ? `Apăs „${name.slice(0, 120)}”` : "Apăs un buton fără nume";
   const withText = step.do !== "type" && typed ? `. Textul scris: „${typed.slice(0, 400)}”` : "";
   if (mode === "careful") return what + withText;
@@ -57,6 +64,8 @@ export function needsYes(step: HandStep, screen: Screen, mode: Autonomy, typed: 
     const search = /caut|search|find|gases/.test(foldText(`${n?.t || ""} ${n?.id || ""}`)) || /caut|search/.test(foldText(n?.id || ""));
     return search && typed.length < 80 && !/[/?=@]/.test(typed) ? "" : what + withText;
   }
+  // Un buton numit din imagine cere mereu „da” înainte de apăsare.
+  if (guessed) return what + withText;
   // Rândurile lungi (o conversație, o știre) nu sunt butoane: ne uităm la începutul lor.
   if (step.risky || SETTINGS_APP.test(screen.pkg) || risky(foldText((n?.t || "").slice(0, 45)), foldText((n?.id || "").replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[_-]/g, " ")))) return what + withText;
   return !name && typed ? what + withText : "";
@@ -65,9 +74,27 @@ export function needsYes(step: HandStep, screen: Screen, mode: Autonomy, typed: 
 /** Ecranul, ca text scurt pentru model. */
 export const screenText = (s: Screen): string =>
   s.nodes
-    .map((n) => `${n.i} ${[n.edit ? "câmp" : n.tap ? "buton" : "text", n.scroll && "derulabil", n.on === true && "bifat", n.on === false && "nebifat", n.off && "inactiv", n.secret && "parolă"].filter(Boolean).join(" ")}: ${n.t || (n.id ? `(fără nume, ${n.id})` : "(fără nume)")}`)
+    .map((n) => {
+      const label = n.t
+        ? n.t
+        : n.guessed
+          ? n.id
+            ? `probabil: ${n.guessed} (${n.id})`
+            : `probabil: ${n.guessed}`
+          : n.id
+            ? `(fără nume, ${n.id})`
+            : "(fără nume)";
+      return `${n.i} ${[n.edit ? "câmp" : n.tap ? "buton" : "text", n.scroll && "derulabil", n.on === true && "bifat", n.on === false && "nebifat", n.off && "inactiv", n.secret && "parolă"].filter(Boolean).join(" ")}: ${label}`;
+    })
     .join("\n")
     .slice(0, 14_000);
+
+export interface NameButtonRequest {
+  imageBase64: string;
+  mimeType: string;
+  app: string;
+  pkg: string;
+}
 
 export interface HandsDeps {
   look: () => Screen;
@@ -79,11 +106,25 @@ export interface HandsDeps {
   apps: PhoneApp[];
   mode: Autonomy;
   wait?: (ms: number) => Promise<void>;
+  /** Decupează imaginea mică (JPEG base64) a unui buton fără nume (Android 11+). */
+  crop?: (i: number) => string;
+  /** Cere serverului numele butonului din imagine. */
+  nameButton?: (body: NameButtonRequest) => Promise<{ name: string; sure: boolean }>;
 }
 
-/** Rezultatul începe cu ✓ sau ✗. */
+const MAX_BUTTON_LOOKUPS_PER_STEP = 6;
+
+/** Rezultatul începe cu ✓ sau ✗. La final semnalează și prin vibrație (dacă e pornită). */
 export async function runHands(goal: string, startApp: string, d: HandsDeps): Promise<string> {
+  const res = await runHandsInner(goal, startApp, d);
+  if (res.startsWith("✓")) vibrateHaptic("done");
+  else if (res !== "✗ M-ai oprit") vibrateHaptic("no");
+  return res;
+}
+
+async function runHandsInner(goal: string, startApp: string, d: HandsDeps): Promise<string> {
   const wait = d.wait || ((ms) => new Promise((r) => setTimeout(r, ms)));
+  const btnMemory = createButtonNameSession();
   const past: string[] = [];
   const refused = new Set<string>();
   let typed = "";
@@ -103,6 +144,42 @@ export async function runHands(goal: string, startApp: string, d: HandsDeps): Pr
     if (d.stopped()) return "✗ M-ai oprit";
     if (s.error) return `✗ ${s.error}`;
     if (s.forbidden) return `✗ Am ajuns în ${s.app || "altă aplicație"}. Aici lucrezi doar tu; m-am oprit`;
+
+    // Recunoaștem butoanele fără text (întâi din memoria locală, apoi din imagine o singură dată per buton).
+    const sig = screenSignature(s);
+    const unnamed: ScreenNode[] = [];
+    for (const n of s.nodes) {
+      if (!n.tap || n.t || n.secret) continue;
+      const found = btnMemory.lookup(s.pkg, n, sig);
+      if (found.hit) {
+        if (found.name) n.guessed = found.name;
+      } else if (!n.off) {
+        unnamed.push(n);
+      }
+    }
+    if (unnamed.length && d.crop && d.nameButton) {
+      let askedCount = 0;
+      for (const n of unnamed) {
+        if (askedCount >= MAX_BUTTON_LOOKUPS_PER_STEP) break;
+        if (d.stopped()) return "✗ M-ai oprit";
+        const img = d.crop(n.i);
+        if (!img) {
+          btnMemory.record(s.pkg, s.app, n, sig, { name: "", sure: false });
+          continue;
+        }
+        askedCount++;
+        try {
+          const res = await d.nameButton({ imageBase64: img, mimeType: "image/jpeg", app: s.app, pkg: s.pkg });
+          btnMemory.record(s.pkg, s.app, n, sig, res);
+          if (res.name) n.guessed = res.name;
+        } catch {
+          btnMemory.record(s.pkg, s.app, n, sig, { name: "", sure: false });
+          break;
+        }
+      }
+    }
+    if (d.stopped()) return "✗ M-ai oprit";
+
     let step: HandStep;
     try {
       step = await d.next({ goal, app: s.app, screen: screenText(s), past: past.slice(-14), apps: k === 0 && !startApp ? d.apps.map((a) => a.name).slice(0, 150) : undefined, left: MAX_STEPS - k });
@@ -119,13 +196,15 @@ export async function runHands(goal: string, startApp: string, d: HandsDeps): Pr
       if (++same >= 3) return "✗ Nu găsesc pe ecran ce caut";
       continue;
     }
-    const key = `${step.do}|${node?.t || node?.id || step.i || ""}|${step.text || step.app || step.dir || ""}`;
+    const labelOf = (x?: ScreenNode) => x?.t || (x?.guessed ? `probabil: ${x.guessed}` : x?.id || "");
+    const key = `${step.do}|${labelOf(node) || step.i || ""}|${step.text || step.app || step.dir || ""}`;
     same = key === lastKey && step.do !== "scroll" && step.do !== "wait" ? same + 1 : 0;
     lastKey = key;
     if (same >= 3) return "✗ Am încercat de mai multe ori același lucru și nu merge";
     const why = needsYes(step, s, d.mode, typed);
     if (why) {
       if (refused.has(key)) return "✗ Ai spus nu, așa că m-am oprit";
+      vibrateHaptic("confirm");
       const a = await d.ask(`${s.app}. ${why}. Da?`);
       if (a === "stop") return "✗ M-ai oprit";
       if (a === "no") {
@@ -147,7 +226,7 @@ export async function runHands(goal: string, startApp: string, d: HandsDeps): Pr
       if (why && !e) typed = "";
     }
     if (e === "Oprită de tine.") return "✗ M-ai oprit";
-    past.push(`${step.do}${node ? ` „${(node.t || node.id || "").slice(0, 60)}”` : ""}${step.text ? ` cu „${step.text.slice(0, 120)}”` : ""}${step.app ? ` ${step.app}` : ""}: ${e || "făcut"}`);
+    past.push(`${step.do}${node ? ` „${labelOf(node).slice(0, 60)}”` : ""}${step.text ? ` cu „${step.text.slice(0, 120)}”` : ""}${step.app ? ` ${step.app}` : ""}: ${e || "făcut"}`);
   }
   return `✗ M-am oprit după ${MAX_STEPS} de pași. Spune-mi mai exact ce vrei sau împarte treaba`;
 }
@@ -156,7 +235,13 @@ let running = false;
 export const handsBusy = () => running;
 
 /** Pornește lucrul pe telefon. `post` cheamă serverul pentru pasul următor. */
-export async function startHands(act: AgentAction, mode: Autonomy, post: (body: object) => Promise<HandStep>, listen: (cb: (op: "yes" | "no" | "stop") => void) => () => void): Promise<string> {
+export async function startHands(
+  act: AgentAction,
+  mode: Autonomy,
+  post: (body: object) => Promise<HandStep>,
+  listen: (cb: (op: "yes" | "no" | "stop") => void) => () => void,
+  nameButton?: (body: NameButtonRequest) => Promise<{ name: string; sure: boolean }>
+): Promise<string> {
   const n = window.APNative!;
   const goal = String(act.value || act.query || "").trim();
   running = true;
@@ -176,6 +261,16 @@ export async function startHands(act: AgentAction, mode: Autonomy, post: (body: 
       } catch {
         return bad;
       }
+    };
+    const defaultNameButton = async (body: NameButtonRequest): Promise<{ name: string; sure: boolean }> => {
+      const r = await fetch("/api/button-name", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const d = await r.json().catch(() => null);
+      if (!r.ok) throw new Error(d?.error || "Nu am putut recunoaște butonul");
+      return { name: typeof d?.name === "string" ? d.name : "", sure: Boolean(d?.sure) };
     };
     result = await runHands(goal, String(act.title || ""), {
       look: () => parse<Screen>(n.handsLook!(), { pkg: "", app: "", nodes: [], error: "Nu pot citi ecranul acesta" }),
@@ -197,6 +292,8 @@ export async function startHands(act: AgentAction, mode: Autonomy, post: (body: 
       stopped: () => stop,
       apps: parse<PhoneApp[]>(n.listApps?.() || "[]", []),
       mode,
+      crop: n.handsCrop ? (i) => n.handsCrop!(i) : undefined,
+      nameButton: nameButton || defaultNameButton,
     });
     return result;
   } finally {

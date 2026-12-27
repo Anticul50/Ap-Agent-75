@@ -4,16 +4,20 @@ import android.accessibilityservice.AccessibilityService;
 import android.accessibilityservice.GestureDescription;
 import android.content.Context;
 import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.Path;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.graphics.drawable.GradientDrawable;
+import android.hardware.HardwareBuffer;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.util.Base64;
+import android.view.Display;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowManager;
@@ -27,8 +31,13 @@ import android.widget.TextView;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.io.ByteArrayOutputStream;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 
 /**
@@ -45,6 +54,10 @@ public class HandsService extends AccessibilityService {
                     + "|password|1password|bitwarden|lastpass|keepass|dashlane|authenticator|roeid|ghiseul|permissioncontroller|packageinstaller|com\\.android\\.systemui|credentialmanager|vending\\.billing", Pattern.CASE_INSENSITIVE);
 
     private final Handler main = new Handler(Looper.getMainLooper());
+    private final ExecutorService shotExec = Executors.newSingleThreadExecutor();
+    private final Object shotLock = new Object();
+    private Bitmap lastShot;
+    private String lastShotPkg = "";
     private final List<AccessibilityNodeInfo> seen = new ArrayList<>();
     private final List<String> labels = new ArrayList<>();
     private volatile long lastChange;
@@ -56,7 +69,26 @@ public class HandsService extends AccessibilityService {
     @Override protected void onServiceConnected() { me = this; }
     @Override public void onInterrupt() {}
     @Override public void onAccessibilityEvent(AccessibilityEvent e) { if (working) lastChange = SystemClock.uptimeMillis(); } // conținutul nu se citește și nu se păstrează
-    @Override public boolean onUnbind(android.content.Intent i) { hideBar(); me = null; return super.onUnbind(i); }
+    @Override public boolean onUnbind(android.content.Intent i) { working = false; clearShot(); hideBar(); me = null; return super.onUnbind(i); }
+    @Override public void onDestroy() { clearShot(); shotExec.shutdown(); super.onDestroy(); }
+
+    private void clearShot() {
+        synchronized (shotLock) {
+            Bitmap old = lastShot;
+            lastShot = null;
+            lastShotPkg = "";
+            if (old != null && !old.isRecycled()) old.recycle();
+        }
+    }
+
+    private static boolean hasPassword(AccessibilityNodeInfo n, int depth) {
+        if (n == null || depth > 8) return false;
+        if (n.isPassword()) return true;
+        for (int i = 0; i < n.getChildCount(); i++) {
+            if (hasPassword(n.getChild(i), depth + 1)) return true;
+        }
+        return false;
+    }
 
     static boolean offLimits(Context ctx, String pkg) {
         String name = pkg;
@@ -127,10 +159,12 @@ public class HandsService extends AccessibilityService {
                 else if (n.isClickable()) o.put("tap", true);
                 if (n.isScrollable()) o.put("scroll", true);
                 if (n.isCheckable()) o.put("on", n.isChecked());
-                if (n.isPassword()) o.put("secret", true);
+                boolean secret = hasPassword(n, 0);
+                if (secret) o.put("secret", true);
                 if (!n.isEnabled()) o.put("off", true);
                 String id = n.getViewIdResourceName();
                 if (label.isEmpty() && id != null) o.put("id", id.substring(id.indexOf('/') + 1));
+                if (label.isEmpty() && n.isClickable() && !secret) o.put("box", r.left + "," + r.top + "," + r.right + "," + r.bottom);
                 out.put(o);
                 seen.add(n);
                 labels.add(label);
@@ -141,6 +175,7 @@ public class HandsService extends AccessibilityService {
 
     synchronized String look() {
         try {
+            clearShot();
             settle();
             seen.clear();
             labels.clear();
@@ -161,11 +196,124 @@ public class HandsService extends AccessibilityService {
         }
     }
 
+    /**
+     * Decupează imaginea mică (JPEG base64) a unui element fără nume (Android 11+), DOAR cât Aura lucrează.
+     * Niciodată în aplicațiile din OFF_LIMITS, niciodată în Aura și niciodată pentru câmpuri de parolă.
+     */
+    synchronized String crop(int i) {
+        if (!working || Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return "";
+        if (i < 0 || i >= seen.size()) return "";
+        try {
+            AccessibilityNodeInfo root = appRoot();
+            if (root == null) return "";
+            String pkg = String.valueOf(root.getPackageName());
+            if (getPackageName().equals(pkg) || offLimits(this, pkg)) return "";
+            AccessibilityNodeInfo n = seen.get(i);
+            if (n == null || !n.refresh() || !n.isVisibleToUser()) return "";
+            if (hasPassword(n, 0)) return "";
+            CharSequence np = n.getPackageName();
+            if (np != null && (getPackageName().equals(np.toString()) || offLimits(this, np.toString()))) return "";
+            Rect r = new Rect();
+            n.getBoundsInScreen(r);
+            if (r.width() <= 0 || r.height() <= 0) return "";
+
+            synchronized (shotLock) {
+                if (lastShot != null && !lastShot.isRecycled() && pkg.equals(lastShotPkg)) {
+                    return encodeCrop(lastShot, r);
+                }
+            }
+
+            final Bitmap[] captured = {null};
+            final CountDownLatch latch = new CountDownLatch(1);
+            takeScreenshot(Display.DEFAULT_DISPLAY, shotExec, new TakeScreenshotCallback() {
+                @Override
+                public void onSuccess(ScreenshotResult result) {
+                    HardwareBuffer hb = result.getHardwareBuffer();
+                    try {
+                        Bitmap hw = Bitmap.wrapHardwareBuffer(hb, result.getColorSpace());
+                        if (hw != null) {
+                            try {
+                                captured[0] = hw.copy(Bitmap.Config.ARGB_8888, false);
+                            } finally {
+                                hw.recycle();
+                            }
+                        }
+                    } catch (Throwable ignored) {
+                    } finally {
+                        hb.close();
+                        latch.countDown();
+                    }
+                }
+
+                @Override
+                public void onFailure(int errorCode) {
+                    latch.countDown();
+                }
+            });
+
+            if (!latch.await(3, TimeUnit.SECONDS) || captured[0] == null) {
+                if (captured[0] != null && !captured[0].isRecycled()) captured[0].recycle();
+                return "";
+            }
+            if (!working) {
+                captured[0].recycle();
+                return "";
+            }
+            AccessibilityNodeInfo afterRoot = appRoot();
+            String afterPkg = afterRoot == null ? "" : String.valueOf(afterRoot.getPackageName());
+            if (!pkg.equals(afterPkg) || offLimits(this, afterPkg)) {
+                captured[0].recycle();
+                return "";
+            }
+
+            synchronized (shotLock) {
+                clearShot();
+                lastShot = captured[0];
+                lastShotPkg = pkg;
+                return encodeCrop(lastShot, r);
+            }
+        } catch (Throwable e) {
+            return "";
+        }
+    }
+
+    private static String encodeCrop(Bitmap full, Rect r) {
+        if (full == null || full.isRecycled()) return "";
+        int left = Math.max(0, Math.min(r.left, full.getWidth() - 1));
+        int top = Math.max(0, Math.min(r.top, full.getHeight() - 1));
+        int right = Math.max(left + 1, Math.min(r.right, full.getWidth()));
+        int bottom = Math.max(top + 1, Math.min(r.bottom, full.getHeight()));
+        int w = right - left;
+        int h = bottom - top;
+        if (w <= 0 || h <= 0) return "";
+        Bitmap cropped = null;
+        Bitmap scaled = null;
+        try {
+            cropped = Bitmap.createBitmap(full, left, top, w, h);
+            Bitmap target = cropped;
+            int maxSide = Math.max(w, h);
+            if (maxSide > 256) {
+                float scale = 256f / maxSide;
+                scaled = Bitmap.createScaledBitmap(cropped, Math.max(1, Math.round(w * scale)), Math.max(1, Math.round(h * scale)), true);
+                target = scaled;
+            }
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            target.compress(Bitmap.CompressFormat.JPEG, 82, out);
+            return Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP);
+        } catch (Throwable e) {
+            return "";
+        } finally {
+            if (scaled != null && !scaled.isRecycled()) scaled.recycle();
+            if (cropped != null && !cropped.isRecycled()) cropped.recycle();
+        }
+    }
+
     // ───────── Ce face ─────────
 
     /** "" = făcut; altfel, motivul. */
     synchronized String act(String json) {
         try {
+            clearShot();
             JSONObject a = new JSONObject(json);
             String op = a.optString("do");
             if (!working) return "Oprită de tine.";
@@ -245,6 +393,7 @@ public class HandsService extends AccessibilityService {
 
     void end(String text) {
         working = false;
+        clearShot();
         seen.clear();
         main.post(() -> {
             if (text == null || text.isEmpty()) { hideBar(); return; }
@@ -301,7 +450,7 @@ public class HandsService extends AccessibilityService {
             stop = button("Oprește", Color.parseColor("#B91C1C"));
             yes.setOnClickListener(v -> { yes.setVisibility(View.GONE); no.setVisibility(View.GONE); emit("yes"); });
             no.setOnClickListener(v -> { yes.setVisibility(View.GONE); no.setVisibility(View.GONE); emit("no"); });
-            stop.setOnClickListener(v -> { boolean was = working; working = false; hideBar(); if (was) emit("stop"); });
+            stop.setOnClickListener(v -> { boolean was = working; working = false; clearShot(); hideBar(); if (was) emit("stop"); });
             row.addView(yes); row.addView(no); row.addView(stop);
             bar.addView(row);
             WindowManager.LayoutParams p = new WindowManager.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.WRAP_CONTENT,

@@ -499,6 +499,9 @@ app.get("/api/video/search", (req, res, next) => {
 app.post("/api/phone-step", (req, res, next) => {
   import("./src/server/phone-step.server").then((m) => m.phoneStepRoute(req, res)).catch(next);
 });
+app.post("/api/button-name", (req, res, next) => {
+  import("./src/server/button-name.server").then((m) => m.buttonNameRoute(req, res)).catch(next);
+});
 app.post(["/api/devices/code", "/api/devices/join", "/api/devices/sync"], (req, res, next) => {
   import("./src/server/devices.server").then((m) => m.devicesRoute(req, res)).catch(next);
 });
@@ -507,6 +510,9 @@ app.post("/api/skill-learn", (req, res, next) => {
 });
 app.post("/api/site-offer", (req, res, next) => {
   import("./src/server/site-offer.server").then((m) => m.siteOfferRoute(req, res)).catch(next);
+});
+app.use("/api/aps-badge", (req, res, next) => {
+  import("./src/server/aps-badge.server").then((m) => m.apsBadgeRouter(req, res, next)).catch(next);
 });
 app.post("/api/tenders/run", async (_req, res) => {
   const t = await loadTenders();

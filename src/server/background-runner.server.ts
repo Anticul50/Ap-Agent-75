@@ -1777,6 +1777,16 @@ export async function runDueWork(now: Date = new Date(), deps: RunDueWorkDeps = 
     }
   }
 
+  // Reverificare săptămânală a Certificatelor APS vii (doar în rularea reală, nu în testele cu stare injectată).
+  if (!deps.getState) {
+    try {
+      const { recheckDueBadges } = await import("./aps-badge.server");
+      await withTimeout(recheckDueBadges(now), 25_000);
+    } catch {
+      /* reverificarea ecusoanelor nu blochează restul motorului de fundal */
+    }
+  }
+
   st.lastTickAt = nowIso;
   st.lastSummary = { executate, esuate, ratate };
   st.lastErrors = errors.slice(0, 10);

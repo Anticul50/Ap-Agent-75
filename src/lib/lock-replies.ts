@@ -1,6 +1,7 @@
 /** Notificările Aurei la care răspunzi și cu ecranul blocat, plus răspunsul la mesajele altora direct din notificarea lor. */
 import type { PhoneNotification } from "../platform/native-bridge";
 import type { AgentAction } from "./agent-types";
+import { vibrateHaptic } from "./haptics";
 import { foldText } from "./local-list";
 import { recentPhoneNotifications } from "./phone-notifications";
 import { matchPeople } from "./pick-match";
@@ -11,9 +12,12 @@ export interface LockReply {
   text: string;
   at: number;
 }
-/** Arată notificarea doar când aplicația nu e pe ecran. */
+/** Arată notificarea doar când aplicația nu e pe ecran. Vibrația o însoțește, nu o înlocuiește. */
 export function notifyIfAway(kind: "confirm" | "answer", id: string, title: string, text: string): void {
-  if (typeof document !== "undefined" && document.visibilityState === "hidden") window.APNative?.lockNotify?.(kind, id, title.slice(0, 80), text.replace(/\*\*/g, "").slice(0, 1200));
+  if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+    window.APNative?.lockNotify?.(kind, id, title.slice(0, 80), text.replace(/\*\*/g, "").slice(0, 1200));
+    vibrateHaptic(kind === "confirm" ? "confirm" : "done", { dedupeKey: `${kind}:${id}` });
+  }
 }
 export function takeLockReplies(now = Date.now()): LockReply[] {
   try {

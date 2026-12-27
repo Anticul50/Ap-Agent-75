@@ -35,6 +35,7 @@ import { isPhoneAction, runPhoneAction } from "./lib/phone-controls";
 import { AUTONOMY, getAutonomy, setAutonomy, withAutonomy, type Autonomy } from "./lib/autonomy";
 import { devicesNow, findDevice, finishJob, linked, sendJob, thisDevice, watchDevices, type DeviceJob } from "./lib/devices";
 import { handsBlocked, startHands } from "./lib/hands";
+import { vibrateDueReminder, vibrateForMessage, vibrateHaptic } from "./lib/haptics";
 import { runPhotoFind } from "./lib/photos";
 import { AutonomySettings } from "./components/AutonomySettings";
 import { DevicesPanel } from "./components/DevicesPanel";
@@ -1008,6 +1009,10 @@ export default function App() {
       }));
       // Toate rezultatele noi intră în coadă fără să se piardă niciunul și fără să acopere un memento neînchis.
       enqueueDueAlertBatch(alertItems);
+      const dueBgReminder = freshUnread.find((item) => item.kind === "reminder");
+      if (dueBgReminder) {
+        vibrateDueReminder(dueBgReminder.id);
+      }
       const latest = freshUnread[0];
       const alertText = alertItems[0].text;
       appendJournal(`bg_${latest.kind}`, alertText);
@@ -3265,8 +3270,10 @@ export default function App() {
 
   const pendingKey = pendingActions.map((p) => p.id).join("|");
   useEffect(() => {
-    if (pendingKey) notifyIfAway("confirm", pendingKey, `${assistantName} așteaptă „da”`, pendingActions.map((p) => p.label).join("; "));
-    else window.APNative?.lockClear?.();
+    if (pendingKey) {
+      notifyIfAway("confirm", pendingKey, `${assistantName} așteaptă „da”`, pendingActions.map((p) => p.label).join("; "));
+      vibrateHaptic("confirm", { dedupeKey: `confirm:${pendingKey}` });
+    } else window.APNative?.lockClear?.();
   }, [pendingKey]);
 
   // Ce ai apăsat sau ai scris în notificări, și cu aplicația închisă.
@@ -3987,6 +3994,7 @@ export default function App() {
         }
 
         for (const ev of remDueEvents) {
+          vibrateDueReminder(ev.alertId);
           setDueAlert({
             id: ev.alertId,
             text: ev.alertText,
@@ -5086,6 +5094,12 @@ export default function App() {
         setVoiceNotice("Te ascult...");
         void toggleListeningLatestRef.current();
       } else if (ev.type === "error") setVoiceError(ev.message);
+      else if (ev.type === "notification") {
+        const item = ev.item;
+        if (item && (item.reply || item.category === "msg") && (item.title || item.text)) {
+          vibrateForMessage(item.title || "", { dedupeKey: `notif:${item.key || item.at}` });
+        }
+      }
     });
   }, [platform]);
 

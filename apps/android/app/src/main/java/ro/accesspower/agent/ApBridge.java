@@ -364,6 +364,12 @@ final class ApBridge {
     }
 
     @JavascriptInterface
+    public String handsCrop(int index) {
+        HandsService h = HandsService.me;
+        return trusted() && h != null ? h.crop(index) : "";
+    }
+
+    @JavascriptInterface
     public String handsAct(String step) {
         HandsService h = HandsService.me;
         return trusted() && h != null ? h.act(step) : "Serviciul s-a oprit.";
@@ -462,5 +468,62 @@ final class ApBridge {
         String u = url == null ? "" : url.trim();
         if (!u.isEmpty() && !u.startsWith("https://")) return;
         ctx.getSharedPreferences("ap_agent", Context.MODE_PRIVATE).edit().putString("server_url", u).apply();
+    }
+
+    // ───────── Vibrații (fără sunet și fără ecran) ─────────
+
+    /** Pornește o vibrație după modelul JSON { timings, amplitudes } sau [ms, ...]. "" = a reușit. */
+    @JavascriptInterface
+    public String vibrate(String patternJson) {
+        if (!trusted()) return "Nepermis.";
+        try {
+            android.os.Vibrator v = null;
+            if (android.os.Build.VERSION.SDK_INT >= 31) {
+                android.os.VibratorManager vm = ctx.getSystemService(android.os.VibratorManager.class);
+                if (vm != null) v = vm.getDefaultVibrator();
+            } else {
+                v = ctx.getSystemService(android.os.Vibrator.class);
+            }
+            if (v == null || !v.hasVibrator()) {
+                return "Dispozitivul acesta nu are motor de vibrații.";
+            }
+            String raw = patternJson == null ? "" : patternJson.trim();
+            org.json.JSONArray tArr;
+            org.json.JSONArray aArr = null;
+            if (raw.startsWith("[")) {
+                tArr = new org.json.JSONArray(raw);
+            } else {
+                JSONObject o = new JSONObject(raw.isEmpty() ? "{}" : raw);
+                tArr = o.optJSONArray("timings");
+                aArr = o.optJSONArray("amplitudes");
+            }
+            if (tArr == null || tArr.length() == 0) {
+                return "Modelul de vibrație este gol.";
+            }
+            int n = Math.min(tArr.length(), 24);
+            long[] timings = new long[n];
+            int[] amplitudes = (aArr != null && aArr.length() >= n) ? new int[n] : null;
+            long totalMs = 0;
+            boolean anyPositive = false;
+            for (int i = 0; i < n; i++) {
+                long ms = Math.max(0L, Math.min(2000L, tArr.optLong(i, 0L)));
+                if (totalMs + ms > 6000L) ms = Math.max(0L, 6000L - totalMs);
+                timings[i] = ms;
+                totalMs += ms;
+                if (ms > 0) anyPositive = true;
+                if (amplitudes != null) {
+                    int amp = Math.max(0, Math.min(255, aArr.optInt(i, 0)));
+                    amplitudes[i] = ms == 0 ? 0 : amp;
+                }
+            }
+            if (!anyPositive) return "Modelul de vibrație este gol.";
+            android.os.VibrationEffect effect = (amplitudes != null && v.hasAmplitudeControl())
+                    ? android.os.VibrationEffect.createWaveform(timings, amplitudes, -1)
+                    : android.os.VibrationEffect.createWaveform(timings, -1);
+            v.vibrate(effect);
+            return "";
+        } catch (Exception e) {
+            return "Nu am putut porni vibrațiile pe acest telefon.";
+        }
     }
 }

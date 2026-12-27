@@ -72,11 +72,30 @@ export function blockPrivateFiles(req: Request, res: Response, next: NextFunctio
   next();
 }
 
+// Doar cele două căi publice ale Certificatului APS viu (imaginea SVG și pagina publică de verificare), numai GET/HEAD.
+const PUBLIC_APS_BADGE_PATHS = [
+  /^\/api\/aps-badge\/[a-z0-9_-]{4,64}\.svg$/,
+  /^\/api\/aps-badge\/[a-z0-9_-]{4,64}\/certificat$/,
+];
+
+export function isPublicApsBadgePath(method: string | undefined, normalizedPath: string): boolean {
+  const m = String(method || "GET").toUpperCase();
+  if (m !== "GET" && m !== "HEAD") return false;
+  return PUBLIC_APS_BADGE_PATHS.some((re) => re.test(normalizedPath));
+}
+
 export function accessGuard(req: Request, res: Response, next: NextFunction) {
   // Express nu ține cont de litere mari: /API/chat ajunge la aceeași rută ca /api/chat, deci comparăm cu litere mici.
   const path = req.path.toLowerCase();
   const normalizedPath = path.length > 1 ? path.replace(/\/+$/, "") : path;
-  if (!normalizedPath.startsWith("/api/") || OPEN_PATHS.has(normalizedPath) || !accessKeyConfigured()) return next();
+  if (
+    !normalizedPath.startsWith("/api/") ||
+    OPEN_PATHS.has(normalizedPath) ||
+    isPublicApsBadgePath(req.method, normalizedPath) ||
+    !accessKeyConfigured()
+  ) {
+    return next();
+  }
   const result = tryKey(req, req.get("x-ap-key"));
   if (result === "ok") return next();
   if (result === "paused") return res.status(429).json({ error: "Prea multe parole greșite. Așteaptă 5 minute și încearcă din nou.", accessKeyRequired: true });
