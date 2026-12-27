@@ -28,12 +28,44 @@ adb shell am start -W -a android.settings.SEARCH_SETTINGS >/dev/null 2>&1 || adb
 sleep 6
 IME=$(adb shell settings get secure default_input_method)
 echo "== tastatura: $IME"
-adb shell dumpsys package $PKG | grep -c "ScreenTileService"
-adb shell am start -W -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "Text de proba" -n $PKG/.MainActivity
-sleep 8
-echo "== după trimiterea unui text către Aura"; adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml | grep -oE '(text|content-desc)="[^"]+"' | sort -u | head -40
+ui() { adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml; }
+texte() { grep -oE '(text|content-desc)="[^"]+"' | sort -u | head -40; }
+# Apasă pe primul element cu textul dat (expresie regulată).
+apasa() { ui > ui.xml; XY=$(python3 - "$1" <<'PY'
+import re,sys
+import xml.etree.ElementTree as E
+for n in E.parse('ui.xml').iter('node'):
+    if re.fullmatch(sys.argv[1], n.get('text') or n.get('content-desc') or ''):
+        a,b,c,d=map(int,re.findall(r'\d+',n.get('bounds'))); print((a+c)//2,(b+d)//2); break
+PY
+); [ -n "$XY" ] && adb shell input tap $XY; }
+# Așteaptă un text pe ecran.
+asteapta() { for _ in $(seq 12); do ui > ui.xml; grep -q "$1" ui.xml && return 0; sleep 3; done; return 1; }
+
+adb shell "am start -W -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT 'Text de proba' -n $PKG/.MainActivity"
+asteapta "Text de proba"; DISTRIBUIE=$?
+echo "== după trimiterea unui text către Aura"; texte < ui.xml
+
+adb shell am start -W -a android.settings.SETTINGS >/dev/null; sleep 3
+adb shell cmd statusbar add-tile $PKG/.ScreenTileService; sleep 2
+adb shell cmd statusbar click-tile $PKG/.ScreenTileService; sleep 5
+echo "== permisiunea pentru ecran"; ui | texte
+if ! apasa "Start now|Start|Share screen|Start recording"; then
+  apasa ".*(single app|one app).*" && sleep 2; apasa ".*[Ee]ntire screen.*" && sleep 2; apasa "Start now|Start|Share screen|Next"
+fi
+sleep 2; ui | grep -q "Share screen" && apasa "Share screen"
+asteapta "Întreabă despre ecran"; ECRAN=$?
+echo "== după „Întreabă Aura”"; texte < ui.xml
+adb exec-out screencap -p > ecran.png
+python3 -c "
+import base64,io
+from PIL import Image
+i=Image.open('ecran.png').convert('RGB'); i.thumbnail((360,800)); b=io.BytesIO(); i.save(b,'JPEG',quality=55); print('ECRAN2:'+base64.b64encode(b.getvalue()).decode())" || true
+
 echo "== erori"; adb logcat -d -v brief | grep -E "FATAL EXCEPTION|AndroidRuntime|chromium.*(Uncaught|ERROR)|CONSOLE" | cut -c1-300 | head -30
 adb shell pidof $PKG >/dev/null || { echo "::error::Aplicația s-a închis singură."; exit 1; }
 echo "$TEXT" | grep -q "Ce facem" || { echo "::error::Ecranul principal nu a apărut."; exit 1; }
 echo "$IME" | grep -q "DictationKeyboard" || { echo "::error::Tastatura de dictare nu s-a activat."; exit 1; }
+[ $DISTRIBUIE = 0 ] || { echo "::error::Textul distribuit nu a ajuns la Aura."; exit 1; }
+[ $ECRAN = 0 ] || { echo "::error::Ecranul nu a ajuns la Aura."; exit 1; }
 echo "Proba a trecut."
