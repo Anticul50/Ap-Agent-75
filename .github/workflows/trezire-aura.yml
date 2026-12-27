@@ -1,0 +1,46 @@
+# Ceasul Aurei: trezește aplicația publicată, ca să ruleze ce e scadent (rutine, memento-uri, briefing, licitații).
+# Are nevoie de două secrete în GitHub (Settings → Secrets and variables → Actions):
+#   AP_AGENT_URL   = adresa aplicației publicate (https://...)
+#   AP_CRON_SECRET = aceeași parolă ca în AI Studio
+# Jurnalele sunt publice, deci se scriu doar numere, niciodată adresa sau date personale.
+name: Trezire Aura
+
+on:
+  schedule:
+    - cron: "3,13,23,33,43,53 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: trezire-aura
+  cancel-in-progress: false
+
+jobs:
+  trezire:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Trezește aplicația
+        env:
+          URL: ${{ secrets.AP_AGENT_URL }}
+          SECRET: ${{ secrets.AP_CRON_SECRET }}
+          MANUAL: ${{ github.event_name == 'workflow_dispatch' }}
+        run: |
+          # La pornirea manuală problema apare ca eșec; pe ceas doar ca avertisment, ca să nu primești e-mail la 10 minute.
+          problema() { if [ "$MANUAL" = "true" ]; then echo "::error::$1"; exit 1; fi; echo "::warning::$1"; exit 0; }
+          [ -n "$URL" ] && [ -n "$SECRET" ] || problema "Lipsește AP_AGENT_URL sau AP_CRON_SECRET din secretele GitHub."
+          case "$URL" in https://*) ;; *) problema "AP_AGENT_URL trebuie să înceapă cu https://" ;; esac
+          cod=000
+          for i in 1 2 3; do
+            cod=$(printf 'x-ap-cron: %s\n' "$SECRET" | curl -sS -H @- -o raspuns.json -w '%{http_code}' --connect-timeout 20 --max-time 130 -X POST "${URL%/}/api/background/tick" 2>/dev/null) || true
+            case "$cod" in 200|401|403|404|429) break ;; esac
+            [ "$i" -lt 3 ] && sleep "${PAUZA:-10}"
+          done
+          case "$cod" in
+            200) jq -er '"Executate: \(.executate|numbers), eșuate: \(.esuate|numbers), ratate: \(.ratate|numbers)"' raspuns.json 2>/dev/null || problema "Adresa răspunde, dar nu este aplicația Aura. Verifică AP_AGENT_URL." ;;
+            401) problema "Parola AP_CRON_SECRET din GitHub nu este aceeași cu cea din AI Studio." ;;
+            503) problema "Serverul nu are AP_CRON_SECRET. Pune-l în AI Studio și publică din nou." ;;
+            404) problema "Versiunea publicată nu are încă Etapa 3. Publică din nou." ;;
+            *) problema "Aplicația nu a răspuns corect (cod $cod)." ;;
+          esac
