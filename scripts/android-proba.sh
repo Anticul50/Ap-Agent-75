@@ -39,26 +39,21 @@ for n in E.parse('ui.xml').iter('node'):
         a,b,c,d=map(int,re.findall(r'\d+',n.get('bounds'))); print((a+c)//2,(b+d)//2); break
 PY
 ); [ -n "$XY" ] && adb shell input tap $XY; }
-# Așteaptă un text pe ecran.
-asteapta() { for _ in $(seq 12); do ui > ui.xml; grep -q "$1" ui.xml && return 0; sleep 3; done; return 1; }
+# Așteaptă un text pe ecran, citit din captură: arborele uiautomator al WebView-ului îngheață uneori după ce aplicația revine în față.
+sudo apt-get install -y -q tesseract-ocr >/dev/null 2>&1
+asteapta() { for _ in $(seq 12); do adb exec-out screencap -p > ecran.png; tesseract ecran.png - 2>/dev/null > ocr.txt; grep -qi "$1" ocr.txt && return 0; sleep 3; done; return 1; }
 
 adb shell "am start -W -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT 'Text de proba' -n $PKG/.MainActivity"
 asteapta "Text de proba"; DISTRIBUIE=$?
-echo "== după trimiterea unui text către Aura"; texte < ui.xml
+echo "== după trimiterea unui text către Aura"; grep . ocr.txt
 
 adb shell am start -W -a android.settings.SETTINGS >/dev/null; sleep 3
 adb shell cmd statusbar add-tile $PKG/.ScreenTileService; sleep 2
-vede() { ui > ui2.xml 2>/dev/null; echo "## $1: $(grep -oE '<node' ui2.xml | wc -l) noduri; $(grep -oE '(text|content-desc)="[^"]*(nchide|Poza despre|treab|Scrie|Caut|rezultat)[^"]*"' ui2.xml | sort -u | tr '\n' ' ')"; }
-intreaba() { adb shell cmd statusbar click-tile $PKG/.ScreenTileService; sleep 5; apasa "Start now|Start|Share screen"; sleep ${1:-8}; }
-adb shell am force-stop $PKG; adb shell am start -W -a android.settings.SETTINGS >/dev/null; sleep 2
-intreaba 20; vede "la rece 1"; sleep 4; vede "la rece 2"; cp ui2.xml rece.xml
-apasa "Închide"; sleep 3; vede "după Închide"
-adb shell am start -W -a android.settings.SETTINGS >/dev/null; sleep 2
-intreaba 8; vede "la cald 1"; sleep 5; vede "la cald 2"; sleep 10; vede "la cald 3"
-adb shell input tap 930 235; sleep 3; vede "după Închide la cald"
-apasa "Caută"; sleep 4; vede "căutare după"
-cp rece.xml ui.xml; grep -q "Întreabă despre ecran" ui.xml; ECRAN=$?
-echo "== după „Întreabă Aura”"; texte < ui.xml
+adb shell cmd statusbar click-tile $PKG/.ScreenTileService; sleep 5
+echo "== permisiunea pentru ecran"; ui | texte
+apasa "Start now|Start|Share screen"
+asteapta "despre ecran"; ECRAN=$?
+echo "== după „Întreabă Aura”"; grep . ocr.txt
 adb exec-out screencap -p > ecran.png
 python3 -c "
 import base64,io
@@ -69,7 +64,7 @@ echo "== erori"; adb logcat -d -v brief | grep -E "FATAL EXCEPTION|AndroidRuntim
 adb shell pidof $PKG >/dev/null || { echo "::error::Aplicația s-a închis singură."; exit 1; }
 echo "$TEXT" | grep -q "Ce facem" || { echo "::error::Ecranul principal nu a apărut."; exit 1; }
 echo "$IME" | grep -q "DictationKeyboard" || { echo "::error::Tastatura de dictare nu s-a activat."; exit 1; }
-ls -l ui.xml; adb shell dumpsys activity activities | grep -m1 topResumedActivity
+adb shell dumpsys activity activities | grep -m1 topResumedActivity
 [ $DISTRIBUIE = 0 ] || { echo "::error::Textul distribuit nu a ajuns la Aura."; exit 1; }
 [ $ECRAN = 0 ] || { echo "::error::Ecranul nu a ajuns la Aura."; exit 1; }
 echo "Proba a trecut."
