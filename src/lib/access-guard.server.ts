@@ -14,6 +14,7 @@ const OPEN_PATHS = new Set([
   "/api/access/status",
   "/api/whatsapp/webhook",
   "/api/mcp",
+  "/api/telegram/webhook", // verificat cu secretul făcut din codul botului
   "/api/background/tick",
 ]);
 

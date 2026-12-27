@@ -13,6 +13,8 @@ import { financeTotals, fiscalReminders, fmtLei } from "../lib/finance";
 import { startWork } from "../lib/work-client";
 import { recentPhoneNotifications, summarizeNotifications } from "../lib/phone-notifications";
 import { loadStrategies, reevaluationGoal, trackStrategy } from "../lib/strategies";
+import { prepareDrafts } from "../lib/reply-drafts";
+import { asTeamAgent, customAgents } from "./custom-agents";
 
 export type Department = "Vânzări" | "Suport" | "Operațiuni" | "Financiar PFA" | "Marketing";
 
@@ -121,6 +123,19 @@ export const TEAM: AgentDef[] = [
         .slice(-6)
         .map((m) => `- ${m.name || m.phone}: „${m.text.slice(0, 80)}”`)
         .join("\n")}`;
+    },
+  },
+  {
+    id: "ciorne",
+    department: "Suport",
+    name: "Agentul de răspunsuri",
+    role: "Pregătește răspunsuri la mesajele WhatsApp și e-mailurile la care nu ai răspuns. Le citești și le trimiți tu.",
+    schedule: { kind: "interval", hours: 3 },
+    defaultOn: true,
+    mode: "lucru",
+    run: async () => {
+      const made = await prepareDrafts();
+      return made.length ? `Am pregătit ${made.length === 1 ? "un răspuns" : `${made.length} răspunsuri`} pentru: ${made.map((d) => d.name).join(", ")}. Le citești și le trimiți din „De urmărit”.` : "";
     },
   },
   {
@@ -284,6 +299,9 @@ export const TEAM: AgentDef[] = [
   },
 ];
 
+/** Toată echipa: agenții gata făcuți și cei creați de utilizator. */
+export const allAgents = (): AgentDef[] => [...TEAM, ...customAgents.get().map(asTeamAgent)];
+
 // ───────── Starea echipei (pornit/oprit, ultima rulare, ultimul raport) ─────────
 const STATE_KEY = "ap_team_v1";
 export type TeamState = { on: Record<string, boolean>; lastRun: Record<string, number>; lastReport: Record<string, string> };
@@ -368,7 +386,7 @@ export async function runAgent(a: AgentDef): Promise<string> {
 export async function runDueAgents(now = new Date()): Promise<Array<{ agent: AgentDef; text: string }>> {
   const s = loadTeamState();
   const out: Array<{ agent: AgentDef; text: string }> = [];
-  for (const a of TEAM) {
+  for (const a of allAgents()) {
     if (!isOn(a, s) || !isDue(a, s, now)) continue;
     const text = await runAgent(a);
     if (text) out.push({ agent: a, text });
@@ -379,5 +397,5 @@ export async function runDueAgents(now = new Date()): Promise<Array<{ agent: Age
 /** Pentru model: cine e în echipă (ca să poată spune ce face fiecare și să-i pornească). */
 export function teamSnapshot(): string {
   const s = loadTeamState();
-  return `ECHIPA AP AGENT (agenți automați): ${TEAM.map((a) => `${a.name} [${a.department}, ${isOn(a, s) ? scheduleText(a.schedule) : "oprit"}]`).join("; ")}. Utilizatorul îi poate porni/opri din Meniu → Echipă agenți; tu poți rula unul cu acțiunea run_team_agent {value: numele}.`;
+  return `ECHIPA AP AGENT (agenți automați): ${allAgents().map((a) => `${a.name} [${a.department}, ${isOn(a, s) ? scheduleText(a.schedule) : "oprit"}]`).join("; ")}. Utilizatorul îi poate porni/opri din Meniu → Echipă agenți; tu poți rula unul cu acțiunea run_team_agent {value: numele} și poți crea unul nou cu team_agent_create.`;
 }

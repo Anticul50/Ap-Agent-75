@@ -316,6 +316,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         ApEvents.attach(null);
+        OfflineVoice.release();
         if (web != null) web.destroy();
         super.onDestroy();
     }

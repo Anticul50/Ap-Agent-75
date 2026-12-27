@@ -540,12 +540,13 @@ function encodeHeader(v: string): string {
   return /^[\x20-\x7e]*$/.test(v) ? v : `=?UTF-8?B?${btoa(String.fromCharCode(...new TextEncoder().encode(v)))}?=`;
 }
 
-function buildRaw(input: { to?: string; subject: string; body: string }): string {
+function buildRaw(input: { to?: string; subject: string; body: string; inReplyTo?: string }): string {
   const to = (input.to || "").trim();
   if (to && !/^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/.test(to)) throw new Error(`Adresa „${to}” nu arată ca un e-mail valid.`);
   const head = [
     ...(to ? [`To: ${to}`] : []),
     `Subject: ${encodeHeader(input.subject || "(fără subiect)")}`,
+    ...(input.inReplyTo && /^<[^<>\r\n]+>$/.test(input.inReplyTo) ? [`In-Reply-To: ${input.inReplyTo}`, `References: ${input.inReplyTo}`] : []),
     "MIME-Version: 1.0",
     "Content-Type: text/plain; charset=UTF-8",
     "Content-Transfer-Encoding: 8bit",
@@ -554,14 +555,14 @@ function buildRaw(input: { to?: string; subject: string; body: string }): string
 }
 
 /** TRIMITE un e-mail. Se cheamă doar după „da”-ul utilizatorului (gmail_send e „confirm” în politică). */
-export async function sendMail(input: { to: string; subject: string; body: string; accountEmail?: string }): Promise<{ id: string; accountEmail?: string }> {
+export async function sendMail(input: { to: string; subject: string; body: string; accountEmail?: string; threadId?: string; inReplyTo?: string }): Promise<{ id: string; accountEmail?: string }> {
   if (!input.to?.trim()) throw new Error("Lipsește adresa destinatarului.");
   const targetEmail = getGmailAccessTokenFor(input.accountEmail).email || input.accountEmail || "";
   const m = await gfetch(
     "https://gmail.googleapis.com/gmail/v1/users/me/messages/send",
     {
       method: "POST",
-      body: JSON.stringify({ raw: buildRaw(input) }),
+      body: JSON.stringify({ raw: buildRaw(input), ...(input.threadId ? { threadId: input.threadId } : {}) }),
     },
     targetEmail
   );
@@ -581,6 +582,63 @@ export async function createDraft(input: { to?: string; subject: string; body: s
     targetEmail
   );
   return { id: d.id, link: "https://mail.google.com/mail/u/0/#drafts", accountEmail: targetEmail || undefined };
+}
+
+/** Mesajele primite de la cineva după un moment dat, citite sau necitite (pentru „spune-mi când răspunde …”). */
+export async function gmailFrom(who: string, afterMs: number): Promise<Array<{ id: string; source: "email"; from: string; text: string; at: number; replyTo: string; subject: string; accountEmail?: string }>> {
+  const name = who.replace(/["()\\{}:]/g, " ").replace(/\s+/g, " ").trim();
+  if (name.length < 2) return [];
+  const email = getGmailAccessTokenFor(undefined).email || "";
+  const q = `from:(${name}) in:anywhere -in:spam -in:trash after:${Math.floor(afterMs / 1000)}`;
+  const list = await gfetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages?q=${encodeURIComponent(q)}&maxResults=3`, {}, email);
+  return Promise.all(
+    (list?.messages || []).map(async (x: any) => {
+      const m = await gfetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${x.id}?format=metadata&metadataHeaders=From&metadataHeaders=Subject`, {}, email);
+      const from = cleanFrom(header(m?.payload?.headers, "From"));
+      return {
+        id: x.id as string,
+        source: "email" as const,
+        from: from.replace(/<.*>/, "").trim() || from,
+        text: decodeEntities(String(m?.snippet || "")).slice(0, 300),
+        at: Number(m?.internalDate || 0),
+        replyTo: /<([^>]+)>/.exec(from)?.[1] || from,
+        subject: header(m?.payload?.headers, "Subject") || "(fără subiect)",
+        accountEmail: email || undefined,
+      };
+    })
+  );
+}
+
+const decodeEntities = (s: string) => s.replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+
+/** Textul întreg al unui e-mail și datele cu care răspunsul intră în aceeași conversație. */
+export async function readMail(id: string, accountEmail?: string): Promise<{ text: string; threadId: string; messageId: string; replyTo: string }> {
+  const m = await gfetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${encodeURIComponent(id)}?format=full`, {}, accountEmail || "");
+  const parts: any[] = [];
+  const walk = (p: any) => {
+    if (!p) return;
+    parts.push(p);
+    (p.parts || []).forEach(walk);
+  };
+  walk(m?.payload);
+  const body = (mime: string) => {
+    const data = parts.find((p) => p.mimeType === mime && p.body?.data)?.body.data;
+    return data ? new TextDecoder().decode(Uint8Array.from(atob(String(data).replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0))) : "";
+  };
+  const html = body("text/html").replace(/<(style|script)[\s\S]*?<\/\1>/gi, " ").replace(/<br\s*\/?>|<\/p>|<\/div>/gi, "\n").replace(/<[^>]+>/g, " ");
+  const from = header(m?.payload?.headers, "Reply-To") || header(m?.payload?.headers, "From");
+  return {
+    text: decodeEntities(body("text/plain") || html || String(m?.snippet || "")).replace(/\n{3,}/g, "\n\n").trim().slice(0, 6000),
+    threadId: String(m?.threadId || ""),
+    messageId: header(m?.payload?.headers, "Message-ID"),
+    replyTo: /<([^>]+)>/.exec(from)?.[1] || from.trim(),
+  };
+}
+
+/** Pentru „anulează”: șterge evenimentul sau ciorna create adineauri de Aura. */
+export async function deleteCreated(what: { kind: "event" | "draft"; id: string; accountEmail?: string }): Promise<void> {
+  if (what.kind === "event") await gfetch(`https://www.googleapis.com/calendar/v3/calendars/primary/events/${encodeURIComponent(what.id)}`, { method: "DELETE" });
+  else await gfetch(`https://gmail.googleapis.com/gmail/v1/users/me/drafts/${encodeURIComponent(what.id)}`, { method: "DELETE" }, what.accountEmail || "");
 }
 
 export function readGoogleCache(): GoogleCache | null {

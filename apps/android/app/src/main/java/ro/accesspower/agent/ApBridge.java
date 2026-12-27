@@ -167,6 +167,27 @@ final class ApBridge {
         VoiceCheck.run(ctx, download);
     }
 
+    /** Vocea fără internet; rezultatele vin prin ap-native { type: "offline_voice" }. */
+    @JavascriptInterface
+    public boolean offlineCanListen() {
+        return trusted() && OfflineVoice.canListen(ctx);
+    }
+
+    @JavascriptInterface
+    public void offlineListen() {
+        if (trusted()) OfflineVoice.listen(ctx);
+    }
+
+    @JavascriptInterface
+    public void offlineSpeak(String text) {
+        if (trusted() && text != null) OfflineVoice.speak(ctx, text);
+    }
+
+    @JavascriptInterface
+    public void offlineVoiceStop() {
+        if (trusted()) OfflineVoice.stop();
+    }
+
     // ───────── Notificările de pe telefon ─────────
 
     @JavascriptInterface

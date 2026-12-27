@@ -19,7 +19,7 @@ export interface MeetingDeps {
   ask: (system: string, prompt: string, taskId: string) => Promise<string>;
 }
 
-async function transcribe(audio: Buffer, mimeType: string, seconds: number, taskId: string): Promise<string> {
+export async function transcribe(audio: Buffer, mimeType: string, seconds: number, taskId: string): Promise<string> {
   if (groqAvailable()) {
     const t = await transcribeGroq(audio, mimeType, { timeoutMs: 60_000 });
     if (t) {

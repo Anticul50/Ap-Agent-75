@@ -27,7 +27,8 @@ export type NativeEvent =
   | { type: "error"; message: string }
   | { type: "llm"; id: string; ok: boolean; text?: string; error?: string; model?: string; backend?: string; ms?: number }
   | { type: "notification"; item: PhoneNotification }
-  | { type: "voicecheck"; report: Record<string, any> };
+  | { type: "voicecheck"; report: Record<string, any> }
+  | { type: "offline_voice"; phase: "listening" | "partial" | "result" | "error" | "spoken" | "speak_error"; text: string };
 
 export interface PhoneNotification {
   key: string;
@@ -52,6 +53,11 @@ interface APNativeApi {
   // Modelul AI de pe telefon (LiteRT-LM)
   localModelStatus?(): string;
   voiceOfflineCheck?(download: boolean): void;
+  // Vocea fără internet, cu ce are telefonul
+  offlineCanListen?(): boolean;
+  offlineListen?(): void;
+  offlineSpeak?(text: string): void;
+  offlineVoiceStop?(): void;
   localModelDownload?(modelId: string, allowMobileData: boolean): string;
   localModelCancel?(modelId: string): void;
   localModelDelete?(modelId: string): void;

@@ -60,4 +60,4 @@ export function isNetworkError(err: unknown): boolean {
 }
 
 export const OFFLINE_CAPABILITIES =
-  "Sunt fără internet acum. Pot în continuare: să notez sarcini, să setez și să-ți spun memento-urile, să-ți spun ce ai azi, ora și data, să bifez sarcini și să rulez comenzile tale vocale proprii. Căutarea, răspunsurile cu model, vocea Mihai și Gemini Live revin când se reconectează telefonul.";
+  "Sunt fără internet acum. Pot în continuare: să notez sarcini, să setez și să-ți spun memento-urile, să-ți spun ce ai azi, ora și data, să bifez sarcini, să pornesc un cronometru, să anulez ultima acțiune și să rulez comenzile tale vocale proprii. Căutarea, răspunsurile cu model, vocea Mihai și Gemini Live revin când se reconectează telefonul.";

@@ -11,6 +11,8 @@ import { financeSnapshot } from "../lib/finance";
 import { teamSnapshot } from "../sdk/agent-team";
 import { phoneNotificationsSnapshot } from "../lib/phone-notifications";
 import { recordAnswer } from "../lib/reflex-stats";
+import { isOffline } from "../lib/offline-queue";
+import { onNativeEvent } from "../platform/native-bridge";
 import { strategiesSnapshot } from "../lib/strategies";
 import { grantsLines, grantsSummary } from "../lib/device-grants";
 import { BROWSER_VOICE_FALLBACK, VOICE_LIVE_ONLY } from "../voice-hybrid/voice-mode";
@@ -469,7 +471,20 @@ export function useAgentVoice({
     }
   };
 
+  // Telefonul a terminat de citit răspunsul (vocea fără internet).
+  useEffect(
+    () =>
+      onNativeEvent((ev) => {
+        if (ev.type !== "offline_voice" || (ev.phase !== "spoken" && ev.phase !== "speak_error")) return;
+        speakingRef.current = false;
+        setSpeaking(false);
+        if (ev.phase === "speak_error") callbacks.current.onError(ev.text);
+      }),
+    []
+  );
+
   const stopSpeaking = (fromUser = true) => {
+    window.APNative?.offlineVoiceStop?.();
     stopBargeMonitor();
     if (fromUser) {
       // STOP de la utilizator: anulează și răspunsul în curs, nu doar vocea.
@@ -739,6 +754,14 @@ export function useAgentVoice({
   };
 
   const speakWithBrowserFallback = (text: string) => {
+    // Fără internet, Mihai și Gemini nu pot vorbi: citește telefonul (doar în aplicația Android).
+    if (isOffline() && window.APNative?.offlineSpeak) {
+      const say = cleanTextForSpeech(text);
+      setSpeaking(Boolean(say));
+      speakingRef.current = Boolean(say);
+      if (say) window.APNative.offlineSpeak(say);
+      return;
+    }
     // Vocea telefonului e suspendată în modul „doar Gemini Live”.
     if (VOICE_LIVE_ONLY || !BROWSER_VOICE_FALLBACK) {
       stopBargeMonitor();

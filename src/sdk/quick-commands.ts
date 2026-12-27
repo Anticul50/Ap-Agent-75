@@ -11,6 +11,9 @@ import type { AgentAction, Reminder, Routine, Task } from "../lib/agent-types";
 import type { CustomVoiceCommand } from "../lib/custom-voice-commands";
 import { findMatchingCustomVoiceCommand } from "./custom-voice-matcher";
 import { tryCalc, tryDate } from "./reflex-math";
+import { parseTimerCommand } from "../lib/timers";
+import { isUndoCommand } from "../lib/undo";
+import { parseWatchCommand } from "../lib/watches";
 
 export interface QuickResult {
   reply: string;
@@ -238,6 +241,14 @@ export function tryQuickCommand(
       command: "data",
     };
   }
+
+  // Anulare, cronometre și „Spune-mi când răspunde X”: răspunsul vine din rezultatul acțiunii
+  if (isUndoCommand(t)) return { reply: "", actions: [{ type: "undo_last" }], command: "anulare" };
+  const timer = parseTimerCommand(raw);
+  if (timer) return { reply: "", actions: [timer.op === "start" ? { type: "timer_start", value: timer.seconds ? String(timer.seconds) : "", title: timer.label } : { type: timer.op === "stop" ? "timer_stop" : "timer_read" }], command: "cronometru" };
+  const who = parseWatchCommand(raw);
+  if (who) return { reply: "", actions: [{ type: "watch_add", title: who }], command: "urmărire" };
+  if (/^(?:pregateste|scrie|fa)(?:-mi)? (?:raspunsuri|ciorne)(?:le)?(?: la (?:mesaje|mailuri|emailuri))?$/.test(t)) return { reply: "", actions: [{ type: "reply_drafts" }], command: "ciorne" };
 
   // Calcule și date, exacte, fără model
   const dateReply = tryDate(t, now);

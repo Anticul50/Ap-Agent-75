@@ -130,6 +130,11 @@ export function markInvoicePaid(query: string, amount?: unknown): FinanceEntry |
   return inv;
 }
 
+/** Pentru „anulează”: pune la loc lista calculată din ce s-a schimbat. */
+export function replaceFinance(list: FinanceEntry[]): void {
+  save(list);
+}
+
 export function removeFinance(id: string): void {
   save(loadFinance().filter((e) => e.id !== id));
 }

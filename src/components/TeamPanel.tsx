@@ -1,11 +1,12 @@
-import { useEffect, useState } from "react";
-import { TEAM, isOn, loadTeamState, runAgent, saveTeamState, scheduleText, type Department } from "../sdk/agent-team";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { allAgents, isOn, loadTeamState, runAgent, saveTeamState, scheduleText, type Department } from "../sdk/agent-team";
 import { addFinance, financeTotals, fmtLei, loadFinance, markInvoicePaid, removeFinance, type FinanceEntry } from "../lib/finance";
+import { createAgent, customAgents, removeAgent } from "../sdk/custom-agents";
 
 const DEPTS: Department[] = ["Vânzări", "Suport", "Operațiuni", "Financiar PFA", "Marketing"];
 
 /** „Echipă agenți”: agenții pe departamente, pornit/oprit, rulare la cerere, ultimul raport; plus evidența PFA. */
-export function TeamPanel({ onReport, defaultOpen = false }: { onReport: (agentName: string, text: string) => void; defaultOpen?: boolean }) {
+export function TeamPanel({ onReport, onRemoveAgent = removeAgent, defaultOpen = false }: { onReport: (agentName: string, text: string) => void; onRemoveAgent?: (id: string, name: string) => void; defaultOpen?: boolean }) {
   const [open, setOpen] = useState(defaultOpen);
   const [state, setState] = useState(loadTeamState());
   const [busy, setBusy] = useState<string>("");
@@ -43,7 +44,9 @@ export function TeamPanel({ onReport, defaultOpen = false }: { onReport: (agentN
     };
   }, []);
 
-  const onCount = TEAM.filter((a) => isOn(a, state)).length;
+  useSyncExternalStore(customAgents.subscribe, customAgents.get);
+  const agents = allAgents();
+  const onCount = agents.filter((a) => isOn(a, state)).length;
   const t = financeTotals(fin);
 
   return (
@@ -52,14 +55,14 @@ export function TeamPanel({ onReport, defaultOpen = false }: { onReport: (agentN
         <div className="min-h-[44px] flex items-center justify-between text-left border-b border-purple-900/30 pb-2">
           <span className="text-base font-bold text-white">Echipa AP Agent</span>
           <span className="text-sm text-purple-200">
-            {onCount} agenți activi din {TEAM.length}
+            {onCount} agenți activi din {agents.length}
           </span>
         </div>
       ) : (
         <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="min-h-[44px] flex items-center justify-between text-left">
           <span className="text-base font-bold text-white">Echipa AP Agent</span>
           <span className="text-sm text-purple-200">
-            {onCount} agenți activi din {TEAM.length}
+            {onCount} agenți activi din {agents.length}
           </span>
         </button>
       )}
@@ -85,10 +88,11 @@ export function TeamPanel({ onReport, defaultOpen = false }: { onReport: (agentN
               Lucrează și cu aplicația închisă (o dată pe oră, când Android permite)
             </label>
           )}
+          <NewAgentForm />
           {DEPTS.map((d) => (
             <div key={d} className="grid grid-cols-1 lg:grid-cols-2 gap-2 lg:gap-3">
               <h3 className="col-span-full text-sm font-bold text-white">{d}</h3>
-              {TEAM.filter((a) => a.department === d).map((a) => {
+              {agents.filter((a) => a.department === d).map((a) => {
                 const on = isOn(a, state);
                 return (
                   <div key={a.id} className="border border-purple-900/50 rounded-xl p-3 flex flex-col gap-2">
@@ -131,6 +135,11 @@ export function TeamPanel({ onReport, defaultOpen = false }: { onReport: (agentN
                     >
                       {busy === a.id ? "Lucrează…" : "Rulează acum"}
                     </button>
+                    {a.id.startsWith("al-meu-") && (
+                      <button type="button" aria-label={`Șterge agentul ${a.name}`} onClick={() => onRemoveAgent(a.id, a.name)} className="min-h-[44px] px-3 rounded-xl border border-rose-500/70 text-rose-100 text-xs font-semibold self-start">
+                        Șterge agentul
+                      </button>
+                    )}
                   </div>
                 );
               })}
@@ -212,5 +221,46 @@ export function TeamPanel({ onReport, defaultOpen = false }: { onReport: (agentN
         </div>
       )}
     </section>
+  );
+}
+
+/** Agent nou, făcut de tine. Același lucru îl poți cere și prin vorbă. */
+function NewAgentForm() {
+  const empty = { name: "", job: "", department: "Operațiuni", days: "Luni-Vineri", time: "09:00" };
+  const [open, setOpen] = useState(false);
+  const [f, setF] = useState(empty);
+  const [msg, setMsg] = useState("");
+  const field = "min-h-[44px] px-3 py-2 rounded-xl bg-[#0b0914] border border-purple-500/70 text-white text-base w-full";
+  const label = "text-sm text-purple-100 flex flex-col gap-1";
+  return (
+    <div className="border border-purple-900/50 rounded-xl p-3 flex flex-col gap-3">
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="min-h-[44px] px-4 rounded-xl bg-purple-600 text-white text-sm font-semibold self-start">
+        {open ? "Închide" : "Agent nou"}
+      </button>
+      <p role="status" className="text-sm text-amber-100 empty:hidden">{msg}</p>
+      {open && (
+        <form
+          className="flex flex-col gap-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            try {
+              const a = createAgent(f);
+              setMsg(`Agentul „${a.name}” e gata: ${scheduleText(a.schedule)}.`);
+              setF(empty);
+              setOpen(false);
+            } catch (err: any) {
+              setMsg(err?.message || "Nu am putut crea agentul.");
+            }
+          }}
+        >
+          <label className={label}>Numele agentului<input required maxLength={60} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} className={field} /></label>
+          <label className={label}>Ce are de făcut<textarea required rows={3} maxLength={1500} value={f.job} onChange={(e) => setF({ ...f, job: e.target.value })} className={field} /></label>
+          <label className={label}>Departament<select value={f.department} onChange={(e) => setF({ ...f, department: e.target.value })} className={field}>{DEPTS.map((d) => <option key={d}>{d}</option>)}</select></label>
+          <label className={label}>Când lucrează<select value={f.days} onChange={(e) => setF({ ...f, days: e.target.value })} className={field}>{["Luni-Vineri", "Zilnic", "Luni", "Marți", "Miercuri", "Joi", "Vineri", "Sâmbătă", "Duminică", "La 3 ore", "La 6 ore"].map((d) => <option key={d}>{d}</option>)}</select></label>
+          {!/ore$/.test(f.days) && <label className={label}>Ora<input type="time" required value={f.time} onChange={(e) => setF({ ...f, time: e.target.value })} className={field} /></label>}
+          <button type="submit" className="min-h-[44px] px-4 rounded-xl bg-purple-600 text-white text-sm font-semibold self-start">Creează agentul</button>
+        </form>
+      )}
+    </div>
   );
 }

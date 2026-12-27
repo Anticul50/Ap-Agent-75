@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write # publică instalatorul la Releases
 
 jobs:
   build:
@@ -25,3 +25,15 @@ jobs:
         with:
           name: ap-agent-windows-installer
           path: apps/desktop/dist/*.exe
+      - name: Pregătește instalatorul pentru descărcare directă
+        shell: bash
+        run: cp dist/*.exe AP-Agent-Windows.exe
+      # Link direct: https://github.com/Anticul50/Ap-Agent-75/releases/download/windows-latest/AP-Agent-Windows.exe
+      - uses: softprops/action-gh-release@v2
+        if: github.ref == 'refs/heads/main'
+        with:
+          tag_name: windows-latest
+          name: AP Agent pentru Windows (ultima versiune)
+          body: Descarcă AP-Agent-Windows.exe pe calculator și instalează-l. Construit din ${{ github.sha }}.
+          files: apps/desktop/AP-Agent-Windows.exe
+          make_latest: false

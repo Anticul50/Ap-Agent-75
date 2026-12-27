@@ -30,6 +30,8 @@ export const SYNC_SPECS: Record<string, ListSpec | ValueSpec> = {
   grants: { kind: "value", storageKeys: ["ap_device_grants_v1"] },
   finance: { kind: "list", storageKey: "ap_finance_v1", id: (x) => String(x?.id || ""), time: (x) => String(x?.updatedAt || ""), max: 5000 },
   team: { kind: "value", storageKeys: ["ap_team_v1"] },
+  customAgents: { kind: "list", storageKey: "ap_custom_agents_v1", id: (x) => String(x?.id || ""), time: (x) => String(x?.updatedAt || ""), max: 20 },
+  watches: { kind: "list", storageKey: "ap_watches_v1", id: (x) => String(x?.id || ""), time: (x) => String(x?.updatedAt || ""), max: 40 },
   strategies: { kind: "list", storageKey: "ap_strategies_v1", id: (x) => String(x?.id || ""), time: (x) => String(x?.updatedAt || ""), max: 30 },
   // Motoarele 02–05: fire conversaționale, context transversal, memorie universală și bază de cunoaștere.
   conversationThreads: { kind: "list", storageKey: "ap_conv_threads_v1", id: (x) => String(x?.id || ""), time: (x) => String(x?.updatedAt || x?.createdAt || ""), max: 30 },

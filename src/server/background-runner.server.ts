@@ -472,6 +472,9 @@ export function getBackgroundPublicState() {
   };
 }
 
+/** Ce știe serverul despre sarcini și program, pentru răspunsurile date fără aplicație (Telegram). */
+export const getBackgroundContext = () => ({ tasks: state.tasks, reminders: Object.values(state.reminders), routines: Object.values(state.routines) });
+
 export interface SyncPayload {
   enabled?: boolean;
   routines?: Array<Partial<Routine> & { id: string; updatedAt?: number }>;

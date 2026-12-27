@@ -53,6 +53,13 @@ const SAFE: ReadonlySet<string> = new Set([
   "report_make", // generează raport (doar ciornă, nu trimite)
   "campaign_draft", // generează ciornă de campanie (nu publică)
   "efactura_list", // citire stare e-Factura
+  "timer_start",
+  "timer_stop",
+  "timer_read",
+  "watch_add", // doar se uită după un mesaj; nu trimite nimic
+  "watch_stop",
+  "reply_drafts", // scrie ciorne (sub plafon AI); trimiterea o face utilizatorul
+  "undo_last", // pune la loc ultima schimbare
   "jules_preview", // plan + previzualizare diff Jules (nu scrie nimic)
 ]);
 
@@ -75,6 +82,9 @@ const CONFIRM: ReadonlySet<string> = new Set([
   "flow_run", // pornește o automatizare
   "scene_run", // pornește o scenă din casă
   "jules_apply", // aplică schimbarea Jules (sau deschide PR în producție)
+  "team_agent_create", // lucrează apoi singur, cu cost AI
+  "team_agent_delete",
+  "mcp_call", // devine „safe” doar pentru uneltele externe care numai citesc (vezi App)
   "jules_rollback", // anulează schimbarea Jules după previzualizare/aplicare
 ]);
 
@@ -95,6 +105,26 @@ const RESOURCE_LABEL: Record<string, string> = {
 /** Descriere scurtă, în română, a acțiunii propuse. */
 export function describeAction(action: AgentAction): string {
   switch (action.type) {
+    case "timer_start":
+      return `pornesc cronometrul${action.value ? ` (${action.value})` : ""}`;
+    case "timer_stop":
+      return "opresc cronometrul";
+    case "timer_read":
+      return "citesc cronometrul";
+    case "watch_add":
+      return `te anunț când răspunde ${action.title || action.value}`;
+    case "watch_stop":
+      return `nu mai urmăresc ${action.title || "răspunsurile"}`;
+    case "reply_drafts":
+      return "pregătesc răspunsuri la mesajele care așteaptă (nu le trimit)";
+    case "undo_last":
+      return "anulez ultima acțiune";
+    case "team_agent_create":
+      return `creez agentul „${action.title}”: ${String(action.value || "").slice(0, 200)} (${[action.days || "luni–vineri", action.triggerTime || (/or[ăei]/i.test(action.days || "") ? "" : "09:00")].filter(Boolean).join(", ")}). Folosește modelul AI, în limita plafonului`;
+    case "team_agent_delete":
+      return `șterg agentul „${action.title || action.value}”`;
+    case "mcp_call":
+      return `folosesc unealta externă „${action.title}”${action.value ? ` de la ${action.value}` : ""}, cu datele: ${(typeof action.input === "string" ? action.input : JSON.stringify(action.input ?? "")).slice(0, 200) || "niciuna"}`;
     case "add_task":
       return `adaug sarcina „${action.title}”`;
     case "complete_task":

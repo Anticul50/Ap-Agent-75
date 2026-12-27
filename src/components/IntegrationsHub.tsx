@@ -123,6 +123,8 @@ const APExecutiveReportGenerator = lazyView<typeof import("./APExecutiveReportGe
   () => import("./APExecutiveReportGenerator"),
   "APExecutiveReportGenerator"
 );
+const McpClientPanel = lazyView<typeof import("./McpClientPanel").McpClientPanel>(() => import("./McpClientPanel"), "McpClientPanel");
+const TelegramSettings = lazyView<typeof import("./TelegramSettings").TelegramSettings>(() => import("./TelegramSettings"), "TelegramSettings");
 const APOpenSourceMCPHub = lazyView<typeof import("./APOpenSourceMCPHub").APOpenSourceMCPHub>(
   () => import("./APOpenSourceMCPHub"),
   "APOpenSourceMCPHub"
@@ -291,6 +293,7 @@ export function IntegrationsHub({
       {showReport && <APExecutiveReportGenerator />}
 
       {/* Open-Source MCP & Multi-Agent Hub */}
+      {showMcp && <McpClientPanel />}
       {showMcp && <APOpenSourceMCPHub />}
 
       {/* Server MCP unificat pentru Claude Desktop / claude.ai */}
@@ -496,6 +499,7 @@ export function IntegrationsHub({
           {firebasePanel}
 
           <WhatsappSettings />
+          <TelegramSettings />
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <div className="p-5 bg-[#120f24] border border-purple-900/40 rounded-2xl flex flex-col gap-2.5">

@@ -169,7 +169,17 @@ export interface AgentAction {
     | "flow_run"
     | "scene_run"
     | "jules_apply"
-    | "jules_rollback";
+    | "jules_rollback"
+    | "timer_start"
+    | "timer_stop"
+    | "timer_read"
+    | "watch_add"
+    | "watch_stop"
+    | "reply_drafts"
+    | "undo_last"
+    | "team_agent_create"
+    | "team_agent_delete"
+    | "mcp_call";
   title?: string;
   category?: "Muncă" | "Personal" | "Sănătate" | "Sistem";
   priority?: "ridicată" | "medie" | "scăzută";
