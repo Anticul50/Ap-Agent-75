@@ -28,7 +28,7 @@ adb shell am start -W -a android.settings.SEARCH_SETTINGS >/dev/null 2>&1 || adb
 sleep 6
 IME=$(adb shell settings get secure default_input_method)
 echo "== tastatura: $IME"
-ui() { adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml; }
+ui() { adb shell rm -f /sdcard/ui.xml; adb shell uiautomator dump /sdcard/ui.xml >&2; adb shell cat /sdcard/ui.xml; }
 texte() { grep -oE '(text|content-desc)="[^"]+"' | sort -u | head -40; }
 # Apasă pe primul element cu textul dat (expresie regulată).
 apasa() { ui > ui.xml; XY=$(python3 - "$1" <<'PY'
@@ -63,6 +63,7 @@ echo "== erori"; adb logcat -d -v brief | grep -E "FATAL EXCEPTION|AndroidRuntim
 adb shell pidof $PKG >/dev/null || { echo "::error::Aplicația s-a închis singură."; exit 1; }
 echo "$TEXT" | grep -q "Ce facem" || { echo "::error::Ecranul principal nu a apărut."; exit 1; }
 echo "$IME" | grep -q "DictationKeyboard" || { echo "::error::Tastatura de dictare nu s-a activat."; exit 1; }
+ls -l ui.xml; adb shell dumpsys activity activities | grep -m1 topResumedActivity
 [ $DISTRIBUIE = 0 ] || { echo "::error::Textul distribuit nu a ajuns la Aura."; exit 1; }
 [ $ECRAN = 0 ] || { echo "::error::Ecranul nu a ajuns la Aura."; exit 1; }
 echo "Proba a trecut."

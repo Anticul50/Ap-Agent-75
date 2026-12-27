@@ -6,6 +6,7 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
+import android.graphics.Insets;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -14,6 +15,7 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowInsets;
 import android.webkit.PermissionRequest;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -24,6 +26,7 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -152,9 +155,23 @@ public class MainActivity extends Activity {
         lp.topMargin = dp(16);
         box.addView(go, lp);
         box.setGravity(Gravity.TOP);
-        setContentView(box);
+        setContentView(clearOfBars(box));
         web = null;
         ApEvents.attach(null);
+    }
+
+    /** Android 15 desenează aplicația sub ceas, sub bara de jos și sub tastatură: ținem conținutul între ele. */
+    private View clearOfBars(View content) {
+        if (content.getParent() != null) ((ViewGroup) content.getParent()).removeView(content);
+        FrameLayout frame = new FrameLayout(this);
+        frame.setBackgroundColor(Color.parseColor("#0B0818"));
+        frame.addView(content);
+        if (Build.VERSION.SDK_INT >= 35) frame.setOnApplyWindowInsetsListener((v, in) -> {
+            Insets i = in.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
+            v.setPadding(i.left, i.top, i.right, i.bottom);
+            return WindowInsets.CONSUMED;
+        });
+        return frame;
     }
 
     private void openApp(String url) {
@@ -259,7 +276,7 @@ public class MainActivity extends Activity {
                 }
             }
         });
-        setContentView(web);
+        setContentView(clearOfBars(web));
         ApEvents.attach(web);
         web.loadUrl(url);
     }
