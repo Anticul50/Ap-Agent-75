@@ -91,6 +91,7 @@ final class ProbaMaini {
             h.ask("Setări. Apăs „Șterge tot”. Da?");
             Log.i(TAG, "INTREB");
             SystemClock.sleep(9000);
+            for (int i = 0; i < 3; i++) { h.act("{\"do\":\"back\"}"); SystemClock.sleep(1200); } // Setările de la început pentru drumul întreg
             h.end("");
             check("Oprită de tine.".equals(h.act("{\"do\":\"back\"}")), "după sfârșit nu mai face nimic");
             wholeWay(c);
@@ -107,13 +108,14 @@ final class ProbaMaini {
     private static void wholeWay(Context c) throws Exception {
         c.startActivity(new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         SystemClock.sleep(25000);
-        js("(()=>{const o=window.fetch;window.fetch=(u,i)=>{if(!String(u).includes('/api/phone-step'))return o(u,i);const b=JSON.parse(i.body);const at=r=>{const m=b.screen.match(r);return m?Number(m[1]):-1};"
-                + "const f=at(/(\\d+) c\u00e2mp[^\\n]*: Search/),t=at(/(\\d+) buton[^\\n]*: Search settings/),d=/battery/i.test(b.past.join(' '));"
-                + "const s=d?{do:'done',say:'Gata din fundal'}:f>=0?{do:'type',i:f,text:'battery'}:t>=0?{do:'tap',i:t}:{do:'wait'};return Promise.resolve(new Response(JSON.stringify(s),{status:200}))}})()");
+        js("(()=>{const o=window.fetch;window.fetch=(u,i)=>{if(!String(u).includes('/api/phone-step'))return o(u,i);const b=JSON.parse(i.body);window.__p=b.past.join(' ; ').slice(-500)+' ## '+b.app+' ## '+b.screen.slice(0,300);const at=r=>{const m=b.screen.match(r);return m?Number(m[1]):-1};"
+                + "const f=at(/(\\d+) c\u00e2mp/),t=at(/(\\d+) buton[^\\n]*: Search settings/),d=/wifi/i.test(b.past.join(' '));"
+                + "const s=d?{do:'done',say:'Gata din fundal'}:f>=0?{do:'type',i:f,text:'wifi'}:t>=0?{do:'tap',i:t}:{do:'wait'};return Promise.resolve(new Response(JSON.stringify(s),{status:200}))}})()");
         LockReplies.put(c, new JSONObject().put("op", "say").put("id", "proba").put("text", "Intră în Settings și caută battery").put("at", System.currentTimeMillis()));
         ApEvents.emit(new JSONObject().put("type", "lock_reply"));
         String all = "";
         for (int i = 0; i < 40 && !all.contains("Gata din fundal"); i++) { SystemClock.sleep(1500); all = js("localStorage.ap_agent_chat_messages"); }
+        Log.i(TAG, "pași: " + js("window.__p"));
         check(all.contains("Gata din fundal"), "drumul întreg din fundal: " + (all.length() > 500 ? all.substring(all.length() - 500) : all));
         check(!MainActivity.inForeground, "interfața a rămas în fundal");
     }
