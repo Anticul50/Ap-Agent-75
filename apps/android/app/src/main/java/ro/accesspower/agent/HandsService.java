@@ -51,7 +51,7 @@ public class HandsService extends AccessibilityService {
     private volatile boolean working;
     private LinearLayout bar;
     private TextView barText;
-    private Button yes, no, stop;
+    Button yes, no, stop;
 
     @Override protected void onServiceConnected() { me = this; }
     @Override public void onInterrupt() {}

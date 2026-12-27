@@ -23,6 +23,7 @@ final class ProbaMaini {
     private static final String TAG = "ProbaMaini";
     private static String failed = "";
     private static int dogs;
+    private static volatile int asked;
 
     static Bundle run(Context c) {
         Bundle out = new Bundle();
@@ -114,7 +115,16 @@ final class ProbaMaini {
         LockReplies.put(c, new JSONObject().put("op", "say").put("id", "proba").put("text", "Intră în Settings și caută battery").put("at", System.currentTimeMillis()));
         ApEvents.emit(new JSONObject().put("type", "lock_reply"));
         String all = "";
-        for (int i = 0; i < 40 && !all.contains("Gata din fundal"); i++) { SystemClock.sleep(1500); all = js("localStorage.ap_agent_chat_messages"); }
+        for (int i = 0; i < 40 && !all.contains("Gata din fundal"); i++) {
+            SystemClock.sleep(1500);
+            // În Setări Aura întreabă la fiecare apăsare: răspundem din bara ei.
+            new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+                HandsService h = HandsService.me;
+                if (h != null && h.yes != null && h.yes.isShown()) { asked++; h.yes.performClick(); }
+            });
+            all = js("localStorage.ap_agent_chat_messages");
+        }
+        check(asked > 0, "a cerut „da” înainte să apese în Setări: " + asked);
         Log.i(TAG, "pași: " + js("window.__p"));
         check(all.contains("Gata din fundal"), "drumul întreg din fundal: " + (all.length() > 500 ? all.substring(all.length() - 500) : all));
         check(!MainActivity.inForeground, "interfața a rămas în fundal");
