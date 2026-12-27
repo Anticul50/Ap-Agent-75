@@ -82,6 +82,14 @@ const MENU_ITEMS: MenuItemConfig[] = [
   { id: "video", label: "Video", Icon: Video },
 ];
 
+/** Aduce căsuța de scris pe ecran. Pe un telefon lent apare cu întârziere, așa că mai încearcă până la 3 secunde. */
+export function focusComposer(tries = 25): void {
+  window.setTimeout(() => {
+    window.dispatchEvent(new Event("ap-focus-composer"));
+    if (tries > 0 && !(document.activeElement instanceof HTMLTextAreaElement)) focusComposer(tries - 1);
+  }, 120);
+}
+
 export function ComposerBox({
   value,
   onChange,
@@ -150,6 +158,7 @@ export function ComposerBox({
     window.addEventListener("ap-photo-for-chat", onPhotoEvent);
     const onFocusComposer = () => {
       textareaRef.current?.focus();
+      textareaRef.current?.scrollIntoView({ block: "center" });
     };
     window.addEventListener("ap-focus-composer", onFocusComposer);
     return () => {

@@ -126,7 +126,7 @@ import { DEFAULT_CUSTOM_VOICE_COMMANDS } from "./lib/custom-voice-commands";
 import { AssistiveGestureController } from "./components/AssistiveGestureController";
 
 import { OfflineIndicator, PWAInstallButton } from "./components/PwaControls";
-import { ComposerBox, type UploadedAttachmentMeta } from "./components/ComposerBox";
+import { ComposerBox, focusComposer, type UploadedAttachmentMeta } from "./components/ComposerBox";
 import type { GestureEvent } from "./lib/vision-local";
 import { OPEN_LIBRARY_EVENT } from "./lib/library-search";
 import { lazyView } from "./lib/lazy-view";
@@ -423,7 +423,7 @@ export default function App() {
     if (view === "chat") {
       setActiveView("home");
       setShowKeyboard(true);
-      window.setTimeout(() => window.dispatchEvent(new Event("ap-focus-composer")), 120);
+      focusComposer();
       return;
     }
     if (view === "integrations") {
@@ -3506,12 +3506,12 @@ export default function App() {
       if (/\b(deschide|arata)\s+(tastatur|chat|conversati)|\bvreau sa scriu\b/.test(norm)) {
         setActiveView("home");
         setShowKeyboard(true);
-        window.setTimeout(() => window.dispatchEvent(new Event("ap-focus-composer")), 120);
+        focusComposer();
         return "Am deschis tastatura opțională.";
       }
       if (/\b(da-mi|dami|scrie-mi|scrie|fa-mi|fami|genereaza|vreau)\b.*\bprompt\b|\bprompt\s+(pentru|sa)\b|\bimplementa.*\baplicati|\braspunde(?:-mi)?\b/.test(norm)) {
         setShowKeyboard(true);
-        window.setTimeout(() => window.dispatchEvent(new Event("ap-focus-composer")), 160);
+        focusComposer();
       }
       // Comenzile rapide și pe voce: răspuns instant, fără model.
       const quick = tryQuickCommand(text, {
@@ -4095,7 +4095,7 @@ export default function App() {
       /\b(da-mi|dami|scrie-mi|scrie|fa-mi|fami|genereaza|vreau)\b.*\bprompt\b|\bprompt\s+(pentru|sa)\b|\bimplementa.*\baplicati|\braspunde(?:-mi)?\b/.test(normTyped)
     ) {
       setShowKeyboard(true);
-      window.setTimeout(() => window.dispatchEvent(new Event("ap-focus-composer")), 160);
+      focusComposer();
     }
 
     // Nivelul 1: comenzi rapide fără model (ceas, briefing, comenzi vocale personalizate, „ce am azi”, „notează…”, „amintește-mi … la …”, „bifează…”).
@@ -6229,7 +6229,7 @@ export default function App() {
                   setInputMessage(`Textul dintr-o poză: ${text}`);
                   setActiveView("home");
                   setShowKeyboard(true);
-                  window.setTimeout(() => window.dispatchEvent(new Event("ap-focus-composer")), 120);
+                  focusComposer();
                 }}
               />
               <ReceiptScanner onBeforeSave={(what) => trackUndo(what)} />

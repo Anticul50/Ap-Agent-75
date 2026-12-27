@@ -50,10 +50,7 @@ adb shell am start -W -a android.settings.SETTINGS >/dev/null; sleep 3
 adb shell cmd statusbar add-tile $PKG/.ScreenTileService; sleep 2
 adb shell cmd statusbar click-tile $PKG/.ScreenTileService; sleep 5
 echo "== permisiunea pentru ecran"; ui | texte
-if ! apasa "Start now|Start|Share screen|Start recording"; then
-  apasa ".*(single app|one app).*" && sleep 2; apasa ".*[Ee]ntire screen.*" && sleep 2; apasa "Start now|Start|Share screen|Next"
-fi
-sleep 2; ui | grep -q "Share screen" && apasa "Share screen"
+apasa "Start now|Start|Share screen"
 asteapta "Întreabă despre ecran"; ECRAN=$?
 echo "== după „Întreabă Aura”"; texte < ui.xml
 adb exec-out screencap -p > ecran.png

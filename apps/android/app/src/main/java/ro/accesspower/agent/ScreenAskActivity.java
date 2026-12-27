@@ -2,7 +2,9 @@ package ro.accesspower.agent;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.media.projection.MediaProjectionConfig;
 import android.media.projection.MediaProjectionManager;
+import android.os.Build;
 import android.os.Bundle;
 import android.widget.Toast;
 
@@ -15,7 +17,10 @@ public class ScreenAskActivity extends Activity {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         current = this;
-        if (state == null) startActivityForResult(getSystemService(MediaProjectionManager.class).createScreenCaptureIntent(), REQ);
+        if (state != null) return;
+        MediaProjectionManager m = getSystemService(MediaProjectionManager.class);
+        // Tot ecranul, direct: altfel Android 14+ propune „o singură aplicație” și cere s-o alegi din listă.
+        startActivityForResult(Build.VERSION.SDK_INT >= 34 ? m.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay()) : m.createScreenCaptureIntent(), REQ);
     }
 
     @Override
