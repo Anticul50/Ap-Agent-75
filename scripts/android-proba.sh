@@ -8,13 +8,15 @@ adb logcat -c
 adb shell settings put global hide_error_dialogs 1
 python3 -m pip install -q --break-system-packages pillow || true
 adb shell am start -W -n $PKG/.MainActivity
+# Ecranul de pornire al emulatorului se blochează uneori și își pune fereastra peste tot: îl închidem, fereastra pleacă cu el.
+linisteste() { adb shell am force-stop com.google.android.apps.nexuslauncher; sleep 2; }
 TEXT=""
 for _ in $(seq 30); do
   sleep 3
   adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
   TEXT=$(adb shell cat /sdcard/ui.xml 2>/dev/null)
   echo "$TEXT" | grep -q "Ce facem" && break
-  echo "$TEXT" | grep -q "isn't responding" && adb shell input keyevent KEYCODE_BACK && adb shell am start -n $PKG/.MainActivity >/dev/null
+  echo "$TEXT" | grep -q "isn't responding" && linisteste && adb shell am start -n $PKG/.MainActivity >/dev/null
 done
 echo "== texte pe ecran"; echo "$TEXT" | grep -oE '(text|content-desc)="[^"]+"' | sort -u | head -40
 adb exec-out screencap -p > ecran.png
@@ -66,6 +68,7 @@ echo "== răspunsuri din notificări: $RASP"
 
 # Mâinile Aurei (serviciul de accesibilitate) în Setările telefonului, căutarea în poze și starea telefonului.
 curl -fsSL -o caine.jpg https://raw.githubusercontent.com/pytorch/hub/master/images/dog.jpg && adb push caine.jpg /sdcard/Pictures/caine.jpg >/dev/null && adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Pictures/caine.jpg >/dev/null
+linisteste
 (adb shell am instrument -w -e proba maini ro.accesspower.agent.test/ro.accesspower.agent.ProbaRaspunsuri > maini.txt 2>&1) & PROBA=$!
 sleep 6
 adb shell settings put secure enabled_accessibility_services $PKG/$PKG.HandsService; adb shell settings put secure accessibility_enabled 1
