@@ -864,11 +864,11 @@ export function createAuraActionGuard(dedupeWindowMs = 30_000) {
           continue;
         }
         // Datele citite dintr-o unealtă externă nu pot porni altă unealtă externă.
-        if (opts.fromInternalData && type === "mcp_call") {
+        if (opts.fromInternalData && (type === "mcp_call" || type === "discussion" || type === "teach_run")) {
           blockedLoop.push(act);
           continue;
         }
-        const repeatable = type.startsWith("phone_") || type === "undo_last" || type === "timer_read" || type === "timer_stop"; // „anulează” spus de două ori = două acțiuni
+        const repeatable = type.startsWith("phone_") || type === "ui_set" || type === "video_control" || type === "undo_last" || type === "timer_read" || type === "timer_stop"; // „anulează” spus de două ori = două acțiuni
         const shouldDedupe = !repeatable && (opts.isVoice || READ_COMPUTE_ACTION_TYPES.has(type));
         if (shouldDedupe) {
           const sig = canonicalActionSignature(act);

@@ -111,7 +111,7 @@ export function QrTool() {
       <p role="status" className="text-sm text-amber-100 empty:hidden">{error || msg}</p>
       {svg && (
         <>
-          <div role="img" aria-label={kind === "text" ? `Cod QR pentru: ${value.slice(0, 120)}` : `Cod QR pentru rețeaua ${net}`} className="w-56 h-56 rounded-xl overflow-hidden bg-white" dangerouslySetInnerHTML={{ __html: svg }} />
+          <div role="img" aria-label={kind === "text" ? `Cod QR pentru: ${value.slice(0, 120)}` : `Cod QR pentru rețeaua ${net}`} className="ap-keep-colors w-56 h-56 rounded-xl overflow-hidden bg-white" dangerouslySetInnerHTML={{ __html: svg }} />
           <button type="button" onClick={() => void save().catch((e) => setMsg(e?.message || "Nu am putut salva codul."))} className={`${primary} self-start`}>Salvează codul</button>
         </>
       )}

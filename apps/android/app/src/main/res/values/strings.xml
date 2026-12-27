@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">AP Agent</string>
+    <string name="dictare">Dictare AP Agent</string>
+    <string name="dictare_limba">Română</string>
+    <string name="ecran">Întreabă Aura</string>
 </resources>

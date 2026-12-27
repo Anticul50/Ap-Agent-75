@@ -11,3 +11,52 @@
     }
   }
 }
+
+/* Aspectul ales de utilizator (Setări → Aspect sau prin vorbă); clasele le pune src/lib/ui-prefs.ts. */
+.ap-scaled .text-\[9px\] { font-size: 0.5625rem; }
+.ap-scaled .text-\[10px\] { font-size: 0.625rem; }
+.ap-scaled .text-\[11px\] { font-size: 0.6875rem; }
+.ap-scaled .text-\[15px\] { font-size: 0.9375rem; }
+/* La text mare cresc literele, nu și butoanele cu pictogramă: altfel ies din ecranul telefonului. */
+.ap-scaled button:is(.w-11, .w-12) { width: 44px; height: 44px; min-width: 44px; }
+.ap-scaled button:is(.w-11, .w-12) svg { max-width: 26px; max-height: 26px; }
+@media (max-width: 767px) {
+  .ap-scaled header.sticky { height: 64px; padding-inline: 16px; }
+  .ap-scaled header.sticky [aria-hidden="true"].w-10 { display: none; }
+  .ap-scaled header.sticky button { font-size: 14px; padding: 6px 12px; min-height: 44px; }
+  .ap-scaled header.sticky button.w-11 { padding: 0; }
+  .ap-scaled header.sticky svg, .ap-scaled [aria-keyshortcuts="Control+K"] svg { width: 20px; height: 20px; }
+  .ap-scaled [aria-keyshortcuts="Control+K"] { top: 10px; width: 44px; height: 44px; min-height: 44px; padding: 0; justify-content: center; }
+  /* De la 150% în sus, coloanele devin una singură, iar rândurile trec pe linia următoare. */
+  .ap-huge main .grid { grid-template-columns: minmax(0, 1fr) !important; }
+  .ap-huge main .grid > * { grid-column: auto !important; }
+  .ap-huge main .flex.justify-between { flex-wrap: wrap; }
+}
+
+.ap-contrast body :is([class*="bg-[#"], [class*="bg-purple-9"], [class*="bg-slate-9"], [class*="bg-indigo-9"]):not([class*="bg-white"]) { background-color: #000 !important; }
+.ap-contrast body :is([class*="text-purple-"], [class*="text-slate-"], [class*="text-gray-"], [class*="text-indigo-"], [class*="text-violet-"], [class*="text-zinc-"]) { color: #fff !important; }
+.ap-contrast body [class*="border"]:not([class*="border-0"]) { border-color: #fff !important; }
+.ap-contrast body :focus-visible { outline: 4px solid #ffeb3b !important; outline-offset: 2px; }
+
+/* Tema deschisă: culorile se răstoarnă, iar pozele și videourile rămân cum sunt. */
+.ap-light { background: #0b0914; filter: invert(1) hue-rotate(180deg); }
+.ap-light :is(img, video, iframe, canvas, .ap-keep-colors) { filter: invert(1) hue-rotate(180deg); }
+
+.ap-calm *, .ap-calm *::before, .ap-calm *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+
+.ap-big :is(button, select, summary, a[class*="min-h"], input:not([type="checkbox"], [type="radio"], [type="range"], [type="hidden"])) { min-height: 60px; }
+.ap-big button { min-width: 60px; }
+@media (max-width: 767px) {
+  .ap-big header.sticky button.w-11, .ap-big [aria-keyshortcuts="Control+K"] { width: 52px; height: 52px; min-width: 52px; min-height: 52px; }
+  .ap-big [aria-keyshortcuts="Control+K"] { left: 76px; top: 6px; }
+  .ap-big header.sticky button { min-height: 52px; }
+  .ap-big header [aria-hidden="true"].w-10 { display: none; }
+}
+
+.ap-spacing body { line-height: 1.8; letter-spacing: 0.04em; word-spacing: 0.12em; }
+.ap-spacing body :is(p, li, label, span, button, summary, h2, h3, h4, input, textarea) { line-height: 1.8; }

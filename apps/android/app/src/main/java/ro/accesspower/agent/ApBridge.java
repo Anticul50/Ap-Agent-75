@@ -188,6 +188,47 @@ final class ApBridge {
         if (trusted()) OfflineVoice.stop();
     }
 
+    // ───────── Ecranul, „Distribuie” și tastatura de dictare ─────────
+
+    /** Ce a ajuns din afară, ca JSON { kind, source, mime, data, text }; "" când nu e nimic. Se ia o singură dată. */
+    @JavascriptInterface
+    public String takeShared() {
+        return trusted() ? SharedInbox.take() : "";
+    }
+
+    @JavascriptInterface
+    public String addScreenTile() {
+        if (!trusted()) return "Nepermis.";
+        if (android.os.Build.VERSION.SDK_INT < 33) return "Trage de sus meniul telefonului, apasă pe creion și adu butonul „Întreabă Aura”.";
+        try {
+            android.app.StatusBarManager m = ctx.getSystemService(android.app.StatusBarManager.class);
+            m.requestAddTileService(new android.content.ComponentName(ctx, ScreenTileService.class), ctx.getString(R.string.ecran),
+                    android.graphics.drawable.Icon.createWithResource(ctx, R.drawable.ic_agent), ctx.getMainExecutor(), r -> {});
+            return "";
+        } catch (Exception e) {
+            return "Trage de sus meniul telefonului, apasă pe creion și adu butonul „Întreabă Aura”.";
+        }
+    }
+
+    @JavascriptInterface
+    public String openKeyboardSettings() {
+        if (!trusted()) return "Nepermis.";
+        try {
+            ctx.startActivity(new android.content.Intent(android.provider.Settings.ACTION_INPUT_METHOD_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
+            return "";
+        } catch (Exception e) {
+            return "Deschide Setările telefonului → Tastaturi și pornește „Dictare AP Agent”.";
+        }
+    }
+
+    @JavascriptInterface
+    public String chooseKeyboard() {
+        if (!trusted()) return "Nepermis.";
+        android.view.inputmethod.InputMethodManager m = ctx.getSystemService(android.view.inputmethod.InputMethodManager.class);
+        new android.os.Handler(android.os.Looper.getMainLooper()).post(m::showInputMethodPicker);
+        return "";
+    }
+
     // ───────── Comenzile telefonului ─────────
 
     @JavascriptInterface

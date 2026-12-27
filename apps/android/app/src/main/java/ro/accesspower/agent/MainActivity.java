@@ -12,6 +12,7 @@ import android.os.Bundle;
 import android.text.InputType;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.PermissionRequest;
 import android.webkit.ValueCallback;
@@ -48,6 +49,8 @@ public class MainActivity extends Activity {
     private PermissionRequest pendingWebPermission;
     private ValueCallback<Uri[]> fileCallback;
     private boolean talkPending;
+    private View fullVideo;
+    private WebChromeClient.CustomViewCallback fullVideoDone;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -56,6 +59,7 @@ public class MainActivity extends Activity {
         if (getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean("team_bg", true)) TeamJobService.schedule(this);
         talkPending = isTalkIntent(getIntent());
         askRuntimePermissions();
+        if (savedInstanceState == null && SharedInbox.isShare(getIntent())) SharedInbox.receive(this, getIntent());
         // Interfața e în APK: pornește direct, fără adresă. Serverul (opțional) se alege din Setări.
         if (BundledUi.present(this)) {
             openApp(BundledUi.INDEX);
@@ -69,6 +73,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        if (SharedInbox.isShare(intent)) SharedInbox.receive(this, intent);
         if (isTalkIntent(intent)) {
             if (web != null) ApEvents.talk();
             else talkPending = true;
@@ -213,13 +218,37 @@ public class MainActivity extends Activity {
                 runOnUiThread(() -> handleWebPermission(request));
             }
 
+            /** Videoul pe tot ecranul. */
+            @Override
+            public void onShowCustomView(View view, CustomViewCallback callback) {
+                if (fullVideo != null) {
+                    callback.onCustomViewHidden();
+                    return;
+                }
+                fullVideo = view;
+                fullVideoDone = callback;
+                view.setBackgroundColor(Color.BLACK);
+                addContentView(view, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+                web.setVisibility(View.INVISIBLE);
+            }
+
+            @Override
+            public void onHideCustomView() {
+                if (fullVideo == null) return;
+                ((ViewGroup) fullVideo.getParent()).removeView(fullVideo);
+                fullVideo = null;
+                web.setVisibility(View.VISIBLE);
+                fullVideoDone.onCustomViewHidden();
+            }
+
             @Override
             public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
                 if (fileCallback != null) fileCallback.onReceiveValue(null);
                 fileCallback = callback;
                 Intent pick = new Intent(Intent.ACTION_GET_CONTENT);
                 pick.addCategory(Intent.CATEGORY_OPENABLE);
-                pick.setType("*/*");
+                String[] types = params.getAcceptTypes();
+                pick.setType(types != null && types.length == 1 && types[0].matches("[a-z]+/[a-z0-9.+*-]+") ? types[0] : "*/*");
                 pick.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE);
                 try {
                     startActivityForResult(Intent.createChooser(pick, "Alege fișiere"), REQ_FILES);
@@ -309,7 +338,8 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        if (web != null && web.canGoBack()) web.goBack();
+        if (fullVideo != null) web.getWebChromeClient().onHideCustomView();
+        else if (web != null && web.canGoBack()) web.goBack();
         else super.onBackPressed();
     }
 

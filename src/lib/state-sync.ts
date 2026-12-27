@@ -30,6 +30,7 @@ export const SYNC_SPECS: Record<string, ListSpec | ValueSpec> = {
   grants: { kind: "value", storageKeys: ["ap_device_grants_v1"] },
   finance: { kind: "list", storageKey: "ap_finance_v1", id: (x) => String(x?.id || ""), time: (x) => String(x?.updatedAt || ""), max: 5000 },
   team: { kind: "value", storageKeys: ["ap_team_v1"] },
+  taughtTasks: { kind: "list", storageKey: "ap_taught_tasks_v1", id: (x) => String(x?.id || ""), time: (x) => String(x?.updatedAt || ""), max: 40 },
   businessProfile: { kind: "list", storageKey: "ap_business_profile_v1", id: (x) => String(x?.id || ""), time: (x) => String(x?.updatedAt || ""), max: 1 },
   siteOffers: { kind: "list", storageKey: "ap_site_offers_v1", id: (x) => String(x?.id || ""), time: (x) => String(x?.updatedAt || ""), max: 30 },
   tenderDossiers: { kind: "list", storageKey: "ap_dossiers_v1", id: (x) => String(x?.id || ""), time: (x) => String(x?.at || ""), max: 20 },

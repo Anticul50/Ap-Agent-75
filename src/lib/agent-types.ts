@@ -186,7 +186,14 @@ export interface AgentAction {
     | "phone_open_app"
     | "phone_torch"
     | "phone_volume"
-    | "phone_media";
+    | "phone_media"
+    | "ui_set"
+    | "teach_start"
+    | "teach_stop"
+    | "teach_run"
+    | "discussion"
+    | "video_play"
+    | "video_control";
   title?: string;
   category?: "Muncă" | "Personal" | "Sănătate" | "Sistem";
   priority?: "ridicată" | "medie" | "scăzută";

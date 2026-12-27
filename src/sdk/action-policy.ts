@@ -66,6 +66,13 @@ const SAFE: ReadonlySet<string> = new Set([
   "phone_torch",
   "phone_volume",
   "phone_media",
+  "ui_set", // mărimea textului, contrast, temă, meniu
+  "teach_start",
+  "teach_stop",
+  "teach_run", // fiecare pas repetat trece din nou prin aceste reguli
+  "discussion", // ascultă camera, cu bara vizibilă; pornește doar din comanda ta (vezi App)
+  "video_play",
+  "video_control",
   "undo_last", // pune la loc ultima schimbare
   "jules_preview", // plan + previzualizare diff Jules (nu scrie nimic)
 ]);
@@ -112,6 +119,20 @@ const RESOURCE_LABEL: Record<string, string> = {
 /** Descriere scurtă, în română, a acțiunii propuse. */
 export function describeAction(action: AgentAction): string {
   switch (action.type) {
+    case "ui_set":
+      return `schimb aspectul (${action.title}: ${action.value})`;
+    case "teach_start":
+      return `învăț treaba „${action.title}”`;
+    case "teach_stop":
+      return "închei lecția";
+    case "teach_run":
+      return `fac treaba învățată „${action.title}”`;
+    case "discussion":
+      return action.value === "start" ? "ascult discuția" : "opresc ascultarea";
+    case "video_play":
+      return `pun un video: ${action.query || action.value}`;
+    case "video_control":
+      return "comand videoul";
     case "site_offer":
       return `verific site-ul ${action.value || action.title} și fac oferta`;
     case "tender_dossier":

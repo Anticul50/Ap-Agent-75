@@ -27,6 +27,7 @@ export type NativeEvent =
   | { type: "error"; message: string }
   | { type: "llm"; id: string; ok: boolean; text?: string; error?: string; model?: string; backend?: string; ms?: number }
   | { type: "notification"; item: PhoneNotification }
+  | { type: "shared" } // ecranul prins sau ceva trimis cu „Distribuie”; se ia cu takeShared()
   | { type: "voicecheck"; report: Record<string, any> }
   | { type: "offline_voice"; phase: "listening" | "partial" | "result" | "error" | "spoken" | "speak_error"; text: string };
 
@@ -58,6 +59,11 @@ interface APNativeApi {
   offlineListen?(): void;
   offlineSpeak?(text: string): void;
   offlineVoiceStop?(): void;
+  // Ecranul, „Distribuie” și tastatura de dictare
+  takeShared?(): string;
+  addScreenTile?(): string;
+  openKeyboardSettings?(): string;
+  chooseKeyboard?(): string;
   // Comenzile telefonului: "" = a reușit, altfel motivul (volumul întoarce nivelul nou)
   listApps?(): string;
   openApp?(pkg: string): string;

@@ -11,6 +11,10 @@ import type { AgentAction, Reminder, Routine, Task } from "../lib/agent-types";
 import type { CustomVoiceCommand } from "../lib/custom-voice-commands";
 import { findMatchingCustomVoiceCommand } from "./custom-voice-matcher";
 import { tryCalc, tryDate } from "./reflex-math";
+import { parseDiscussionCommand } from "../lib/discussion";
+import { parseTeachCommand } from "../lib/taught-tasks";
+import { parseUiCommand } from "../lib/ui-prefs";
+import { parseVideoCommand } from "../lib/video";
 import { parsePhoneCommand } from "../lib/phone-controls";
 import { parseTimerCommand } from "../lib/timers";
 import { isUndoCommand } from "../lib/undo";
@@ -188,6 +192,10 @@ export function tryQuickCommand(
   const tasks = ctx.tasks || [];
   const reminders = ctx.reminders || [];
 
+  // Treburile învățate: începutul și sfârșitul lecției, apoi numele treburii
+  const teach = parseTeachCommand(raw);
+  if (teach) return { reply: "", actions: [teach], command: "treabă învățată" };
+
   // 0. Verificare comenzi vocale personalizate configurate de utilizator
   if (ctx.customCommands && ctx.customCommands.length > 0) {
     const customMatch = findMatchingCustomVoiceCommand(raw, ctx.customCommands);
@@ -247,6 +255,12 @@ export function tryQuickCommand(
   if (isUndoCommand(t)) return { reply: "", actions: [{ type: "undo_last" }], command: "anulare" };
   const timer = parseTimerCommand(raw);
   if (timer) return { reply: "", actions: [timer.op === "start" ? { type: "timer_start", value: timer.seconds ? String(timer.seconds) : "", title: timer.label } : { type: timer.op === "stop" ? "timer_stop" : "timer_read" }], command: "cronometru" };
+  const talk = parseDiscussionCommand(raw);
+  if (talk) return { reply: "", actions: [{ type: "discussion", value: talk }], command: "ascultă discuția" };
+  const ui = parseUiCommand(raw);
+  if (ui) return { reply: "", actions: [ui], command: "aspect" };
+  const video = parseVideoCommand(raw);
+  if (video) return { reply: "", actions: [video], command: "video" };
   const phone = parsePhoneCommand(raw);
   if (phone) return { reply: "", actions: [phone], command: "telefon" };
   const site = /^(?:te rog )?(?:verifica|auditeaza|fa (?:o )?(?:oferta|audit(?:ul)?) (?:pentru|la|de accesibilitate (?:pentru|la)))\s+(?:site(?:-?ul)?\s+)?((?:https?:\/\/)?[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:\/\S*)?)(?: (?:si|și) fa(?:-mi)? oferta)?$/.exec(raw.trim().toLowerCase().replace(/[.!?]+$/, "").normalize("NFD").replace(/[\u0300-\u036f]/g, ""));
