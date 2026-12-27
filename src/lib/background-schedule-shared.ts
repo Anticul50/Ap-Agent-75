@@ -9,6 +9,8 @@
 export const BUCHAREST_TZ = "Europe/Bucharest";
 export const REMINDER_CATCHUP_MIN = 24 * 60; // 24 ore
 export const BG_FALLBACK_REMINDERS_AFTER_MS = 2 * 60_000; // 2 minute când hint="1"
+export const BG_NEW_DEVICE_WAIT_MS = 10_000; // 10 secunde pe dispozitiv nou (hint lipsă)
+export const BG_NEW_DEVICE_WAIT_MS = 10_000; // 10 secunde pe dispozitiv nou (hint lipsă)
 
 export interface BucharestParts {
   dateKey: string; // YYYY-MM-DD
@@ -223,7 +225,8 @@ export interface LocalScheduleDecision {
  * - server confirmat "off" → totul local;
  * - server confirmat "on" → nimic local (doar serverul);
  * - server "unknown":
- *   - hint "0" sau lipsă → totul local (funcționează și fără internet ca înainte de Etapa 3);
+ *   - hint "0" → totul local imediat (fără așteptare);
+ *   - hint lipsă (dispozitiv nou) → așteaptă serverul cel mult 10 s; dacă nu răspunde, rulează local;
  *   - hint "1" și server inaccesibil >= 2 min → memento-urile sună local, rutinele rămân pe pauză;
  *   - hint "1" sub 2 min → așteaptă serverul.
  */
@@ -231,6 +234,7 @@ export function decideLocalScheduleMode(input: {
   hint: "1" | "0" | null;
   serverStatus: "unknown" | "on" | "off";
   unreachableMs: number;
+  serverUnreachable?: boolean;
 }): LocalScheduleDecision {
   if (input.serverStatus === "off") {
     return { runLocalReminders: true, runLocalRoutines: true, pausedNotice: "" };
@@ -238,8 +242,18 @@ export function decideLocalScheduleMode(input: {
   if (input.serverStatus === "on") {
     return { runLocalReminders: false, runLocalRoutines: false, pausedNotice: "" };
   }
-  if (input.hint !== "1") {
+  if (input.hint === "0") {
     return { runLocalReminders: true, runLocalRoutines: true, pausedNotice: "" };
+  }
+  if (input.hint === null) {
+    if (input.serverUnreachable || input.unreachableMs >= BG_NEW_DEVICE_WAIT_MS) {
+      return { runLocalReminders: true, runLocalRoutines: true, pausedNotice: "" };
+    }
+    return {
+      runLocalReminders: false,
+      runLocalRoutines: false,
+      pausedNotice: "Aștept confirmarea de la server (cel mult 10 secunde) înainte de a rula local.",
+    };
   }
   if (input.unreachableMs >= BG_FALLBACK_REMINDERS_AFTER_MS) {
     return {
@@ -254,6 +268,54 @@ export function decideLocalScheduleMode(input: {
     runLocalRoutines: false,
     pausedNotice: "Aștept confirmarea de la server înainte de a rula rutinele și memento-urile.",
   };
+}
+
+export interface DueAlertItem {
+  id: string;
+  text: string;
+  actionLabel?: string;
+  actionPrompt?: string;
+  openRoutinesResultId?: string;
+  priority?: "reminder" | "normal";
+}
+
+/**
+ * Adaugă alerte în coadă fără duplicate după `id`.
+ * Memento-urile (`priority === "reminder"` sau id care începe cu `"rem-"`) au prioritate
+ * față de alertele normale, fără să piardă niciun element deja aflat în coadă.
+ */
+export function enqueueDueAlerts(
+  queue: DueAlertItem[],
+  incoming: DueAlertItem | DueAlertItem[]
+): DueAlertItem[] {
+  const items = Array.isArray(incoming) ? incoming : [incoming];
+  const seen = new Set(queue.map((a) => a.id));
+  const next = [...queue];
+  const newReminders: DueAlertItem[] = [];
+  const newNormals: DueAlertItem[] = [];
+
+  for (const raw of items) {
+    if (!raw || !raw.id || seen.has(raw.id)) continue;
+    seen.add(raw.id);
+    const priority = raw.priority || (raw.id.startsWith("rem-") ? "reminder" : "normal");
+    const item: DueAlertItem = { ...raw, priority };
+    if (priority === "reminder") newReminders.push(item);
+    else newNormals.push(item);
+  }
+
+  if (newReminders.length > 0) {
+    const firstNormalIdx = next.findIndex((a) => a.priority !== "reminder");
+    if (firstNormalIdx === -1) next.push(...newReminders);
+    else next.splice(firstNormalIdx, 0, ...newReminders);
+  }
+  if (newNormals.length > 0) {
+    next.push(...newNormals);
+  }
+  return next;
+}
+
+export function popDueAlert(queue: DueAlertItem[]): DueAlertItem[] {
+  return queue.length > 0 ? queue.slice(1) : [];
 }
 
 /** Delay de reîncercare pentru citirea stării de la server: 15 s, 30 s, apoi 60 s. */

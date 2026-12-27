@@ -892,7 +892,6 @@ export function RoutinesRemindersView({
                   </button>
                   <button
                     type="button"
-                    aria-label="Rulează acum tot ce este scadent"
                     disabled={background.busy || !background.accessKeyConfigured}
                     onClick={background.onRunNow}
                     className="min-h-[44px] px-4 rounded-xl text-xs font-bold bg-purple-600 hover:bg-purple-500 text-white transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-purple-300 disabled:opacity-50"
@@ -1021,7 +1020,6 @@ export function RoutinesRemindersView({
                     <button
                       type="button"
                       onClick={background.onMarkAllRead}
-                      aria-label="Marchează toate rezultatele ca citite"
                       className="min-h-[44px] px-3 rounded-xl text-xs font-semibold bg-purple-900/60 hover:bg-purple-800/70 text-purple-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-purple-300"
                     >
                       Marchează citite

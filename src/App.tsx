@@ -104,9 +104,13 @@ import type { GestureEvent } from "./lib/vision-local";
 import { OPEN_LIBRARY_EVENT } from "./lib/library-search";
 import { lazyView } from "./lib/lazy-view";
 import {
+  BG_NEW_DEVICE_WAIT_MS,
   decideLocalScheduleMode,
+  enqueueDueAlerts,
+  popDueAlert,
   resolveRepeatedReminderSchedule,
   retryDelayForBgAttempt,
+  type DueAlertItem,
 } from "./lib/background-schedule-shared";
 // Ecranele mari se încarcă doar când le deschizi.
 const IntegrationsHub = lazyView<typeof import("./components/IntegrationsHub").IntegrationsHub>(() => import("./components/IntegrationsHub"), "IntegrationsHub");
@@ -584,33 +588,23 @@ export default function App() {
     } catch {}
   }, [anticipationFeedback]);
   const [voiceError, setVoiceError] = useState("");
-  const [dueAlert, setDueAlertState] = useState<{
-    id: string;
-    text: string;
-    actionLabel?: string;
-    actionPrompt?: string;
-    openRoutinesResultId?: string;
-  } | null>(null);
+  const [dueAlertQueue, setDueAlertQueue] = useState<DueAlertItem[]>([]);
+  const dueAlert = dueAlertQueue[0] || null;
+  const remainingDueAlerts = Math.max(0, dueAlertQueue.length - 1);
+
+  const enqueueDueAlertBatch = useCallback((items: DueAlertItem[]) => {
+    if (!items.length) return;
+    setDueAlertQueue((prev) => enqueueDueAlerts(prev, items));
+  }, []);
 
   const setDueAlert = useCallback(
-    (
-      val:
-        | {
-            id: string;
-            text: string;
-            actionLabel?: string;
-            actionPrompt?: string;
-            openRoutinesResultId?: string;
-          }
-        | string
-        | null
-    ) => {
+    (val: DueAlertItem | string | null) => {
       if (!val) {
-        setDueAlertState(null);
+        setDueAlertQueue((prev) => popDueAlert(prev));
       } else if (typeof val === "string") {
-        setDueAlertState({ id: String(Date.now()), text: val });
+        setDueAlertQueue((prev) => enqueueDueAlerts(prev, { id: String(Date.now()), text: val }));
       } else {
-        setDueAlertState(val);
+        setDueAlertQueue((prev) => enqueueDueAlerts(prev, val));
       }
     },
     []
@@ -787,10 +781,13 @@ export default function App() {
   const bgApprovingIdsRef = useRef<Set<string>>(new Set());
   const bgEnabledRef = useRef(initialBgHint);
   const bgHintRef = useRef<"1" | "0" | null>(initialBgHintRaw);
-  // Dacă ap_bg_enabled_hint este "0" sau lipsește, pornim direct pe "off" ca să sune local inclusiv offline.
-  // Doar când hint este "1" pornim în "unknown" și așteptăm serverul (după 2 min memento-urile sună local).
-  const bgModeKnownRef = useRef<"unknown" | "on" | "off">(initialBgHintRaw === "1" ? "unknown" : "off");
-  const bgUnreachableSinceRef = useRef<number>(0);
+  // hint "0" → pornește direct pe "off" (rulează local fără așteptare).
+  // hint lipsă (dispozitiv nou) → așteaptă serverul max 10 s; dacă nu răspunde, rulează local.
+  // hint "1" → așteaptă serverul; după 2 min memento-urile sună local iar rutinele rămân pe pauză.
+  const bgModeKnownRef = useRef<"unknown" | "on" | "off">(initialBgHintRaw === "0" ? "off" : "unknown");
+  const bgUnreachableSinceRef = useRef<number>(initialBgHintRaw === null ? Date.now() : 0);
+  const bgServerUnreachableRef = useRef<boolean>(false);
+  const [bgModeTick, setBgModeTick] = useState(0);
   const bgRetryAttemptRef = useRef<number>(0);
   const bgRetryTimerRef = useRef<number | null>(null);
   const bgStateCheckInFlightRef = useRef<boolean>(false);
@@ -886,15 +883,17 @@ export default function App() {
       try {
         localStorage.setItem("ap_bg_announced_ids", JSON.stringify([...bgAnnouncedIdsRef.current].slice(-150)));
       } catch {}
-      const latest = freshUnread[0];
-      const alertText = `${latest.title}: ${String(latest.summary || "").split("\n")[0]}`.slice(0, 220);
-      // „Vezi detalii” deschide doar secțiunea Rutine la acest rezultat — execuția pornește doar din „Confirmă”.
-      setDueAlert({
-        id: `bg-alert-${latest.id}`,
-        text: alertText,
+      const alertItems: DueAlertItem[] = freshUnread.map((item) => ({
+        id: `bg-alert-${item.id}`,
+        text: `${item.title}: ${String(item.summary || "").split("\n")[0]}`.slice(0, 220),
         actionLabel: "Vezi detalii",
-        openRoutinesResultId: latest.id,
-      });
+        openRoutinesResultId: item.id,
+        priority: item.kind === "reminder" ? "reminder" : "normal",
+      }));
+      // Toate rezultatele noi intră în coadă fără să se piardă niciunul și fără să acopere un memento neînchis.
+      enqueueDueAlertBatch(alertItems);
+      const latest = freshUnread[0];
+      const alertText = alertItems[0].text;
       appendJournal(`bg_${latest.kind}`, alertText);
       if (typeof window !== "undefined" && "Notification" in window && Notification.permission === "granted") {
         try {
@@ -908,7 +907,7 @@ export default function App() {
         void speakText(alertText);
       }
     },
-    [autoSpeak]
+    [autoSpeak, enqueueDueAlertBatch]
   );
 
   const applyBgServerPayload = useCallback(
@@ -919,6 +918,7 @@ export default function App() {
         bgModeKnownRef.current = data.enabled ? "on" : "off";
         bgHintRef.current = data.enabled ? "1" : "0";
         bgUnreachableSinceRef.current = 0;
+        bgServerUnreachableRef.current = false;
         bgRetryAttemptRef.current = 0;
         try {
           localStorage.setItem("ap_bg_enabled_hint", data.enabled ? "1" : "0");
@@ -1073,9 +1073,11 @@ export default function App() {
     const scheduleRetry = () => {
       clearRetryTimer();
       needsRetry = true;
-      if (bgUnreachableSinceRef.current === 0 && bgHintRef.current === "1") {
+      bgServerUnreachableRef.current = true;
+      if (bgUnreachableSinceRef.current === 0 && bgHintRef.current !== "0") {
         bgUnreachableSinceRef.current = Date.now();
       }
+      setBgModeTick((n) => n + 1);
       const delay = retryDelayForBgAttempt(bgRetryAttemptRef.current);
       bgRetryAttemptRef.current += 1;
       bgRetryTimerRef.current = window.setTimeout(() => {
@@ -1083,6 +1085,16 @@ export default function App() {
         if (!cancelled) void checkBgServerState();
       }, delay);
     };
+
+    // Pe dispozitiv nou (hint lipsă), trezim checkDue exact după 10 s dacă prima citire încă nu s-a întors.
+    const newDeviceWaitTimer =
+      bgHintRef.current === null
+        ? window.setTimeout(() => {
+            if (!cancelled && bgModeKnownRef.current === "unknown") {
+              setBgModeTick((n) => n + 1);
+            }
+          }, BG_NEW_DEVICE_WAIT_MS + 50)
+        : null;
 
     const checkBgServerState = async () => {
       if (bgStateCheckInFlightRef.current || cancelled) return;
@@ -1108,9 +1120,11 @@ export default function App() {
           bgModeKnownRef.current = "off";
           bgHintRef.current = "0";
           bgUnreachableSinceRef.current = 0;
+          bgServerUnreachableRef.current = false;
           bgRetryAttemptRef.current = 0;
           try { localStorage.setItem("ap_bg_enabled_hint", "0"); } catch {}
           setBgRunnerState((prev) => ({ ...prev, enabled: false, accessKeyConfigured: false, ready: true, error: "", notice: "" }));
+          setBgModeTick((n) => n + 1);
           return;
         }
         setBgRunnerState((prev) => ({ ...prev, accessKeyConfigured: true }));
@@ -1129,9 +1143,11 @@ export default function App() {
         needsRetry = false;
         clearRetryTimer();
         bgUnreachableSinceRef.current = 0;
+        bgServerUnreachableRef.current = false;
         bgRetryAttemptRef.current = 0;
         // 1. Aplicăm întâi ștergerile și versiunile mai noi de pe server.
         applyBgServerPayload(json, true, true);
+        setBgModeTick((n) => n + 1);
         // 2. Trimitem apoi DOAR diferențele locale reale.
         await syncBgNowRef.current({ forceMerge: true, onlyDiffAgainst: json });
       } catch (err: any) {
@@ -1173,6 +1189,7 @@ export default function App() {
     return () => {
       cancelled = true;
       clearRetryTimer();
+      if (newDeviceWaitTimer !== null) window.clearTimeout(newDeviceWaitTimer);
       window.removeEventListener("online", onOnline);
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
@@ -3194,6 +3211,7 @@ export default function App() {
         hint: bgHintRef.current,
         serverStatus: bgModeKnownRef.current,
         unreachableMs,
+        serverUnreachable: bgServerUnreachableRef.current,
       });
       if (localMode.pausedNotice) {
         setBgRunnerState((prev) => (prev.notice === localMode.pausedNotice ? prev : { ...prev, notice: localMode.pausedNotice }));
@@ -3420,7 +3438,7 @@ export default function App() {
     checkDue();
     const timer = setInterval(checkDue, 15000);
     return () => clearInterval(timer);
-  }, [autoSpeak, tasks, reminders, routines, memoryItems]);
+  }, [autoSpeak, tasks, reminders, routines, memoryItems, bgModeTick]);
 
   const chatEndRef = useRef<HTMLDivElement>(null);
 
@@ -4687,6 +4705,11 @@ export default function App() {
               <Bell className="w-3.5 h-3.5 text-amber-300 animate-bounce" />
             </div>
             <span className="truncate max-w-xl text-purple-100">{dueAlert.text}</span>
+            {remainingDueAlerts > 0 && (
+              <span className="px-2 py-0.5 rounded-full bg-white/15 border border-white/20 text-[11px] font-bold text-amber-200 shrink-0">
+                încă {remainingDueAlerts}
+              </span>
+            )}
           </div>
           <div className="flex items-center gap-2 shrink-0">
             {dueAlert.openRoutinesResultId ? (

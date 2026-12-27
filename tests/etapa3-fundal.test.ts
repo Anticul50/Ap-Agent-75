@@ -25,7 +25,10 @@ import {
 } from "../src/server/background-runner.server";
 import {
   BG_FALLBACK_REMINDERS_AFTER_MS,
+  BG_NEW_DEVICE_WAIT_MS,
   decideLocalScheduleMode,
+  enqueueDueAlerts,
+  popDueAlert,
   retryDelayForBgAttempt,
 } from "../src/lib/background-schedule-shared";
 import { BudgetExceededError } from "../src/lib/ai.server";
@@ -718,11 +721,27 @@ test("GitHub PR cu fișier schimbat: verificarea JULES_PREVIEW_STALE în interio
   assert.match(envSrc, /^AP_CRON_SECRET=$/m);
 });
 
-test("Ultima rundă · Punctul 1: memento-uri fără server (hint 0/lipsă = local imediat; hint 1 = pauză 2 min, apoi memento local + rutine pauză) și backoff 15/30/60s", () => {
+test("Ultima rundă · Punctul 1: memento-uri fără server (hint 0 = local imediat; hint lipsă = așteaptă max 10s; hint 1 = pauză 2 min, apoi memento local + rutine pauză) și backoff 15/30/60s", () => {
+  // Dispozitiv nou (hint lipsă): așteaptă serverul sub 10 s
+  const newDeviceWaiting = decideLocalScheduleMode({
+    hint: null,
+    serverStatus: "unknown",
+    unreachableMs: BG_NEW_DEVICE_WAIT_MS - 1000,
+  });
+  assert.equal(newDeviceWaiting.runLocalReminders, false);
+  assert.equal(newDeviceWaiting.runLocalRoutines, false);
+
+  // Dispozitiv nou (hint lipsă): după 10 s sau dacă serverul nu răspunde -> rulează local
   assert.deepEqual(
-    decideLocalScheduleMode({ hint: null, serverStatus: "unknown", unreachableMs: 0 }),
+    decideLocalScheduleMode({ hint: null, serverStatus: "unknown", unreachableMs: BG_NEW_DEVICE_WAIT_MS }),
     { runLocalReminders: true, runLocalRoutines: true, pausedNotice: "" }
   );
+  assert.deepEqual(
+    decideLocalScheduleMode({ hint: null, serverStatus: "unknown", unreachableMs: 1200, serverUnreachable: true }),
+    { runLocalReminders: true, runLocalRoutines: true, pausedNotice: "" }
+  );
+
+  // Hint "0": fără așteptare, rulează local imediat
   assert.deepEqual(
     decideLocalScheduleMode({ hint: "0", serverStatus: "unknown", unreachableMs: 0 }),
     { runLocalReminders: true, runLocalRoutines: true, pausedNotice: "" }
@@ -880,7 +899,7 @@ test("Ultima rundă · Punctul 5, 4, 6 și 9: contracte App.tsx (Promise<boolean
   assert.match(appSrc, /Promise<boolean>/, "handleSendMessage trebuie să întoarcă Promise<boolean>.");
   assert.match(appSrc, /const sentOk = await handleSendMessageRef\.current\(promptToRun\);[\s\S]*if \(!sentOk\)/);
   assert.match(appSrc, /bgApprovingIdsRef\.current\.has\(id\)/, "Protecție dublu-click la Confirmă.");
-  assert.match(appSrc, /openRoutinesResultId:\s*latest\.id/, "Vezi detalii deschide doar Rutine la acel rezultat.");
+  assert.match(appSrc, /openRoutinesResultId:\s*(?:latest|item)\.id/, "Vezi detalii deschide doar Rutine la acel rezultat.");
   assert.match(appSrc, /const BG_RUN_NOW_TIMEOUT_MS = 120_000;/);
   assert.match(appSrc, /bgRunNowInFlightRef\.current/);
 
@@ -917,4 +936,112 @@ test("Ultima rundă · Punctul 5, 4, 6 și 9: contracte App.tsx (Promise<boolean
     sendTelegram: async () => ({ status: "not_configured" }),
   });
   assert.equal(finished, true, "runDueWork trebuie să aștepte finishKeyRemote înainte de a răspunde.");
+});
+
+test("Corecturi mici · Punctul 1: coada de alerte păstrează memento-urile primele, fără duplicate și fără pierderi", () => {
+  let q = enqueueDueAlerts([], { id: "rem-1", text: "Memento 1" });
+  assert.equal(q.length, 1);
+  assert.equal(q[0].id, "rem-1");
+
+  // Sosesc 3 rezultate noi de la server deodată — nu acoperă memento-ul și nu se pierde niciunul
+  q = enqueueDueAlerts(q, [
+    { id: "bg-alert-1", text: "Rezultat 1" },
+    { id: "bg-alert-2", text: "Rezultat 2" },
+    { id: "bg-alert-3", text: "Rezultat 3" },
+  ]);
+  assert.deepEqual(
+    q.map((a) => a.id),
+    ["rem-1", "bg-alert-1", "bg-alert-2", "bg-alert-3"]
+  );
+
+  // Duplicatele după id sunt ignorate
+  q = enqueueDueAlerts(q, [
+    { id: "rem-1", text: "Duplicat memento" },
+    { id: "bg-alert-2", text: "Duplicat rezultat" },
+  ]);
+  assert.equal(q.length, 4);
+
+  // Un memento nou intră înaintea alertelor normale (după memento-ul curent)
+  q = enqueueDueAlerts(q, { id: "rem-2", text: "Memento 2" });
+  assert.deepEqual(
+    q.map((a) => a.id),
+    ["rem-1", "rem-2", "bg-alert-1", "bg-alert-2", "bg-alert-3"]
+  );
+
+  // După închidere apare următoarea alertă
+  q = popDueAlert(q);
+  assert.equal(q[0].id, "rem-2");
+  assert.equal(q.length, 4);
+
+  q = popDueAlert(q);
+  assert.equal(q[0].id, "bg-alert-1");
+  assert.equal(q.length, 3);
+
+  // Dacă un memento sosește peste un rezultat normal neînchis, memento-ul are prioritate și rezultatul rămâne în coadă
+  const reordered = enqueueDueAlerts(
+    [{ id: "bg-alert-x", text: "Rezultat X", priority: "normal" }],
+    { id: "rem-urgent", text: "Memento urgent" }
+  );
+  assert.deepEqual(
+    reordered.map((a) => a.id),
+    ["rem-urgent", "bg-alert-x"]
+  );
+
+  const appSrc = fs.readFileSync(path.join(ROOT, "src/App.tsx"), "utf8");
+  assert.match(appSrc, /încă \{remainingDueAlerts\}/, "App.tsx trebuie să afișeze „încă N” când mai sunt alerte.");
+  assert.match(appSrc, /enqueueDueAlertBatch\(alertItems\)/, "Toate rezultatele noi trebuie puse în coadă.");
+});
+
+test("Corecturi mici · Punctul 1: coada de alerte păstrează memento-urile primele, fără duplicate și fără pierderi", () => {
+  let q = enqueueDueAlerts([], { id: "rem-1", text: "Memento 1" });
+  assert.equal(q.length, 1);
+  assert.equal(q[0].id, "rem-1");
+
+  // Sosesc 3 rezultate noi de la server deodată — nu acoperă memento-ul și nu se pierde niciunul
+  q = enqueueDueAlerts(q, [
+    { id: "bg-alert-1", text: "Rezultat 1" },
+    { id: "bg-alert-2", text: "Rezultat 2" },
+    { id: "bg-alert-3", text: "Rezultat 3" },
+  ]);
+  assert.deepEqual(
+    q.map((a) => a.id),
+    ["rem-1", "bg-alert-1", "bg-alert-2", "bg-alert-3"]
+  );
+
+  // Duplicatele după id sunt ignorate
+  q = enqueueDueAlerts(q, [
+    { id: "rem-1", text: "Duplicat memento" },
+    { id: "bg-alert-2", text: "Duplicat rezultat" },
+  ]);
+  assert.equal(q.length, 4);
+
+  // Un memento nou intră înaintea alertelor normale (după memento-ul curent)
+  q = enqueueDueAlerts(q, { id: "rem-2", text: "Memento 2" });
+  assert.deepEqual(
+    q.map((a) => a.id),
+    ["rem-1", "rem-2", "bg-alert-1", "bg-alert-2", "bg-alert-3"]
+  );
+
+  // După închidere apare următoarea alertă
+  q = popDueAlert(q);
+  assert.equal(q[0].id, "rem-2");
+  assert.equal(q.length, 4);
+
+  q = popDueAlert(q);
+  assert.equal(q[0].id, "bg-alert-1");
+  assert.equal(q.length, 3);
+
+  // Dacă un memento sosește peste un rezultat normal neînchis, memento-ul are prioritate și rezultatul rămâne în coadă
+  const reordered = enqueueDueAlerts(
+    [{ id: "bg-alert-x", text: "Rezultat X", priority: "normal" }],
+    { id: "rem-urgent", text: "Memento urgent" }
+  );
+  assert.deepEqual(
+    reordered.map((a) => a.id),
+    ["rem-urgent", "bg-alert-x"]
+  );
+
+  const appSrc = fs.readFileSync(path.join(ROOT, "src/App.tsx"), "utf8");
+  assert.match(appSrc, /încă \{remainingDueAlerts\}/, "App.tsx trebuie să afișeze „încă N” când mai sunt alerte.");
+  assert.match(appSrc, /enqueueDueAlertBatch\(alertItems\)/, "Toate rezultatele noi trebuie puse în coadă.");
 });
