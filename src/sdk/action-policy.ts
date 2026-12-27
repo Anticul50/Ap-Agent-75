@@ -73,6 +73,8 @@ const SAFE: ReadonlySet<string> = new Set([
   "discussion", // ascultă camera, cu bara vizibilă; pornește doar din comanda ta (vezi App)
   "video_play",
   "video_control",
+  "history_search", // caută în discuțiile de pe dispozitiv
+  "skill_learn", // notează metoda (sub plafon AI)
   "undo_last", // pune la loc ultima schimbare
   "jules_preview", // plan + previzualizare diff Jules (nu scrie nimic)
 ]);
@@ -85,6 +87,7 @@ const CONFIRM: ReadonlySet<string> = new Set([
   "calendar_add", // scrie în calendarul Google real al utilizatorului
   "gmail_draft", // ciornă în Gmail (nu se trimite niciodată automat)
   "gmail_send", // trimite un e-mail în numele utilizatorului
+  "phone_reply", // răspunde la un mesaj primit, prin notificarea lui
   "whatsapp_send", // trimite pe WhatsApp Business în numele utilizatorului
   "meet_create", // creează o ședință Google Meet reală
   "gtask_add", // adaugă o sarcină în Google Tasks
@@ -133,6 +136,12 @@ export function describeAction(action: AgentAction): string {
       return `pun un video: ${action.query || action.value}`;
     case "video_control":
       return "comand videoul";
+    case "history_search":
+      return `caut în discuțiile vechi${action.query ? ` „${action.query}”` : ""}${action.value ? ` (${action.value})` : ""}`;
+    case "skill_learn":
+      return action.value === "list" ? "spun ce am învățat" : "notez cum am făcut";
+    case "phone_reply":
+      return `răspund lui ${action.title}${action.to ? ` pe ${action.to}` : ""}: „${action.value}”`;
     case "site_offer":
       return `verific site-ul ${action.value || action.title} și fac oferta`;
     case "tender_dossier":

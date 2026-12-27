@@ -304,6 +304,31 @@ final class ApBridge {
         TeamJobService.notifyReport(ctx, title == null ? "AP Agent" : title, body == null ? "" : body);
     }
 
+    // ───────── Răspunsuri din notificări, și de pe ecranul blocat ─────────
+
+    @JavascriptInterface
+    public void lockNotify(String kind, String id, String title, String text) {
+        if (trusted() && !MainActivity.inForeground) LockReplies.show(ctx, String.valueOf(kind), String.valueOf(id), title == null ? "Aura" : title, text == null ? "" : text);
+    }
+
+    @JavascriptInterface
+    public void lockClear() {
+        if (trusted()) LockReplies.clear(ctx);
+    }
+
+    @JavascriptInterface
+    public String takeLockReplies() {
+        return trusted() ? LockReplies.take(ctx) : "[]";
+    }
+
+    /** Răspunde la un mesaj primit, prin notificarea lui. "" = a plecat. */
+    @JavascriptInterface
+    public String replyToNotification(String key, String text) {
+        if (!trusted()) return "Nepermis.";
+        if (text == null || text.trim().isEmpty()) return "Mesajul e gol.";
+        return LockReplies.answer(ctx, String.valueOf(key), text.trim());
+    }
+
     // ───────── Serverul opțional (interfața inclusă în APK) ─────────
 
     @JavascriptInterface

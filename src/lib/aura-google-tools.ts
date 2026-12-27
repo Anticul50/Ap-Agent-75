@@ -769,6 +769,7 @@ export const READ_COMPUTE_ACTION_TYPES: ReadonlySet<string> = new Set([
   "campaign_draft",
   "efactura_list",
   "jules_preview",
+  "history_search",
 ]);
 
 export function isInternalDataContextMessage(text: string): boolean {
@@ -864,7 +865,7 @@ export function createAuraActionGuard(dedupeWindowMs = 30_000) {
           continue;
         }
         // Datele citite dintr-o unealtă externă nu pot porni altă unealtă externă.
-        if (opts.fromInternalData && (type === "mcp_call" || type === "discussion" || type === "teach_run")) {
+        if (opts.fromInternalData && (type === "mcp_call" || type === "discussion" || type === "teach_run" || type === "skill_learn" || type === "phone_reply")) {
           blockedLoop.push(act);
           continue;
         }

@@ -27,6 +27,7 @@ export type NativeEvent =
   | { type: "error"; message: string }
   | { type: "llm"; id: string; ok: boolean; text?: string; error?: string; model?: string; backend?: string; ms?: number }
   | { type: "notification"; item: PhoneNotification }
+  | { type: "lock_reply" } // ai apăsat sau ai scris într-o notificare a Aurei; se ia cu takeLockReplies()
   | { type: "shared" } // ecranul prins sau ceva trimis cu „Distribuie”; se ia cu takeShared()
   | { type: "voicecheck"; report: Record<string, any> }
   | { type: "offline_voice"; phase: "listening" | "partial" | "result" | "error" | "spoken" | "speak_error"; text: string };
@@ -39,6 +40,8 @@ export interface PhoneNotification {
   text: string;
   category: string;
   at: number;
+  /** Se poate răspunde direct din notificare. */
+  reply?: boolean;
 }
 
 interface APNativeApi {
@@ -87,6 +90,11 @@ interface APNativeApi {
   // Serverul ales (aplicația cu interfața inclusă)
   getServerBase?(): string;
   setServerBase?(url: string): void;
+  // Răspunsuri din notificări, și de pe ecranul blocat
+  lockNotify?(kind: "confirm" | "answer", id: string, title: string, text: string): void;
+  lockClear?(): void;
+  takeLockReplies?(): string;
+  replyToNotification?(key: string, text: string): string;
   teamNotify?(title: string, body: string): void;
 }
 

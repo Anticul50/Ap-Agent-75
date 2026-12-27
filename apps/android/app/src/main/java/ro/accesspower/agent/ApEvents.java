@@ -19,6 +19,10 @@ final class ApEvents {
         webRef = new WeakReference<>(web);
     }
 
+    static boolean alive() {
+        return webRef.get() != null;
+    }
+
     static void emit(JSONObject detail) {
         // JSONObject.toString() produce JSON valid, deci și literal JavaScript sigur.
         final String js = "window.dispatchEvent(new CustomEvent('ap-native',{detail:" + detail + "}));";

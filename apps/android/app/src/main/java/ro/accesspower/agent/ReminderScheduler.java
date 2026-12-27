@@ -75,6 +75,12 @@ final class ReminderScheduler {
         setAlarm(ctx.getSystemService(AlarmManager.class), at, pending(ctx, code, new Intent(fired).setClass(ctx, ReminderReceiver.class)));
     }
 
+    /** „Amână”: mai sună o dată peste câteva minute, chiar cu aplicația închisă. Repetarea obișnuită rămâne. */
+    static void snooze(Context ctx, Intent reminder, int minutes) {
+        Intent i = new Intent(ctx, ReminderReceiver.class).putExtra("id", reminder.getStringExtra("id")).putExtra("title", reminder.getStringExtra("title")).putExtra("repeat", "once");
+        setAlarm(ctx.getSystemService(AlarmManager.class), System.currentTimeMillis() + minutes * 60_000L, pending(ctx, ("amanat:" + reminder.getStringExtra("id")).hashCode(), i));
+    }
+
     private static PendingIntent pending(Context ctx, int code, Intent intent) {
         Intent i = intent != null ? intent : new Intent(ctx, ReminderReceiver.class);
         return PendingIntent.getBroadcast(ctx, code, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);

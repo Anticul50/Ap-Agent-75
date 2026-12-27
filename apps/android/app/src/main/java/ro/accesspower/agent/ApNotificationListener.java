@@ -17,13 +17,21 @@ import org.json.JSONObject;
 /**
  * Citește notificările primite pe telefon (WhatsApp, SMS, e-mail etc.), după ce utilizatorul permite
  * „Acces la notificări” pentru AP Agent. Păstrează doar ultimele 150, maximum 48 de ore, doar pe telefon.
- * Agentul le folosește ca să-ți spună cine ți-a scris. Nu răspunde și nu șterge nimic.
+ * Agentul le folosește ca să-ți spună cine ți-a scris. Răspunde doar cu textul confirmat de tine; nu șterge nimic.
  */
 public class ApNotificationListener extends NotificationListenerService {
     private static final String PREFS = "ap_notifications";
     private static final String KEY = "recent";
     private static final int MAX = 150;
     private static final long MAX_AGE_MS = 48L * 3600_000L;
+
+    /** După o repornire, reținem din nou unde se poate răspunde. */
+    @Override
+    public void onListenerConnected() {
+        try {
+            for (StatusBarNotification s : getActiveNotifications()) if (!getPackageName().equals(s.getPackageName())) LockReplies.remember(s);
+        } catch (Exception ignored) {}
+    }
 
     @Override
     public void onNotificationPosted(StatusBarNotification sbn) {
@@ -49,6 +57,7 @@ public class ApNotificationListener extends NotificationListenerService {
                 .put("title", clip(title, 120))
                 .put("text", clip(text, 400))
                 .put("category", cat)
+                .put("reply", LockReplies.remember(sbn))
                 .put("at", sbn.getPostTime());
             store(this, o);
             try {

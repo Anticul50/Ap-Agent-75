@@ -25,6 +25,8 @@ import {
   BACKUP_FORMAT_TAG,
   applyAllowedLocalPreferences,
   collectAllowedLocalPreferences,
+  collectHistory,
+  restoreHistory,
   decryptAndVerifyBackup,
   encryptBackupPayload,
   triggerEncryptedBackupDownload,
@@ -98,13 +100,14 @@ export function APEncryptedBackupPanel() {
         server: serverJson.snapshot,
         cloudArchive,
         localPreferences: collectAllowedLocalPreferences(),
+        history: await collectHistory(),
       };
 
       const envelope = await encryptBackupPayload(payload, exportPass);
       triggerEncryptedBackupDownload(envelope);
 
       setNotice(
-        `Backup criptat descărcat cu succes: ${envelope.summary.workspaceDocs} documente Workspace, ${envelope.summary.automationFlows} fluxuri automate, ${envelope.summary.cloudRecords} înregistrări Arhivă Cloud și ${envelope.summary.tenderKeywords} cuvinte cheie licitații.`
+        `Backup criptat descărcat. Are tot ce ține Aura pe acest dispozitiv (${envelope.summary.localKeys} secțiuni: memorie, sarcini, mementouri, finanțe, setări) și ${payload.history?.length || 0} mesaje din discuții, plus de pe server: ${envelope.summary.workspaceDocs} documente Workspace, ${envelope.summary.automationFlows} fluxuri automate, ${envelope.summary.cloudRecords} înregistrări Arhivă Cloud și ${envelope.summary.tenderKeywords} cuvinte cheie licitații.`
       );
       setExportPass("");
       setExportConfirm("");
@@ -208,10 +211,13 @@ export function APEncryptedBackupPanel() {
       }
 
       // 3. Restore allowlisted local preferences
+      const oldTalks = await restoreHistory(payload.history);
+      (window as any).__apRestoring = true; // aplicația deschisă nu mai scrie peste datele puse la loc
       const localCount = applyAllowedLocalPreferences(payload.localPreferences || {});
-      if (localCount > 0) parts.push(`${localCount} preferințe locale`);
+      parts.push(`${localCount} secțiuni de pe dispozitiv`, `${oldTalks} mesaje din discuții`);
+      if (localCount > 0) setTimeout(() => window.location.reload(), 2500);
 
-      setNotice(`Restaurare finalizată fără suprascriere: ${parts.join(", ")}.`);
+      setNotice(`Am pus la loc, fără să șterg nimic: ${parts.join(", ")}. Repornesc aplicația…`);
       setVerifiedData(null);
       setRestorePass("");
       setRawBackupText("");
@@ -300,7 +306,7 @@ export function APEncryptedBackupPanel() {
       {mode === "export" ? (
         <form onSubmit={handleExport} className="flex flex-col gap-3">
           <p className="text-xs text-purple-200/80">
-            Arhiva include: Knowledge Workspace, fluxurile automate, cuvintele cheie pentru licitații, preferințele locale
+            Arhiva include tot ce ține Aura pe acest dispozitiv (memoria, sarcinile, mementourile, finanțele, setările, discuțiile), Knowledge Workspace, fluxurile automate și cuvintele cheie pentru licitații, fără chei și parole
             {fbUser ? " și Arhiva Cloud din contul Google conectat." : " (conectează-te cu Google pentru a include și Arhiva Cloud)."}
           </p>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -392,7 +398,7 @@ export function APEncryptedBackupPanel() {
                 <div className="p-2.5 rounded-lg bg-[#120f24]">Fluxuri automate: <strong>{verifiedData.envelope.summary.automationFlows}</strong></div>
                 <div className="p-2.5 rounded-lg bg-[#120f24]">Arhivă Cloud: <strong>{verifiedData.envelope.summary.cloudRecords}</strong></div>
                 <div className="p-2.5 rounded-lg bg-[#120f24]">Cuvinte cheie licitații: <strong>{verifiedData.envelope.summary.tenderKeywords}</strong></div>
-                <div className="p-2.5 rounded-lg bg-[#120f24]">Preferințe locale: <strong>{verifiedData.envelope.summary.localKeys}</strong></div>
+                <div className="p-2.5 rounded-lg bg-[#120f24]">Date de pe dispozitiv: <strong>{verifiedData.envelope.summary.localKeys}</strong></div>
               </div>
               <p className="text-xs text-purple-300/80">
                 Restaurarea unește datele fără să șteargă înregistrările existente.

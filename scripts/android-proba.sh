@@ -60,6 +60,10 @@ import base64,io
 from PIL import Image
 i=Image.open('ecran.png').convert('RGB'); i.thumbnail((360,800)); b=io.BytesIO(); i.save(b,'JPEG',quality=55); print('ECRAN2:'+base64.b64encode(b.getvalue()).decode())" || true
 
+# Răspunsurile din notificări: „Da”, text scris, „Amână”, „Gata” și răspunsul la mesajul altei aplicații.
+adb install -r -g proba-test.apk && RASP=$(adb shell am instrument -w ro.accesspower.agent.test/ro.accesspower.agent.ProbaRaspunsuri)
+echo "== răspunsuri din notificări: $RASP"
+adb shell am start -W -n $PKG/.MainActivity >/dev/null; sleep 5
 echo "== erori"; adb logcat -d -v brief | grep -E "FATAL EXCEPTION|AndroidRuntime|chromium.*(Uncaught|ERROR)|CONSOLE" | cut -c1-300 | head -30
 adb shell pidof $PKG >/dev/null || { echo "::error::Aplicația s-a închis singură."; exit 1; }
 echo "$TEXT" | grep -q "Ce facem" || { echo "::error::Ecranul principal nu a apărut."; exit 1; }
@@ -67,4 +71,5 @@ echo "$IME" | grep -q "DictationKeyboard" || { echo "::error::Tastatura de dicta
 adb shell dumpsys activity activities | grep -m1 topResumedActivity
 [ $DISTRIBUIE = 0 ] || { echo "::error::Textul distribuit nu a ajuns la Aura."; exit 1; }
 [ $ECRAN = 0 ] || { echo "::error::Ecranul nu a ajuns la Aura."; exit 1; }
+echo "$RASP" | grep -q "RASPUNSURI-OK" || { echo "::error::Răspunsurile din notificări: $RASP"; exit 1; }
 echo "Proba a trecut."

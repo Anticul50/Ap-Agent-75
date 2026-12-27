@@ -16,6 +16,7 @@ android {
         applicationId = "ro.accesspower.agent"
         minSdk = 29
         targetSdk = 35
+        testInstrumentationRunner = "ro.accesspower.agent.ProbaRaspunsuri" // doar pentru proba de pe emulator
         versionCode = 5
         versionName = "0.4.0"
         // Doar telefoane moderne (ARM 64): APK-ul e mult mai mic (motorul AI are ~22 MB per arhitectură).

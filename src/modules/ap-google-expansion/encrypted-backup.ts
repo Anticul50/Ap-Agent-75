@@ -5,6 +5,7 @@
  * via Web Crypto API. The passphrase NEVER leaves the user's device and is never persisted.
  */
 
+import { addOldMessages, allOldMessages, type OldMessage } from "../../lib/chat-history";
 import type { BusinessArchiveRecord } from "./contracts";
 
 export const BACKUP_FORMAT_TAG = "aura-encrypted-backup-v1";
@@ -15,7 +16,10 @@ export interface AuraBackupPayload {
   createdAt: string;
   server: Record<string, any> | null;
   cloudArchive: BusinessArchiveRecord[];
+  /** Tot ce ține Aura pe dispozitiv (memorie, sarcini, mementouri, finanțe, setări…), fără chei și parole. */
   localPreferences: Record<string, string>;
+  /** Discuțiile vechi (lipsesc din arhivele făcute înainte de 27.12.2026). */
+  history?: OldMessage[];
 }
 
 export interface EncryptedBackupEnvelope {
@@ -38,7 +42,28 @@ export interface EncryptedBackupEnvelope {
   };
 }
 
-const ALLOWED_LOCAL_KEYS = ["aura_pwa_share_queue_v1", "ap_agent_voice_prefs", "ap_theme_pref"];
+/** Rămân pe dispozitiv: cheile, sesiunile, copiile temporare și urmele de sincronizare. */
+const PRIVATE_KEY = /access_key|token|secret|password|parola|cache|session|server_base|fired_keys|tombstones|updated_at/i;
+export const isBackupKey = (key: string) => /^(?:ap|aura)_[a-z0-9_]+$/i.test(key) && !PRIVATE_KEY.test(key);
+const MAX_VALUE = 5_000_000;
+
+/** Unește varianta din arhivă cu cea de pe dispozitiv: nu șterge nimic; la același element rămâne cel mai nou. */
+export function mergeStored(local: string | null, saved: string): string {
+  if (local === null) return saved;
+  try {
+    const a = JSON.parse(local);
+    const b = JSON.parse(saved);
+    if (!Array.isArray(a) || !Array.isArray(b)) return local;
+    const idOf = (x: any) => (x && typeof x === "object" ? x.id ?? x.key ?? null : null);
+    const time = (x: any) => String(x?.updatedAt || x?.createdAt || "");
+    const have = new Map(a.filter((x) => idOf(x) !== null).map((x) => [String(idOf(x)), x]));
+    const extra = b.filter((x) => idOf(x) !== null && !have.has(String(idOf(x))));
+    const newer = new Map(b.filter((x) => { const mine = have.get(String(idOf(x))); return mine && time(x) > time(mine); }).map((x) => [String(idOf(x)), x]));
+    return JSON.stringify([...a.map((x) => newer.get(String(idOf(x))) ?? x), ...extra]);
+  } catch {
+    return local;
+  }
+}
 
 function bytesToBase64(bytes: Uint8Array): string {
   let binary = "";
@@ -89,25 +114,33 @@ async function deriveAesKey(passphrase: string, salt: Uint8Array, iterations: nu
 export function collectAllowedLocalPreferences(): Record<string, string> {
   const out: Record<string, string> = {};
   try {
-    for (const key of ALLOWED_LOCAL_KEYS) {
-      const val = localStorage.getItem(key);
-      if (val !== null && val.length <= 200_000) out[key] = val;
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      const val = key && isBackupKey(key) ? localStorage.getItem(key) : null;
+      if (key && val !== null && val.length <= MAX_VALUE) out[key] = val;
     }
   } catch {}
   return out;
 }
 
+export const collectHistory = (): Promise<OldMessage[]> => allOldMessages().catch(() => []);
+export async function restoreHistory(list: unknown): Promise<number> {
+  const ok = (Array.isArray(list) ? list : []).filter((m) => typeof m?.id === "string" && typeof m.text === "string" && Number.isFinite(m.at) && (m.role === "user" || m.role === "model"));
+  if (ok.length) await addOldMessages(ok);
+  return ok.length;
+}
+
 export function applyAllowedLocalPreferences(prefs: Record<string, unknown>): number {
   let restored = 0;
   try {
-    for (const key of ALLOWED_LOCAL_KEYS) {
-      const val = prefs[key];
-      if (typeof val === "string" && val.length <= 200_000) {
-        localStorage.setItem(key, val);
-        restored++;
-      }
+    for (const [key, val] of Object.entries(prefs)) {
+      if (typeof val !== "string" || val.length > MAX_VALUE || !isBackupKey(key)) continue;
+      localStorage.setItem(key, mergeStored(localStorage.getItem(key), val));
+      restored++;
     }
-  } catch {}
+  } catch (e) {
+    throw new Error(`Memoria aplicației e plină: am pus la loc doar ${restored} secțiuni.`);
+  }
   return restored;
 }
 

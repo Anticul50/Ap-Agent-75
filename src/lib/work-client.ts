@@ -2,6 +2,7 @@
 import { preferencesForTurn } from "../sdk/preferences-profile";
 import { getAmendments } from "../sdk/constitution-prefs";
 import { getDisabledSkills, getEnabledSkills } from "../sdk/skills-prefs";
+import { skillsForTurn } from "../lib/own-skills";
 import type { WorkJob } from "../sdk/deep-work";
 
 export async function startWork(goal: string, title?: string, mode: "work" | "strategy" = "work"): Promise<{ ok: boolean; job?: WorkJob; error?: string }> {
@@ -13,7 +14,7 @@ export async function startWork(goal: string, title?: string, mode: "work" | "st
         goal,
         title,
         mode,
-        preferences: preferencesForTurn(),
+        preferences: [...preferencesForTurn(), ...skillsForTurn(goal)],
         constitutionAmendments: getAmendments(),
         disabledSkills: getDisabledSkills(),
         enabledSkills: getEnabledSkills(),

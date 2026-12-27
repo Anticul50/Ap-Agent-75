@@ -38,6 +38,11 @@ import { recognizeImageLocally } from "./lib/local-ocr";
 import { TimerBar } from "./components/TimerBar";
 import { VideoPlayer } from "./components/VideoPlayer";
 import { DiscussionBar } from "./components/DiscussionBar";
+import { HistoryPanel } from "./components/HistoryPanel";
+import { OwnSkillsPanel } from "./components/OwnSkillsPanel";
+import { allOldMessages, findTalks, parseHistoryCommand, periodOf, rememberMessages, talksText } from "./lib/chat-history";
+import { notifyIfAway, replyToPerson, takeLockReplies } from "./lib/lock-replies";
+import { learnFrom, learningOn, lessonFromChat, ownSkills, skillsForTurn, skillText, type Lesson } from "./lib/own-skills";
 import { TaughtTasksPanel, TeachBar } from "./components/TeachBar";
 import { AppearancePanel } from "./components/AppearancePanel";
 import { PhoneHelpers } from "./components/PhoneHelpers";
@@ -1649,7 +1654,7 @@ export default function App() {
       window.clearTimeout(storageFlushTimerRef.current);
       storageFlushTimerRef.current = null;
     }
-    const entries = Array.from(pendingStorageRef.current.entries());
+    const entries = (window as any).__apRestoring ? [] : Array.from(pendingStorageRef.current.entries());
     pendingStorageRef.current.clear();
     for (const [key, serialize] of entries) {
       try {
@@ -1930,6 +1935,33 @@ export default function App() {
         }
       });
 
+  /** Învață metoda dintr-o treabă terminată. Când e cerută de tine, spune și dacă nu a ieșit nimic. */
+  const learnLesson = (lesson: Lesson, asked = false) => {
+    if (!asked && !learningOn()) return;
+    void learnFrom(lesson).then(
+      (r) => {
+        if (r) addModelNote(`✓ ${r.improved ? "Am îmbunătățit metoda" : "Mi-am notat metoda"} „${r.skill.name}”. O folosesc data viitoare; o vezi în Setări → Competențe.`);
+        else if (asked) addModelNote("Nu am găsit aici o metodă care să ajute altă dată.");
+      },
+      (e) => asked && addModelNote(`✗ ${e?.message || "Nu am putut învăța acum."}`)
+    );
+  };
+
+  const searchOldTalks = async (act: AgentAction): Promise<Stage2ReadOutcome> => {
+    const tag = "Discuții vechi";
+    const now = Date.now();
+    const byId = new Map((await allOldMessages().catch(() => [])).map((m) => [m.id, m]));
+    for (const m of loadThreads().flatMap((t) => t.messages)) if (!byId.has(m.id) && Date.parse(m.timestamp)) byId.set(m.id, { id: m.id, role: m.role === "user" ? "user" : "model", text: m.text, at: Date.parse(m.timestamp) });
+    // Întrebarea de acum și alte căutări la fel nu sunt răspunsuri.
+    const all = [...byId.values()].filter((m) => now - m.at > 120_000 && !parseHistoryCommand(m.text));
+    const talks = findTalks(all, String(act.query || ""), periodOf(String(act.value || "")));
+    if (!talks.length) {
+      const say = all.length ? `Nu găsesc în discuțiile noastre nimic${act.query ? ` despre „${act.query}”` : ""}${act.value ? ` (${act.value})` : ""}.` : "Încă nu am discuții vechi păstrate pe acest dispozitiv. De acum le țin minte.";
+      return { kind: "empty", tag, summary: say, directMessage: say };
+    }
+    return { kind: "data", tag, summary: `Am găsit ${talks.length === 1 ? "o discuție" : `${talks.length} discuții`} de dinainte. Spune când a fost și ce s-a stabilit; dacă nu e sigur, spune asta.`, dataText: talksText(talks).slice(0, 9000) };
+  };
+
   const deliverAuraToolOutcome = (outcome: Stage2ReadOutcome) => {
     if (outcome.kind === "button") {
       appendJournal(`aura_tool_button_${outcome.button.kind}`, outcome.summary);
@@ -2157,6 +2189,19 @@ export default function App() {
         else {
           void finishDiscussion(act.value === "notes");
           summaries.push(act.value === "notes" ? "✓ Am oprit ascultarea. Fac notițele" : "✓ Am oprit ascultarea și am șters textul");
+        }
+      } else if (act.type === "history_search") {
+        summaries.push(`⏳ ${describeAction(act).replace(/^c/, "C")}`);
+        void searchOldTalks(act).then(deliverAuraToolOutcome, (e) => deliverAuraToolOutcome({ kind: "error", tag: "Discuții vechi", summary: e?.message || "Nu pot citi discuțiile vechi." }));
+      } else if (act.type === "phone_reply") {
+        summaries.push(replyToPerson(act));
+      } else if (act.type === "skill_learn") {
+        const known = ownSkills.get();
+        if (act.value === "list") summaries.push(known.length ? `✓ Am învățat din munca mea: ${known.map((s) => s.name).join("; ")}. Le vezi în Setări → Competențe` : "✓ Încă nu mi-am notat nicio metodă");
+        else {
+          const lesson = lessonFromChat(messages, "", true);
+          summaries.push(lesson ? "⏳ Îmi notez cum am făcut" : "✗ Nu am o treabă recentă din care să învăț");
+          if (lesson) learnLesson(lesson, true);
         }
       } else if (act.type === "video_play") {
         const q = String(act.query || act.value || act.title || "").trim();
@@ -3119,6 +3164,58 @@ export default function App() {
   };
 
   executeAgentActionsRef.current = executeAgentActions;
+
+  // Discuțiile rămân pe dispozitiv; „perfect” după corecturi înseamnă că s-a aflat o metodă bună.
+  const lastSeenRef = useRef("");
+  useEffect(() => {
+    const save = window.setTimeout(() => void (isConversationPersistenceOptedOut() ? null : rememberMessages(messages).catch(() => {})), 1500);
+    const last = messages.at(-1);
+    const first = !lastSeenRef.current;
+    const isNew = Boolean(last && last.id !== lastSeenRef.current);
+    lastSeenRef.current = last?.id || "-";
+    if (last && isNew && !first && !isHeadless()) {
+      if (last.role === "user") {
+        const lesson = lessonFromChat(messages, last.text);
+        if (lesson) learnLesson(lesson);
+      } else if (!last.id.includes("-team-") && !pendingActionsRef.current.length && last.text.trim()) notifyIfAway("answer", last.id, assistantName, last.text);
+    }
+    return () => window.clearTimeout(save);
+  }, [messages]);
+
+  const pendingKey = pendingActions.map((p) => p.id).join("|");
+  useEffect(() => {
+    if (pendingKey) notifyIfAway("confirm", pendingKey, `${assistantName} așteaptă „da”`, pendingActions.map((p) => p.label).join("; "));
+    else window.APNative?.lockClear?.();
+  }, [pendingKey]);
+
+  // Ce ai apăsat sau ai scris în notificări, și cu aplicația închisă.
+  const takeRepliesRef = useRef<() => void>(() => {});
+  takeRepliesRef.current = () => {
+    for (const r of takeLockReplies()) {
+      if (r.op === "say") void handleSendMessageRef.current?.(r.text);
+      else if (r.op === "done") {
+        const done = remindersRef.current.find((x) => x.id === r.id);
+        const task = done && tasks.find((t) => !t.completed && t.title.trim().toLowerCase() === done.title.trim().toLowerCase());
+        if (task) executeAgentActions([{ type: "complete_task", title: task.title }]);
+      } else if (r.id !== pendingActionsRef.current.map((p) => p.id).join("|")) {
+        if (r.op === "yes") addModelNote("Ai spus „da” din notificare, dar acțiunea nu mai aștepta confirmarea. Cere-mi-o din nou.");
+      } else if (r.op === "yes") notifyIfAway("answer", r.id, assistantName, confirmPendingActions());
+      else cancelPendingActions();
+    }
+  };
+  useEffect(() => {
+    if (isHeadless()) return;
+    const t = window.setTimeout(() => takeRepliesRef.current(), 3000);
+    const off = onNativeEvent((ev) => void (ev.type === "lock_reply" && takeRepliesRef.current()));
+    const seen = () => void (document.visibilityState === "visible" && window.APNative?.lockClear?.());
+    document.addEventListener("visibilitychange", seen);
+    return () => {
+      window.clearTimeout(t);
+      off();
+      document.removeEventListener("visibilitychange", seen);
+    };
+  }, []);
+
   const repeatLastSkippedActions = (isVoice: boolean): string => {
     const skipped = actionGuardRef.current.consumeSkippedActions();
     if (skipped.length === 0) return "";
@@ -4373,7 +4470,7 @@ export default function App() {
           includeAudio: false, // vocea vine după text, propoziție cu propoziție (speakText)
           disabledSkills,
           enabledSkills,
-          preferences: [...grantsLines(), ...preferencesForTurn()].filter(Boolean),
+          preferences: [...grantsLines(), ...preferencesForTurn(), ...(turnPolicy.isInternal ? [] : skillsForTurn(cleanText))].filter(Boolean),
           modulesContext: modulesSnapshot(),
           googleContext: [googleSnapshot(), whatsappSnapshot(), tendersSnapshot(), financeSnapshot(), teamSnapshot(), phoneNotificationsSnapshot(), strategiesSnapshot(), taughtTasks.get().length ? `TREBURI ÎNVĂȚATE (acțiunea teach_run): ${taughtTasks.get().map((t) => t.name).join("; ")}` : ""].filter(Boolean).join("\n\n"),
           constitutionAmendments: getAmendments(),
@@ -5659,6 +5756,8 @@ export default function App() {
 
             <WorkPanel
               onDone={(job) => {
+                if (job.state === "done" && job.kind !== "strategy")
+                  learnLesson({ goal: job.goal, course: `Pași lucrați:\n${job.steps.map((x, i) => `${i + 1}. [${x.kind}] ${x.title} (${x.status === "failed" ? "nu a mers" : "făcut"})`).join("\n")}\nVerificare: ${job.verification || "—"}` });
                 setMessages((prev) => [
                   ...prev,
                   {
@@ -6469,6 +6568,7 @@ export default function App() {
               />
             )}
 
+            {settingsSection === "memory" && <HistoryPanel />}
             {settingsSection === "voice" && (
               <VoiceSettingsPanel
                 voiceName={voiceName}
@@ -6666,6 +6766,7 @@ export default function App() {
               </div>
             )}
 
+            {settingsSection === "skills" && <OwnSkillsPanel />}
             {settingsSection === "skills" && (
               <section aria-label="Competențe" className="bg-[#120f24] border border-purple-900/40 p-5 rounded-2xl flex flex-col gap-4">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-purple-900/30 pb-3">

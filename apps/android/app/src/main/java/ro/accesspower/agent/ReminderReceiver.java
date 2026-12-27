@@ -17,16 +17,17 @@ public class ReminderReceiver extends BroadcastReceiver {
             ReminderScheduler.ensureChannel(ctx);
             PendingIntent open = PendingIntent.getActivity(ctx, 4, new Intent(ctx, MainActivity.class),
                     PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-            Notification n = new Notification.Builder(ctx, ReminderScheduler.CHANNEL)
+            int note = String.valueOf(intent.getStringExtra("id")).hashCode();
+            Notification.Builder b = new Notification.Builder(ctx, ReminderScheduler.CHANNEL)
                     .setSmallIcon(R.drawable.ic_agent)
                     .setContentTitle("Memento")
                     .setContentText(title == null ? "Memento AP Agent" : title)
                     .setStyle(new Notification.BigTextStyle().bigText(title))
                     .setCategory(Notification.CATEGORY_REMINDER)
                     .setAutoCancel(true)
-                    .setContentIntent(open)
-                    .build();
-            ctx.getSystemService(NotificationManager.class).notify(String.valueOf(intent.getStringExtra("id")).hashCode(), n);
+                    .setContentIntent(open);
+            LockReplies.addReminderActions(ctx, b, intent, note);
+            ctx.getSystemService(NotificationManager.class).notify(note, b.build());
         }
         ReminderScheduler.scheduleNext(ctx, intent);
     }

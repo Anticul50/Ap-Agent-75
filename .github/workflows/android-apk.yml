@@ -100,8 +100,9 @@ jobs:
       - name: Păstrează APK-ul de telefon și construiește varianta pentru emulator
         run: |
           cp "$(ls apps/android/app/build/outputs/apk/debug/*.apk | head -1)" ap-agent.apk
-          gradle -p apps/android assembleDebug -PapAbi=x86_64
+          gradle -p apps/android assembleDebug assembleDebugAndroidTest -PapAbi=x86_64
           cp "$(ls apps/android/app/build/outputs/apk/debug/*.apk | head -1)" proba.apk
+          cp "$(ls apps/android/app/build/outputs/apk/androidTest/debug/*.apk | head -1)" proba-test.apk
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
       - name: Pornește aplicația pe Android 15
