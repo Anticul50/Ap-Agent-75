@@ -59,6 +59,13 @@ const SAFE: ReadonlySet<string> = new Set([
   "watch_add", // doar se uită după un mesaj; nu trimite nimic
   "watch_stop",
   "reply_drafts", // scrie ciorne (sub plafon AI); trimiterea o face utilizatorul
+  "site_offer", // verifică un site public și scrie oferta; nu trimite nimic
+  "tender_dossier", // citește documentele licitației (sub plafon AI)
+  "receipt_scan", // citește bonul; trecerea la cheltuieli cere „da”
+  "phone_open_app", // comenzi simple ale telefonului
+  "phone_torch",
+  "phone_volume",
+  "phone_media",
   "undo_last", // pune la loc ultima schimbare
   "jules_preview", // plan + previzualizare diff Jules (nu scrie nimic)
 ]);
@@ -105,6 +112,20 @@ const RESOURCE_LABEL: Record<string, string> = {
 /** Descriere scurtă, în română, a acțiunii propuse. */
 export function describeAction(action: AgentAction): string {
   switch (action.type) {
+    case "site_offer":
+      return `verific site-ul ${action.value || action.title} și fac oferta`;
+    case "tender_dossier":
+      return `fac dosarul licitației „${action.query || action.title}”`;
+    case "receipt_scan":
+      return "citesc bonul din poză";
+    case "phone_open_app":
+      return `deschid ${action.title || action.value}`;
+    case "phone_torch":
+      return /^off/i.test(String(action.value)) ? "sting lanterna" : "aprind lanterna";
+    case "phone_volume":
+      return "schimb volumul";
+    case "phone_media":
+      return "comand muzica";
     case "timer_start":
       return `pornesc cronometrul${action.value ? ` (${action.value})` : ""}`;
     case "timer_stop":

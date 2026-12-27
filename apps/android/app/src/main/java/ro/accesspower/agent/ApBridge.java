@@ -188,6 +188,38 @@ final class ApBridge {
         if (trusted()) OfflineVoice.stop();
     }
 
+    // ───────── Comenzile telefonului ─────────
+
+    @JavascriptInterface
+    public String listApps() {
+        return trusted() ? PhoneControls.apps(ctx) : "[]";
+    }
+
+    @JavascriptInterface
+    public String openApp(String pkg) {
+        return trusted() ? PhoneControls.open(ctx, pkg) : "Nepermis.";
+    }
+
+    @JavascriptInterface
+    public String phoneTorch(boolean on) {
+        return trusted() ? PhoneControls.torch(ctx, on) : "Nepermis.";
+    }
+
+    @JavascriptInterface
+    public String phoneVolume(int level) {
+        return trusted() ? PhoneControls.volume(ctx, level) : "Nepermis.";
+    }
+
+    @JavascriptInterface
+    public String phoneMedia(String op) {
+        return trusted() ? PhoneControls.media(ctx, op) : "Nepermis.";
+    }
+
+    @JavascriptInterface
+    public String saveFile(String name, String mime, String base64) {
+        return trusted() && name != null && mime != null && base64 != null ? PhoneControls.save(ctx, name, mime, base64) : "Nepermis.";
+    }
+
     // ───────── Notificările de pe telefon ─────────
 
     @JavascriptInterface

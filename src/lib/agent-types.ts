@@ -179,7 +179,14 @@ export interface AgentAction {
     | "undo_last"
     | "team_agent_create"
     | "team_agent_delete"
-    | "mcp_call";
+    | "mcp_call"
+    | "site_offer"
+    | "tender_dossier"
+    | "receipt_scan"
+    | "phone_open_app"
+    | "phone_torch"
+    | "phone_volume"
+    | "phone_media";
   title?: string;
   category?: "Muncă" | "Personal" | "Sănătate" | "Sistem";
   priority?: "ridicată" | "medie" | "scăzută";

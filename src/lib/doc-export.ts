@@ -85,7 +85,9 @@ export function safeFileName(title: string): string {
   return base || "AP Agent";
 }
 
-export function downloadBlob(blob: Blob, fileName: string): void {
+/** Salvează fișierul. În aplicația Android ajunge în Descărcări/AP Agent; dacă nu se poate, aruncă motivul. */
+export async function downloadBlob(blob: Blob, fileName: string): Promise<void> {
+  if (window.APNative?.saveFile) return saveToPhone(blob, fileName);
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
@@ -94,6 +96,31 @@ export function downloadBlob(blob: Blob, fileName: string): void {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 3000);
+}
+
+async function saveToPhone(blob: Blob, fileName: string): Promise<void> {
+  const url = await new Promise<string>((ok, no) => {
+    const r = new FileReader();
+    r.onload = () => ok(String(r.result));
+    r.onerror = () => no(new Error("Nu am putut citi fișierul."));
+    r.readAsDataURL(blob);
+  });
+  const why = window.APNative!.saveFile!(fileName, blob.type.split(";")[0] || "application/octet-stream", url.slice(url.indexOf(",") + 1));
+  if (why) throw new Error(why);
+}
+
+/** În aplicația Android, linkurile de descărcare făcute în pagină nu merg singure: le salvăm noi, din orice ecran ar veni. */
+export function fixDownloadsOnAndroid(): void {
+  if (!window.APNative?.saveFile) return;
+  const click = HTMLAnchorElement.prototype.click;
+  HTMLAnchorElement.prototype.click = function () {
+    if (!this.download || !/^(?:blob|data):/.test(this.href)) return click.call(this);
+    const name = this.download;
+    void fetch(this.href)
+      .then((r) => r.blob())
+      .then((b) => saveToPhone(b, name))
+      .catch((e) => console.warn("Descărcare:", e?.message || e));
+  };
 }
 
 /** PDF prin tipărirea browserului („Salvează ca PDF”), cu diacritice corecte. */

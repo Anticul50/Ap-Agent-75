@@ -28,6 +28,13 @@ import { WorkPanel } from "./components/WorkPanel";
 import { TendersPanel } from "./components/TendersPanel";
 import { MemoryCloudNotice } from "./components/MemoryCloudNotice";
 import { TeamPanel } from "./components/TeamPanel";
+import { ReceiptScanner } from "./components/ReceiptScanner";
+import { PhotoTools, QrTool } from "./components/PhotoTools";
+import type { SiteRequest } from "./components/OffersView";
+import { isPhoneAction, runPhoneAction } from "./lib/phone-controls";
+import { parseReceipt, sameReceipt } from "./lib/receipt";
+import { newId } from "./lib/local-list";
+import { recognizeImageLocally } from "./lib/local-ocr";
 import { TimerBar } from "./components/TimerBar";
 import { isDailyAction, runDailyAction } from "./lib/daily-actions";
 import { findMcpTool, refreshMcpServers } from "./lib/mcp-tools";
@@ -51,7 +58,7 @@ import { AiModelsStatus } from "./components/AiModelsStatus";
 import { MapsQuotaBanner } from "./components/MapsQuotaBanner";
 import { LocalOcrScanner } from "./components/LocalOcrScanner";
 import { phoneNotificationsSnapshot } from "./lib/phone-notifications";
-import { tendersSnapshot } from "./lib/tenders";
+import { readTenders, tendersSnapshot } from "./lib/tenders";
 import { startWork } from "./lib/work-client";
 import { MeetingRecordingBar } from "./components/MeetingRecordingBar";
 import { getRecorderState, setMeetingSanitizer, subscribeRecorder } from "./lib/meeting-recorder";
@@ -138,6 +145,7 @@ const AgentMemoryEngine = lazyView<typeof import("./components/AgentMemoryEngine
 const RoutinesRemindersView = lazyView<typeof import("./components/RoutinesRemindersView").RoutinesRemindersView>(() => import("./components/RoutinesRemindersView"), "RoutinesRemindersView");
 const CustomVoiceCommandsView = lazyView<typeof import("./components/CustomVoiceCommandsView").CustomVoiceCommandsView>(() => import("./components/CustomVoiceCommandsView"), "CustomVoiceCommandsView");
 const VoiceNlpInspectorView = lazyView<typeof import("./components/VoiceNlpInspectorView").VoiceNlpInspectorView>(() => import("./components/VoiceNlpInspectorView"), "VoiceNlpInspectorView");
+const OffersView = lazyView<typeof import("./components/OffersView").OffersView>(() => import("./components/OffersView"), "OffersView");
 const FollowUpsView = lazyView<typeof import("./components/FollowUpsView").FollowUpsView>(() => import("./components/FollowUpsView"), "FollowUpsView");
 const MeetingNotesView = lazyView<typeof import("./components/MeetingNotesView").MeetingNotesView>(() => import("./components/MeetingNotesView"), "MeetingNotesView");
 const ProjectsView = lazyView<typeof import("./components/ProjectsView").ProjectsView>(() => import("./components/ProjectsView"), "ProjectsView");
@@ -246,6 +254,7 @@ export default function App() {
     | "projects"
     | "meetings"
     | "followups"
+    | "offers"
   >("home");
 
   const safeGetStorage = (key: string, fallback = ""): string => {
@@ -1774,6 +1783,9 @@ export default function App() {
   const autoSpeakRef = useRef(false);
   const liveActiveRef = useRef(false);
 
+  const [siteRequest, setSiteRequest] = useState<SiteRequest | null>(null);
+  const [tenderRequest, setTenderRequest] = useState<{ id: string; key: string } | null>(null);
+
   // ───────── „Anulează ultima acțiune” ─────────
   const tasksRef = useRef(tasks);
   tasksRef.current = tasks;
@@ -1975,6 +1987,46 @@ export default function App() {
     for (const act of actions) {
       if (act.type === "undo_last") {
         summaries.push(undoAction());
+      } else if (isPhoneAction(act.type)) {
+        summaries.push(runPhoneAction(act));
+      } else if (act.type === "site_offer") {
+        const url = String(act.value || "").trim();
+        if (!/\S\.\S/.test(url)) {
+          summaries.push("✗ Spune-mi adresa site-ului, de exemplu firma.ro");
+        } else {
+          setSiteRequest({ url, client: String(act.title || ""), key: newId() });
+          setActiveView("offers");
+          summaries.push(`✓ Verific ${url}. Oferta apare în secțiunea Oferte`);
+        }
+      } else if (act.type === "tender_dossier") {
+        const items = readTenders()?.items || [];
+        const found = matchTitles(items, act.query || act.title || String(act.value || ""));
+        if (found.length !== 1) {
+          summaries.push(found.length ? `✗ Găsesc mai multe licitații: ${found.slice(0, 4).map((t) => t.title).join("; ")}. Spune-mi care` : "✗ Nu găsesc licitația în lista ta");
+        } else {
+          setTenderRequest({ id: found[0]!.id, key: newId() });
+          setActiveView("tenders");
+          summaries.push(`✓ Am deschis dosarul: ${found[0]!.title}. Apasă „Fă dosarul” ca să citesc documentele`);
+        }
+      } else if (act.type === "receipt_scan") {
+        const photo = lastPhotoAttachmentRef.current;
+        if (!photo) {
+          summaries.push("✗ Atașează întâi poza bonului sau folosește „Bon în cheltuieli” din Instrumente");
+        } else {
+          summaries.push("⏳ Citesc bonul");
+          void (async () => {
+            const blob = await (await fetch(`data:${photo.mimeType};base64,${photo.imageBase64.replace(/^data:[^,]*,/, "")}`)).blob();
+            const r = parseReceipt((await recognizeImageLocally(blob)).text);
+            if (!r.amount) throw new Error("nu văd totalul. Încearcă o poză mai de aproape, cu lumină bună");
+            const action: AgentAction = { type: "finance_add", category: "cheltuiala" as any, value: r.amount.toFixed(2).replace(".", ","), to: r.party, date: r.date || undefined, note: ["bon", r.cif && `CIF ${r.cif}`].filter(Boolean).join(", ") };
+            const same = r.date ? sameReceipt(r) : undefined;
+            const label = `trec la cheltuieli ${fmtLei(r.amount)}, ${r.party || "firmă necitită"}${r.date ? `, ${r.date}` : ", cu data de azi"}${same ? " (ai deja o cheltuială cu aceeași sumă și dată)" : ""}`;
+            setPendingActions((prev) => [...prev, { id: newId(), action, label }]);
+            const say = `Am citit bonul: ${label}. Spune „da” sau „nu”.`;
+            addModelNote(say);
+            if (!sendLiveTextRef.current?.(`[Aplicația AP Agent] ${say}`) && autoSpeakRef.current) void speakTextRef.current?.(say);
+          })().catch((e) => addModelNote(`✗ Bonul: ${e?.message || "nu l-am putut citi"}.`));
+        }
       } else if (isDailyAction(act.type)) {
         const r = runDailyAction(act, confirmed);
         summaries.push(r.now);
@@ -2242,7 +2294,7 @@ export default function App() {
         let e: FinanceEntry | null = null;
         let failed = "Nu am înțeles suma";
         try {
-          e = addFinance({ kind: act.category || act.title, amount: act.value, party: act.to || act.title, note: act.note, dueDate: act.dueDate });
+          e = addFinance({ kind: act.category || act.title, amount: act.value, party: act.to || act.title, note: act.note, date: act.date, dueDate: act.dueDate });
         } catch (err: any) {
           failed = err?.message || "Nu am putut salva";
         }
@@ -4785,6 +4837,8 @@ export default function App() {
     { view: "routines", label: "Rutine", Icon: Bell },
     { view: "followups", label: "De urmărit", Icon: BellRing },
     { view: "meetings", label: "Întâlniri", Icon: NotebookPen },
+    { view: "tenders", label: "Licitații", Icon: Briefcase },
+    { view: "offers", label: "Oferte", Icon: FileText },
     { view: "projects", label: "Proiecte", Icon: Folder },
     { view: "team", label: "Echipa AP", Icon: Users },
     { view: "history", label: "Istoric", Icon: Clock },
@@ -4881,35 +4935,6 @@ export default function App() {
                   <Settings aria-hidden="true" className="w-4 h-4 shrink-0" />
                   <span>Setări</span>
                 </button>
-
-                {/* Secțiune secundară: Ecosistem AP Agent & Avansat (păstrează tot ce aveam anterior) */}
-                <details
-                  className="mt-3 border-t border-purple-900/30 pt-3"
-                  open={["tenders"].includes(activeView)}
-                >
-                  <summary className="min-h-[44px] flex items-center gap-3 px-4 cursor-pointer text-purple-300 font-medium text-xs uppercase tracking-wider hover:text-white">
-                    <Shield aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
-                    Ecosistem AP Agent & Avansat
-                  </summary>
-                  <div className="flex flex-col gap-1.5 mt-2">
-                    {(
-                      [
-                        { view: "tenders", label: "Licitații", Icon: Briefcase },
-                      ] as const
-                    ).map(({ view, label, Icon }) => (
-                      <button
-                        key={view}
-                        type="button"
-                        aria-current={activeView === view ? "page" : undefined}
-                        onClick={() => { setActiveView(view as any); setSidebarOpen(false); }}
-                        className={`min-h-[44px] flex items-center gap-3 px-4 py-2.5 rounded-xl text-left text-xs transition-all ${activeView === view ? "bg-gradient-to-r from-purple-600 to-indigo-600 text-white font-semibold shadow-md shadow-purple-600/20" : "text-purple-300/70 hover:bg-purple-950/40 hover:text-white"}`}
-                      >
-                        <Icon aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
-                        <span>{label}</span>
-                      </button>
-                    ))}
-                  </div>
-                </details>
               </nav>
             </div>
 
@@ -4939,7 +4964,7 @@ export default function App() {
         className="hidden md:block xl:hidden fixed inset-y-0 left-0 w-28 z-30 bg-[#120f24] border-r border-purple-900/40 px-2 py-3 overflow-y-auto"
       >
         <nav aria-label="Secțiuni" className="flex flex-col gap-1">
-          {[...MENU, { view: "tenders", label: "Licitații", Icon: Briefcase }, { view: "settings", label: "Setări", Icon: Settings }].map(({ view, label, Icon }) => (
+          {[...MENU, { view: "settings", label: "Setări", Icon: Settings }].map(({ view, label, Icon }) => (
             <button
               key={view}
               type="button"
@@ -5627,7 +5652,7 @@ export default function App() {
                 Înapoi
               </button>
             </div>
-            <TendersPanel defaultOpen />
+            <TendersPanel defaultOpen request={tenderRequest} />
           </div>
         )}
 
@@ -6011,6 +6036,9 @@ export default function App() {
                   window.setTimeout(() => window.dispatchEvent(new Event("ap-focus-composer")), 120);
                 }}
               />
+              <ReceiptScanner onBeforeSave={(what) => trackUndo(what)} />
+              <PhotoTools />
+              <QrTool />
             </div>
           </div>
         )}
@@ -6033,6 +6061,8 @@ export default function App() {
             </div>
           </div>
         )}
+
+        {activeView === "offers" && <OffersView onBack={() => setActiveView("home")} request={siteRequest} />}
 
         {activeView === "followups" && <FollowUpsView onBack={() => setActiveView("home")} onUndo={undoAction} onAgents={() => setActiveView("team")} />}
 

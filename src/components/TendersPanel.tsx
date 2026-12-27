@@ -1,8 +1,18 @@
-import { useEffect, useState } from "react";
-import { fmtRon, markTendersSeen, readTenders, refreshTenders, runTendersNow, saveTenderKeywords, unseenTenders, type TendersState } from "../lib/tenders";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { dossiers } from "../lib/tender-dossier";
+import { TenderDossierView } from "./TenderDossierView";
+import { fmtRon, markTendersSeen, readTenders, refreshTenders, runTendersNow, saveTenderKeywords, unseenTenders, type TenderItem, type TendersState } from "../lib/tenders";
 
 /** Panoul „Licitații”: potrivirile din SEAP/SICAP și TED după cuvintele tale. */
-export function TendersPanel({ defaultOpen = false }: { defaultOpen?: boolean }) {
+export function TendersPanel({ defaultOpen = false, request = null }: { defaultOpen?: boolean; request?: { id: string; key: string } | null }) {
+  const made = useSyncExternalStore(dossiers.subscribe, dossiers.get);
+  const [dossier, setDossier] = useState<TenderItem | "files" | null>(null);
+  const asked = useRef("");
+  useEffect(() => {
+    if (!request || asked.current === request.key) return;
+    asked.current = request.key;
+    setDossier(readTenders()?.items.find((t) => t.id === request.id) || null);
+  }, [request]);
   const [c, setC] = useState<TendersState | null>(readTenders());
   const [fresh, setFresh] = useState(unseenTenders().length);
   const [open, setOpen] = useState(defaultOpen);
@@ -28,6 +38,14 @@ export function TendersPanel({ defaultOpen = false }: { defaultOpen?: boolean })
     if (c) setKw(c.keywords.join(", "));
   }, [c?.keywords.join("|")]);
 
+  if (dossier) return <TenderDossierView key={dossier === "files" ? "files" : dossier.id} tender={dossier === "files" ? null : dossier} onBack={() => setDossier(null)} />;
+
+  const ownFiles = (
+    <button type="button" onClick={() => setDossier("files")} className="min-h-[44px] px-4 rounded-xl border border-purple-700/60 text-purple-100 text-sm font-semibold self-start">
+      Dosar din fișierele tale
+    </button>
+  );
+
   if (!c) {
     if (!defaultOpen) return null;
     return (
@@ -47,6 +65,7 @@ export function TendersPanel({ defaultOpen = false }: { defaultOpen?: boolean })
         >
           {busy ? "Caut…" : "Caută acum"}
         </button>
+        {ownFiles}
       </section>
     );
   }
@@ -95,6 +114,9 @@ export function TendersPanel({ defaultOpen = false }: { defaultOpen?: boolean })
                     {t.value ? ` · ${fmtRon(t.value)}` : ""}
                     {t.deadline ? ` · termen ${t.deadline.slice(0, 10)}` : ""} · potrivit: {t.matched.join(", ")}
                   </div>
+                  <button type="button" aria-label={`${made.some((d) => d.tenderId === t.id) ? "Vezi dosarul" : "Fă dosarul"}: ${t.title}`} onClick={() => setDossier(t)} className="mt-1 min-h-[44px] px-3 rounded-xl border border-purple-700/60 text-purple-100 text-sm font-semibold">
+                    {made.some((d) => d.tenderId === t.id) ? "Vezi dosarul" : "Fă dosarul"}
+                  </button>
                 </li>
               ))}
             </ul>
@@ -104,6 +126,7 @@ export function TendersPanel({ defaultOpen = false }: { defaultOpen?: boolean })
               Nu au răspuns: {errs.map(([k, v]) => `${k} (${v})`).join("; ")}
             </p>
           )}
+          {ownFiles}
           <label className="text-sm text-purple-100 flex flex-col gap-1">
             Cuvinte urmărite (separate prin virgulă)
             <input

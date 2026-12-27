@@ -14,7 +14,8 @@ export function ExportButtons({ title, text }: { title: string; text: string }) 
         className={btn}
         onClick={async () => {
           try {
-            downloadBlob(await markdownToDocx(title, text), `${name}.docx`);
+            await downloadBlob(await markdownToDocx(title, text), `${name}.docx`);
+            if (window.APNative?.saveFile) setMsg("Salvat în Descărcări, dosarul AP Agent.");
           } catch {
             setMsg("Nu am putut face documentul Word.");
           }
@@ -22,7 +23,7 @@ export function ExportButtons({ title, text }: { title: string; text: string }) 
       >
         <FileText className="w-4 h-4" aria-hidden="true" /> Word
       </button>
-      <button type="button" className={btn} onClick={() => downloadBlob(new Blob([`# ${title}\n\n${text}\n`], { type: "text/markdown" }), `${name}.md`)}>
+      <button type="button" className={btn} onClick={() => void downloadBlob(new Blob([`# ${title}\n\n${text}\n`], { type: "text/markdown" }), `${name}.md`).then(() => window.APNative?.saveFile && setMsg("Salvat în Descărcări, dosarul AP Agent."), (e) => setMsg(e.message))}>
         <Download className="w-4 h-4" aria-hidden="true" /> Text
       </button>
       <button type="button" className={btn} onClick={() => !printAsPdf(title, text) && setMsg("Browserul a blocat fereastra; descarcă în Word.")}>

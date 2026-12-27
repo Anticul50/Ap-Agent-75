@@ -58,6 +58,13 @@ interface APNativeApi {
   offlineListen?(): void;
   offlineSpeak?(text: string): void;
   offlineVoiceStop?(): void;
+  // Comenzile telefonului: "" = a reușit, altfel motivul (volumul întoarce nivelul nou)
+  listApps?(): string;
+  openApp?(pkg: string): string;
+  phoneTorch?(on: boolean): string;
+  phoneVolume?(level: number): string;
+  phoneMedia?(op: string): string;
+  saveFile?(name: string, mime: string, base64: string): string;
   localModelDownload?(modelId: string, allowMobileData: boolean): string;
   localModelCancel?(modelId: string): void;
   localModelDelete?(modelId: string): void;

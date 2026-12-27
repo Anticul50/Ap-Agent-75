@@ -1,3 +1,4 @@
+import { fixDownloadsOnAndroid } from "./lib/doc-export";
 import React from 'react';
 import {createRoot} from 'react-dom/client';
 import {registerSW} from 'virtual:pwa-register';
@@ -91,6 +92,7 @@ if (typeof window !== 'undefined') {
 
 const rootEl = document.getElementById('root');
 if (rootEl) {
+  fixDownloadsOnAndroid();
   createRoot(rootEl).render(
     <AppErrorBoundary>
       <App />

@@ -23,6 +23,9 @@ export type Tender = {
   url: string;
   matched: string[];
   foundAt: number;
+  /** Numerele cu care SEAP dă documentele anunțului. */
+  cNoticeId?: number;
+  sysNoticeTypeId?: number;
 };
 
 type State = {
@@ -113,7 +116,9 @@ async function fetchSeapNotices(days: number): Promise<Omit<Tender, "matched" | 
         cpv: String(it.cpvCodeAndName || ""),
         date: String(it.noticeStateDate || it.publicationDate || ""),
         deadline: it.tenderReceiptDeadline ? String(it.tenderReceiptDeadline) : undefined,
-        url: `https://www.e-licitatie.ro/pub/notices/c-notice/v2/view/${id}`,
+        url: `https://www.e-licitatie.ro/pub/notices/c-notice/v2/view/${it.cNoticeId ?? id}`,
+        cNoticeId: Number(it.cNoticeId) || undefined,
+        sysNoticeTypeId: Number(it.sysNoticeTypeId) || undefined,
       });
     }
     if (items.length < 50) break;
@@ -203,7 +208,12 @@ export function runTenders(days = 3): Promise<void> {
         return;
       }
       for (const t of r.value) {
-        if (seen.has(t.id)) continue;
+        if (seen.has(t.id)) {
+          // Anunțurile găsite înainte primesc numerele care le lipsesc.
+          const old = t.cNoticeId ? state.items.find((x) => x.id === t.id && !x.cNoticeId) : undefined;
+          if (old) Object.assign(old, { cNoticeId: t.cNoticeId, sysNoticeTypeId: t.sysNoticeTypeId, url: t.url });
+          continue;
+        }
         seen.add(t.id);
         const matched = matchKeywords(`${t.title} ${t.cpv || ""} ${t.buyer}`, state.keywords);
         if (matched.length) state.items.push({ ...t, matched, foundAt: Date.now() });
@@ -219,6 +229,8 @@ export function runTenders(days = 3): Promise<void> {
   });
   return running;
 }
+
+export const findTender = (id: string) => state.items.find((t) => t.id === id);
 
 export function tendersStatus() {
   return { keywords: state.keywords, items: state.items.slice(0, 60), lastRun: state.lastRun, errors: state.lastErrors, running: Boolean(running) };

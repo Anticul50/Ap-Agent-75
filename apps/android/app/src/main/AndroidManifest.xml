@@ -10,8 +10,9 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
 
-    <!-- Fără acestea, Android ascunde aplicației recunoașterea vorbirii și vocile telefonului. -->
+    <!-- Fără acestea, Android ascunde aplicației recunoașterea vorbirii, vocile telefonului și aplicațiile cu iconiță. -->
     <queries>
+        <intent><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent>
         <intent><action android:name="android.speech.RecognitionService" /></intent>
         <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
     </queries>
