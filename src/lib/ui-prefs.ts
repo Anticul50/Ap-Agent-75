@@ -12,13 +12,15 @@ export interface UiPrefs {
   calm: boolean;
   big: boolean;
   spacing: boolean;
+  /** Chipul Aurei în locul microfonului de pe Acasă. */
+  avatar: boolean;
   /** Secțiunile scoase din meniu (rămân accesibile prin vorbă). */
   hidden: string[];
   /** Secțiunea cu care pornește aplicația. */
   start: string;
   updatedAt: string;
 }
-export const DEFAULT_UI: UiPrefs = { id: "ui", scale: 100, contrast: false, light: false, calm: false, big: false, spacing: false, hidden: [], start: "home", updatedAt: "" };
+export const DEFAULT_UI: UiPrefs = { id: "ui", scale: 100, contrast: false, light: false, calm: false, big: false, spacing: false, avatar: false, hidden: [], start: "home", updatedAt: "" };
 export const uiPrefs = localList<UiPrefs>("ap_ui_prefs_v1", 1, (p) => p?.id === "ui" && Number.isFinite(p.scale));
 let last: UiPrefs[] | null = null;
 let whole = DEFAULT_UI;
@@ -69,6 +71,8 @@ export function parseUiCommand(raw: string): AgentAction | null {
   if (/^(?:porneste|pune|activeaza) (?:animatiile|miscarea|miscarile)$/.test(t)) return set("calm", "off");
   if (/^(?:mareste butoanele|(?:fa |pune |vreau )?butoane(?:le)? mai mari)$/.test(t)) return set("big", "on");
   if (/^(?:(?:fa |pune )?butoane(?:le)? (?:normale|mai mici)|micsoreaza butoanele)$/.test(t)) return set("big", "off");
+  if (/^(?:arata(?:-ti)?|pune|porneste|activeaza|vreau) (?:avatarul|chipul(?: tau| aurei)?|fata(?: ta)?)$|^arata-te$/.test(t)) return set("avatar", "on");
+  if (/^(?:ascunde|scoate|opreste|dezactiveaza) (?:avatarul|chipul(?: tau| aurei)?)$|^ascunde-te$/.test(t)) return set("avatar", "off");
   if (/^(?:spatiaza textul|(?:pune |fa |vreau )?(?:text(?:ul)? mai rar|mai mult spatiu intre randuri|randuri(?:le)? mai rare))$/.test(t)) return set("spacing", "on");
   if (/^(?:(?:pune )?(?:spatiere|randuri(?:le)?) normal[ae]|(?:fa )?(?:textul|randurile) mai (?:des|dese))$/.test(t)) return set("spacing", "off");
   if (/^(?:arata|pune|adu) (?:tot meniul|toate sectiunile(?: in meniu)?)$/.test(t)) return set("menu_all", "on");
@@ -93,6 +97,7 @@ const BOOL: Record<string, [keyof UiPrefs, string, string]> = {
   light: ["light", "Tema deschisă e pornită", "Tema închisă e pornită"],
   calm: ["calm", "Am oprit animațiile", "Am pornit animațiile"],
   big: ["big", "Butoanele sunt mai mari", "Butoanele au mărimea obișnuită"],
+  avatar: ["avatar", "Ți-am arătat chipul meu", "Am ascuns chipul și a revenit microfonul"],
   spacing: ["spacing", "Textul e mai rar", "Textul are spațierea obișnuită"],
 };
 

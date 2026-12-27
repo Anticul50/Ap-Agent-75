@@ -5,6 +5,7 @@
  *   POST /api/voice/tts     — { text } -> { audioBase64, mimeType, provider, ttsUnavailable }
  *   POST /api/voice/stt     — { audio (base64), mimeType, interim? } -> { text, provider }
  *                             interim: true = text provizoriu, doar Groq (fără rezervă Gemini)
+ *   GET|PUT|DELETE /api/voice/owner, POST …/clip, …/test — vocea stăpânului („răspunde doar mie”)
  *   POST /api/voice/wake    — { audio (WAV scurt) } -> { wake, rest, heard } pentru ascultarea în fundal
  */
 import type { Express } from "express";
@@ -13,6 +14,7 @@ import { groqAvailable, transcribeGroq } from "./groq-stt";
 import { hybridSpeak, hybridTranscribe } from "./hybrid";
 import { prepareWhisper, transcribeSherpaLocal, whisperFilesPresent, whisperStatus } from "./sherpa-stt";
 import { piperStatus, preparePiper, synthesizePiper } from "./piper-tts";
+import { ownerSpoke, registerSpeakerRoutes } from "./speaker.server";
 import { matchWakePhrase } from "../wake-phrase";
 import { serverVoiceLiveOnly } from "../voice-mode";
 import { analyzeComplexVoiceCommand } from "../../sdk/voice-nlp-engine";
@@ -50,6 +52,7 @@ export function registerVoiceHybridRoutes(app: Express, deps: GeminiVoiceDeps): 
   // Vocea locală Piper se încarcă lazy la prima cerere /api/voice/tts pentru a nu bloca ~425 MB RAM la pornirea serverului.
   // La fel Whisper: se pregătește doar când Groq nu răspunde (vezi makeSttProviders).
   void serverVoiceLiveOnly;
+  registerSpeakerRoutes(app);
 
   app.get("/api/voice/status", (_req, res) => {
     res.json({
@@ -85,6 +88,9 @@ export function registerVoiceHybridRoutes(app: Express, deps: GeminiVoiceDeps): 
     if (!groqAvailable()) {
       return res.status(503).json({ error: "Ascultarea în fundal are nevoie de GROQ_API_KEY.", wake: false, rest: "" });
     }
+    // „Răspunde doar mie”: verificăm vocea aici, înainte ca sunetul să plece la Groq. Vocea altcuiva nu iese de pe server.
+    const owner = await ownerSpoke(clean);
+    if (owner !== "da") return res.json({ wake: false, rest: "", heard: "", owner });
     const providers = makeSttProviders(deps);
     const result = await hybridTranscribe(bytes, mime, { "groq-whisper": providers["groq-whisper"] }, ["groq-whisper"], 4000);
     const heard = String(result.text || "").trim();

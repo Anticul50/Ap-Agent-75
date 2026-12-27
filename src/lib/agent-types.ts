@@ -193,7 +193,10 @@ export interface AgentAction {
     | "teach_run"
     | "discussion"
     | "video_play"
-    | "video_control";
+    | "video_control"
+    | "voice_owner"
+    | "sport_read"
+    | "python_run";
   title?: string;
   category?: "Muncă" | "Personal" | "Sănătate" | "Sistem";
   priority?: "ridicată" | "medie" | "scăzută";

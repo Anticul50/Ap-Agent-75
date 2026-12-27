@@ -73,6 +73,9 @@ const SAFE: ReadonlySet<string> = new Set([
   "discussion", // ascultă camera, cu bara vizibilă; pornește doar din comanda ta (vezi App)
   "video_play",
   "video_control",
+  "voice_owner", // răspunde doar vocii tale / oricui (vezi și garda pentru date din afară)
+  "sport_read",
+  "python_run", // izolat pe dispozitiv: fără datele aplicației și fără rețea liberă
   "undo_last", // pune la loc ultima schimbare
   "jules_preview", // plan + previzualizare diff Jules (nu scrie nimic)
 ]);
@@ -133,6 +136,12 @@ export function describeAction(action: AgentAction): string {
       return `pun un video: ${action.query || action.value}`;
     case "video_control":
       return "comand videoul";
+    case "voice_owner":
+      return action.value === "off" ? "răspund oricui mă cheamă" : "răspund doar vocii tale";
+    case "sport_read":
+      return `caut ${action.value === "table" ? "clasamentul" : action.value === "team" ? "meciurile" : "scorurile"} ${action.query || ""}`.trim();
+    case "python_run":
+      return `rulez cod Python${action.title ? `: ${action.title}` : ""}`;
     case "site_offer":
       return `verific site-ul ${action.value || action.title} și fac oferta`;
     case "tender_dossier":

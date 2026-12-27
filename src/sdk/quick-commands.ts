@@ -11,6 +11,9 @@ import type { AgentAction, Reminder, Routine, Task } from "../lib/agent-types";
 import type { CustomVoiceCommand } from "../lib/custom-voice-commands";
 import { findMatchingCustomVoiceCommand } from "./custom-voice-matcher";
 import { tryCalc, tryDate } from "./reflex-math";
+import { playGame } from "../lib/games";
+import { parseSportCommand } from "../lib/sports";
+import { parseOwnerCommand } from "../lib/voice-owner";
 import { parseDiscussionCommand } from "../lib/discussion";
 import { parseTeachCommand } from "../lib/taught-tasks";
 import { parseUiCommand } from "../lib/ui-prefs";
@@ -253,6 +256,12 @@ export function tryQuickCommand(
 
   // Anulare, cronometre și „Spune-mi când răspunde X”: răspunsul vine din rezultatul acțiunii
   if (isUndoCommand(t)) return { reply: "", actions: [{ type: "undo_last" }], command: "anulare" };
+  const game = playGame(raw);
+  if (game) return { reply: game, actions: [], command: "joc sau glumă" };
+  const owner = parseOwnerCommand(raw);
+  if (owner) return { reply: "", actions: [owner], command: "vocea ta" };
+  const sport = parseSportCommand(raw);
+  if (sport) return { reply: "", actions: [sport], command: "sport" };
   const timer = parseTimerCommand(raw);
   if (timer) return { reply: "", actions: [timer.op === "start" ? { type: "timer_start", value: timer.seconds ? String(timer.seconds) : "", title: timer.label } : { type: timer.op === "stop" ? "timer_stop" : "timer_read" }], command: "cronometru" };
   const talk = parseDiscussionCommand(raw);

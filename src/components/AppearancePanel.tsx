@@ -8,6 +8,7 @@ const TOGGLES: Array<[keyof UiPrefs, string]> = [
   ["big", "Butoane mai mari"],
   ["spacing", "Text mai rar, cu spațiu între rânduri"],
   ["calm", "Fără animații"],
+  ["avatar", "Chipul Aurei în locul microfonului de pe Acasă"],
 ];
 
 /** Setări → Aspect. Toate se pot cere și prin vorbă. */
@@ -54,7 +55,7 @@ export function AppearancePanel({ menu }: { menu: MenuName[] }) {
           ))}
         </fieldset>
       </section>
-      <p className="text-sm text-purple-200/90">Poți spune: „fă textul mai mare”, „contrast mare”, „tema deschisă”, „oprește animațiile”, „ascunde Proiecte din meniu”, „pornește cu Întâlniri”.</p>
+      <p className="text-sm text-purple-200/90">Poți spune: „fă textul mai mare”, „contrast mare”, „tema deschisă”, „oprește animațiile”, „arată avatarul”, „ascunde Proiecte din meniu”, „pornește cu Întâlniri”.</p>
     </div>
   );
 }
