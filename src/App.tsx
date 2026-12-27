@@ -105,12 +105,17 @@ import { OPEN_LIBRARY_EVENT } from "./lib/library-search";
 import { lazyView } from "./lib/lazy-view";
 import {
   BG_NEW_DEVICE_WAIT_MS,
+  ROUTINE_FIRED_KEYS_STORAGE,
+  addRoutineFiredKey,
   decideLocalScheduleMode,
   enqueueDueAlerts,
+  mergeClientItemsWithServer,
   popDueAlert,
   resolveRepeatedReminderSchedule,
   retryDelayForBgAttempt,
+  shouldFireLocalRoutine,
   type DueAlertItem,
+  type MergeItemSource,
 } from "./lib/background-schedule-shared";
 // Ecranele mari se încarcă doar când le deschizi.
 const IntegrationsHub = lazyView<typeof import("./components/IntegrationsHub").IntegrationsHub>(() => import("./components/IntegrationsHub"), "IntegrationsHub");
@@ -795,8 +800,20 @@ export default function App() {
   const bgAccessKeyRef = useRef(false);
   const bgReadyRef = useRef(false);
   const bgLastRunNowRef = useRef(0);
-  const skipNextBgRtSyncRef = useRef(false);
-  const skipNextBgRemSyncRef = useRef(false);
+  const pendingRtMergeMetaRef = useRef<{
+    nextUpd: Record<string, number>;
+    nextPrev: Map<string, string>;
+    deletedIds: string[];
+  } | null>(null);
+  const pendingRemMergeMetaRef = useRef<{
+    nextUpd: Record<string, number>;
+    nextPrev: Map<string, string>;
+    deletedIds: string[];
+  } | null>(null);
+  const routinesRef = useRef<Routine[]>(routines);
+  routinesRef.current = routines;
+  const remindersRef = useRef<Reminder[]>(reminders);
+  remindersRef.current = reminders;
   const bgPrevRoutinesRef = useRef<Map<string, string>>(new Map(routines.map((r) => [r.id, JSON.stringify(r)])));
   const bgPrevRemindersRef = useRef<Map<string, string>>(new Map(reminders.map((r) => [r.id, JSON.stringify(r)])));
   const bgPrevTasksSnapRef = useRef<string>(JSON.stringify(tasks.slice(0, 60).map((t) => ({ id: t.id, title: t.title, priority: t.priority, completed: t.completed, status: t.status, dueDate: t.dueDate }))));
@@ -830,6 +847,23 @@ export default function App() {
         "ap_bg_local_announced_rems",
         JSON.stringify([...bgLocalAnnouncedRemKeysRef.current].slice(-200))
       );
+    } catch {}
+  }, []);
+  const bgLocalFiredRoutineKeysRef = useRef<Set<string>>((() => {
+    try {
+      const s = localStorage.getItem(ROUTINE_FIRED_KEYS_STORAGE);
+      const arr = s ? JSON.parse(s) : [];
+      return new Set(Array.isArray(arr) ? arr.map(String).slice(-200) : []);
+    } catch {
+      return new Set<string>();
+    }
+  })());
+  const rememberLocalFiredRoutine = useCallback((fireKey: string) => {
+    if (!fireKey) return;
+    const nextList = addRoutineFiredKey(bgLocalFiredRoutineKeysRef.current, fireKey);
+    bgLocalFiredRoutineKeysRef.current = new Set(nextList);
+    try {
+      localStorage.setItem(ROUTINE_FIRED_KEYS_STORAGE, JSON.stringify(nextList));
     } catch {}
   }, []);
   bgEnabledRef.current = bgRunnerState.enabled;
@@ -959,35 +993,124 @@ export default function App() {
         persistJsonMap("ap_agent_reminders_tombstones", next);
       }
       if (alsoMergeItems) {
-        if (Array.isArray(data.routines)) {
-          const cleanRoutines: Routine[] = [];
-          const nextUpd: Record<string, number> = { ...bgRoutineUpdatedRef.current };
-          for (const rt of data.routines) {
-            if (!rt?.id) continue;
-            if (typeof rt.updatedAt === "number") nextUpd[rt.id] = rt.updatedAt;
-            const { updatedAt: _u, scheduleSetAt: _s, ...rest } = rt;
-            cleanRoutines.push(rest as Routine);
+        const buildMergeMeta = <T extends { id: string }>(
+          items: T[],
+          updatedAt: Record<string, number>,
+          sources: Record<string, MergeItemSource>,
+          deletedIds: string[],
+          baseUpd: Record<string, number>,
+          basePrev: Map<string, string>
+        ) => {
+          const nextUpd: Record<string, number> = { ...baseUpd };
+          const nextPrev = new Map(basePrev);
+          for (const delId of deletedIds) {
+            delete nextUpd[delId];
+            nextPrev.delete(delId);
           }
-          bgRoutineUpdatedRef.current = nextUpd;
-          persistJsonMap("ap_agent_routines_updated_at", nextUpd);
-          bgPrevRoutinesRef.current = new Map(cleanRoutines.map((r) => [r.id, JSON.stringify(r)]));
-          skipNextBgRtSyncRef.current = true;
-          setRoutines(cleanRoutines);
+          for (const item of items) {
+            const src = sources[item.id];
+            if (src === "server") {
+              nextUpd[item.id] = updatedAt[item.id] ?? 0;
+              nextPrev.set(item.id, JSON.stringify(item));
+            } else if (src === "local" || src === "merged_local" || src === "merged_server") {
+              const prevUpd = nextUpd[item.id] || 0;
+              const mUpd = updatedAt[item.id] || 0;
+              if (mUpd > prevUpd) nextUpd[item.id] = mUpd;
+              // Nu suprascriem nextPrev când localul are modificări sau lastRun/fired mai noi, ca sincronizarea să le trimită.
+            }
+          }
+          return { nextUpd, nextPrev, deletedIds };
+        };
+
+        if (Array.isArray(data.routines)) {
+          const nowTs = Date.now();
+          const baseUpd = { ...bgRoutineUpdatedRef.current };
+          const basePrev = new Map(bgPrevRoutinesRef.current);
+          const baseTombstones = { ...bgRoutineTombstonesRef.current };
+          const serverTombstones =
+            data.routineTombstones && typeof data.routineTombstones === "object"
+              ? (data.routineTombstones as Record<string, number>)
+              : {};
+          // Citim starea locală din momentul aplicării (prev), cu snapshot-uri înghețate pentru idempotență în Strict Mode.
+          setRoutines((prev) => {
+            const merged = mergeClientItemsWithServer<Routine>({
+              localItems: prev,
+              localUpdatedAt: baseUpd,
+              localTombstones: baseTombstones,
+              prevLocalSnapshots: basePrev,
+              serverItems: data.routines,
+              serverTombstones,
+              kind: "routine",
+              nowTs,
+            });
+            const meta = buildMergeMeta(merged.items, merged.updatedAt, merged.sources, merged.deletedIds, baseUpd, basePrev);
+            if (merged.changed) {
+              pendingRtMergeMetaRef.current = meta;
+              return merged.items;
+            }
+            return prev;
+          });
+          // Dacă lista nu s-a schimbat ca valoare, păstrăm totuși versiunea de updatedAt mai nouă de pe server pentru elementele identice.
+          const rtCheck = mergeClientItemsWithServer<Routine>({
+            localItems: routinesRef.current,
+            localUpdatedAt: baseUpd,
+            localTombstones: baseTombstones,
+            prevLocalSnapshots: basePrev,
+            serverItems: data.routines,
+            serverTombstones,
+            kind: "routine",
+            nowTs,
+          });
+          if (!rtCheck.changed) {
+            const meta = buildMergeMeta(rtCheck.items, rtCheck.updatedAt, rtCheck.sources, rtCheck.deletedIds, baseUpd, basePrev);
+            bgRoutineUpdatedRef.current = meta.nextUpd;
+            bgPrevRoutinesRef.current = meta.nextPrev;
+            persistJsonMap("ap_agent_routines_updated_at", meta.nextUpd);
+          }
         }
         if (Array.isArray(data.reminders)) {
-          const cleanReminders: Reminder[] = [];
-          const nextUpd: Record<string, number> = { ...bgReminderUpdatedRef.current };
-          for (const rem of data.reminders) {
-            if (!rem?.id) continue;
-            if (typeof rem.updatedAt === "number") nextUpd[rem.id] = rem.updatedAt;
-            const { updatedAt: _u, ...rest } = rem;
-            cleanReminders.push(rest as Reminder);
+          const nowTs = Date.now();
+          const baseUpd = { ...bgReminderUpdatedRef.current };
+          const basePrev = new Map(bgPrevRemindersRef.current);
+          const baseTombstones = { ...bgReminderTombstonesRef.current };
+          const serverTombstones =
+            data.reminderTombstones && typeof data.reminderTombstones === "object"
+              ? (data.reminderTombstones as Record<string, number>)
+              : {};
+          setReminders((prev) => {
+            const merged = mergeClientItemsWithServer<Reminder>({
+              localItems: prev,
+              localUpdatedAt: baseUpd,
+              localTombstones: baseTombstones,
+              prevLocalSnapshots: basePrev,
+              serverItems: data.reminders,
+              serverTombstones,
+              kind: "reminder",
+              nowTs,
+            });
+            const meta = buildMergeMeta(merged.items, merged.updatedAt, merged.sources, merged.deletedIds, baseUpd, basePrev);
+            if (merged.changed) {
+              pendingRemMergeMetaRef.current = meta;
+              return merged.items;
+            }
+            return prev;
+          });
+          const remCheck = mergeClientItemsWithServer<Reminder>({
+            localItems: remindersRef.current,
+            localUpdatedAt: baseUpd,
+            localTombstones: baseTombstones,
+            prevLocalSnapshots: basePrev,
+            serverItems: data.reminders,
+            serverTombstones,
+            kind: "reminder",
+            nowTs,
+          });
+          if (!remCheck.changed) {
+            const meta = buildMergeMeta(remCheck.items, remCheck.updatedAt, remCheck.sources, remCheck.deletedIds, baseUpd, basePrev);
+            bgReminderUpdatedRef.current = meta.nextUpd;
+            bgPrevRemindersRef.current = meta.nextPrev;
+            persistJsonMap("ap_agent_reminders_updated_at", meta.nextUpd);
           }
-          bgReminderUpdatedRef.current = nextUpd;
-          persistJsonMap("ap_agent_reminders_updated_at", nextUpd);
-          bgPrevRemindersRef.current = new Map(cleanReminders.map((r) => [r.id, JSON.stringify(r)]));
-          skipNextBgRemSyncRef.current = true;
-          setReminders(cleanReminders);
         }
       }
     },
@@ -1203,53 +1326,59 @@ export default function App() {
     let remMetaChanged = false;
     let hasLocalDiff = false;
 
-    if (skipNextBgRtSyncRef.current) {
-      skipNextBgRtSyncRef.current = false;
-    } else {
-      const nextRtMap = new Map<string, string>();
-      for (const r of routines) {
-        const s = JSON.stringify(r);
-        nextRtMap.set(r.id, s);
-        if (bgPrevRoutinesRef.current.get(r.id) !== s) {
-          bgRoutineUpdatedRef.current[r.id] = nowTs;
-          rtMetaChanged = true;
-          hasLocalDiff = true;
-        }
-      }
-      for (const oldId of bgPrevRoutinesRef.current.keys()) {
-        if (!nextRtMap.has(oldId)) {
-          bgRoutineTombstonesRef.current[oldId] = nowTs;
-          persistJsonMap("ap_agent_routines_tombstones", bgRoutineTombstonesRef.current);
-          hasLocalDiff = true;
-        }
-      }
-      bgPrevRoutinesRef.current = nextRtMap;
-      if (rtMetaChanged) persistJsonMap("ap_agent_routines_updated_at", bgRoutineUpdatedRef.current);
+    if (pendingRtMergeMetaRef.current) {
+      const meta = pendingRtMergeMetaRef.current;
+      pendingRtMergeMetaRef.current = null;
+      bgRoutineUpdatedRef.current = meta.nextUpd;
+      bgPrevRoutinesRef.current = meta.nextPrev;
+      persistJsonMap("ap_agent_routines_updated_at", meta.nextUpd);
     }
+    const nextRtMap = new Map<string, string>();
+    for (const r of routines) {
+      const s = JSON.stringify(r);
+      nextRtMap.set(r.id, s);
+      if (bgPrevRoutinesRef.current.get(r.id) !== s) {
+        bgRoutineUpdatedRef.current[r.id] = nowTs;
+        rtMetaChanged = true;
+        hasLocalDiff = true;
+      }
+    }
+    for (const oldId of bgPrevRoutinesRef.current.keys()) {
+      if (!nextRtMap.has(oldId)) {
+        bgRoutineTombstonesRef.current[oldId] = nowTs;
+        persistJsonMap("ap_agent_routines_tombstones", bgRoutineTombstonesRef.current);
+        hasLocalDiff = true;
+      }
+    }
+    bgPrevRoutinesRef.current = nextRtMap;
+    if (rtMetaChanged) persistJsonMap("ap_agent_routines_updated_at", bgRoutineUpdatedRef.current);
 
-    if (skipNextBgRemSyncRef.current) {
-      skipNextBgRemSyncRef.current = false;
-    } else {
-      const nextRemMap = new Map<string, string>();
-      for (const r of reminders) {
-        const s = JSON.stringify(r);
-        nextRemMap.set(r.id, s);
-        if (bgPrevRemindersRef.current.get(r.id) !== s) {
-          bgReminderUpdatedRef.current[r.id] = nowTs;
-          remMetaChanged = true;
-          hasLocalDiff = true;
-        }
-      }
-      for (const oldId of bgPrevRemindersRef.current.keys()) {
-        if (!nextRemMap.has(oldId)) {
-          bgReminderTombstonesRef.current[oldId] = nowTs;
-          persistJsonMap("ap_agent_reminders_tombstones", bgReminderTombstonesRef.current);
-          hasLocalDiff = true;
-        }
-      }
-      bgPrevRemindersRef.current = nextRemMap;
-      if (remMetaChanged) persistJsonMap("ap_agent_reminders_updated_at", bgReminderUpdatedRef.current);
+    if (pendingRemMergeMetaRef.current) {
+      const meta = pendingRemMergeMetaRef.current;
+      pendingRemMergeMetaRef.current = null;
+      bgReminderUpdatedRef.current = meta.nextUpd;
+      bgPrevRemindersRef.current = meta.nextPrev;
+      persistJsonMap("ap_agent_reminders_updated_at", meta.nextUpd);
     }
+    const nextRemMap = new Map<string, string>();
+    for (const r of reminders) {
+      const s = JSON.stringify(r);
+      nextRemMap.set(r.id, s);
+      if (bgPrevRemindersRef.current.get(r.id) !== s) {
+        bgReminderUpdatedRef.current[r.id] = nowTs;
+        remMetaChanged = true;
+        hasLocalDiff = true;
+      }
+    }
+    for (const oldId of bgPrevRemindersRef.current.keys()) {
+      if (!nextRemMap.has(oldId)) {
+        bgReminderTombstonesRef.current[oldId] = nowTs;
+        persistJsonMap("ap_agent_reminders_tombstones", bgReminderTombstonesRef.current);
+        hasLocalDiff = true;
+      }
+    }
+    bgPrevRemindersRef.current = nextRemMap;
+    if (remMetaChanged) persistJsonMap("ap_agent_reminders_updated_at", bgReminderUpdatedRef.current);
 
     const nextTasksSnap = JSON.stringify(
       tasks.slice(0, 60).map((t) => ({ id: t.id, title: t.title, priority: t.priority, completed: t.completed, status: t.status, dueDate: t.dueDate }))
@@ -1599,8 +1728,6 @@ export default function App() {
   messagesRef.current = messages;
   const [pendingOpen, setPendingOpen] = useState<{ name: string; url: string } | null>(null);
   // Listele la zi, și între două acțiuni din același mesaj (starea React se schimbă abia la următoarea desenare).
-  const remindersRef = useRef(reminders);
-  remindersRef.current = reminders;
   const calendarEventsRef = useRef(calendarEvents);
   calendarEventsRef.current = calendarEvents;
   const saveReminders = (next: Reminder[]) => setReminders((remindersRef.current = next));
@@ -3200,10 +3327,6 @@ export default function App() {
       const pad = (n: number) => String(n).padStart(2, "0");
       const todayIso = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
       const nowLocal = `${todayIso}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
-      const currentMinutes = now.getHours() * 60 + now.getMinutes();
-      const dayOfWeek = now.getDay(); // 0 = Duminică, 1..5 = Luni..Vineri, 6 = Sâmbătă
-      const isWeekday = dayOfWeek >= 1 && dayOfWeek <= 5;
-      const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
 
       // Etapa 3: decide ce rulează local (memento-uri fără server după 2 min când hint="1", rutine pe pauză).
       const unreachableMs = bgUnreachableSinceRef.current > 0 ? Date.now() - bgUnreachableSinceRef.current : 0;
@@ -3240,161 +3363,186 @@ export default function App() {
       }
 
       if (localMode.runLocalReminders) {
-        // 1. Verificare memento-uri (aceeași funcție partajată ca serverul)
-        setReminders((prev) => {
-          let changed = false;
-          const updated = prev.map((r) => {
-            if (!r.active || r.fired || !r.remindAt) return r;
-            if (r.repeat === "daily" || r.repeat === "weekdays") {
-              const resolved = resolveRepeatedReminderSchedule(r.remindAt, r.repeat, now);
-              if (resolved.action === "wait") return r;
-              changed = true;
-              const fireWall = resolved.action === "fire_and_advance" ? resolved.fireRemindAt : undefined;
-              const missedCount = resolved.missedOccurrences.length;
+        // 1. Verificare memento-uri (aceeași funcție partajată ca serverul).
+        // Calculăm întâi modificările și notificările în afara lui setReminders (sigur în React Strict Mode).
+        const remUpdates = new Map<string, { remindAt?: string; fired: boolean }>();
+        const remDueEvents: Array<{
+          alertId: string;
+          alertText: string;
+          title: string;
+        }> = [];
+        const remMissedEvents: Array<{ alertId: string; missedText: string }> = [];
 
-              if (fireWall) {
-                const key = `${r.id}:${fireWall}`;
-                if (!bgLocalAnnouncedRemKeysRef.current.has(key)) {
-                  rememberLocalAnnouncedReminder(r.id, fireWall);
-                  const alertText =
-                    missedCount > 0
-                      ? `Memento: ${r.title} (${missedCount} apariții anterioare ratate)`
-                      : `Memento: ${r.title}`;
-                  setDueAlert({
-                    id: `rem-due-${r.id}-${fireWall}`,
-                    text: alertText,
-                    actionLabel: "Amână 15m",
-                    actionPrompt: `amintește-mi peste 15 minute: ${r.title}`,
-                  });
-                  appendJournal("reminder_triggered", r.title);
-                  if (
-                    typeof window !== "undefined" &&
-                    "Notification" in window &&
-                    Notification.permission === "granted"
-                  ) {
-                    try {
-                      new Notification(`AP Agent — Memento`, {
-                        body: r.title,
-                        icon: "/favicon.ico",
-                      });
-                    } catch {}
-                  }
-                  if (autoSpeak) {
-                    void speakText(alertText);
-                  }
-                }
-              } else if (missedCount > 0) {
-                const firstM = resolved.missedOccurrences[0];
-                const lastM = resolved.missedOccurrences[missedCount - 1];
-                const missedText =
-                  missedCount === 1
-                    ? `Memento ratat: ${r.title} (${firstM})`
-                    : `Memento ratat: ${r.title} (${missedCount} apariții: ${firstM} – ${lastM})`;
-                setDueAlert({ id: `rem-missed-${r.id}-${lastM}`, text: missedText });
-                appendJournal("reminder_missed", missedText);
-              }
-              return { ...r, remindAt: resolved.nextRemindAt, fired: false };
-            }
+        for (const r of remindersRef.current) {
+          if (!r.active || r.fired || !r.remindAt) continue;
+          if (r.repeat === "daily" || r.repeat === "weekdays") {
+            const resolved = resolveRepeatedReminderSchedule(r.remindAt, r.repeat, now);
+            if (resolved.action === "wait") continue;
+            const fireWall = resolved.action === "fire_and_advance" ? resolved.fireRemindAt : undefined;
+            const missedCount = resolved.missedOccurrences.length;
 
-            if (r.remindAt <= nowLocal) {
-              changed = true;
-              if (!bgLocalAnnouncedRemKeysRef.current.has(`${r.id}:${r.remindAt}`)) {
-                rememberLocalAnnouncedReminder(r.id, r.remindAt);
-                const alertText = `Memento: ${r.title}`;
-                setDueAlert({
-                  id: `rem-due-${r.id}`,
-                  text: alertText,
-                  actionLabel: "Amână 15m",
-                  actionPrompt: `amintește-mi peste 15 minute: ${r.title}`,
+            if (fireWall) {
+              const key = `${r.id}:${fireWall}`;
+              if (!bgLocalAnnouncedRemKeysRef.current.has(key)) {
+                rememberLocalAnnouncedReminder(r.id, fireWall);
+                const alertText =
+                  missedCount > 0
+                    ? `Memento: ${r.title} (${missedCount} apariții anterioare ratate)`
+                    : `Memento: ${r.title}`;
+                remDueEvents.push({
+                  alertId: `rem-due-${r.id}-${fireWall}`,
+                  alertText,
+                  title: r.title,
                 });
-                appendJournal("reminder_triggered", r.title);
-
-                if (
-                  typeof window !== "undefined" &&
-                  "Notification" in window &&
-                  Notification.permission === "granted"
-                ) {
-                  try {
-                    new Notification(`AP Agent — Memento`, {
-                      body: r.title,
-                      icon: "/favicon.ico",
-                    });
-                  } catch {}
-                }
-
-                if (autoSpeak) {
-                  void speakText(alertText);
-                }
               }
-              return { ...r, fired: true };
+            } else if (missedCount > 0) {
+              const firstM = resolved.missedOccurrences[0];
+              const lastM = resolved.missedOccurrences[missedCount - 1];
+              const missedText =
+                missedCount === 1
+                  ? `Memento ratat: ${r.title} (${firstM})`
+                  : `Memento ratat: ${r.title} (${missedCount} apariții: ${firstM} – ${lastM})`;
+              remMissedEvents.push({ alertId: `rem-missed-${r.id}-${lastM}`, missedText });
             }
-            return r;
+            remUpdates.set(r.id, { remindAt: resolved.nextRemindAt, fired: false });
+          } else if (r.remindAt <= nowLocal) {
+            if (!bgLocalAnnouncedRemKeysRef.current.has(`${r.id}:${r.remindAt}`)) {
+              rememberLocalAnnouncedReminder(r.id, r.remindAt);
+              remDueEvents.push({
+                alertId: `rem-due-${r.id}`,
+                alertText: `Memento: ${r.title}`,
+                title: r.title,
+              });
+            }
+            remUpdates.set(r.id, { fired: true });
+          }
+        }
+
+        if (remUpdates.size > 0) {
+          const updateTs = Date.now();
+          for (const remId of remUpdates.keys()) {
+            bgReminderUpdatedRef.current[remId] = updateTs;
+          }
+          persistJsonMap("ap_agent_reminders_updated_at", bgReminderUpdatedRef.current);
+          // Funcție de actualizare complet pură (fără alertă, jurnal, voce sau notificare în interior).
+          setReminders((prev) => {
+            let changed = false;
+            const updated = prev.map((r) => {
+              const patch = remUpdates.get(r.id);
+              if (!patch) return r;
+              changed = true;
+              return patch.remindAt !== undefined
+                ? { ...r, remindAt: patch.remindAt, fired: patch.fired }
+                : { ...r, fired: patch.fired };
+            });
+            return changed ? updated : prev;
           });
-          return changed ? updated : prev;
-        });
+        }
+
+        for (const ev of remDueEvents) {
+          setDueAlert({
+            id: ev.alertId,
+            text: ev.alertText,
+            actionLabel: "Amână 15m",
+            actionPrompt: `amintește-mi peste 15 minute: ${ev.title}`,
+          });
+          appendJournal("reminder_triggered", ev.title);
+          if (
+            typeof window !== "undefined" &&
+            "Notification" in window &&
+            Notification.permission === "granted"
+          ) {
+            try {
+              new Notification(`AP Agent — Memento`, {
+                body: ev.title,
+                icon: "/favicon.ico",
+              });
+            } catch {}
+          }
+          if (autoSpeak) {
+            void speakText(ev.alertText);
+          }
+        }
+        for (const ev of remMissedEvents) {
+          setDueAlert({ id: ev.alertId, text: ev.missedText });
+          appendJournal("reminder_missed", ev.missedText);
+        }
       }
 
       if (localMode.runLocalRoutines) {
-        // 2. Verificare și execuție automată a rutinelor programate
-        setRoutines((prev) => {
-          let changed = false;
-          const updated = prev.map((rt) => {
-            if (!rt.active || !rt.triggerTime) return rt;
-            if (rt.lastRun && rt.lastRun.startsWith(todayIso)) return rt;
+        // 2. Verificare și execuție automată a rutinelor programate.
+        // Salvăm cheia id|dată|oră în localStorage (ultimele 200) și mutăm efectele în afara lui setRoutines.
+        const routinesToFire: Array<{
+          id: string;
+          title: string;
+          triggerTime: string;
+          prompt: string;
+          runTimestamp: string;
+        }> = [];
+        const routineRunUpdates = new Map<string, string>();
 
-            const matchesDay =
-              rt.days === "Zilnic" ||
-              (rt.days === "Luni-Vineri" && isWeekday) ||
-              (rt.days === "Weekend" && isWeekend);
-
-            if (!matchesDay) return rt;
-
-            const [hh, mm] = rt.triggerTime.split(":").map(Number);
-            if (!Number.isFinite(hh) || !Number.isFinite(mm)) return rt;
-            const targetMinutes = hh * 60 + mm;
-
-            // Declanșează automat când ora coincide
-            if (currentMinutes >= targetMinutes && currentMinutes <= targetMinutes + 15) {
-              changed = true;
-              const runTimestamp = `${todayIso}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
-
-              setDueAlert({
-                id: `rt-due-${rt.id}`,
-                text: `Rutină activată [${rt.triggerTime}]: „${rt.title}”`,
-                actionLabel: "Re-execută",
-                actionPrompt: rt.prompt,
-              });
-
-              appendJournal("routine_auto_executed", `${rt.title} (${rt.triggerTime})`);
-
-              if (
-                typeof window !== "undefined" &&
-                "Notification" in window &&
-                Notification.permission === "granted"
-              ) {
-                try {
-                  new Notification(`AP Agent — Rutină: ${rt.title}`, {
-                    body: `Ora ${rt.triggerTime}: ${rt.prompt}`,
-                    icon: "/favicon.ico",
-                  });
-                } catch {}
-              }
-
-              if (autoSpeak) {
-                void speakText(`Este ora ${rt.triggerTime}. Rulez rutina: ${rt.title}.`);
-              }
-
-              // Trimite automat promptul către agent
-              setTimeout(() => {
-                void handleSendMessageRef.current?.(rt.prompt);
-              }, 800);
-
-              return { ...rt, lastRun: runTimestamp };
-            }
-            return rt;
+        for (const rt of routinesRef.current) {
+          const check = shouldFireLocalRoutine(rt, now, bgLocalFiredRoutineKeysRef.current);
+          if (!check.fire) continue;
+          // Protecție persistentă: salvăm cheia ÎNAINTE de orice actualizare sau trimitere în chat.
+          rememberLocalFiredRoutine(check.fireKey);
+          routineRunUpdates.set(rt.id, check.runTimestamp);
+          routinesToFire.push({
+            id: rt.id,
+            title: rt.title,
+            triggerTime: rt.triggerTime,
+            prompt: rt.prompt,
+            runTimestamp: check.runTimestamp,
           });
-          return changed ? updated : prev;
-        });
+        }
+
+        if (routineRunUpdates.size > 0) {
+          const updateTs = Date.now();
+          for (const rtId of routineRunUpdates.keys()) {
+            bgRoutineUpdatedRef.current[rtId] = updateTs;
+          }
+          persistJsonMap("ap_agent_routines_updated_at", bgRoutineUpdatedRef.current);
+          // Funcție de actualizare complet pură (fără trimitere în chat, voce sau notificare în interior).
+          setRoutines((prev) => {
+            let changed = false;
+            const updated = prev.map((rt) => {
+              const runTimestamp = routineRunUpdates.get(rt.id);
+              if (!runTimestamp) return rt;
+              changed = true;
+              return { ...rt, lastRun: runTimestamp };
+            });
+            return changed ? updated : prev;
+          });
+        }
+
+        for (const rt of routinesToFire) {
+          setDueAlert({
+            id: `rt-due-${rt.id}`,
+            text: `Rutină activată [${rt.triggerTime}]: „${rt.title}”`,
+            actionLabel: "Re-execută",
+            actionPrompt: rt.prompt,
+          });
+          appendJournal("routine_auto_executed", `${rt.title} (${rt.triggerTime})`);
+          if (
+            typeof window !== "undefined" &&
+            "Notification" in window &&
+            Notification.permission === "granted"
+          ) {
+            try {
+              new Notification(`AP Agent — Rutină: ${rt.title}`, {
+                body: `Ora ${rt.triggerTime}: ${rt.prompt}`,
+                icon: "/favicon.ico",
+              });
+            } catch {}
+          }
+          if (autoSpeak) {
+            void speakText(`Este ora ${rt.triggerTime}. Rulez rutina: ${rt.title}.`);
+          }
+          // Trimite automat promptul către agent (în afara lui setRoutines)
+          setTimeout(() => {
+            void handleSendMessageRef.current?.(rt.prompt);
+          }, 800);
+        }
       }
 
       // 3. Semnale proactive (blocaje critice, atenționări)

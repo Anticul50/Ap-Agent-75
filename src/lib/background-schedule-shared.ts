@@ -10,7 +10,6 @@ export const BUCHAREST_TZ = "Europe/Bucharest";
 export const REMINDER_CATCHUP_MIN = 24 * 60; // 24 ore
 export const BG_FALLBACK_REMINDERS_AFTER_MS = 2 * 60_000; // 2 minute când hint="1"
 export const BG_NEW_DEVICE_WAIT_MS = 10_000; // 10 secunde pe dispozitiv nou (hint lipsă)
-export const BG_NEW_DEVICE_WAIT_MS = 10_000; // 10 secunde pe dispozitiv nou (hint lipsă)
 
 export interface BucharestParts {
   dateKey: string; // YYYY-MM-DD
@@ -388,3 +387,249 @@ export function looksLikeSideEffectPrompt(prompt: string): string | null {
 
   return null;
 }
+
+export const ROUTINE_FIRED_KEYS_STORAGE = "ap_routine_fired_keys";
+export const MAX_ROUTINE_FIRED_KEYS = 200;
+
+export function makeRoutineFiredKey(id: string, dateIso: string, triggerTime: string): string {
+  return `${id}|${dateIso}|${triggerTime}`;
+}
+
+/** Adaugă o cheie de rutină pornită și păstrează ultimele `max` (implicit 200) chei, fără duplicate. */
+export function addRoutineFiredKey(
+  existing: Iterable<string>,
+  key: string,
+  max = MAX_ROUTINE_FIRED_KEYS
+): string[] {
+  const out: string[] = [];
+  for (const k of existing) {
+    if (k && k !== key) out.push(k);
+  }
+  if (key) out.push(key);
+  return out.length > max ? out.slice(out.length - max) : out;
+}
+
+export interface LocalRoutineLike {
+  id: string;
+  active?: boolean;
+  triggerTime?: string;
+  days?: string;
+  lastRun?: string;
+}
+
+/** Verifică dacă o rutină trebuie pornită local acum, respectând cheia persistentă `id|dată|oră`. */
+export function shouldFireLocalRoutine(
+  rt: LocalRoutineLike,
+  now: Date,
+  firedKeys: ReadonlySet<string>
+): { fire: boolean; fireKey: string; runTimestamp: string } {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const todayIso = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  const runTimestamp = `${todayIso}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
+  if (!rt?.id || !rt.active || !rt.triggerTime) {
+    return { fire: false, fireKey: "", runTimestamp };
+  }
+  const fireKey = makeRoutineFiredKey(rt.id, todayIso, rt.triggerTime);
+  if (firedKeys.has(fireKey)) {
+    return { fire: false, fireKey, runTimestamp };
+  }
+  if (rt.lastRun && rt.lastRun.startsWith(todayIso)) {
+    return { fire: false, fireKey, runTimestamp };
+  }
+  const dayOfWeek = now.getDay();
+  const isWeekday = dayOfWeek >= 1 && dayOfWeek <= 5;
+  const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
+  const matchesDay =
+    rt.days === "Zilnic" ||
+    (rt.days === "Luni-Vineri" && isWeekday) ||
+    (rt.days === "Weekend" && isWeekend);
+  if (!matchesDay) {
+    return { fire: false, fireKey, runTimestamp };
+  }
+  const [hh, mm] = rt.triggerTime.split(":").map(Number);
+  if (!Number.isFinite(hh) || !Number.isFinite(mm)) {
+    return { fire: false, fireKey, runTimestamp };
+  }
+  const currentMinutes = now.getHours() * 60 + now.getMinutes();
+  const targetMinutes = hh * 60 + mm;
+  const inWindow = currentMinutes >= targetMinutes && currentMinutes <= targetMinutes + 15;
+  return { fire: inWindow, fireKey, runTimestamp };
+}
+
+export type MergeItemSource = "server" | "local" | "merged_server" | "merged_local";
+
+export interface MergeClientItemsInput<T extends { id: string }> {
+  localItems: T[];
+  localUpdatedAt: Record<string, number>;
+  localTombstones?: Record<string, number>;
+  /** Snapshot-ul JSON dinaintea cererii — detectează modificări/ștergeri locale făcute cât cererea era pe drum. */
+  prevLocalSnapshots?: Map<string, string>;
+  serverItems: Array<Partial<T> & { id: string; updatedAt?: number; scheduleSetAt?: number }>;
+  serverTombstones?: Record<string, number>;
+  kind: "routine" | "reminder";
+  nowTs?: number;
+}
+
+export interface MergeClientItemsResult<T extends { id: string }> {
+  items: T[];
+  updatedAt: Record<string, number>;
+  sources: Record<string, MergeItemSource>;
+  deletedIds: string[];
+  changed: boolean;
+}
+
+function pickNewerLastRun(a?: unknown, b?: unknown): string | undefined {
+  const sa = typeof a === "string" && a.trim() ? a.trim() : undefined;
+  const sb = typeof b === "string" && b.trim() ? b.trim() : undefined;
+  if (sa && sb) return sa >= sb ? sa : sb;
+  return sa || sb;
+}
+
+/**
+ * Îmbină element cu element lista de pe server cu lista locală curentă:
+ * - câștigă versiunea cu `updatedAt` mai mare;
+ * - o modificare/ștergere locală făcută cât cererea era pe drum (detectată via `prevLocalSnapshots`) nu se pierde;
+ * - `lastRun` rămâne mereu cel mai nou între local și server;
+ * - pentru același `remindAt`, `fired: true` nu revine niciodată la `false`;
+ * - elementele doar locale rămân dacă nu au fost șterse pe server;
+ * - ștergerile (tombstones) de pe server se aplică în continuare.
+ */
+export function mergeClientItemsWithServer<T extends { id: string }>(
+  input: MergeClientItemsInput<T>
+): MergeClientItemsResult<T> {
+  const nowTs = typeof input.nowTs === "number" ? input.nowTs : Date.now();
+  const localById = new Map<string, T>();
+  for (const item of input.localItems) {
+    if (item?.id) localById.set(item.id, item);
+  }
+
+  const serverById = new Map<string, { clean: T; updatedAt: number }>();
+  const orderedIds: string[] = [];
+  const seenIds = new Set<string>();
+
+  for (const raw of input.serverItems || []) {
+    if (!raw?.id) continue;
+    const { updatedAt: rawUpd, scheduleSetAt: _s, ...rest } = raw as Record<string, unknown>;
+    const srvUpd = typeof rawUpd === "number" && Number.isFinite(rawUpd) ? rawUpd : 0;
+    serverById.set(raw.id, { clean: rest as T, updatedAt: srvUpd });
+    if (!seenIds.has(raw.id)) {
+      seenIds.add(raw.id);
+      orderedIds.push(raw.id);
+    }
+  }
+  for (const local of input.localItems) {
+    if (!local?.id || seenIds.has(local.id)) continue;
+    seenIds.add(local.id);
+    orderedIds.push(local.id);
+  }
+
+  const items: T[] = [];
+  const updatedAt: Record<string, number> = {};
+  const sources: Record<string, MergeItemSource> = {};
+  const deletedIds: string[] = [];
+
+  for (const id of orderedIds) {
+    const local = localById.get(id);
+    const serverEntry = serverById.get(id);
+    const prevSnap = input.prevLocalSnapshots?.get(id);
+    const baseLocalUpd = Number(input.localUpdatedAt?.[id] || 0);
+    const localUncommittedEdit = Boolean(local && prevSnap !== undefined && prevSnap !== JSON.stringify(local));
+    const localDeletedDuringFlight = Boolean(!local && prevSnap !== undefined);
+
+    const localUpd = localUncommittedEdit ? Math.max(baseLocalUpd, nowTs) : baseLocalUpd;
+    const srvDelTs = Number(input.serverTombstones?.[id] || 0);
+    const locDelTs = Math.max(
+      Number(input.localTombstones?.[id] || 0),
+      localDeletedDuringFlight ? nowTs : 0
+    );
+    const delTs = Math.max(srvDelTs, locDelTs);
+
+    if (local && !serverEntry) {
+      if (delTs > 0 && delTs >= localUpd) {
+        deletedIds.push(id);
+        continue;
+      }
+      items.push(local);
+      updatedAt[id] = localUpd;
+      sources[id] = "local";
+      continue;
+    }
+
+    if (!local && serverEntry) {
+      if (delTs > 0 && delTs >= serverEntry.updatedAt) {
+        deletedIds.push(id);
+        continue;
+      }
+      items.push(serverEntry.clean);
+      updatedAt[id] = serverEntry.updatedAt;
+      sources[id] = "server";
+      continue;
+    }
+
+    if (local && serverEntry) {
+      const maxItemUpd = Math.max(localUpd, serverEntry.updatedAt);
+      if (delTs > 0 && delTs >= maxItemUpd) {
+        deletedIds.push(id);
+        continue;
+      }
+
+      const localWins = localUpd > serverEntry.updatedAt;
+      const mergedObj: Record<string, unknown> = localWins
+        ? { ...(local as Record<string, unknown>) }
+        : { ...(serverEntry.clean as Record<string, unknown>) };
+      let tookMonotonicFromOther = false;
+
+      if (input.kind === "routine") {
+        const localLastRun = (local as Record<string, unknown>).lastRun;
+        const srvLastRun = (serverEntry.clean as Record<string, unknown>).lastRun;
+        const bestLastRun = pickNewerLastRun(localLastRun, srvLastRun);
+        if (bestLastRun && mergedObj.lastRun !== bestLastRun) {
+          mergedObj.lastRun = bestLastRun;
+          tookMonotonicFromOther = true;
+        }
+      } else if (input.kind === "reminder") {
+        const localRemindAt = String((local as Record<string, unknown>).remindAt || "").trim();
+        const srvRemindAt = String((serverEntry.clean as Record<string, unknown>).remindAt || "").trim();
+        if (localRemindAt && localRemindAt === srvRemindAt) {
+          const anyFired =
+            (local as Record<string, unknown>).fired === true ||
+            (serverEntry.clean as Record<string, unknown>).fired === true;
+          if (anyFired && mergedObj.fired !== true) {
+            mergedObj.fired = true;
+            tookMonotonicFromOther = true;
+          }
+        }
+      }
+
+      items.push(mergedObj as T);
+      updatedAt[id] = maxItemUpd;
+      if (localWins) {
+        sources[id] = tookMonotonicFromOther ? "merged_local" : "local";
+      } else {
+        sources[id] = tookMonotonicFromOther ? "merged_server" : "server";
+      }
+    }
+  }
+
+  let changed = items.length !== input.localItems.length;
+  if (!changed) {
+    for (let i = 0; i < items.length; i++) {
+      if (
+        items[i].id !== input.localItems[i].id ||
+        JSON.stringify(items[i]) !== JSON.stringify(input.localItems[i])
+      ) {
+        changed = true;
+        break;
+      }
+    }
+  }
+
+  return {
+    items: changed ? items : input.localItems,
+    updatedAt,
+    sources,
+    deletedIds,
+    changed,
+  };
+}
+

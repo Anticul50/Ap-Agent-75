@@ -26,10 +26,15 @@ import {
 import {
   BG_FALLBACK_REMINDERS_AFTER_MS,
   BG_NEW_DEVICE_WAIT_MS,
+  MAX_ROUTINE_FIRED_KEYS,
+  addRoutineFiredKey,
   decideLocalScheduleMode,
   enqueueDueAlerts,
+  makeRoutineFiredKey,
+  mergeClientItemsWithServer,
   popDueAlert,
   retryDelayForBgAttempt,
+  shouldFireLocalRoutine,
 } from "../src/lib/background-schedule-shared";
 import { BudgetExceededError } from "../src/lib/ai.server";
 
@@ -992,56 +997,141 @@ test("Corecturi mici · Punctul 1: coada de alerte păstrează memento-urile pri
   assert.match(appSrc, /enqueueDueAlertBatch\(alertItems\)/, "Toate rezultatele noi trebuie puse în coadă.");
 });
 
-test("Corecturi mici · Punctul 1: coada de alerte păstrează memento-urile primele, fără duplicate și fără pierderi", () => {
-  let q = enqueueDueAlerts([], { id: "rem-1", text: "Memento 1" });
-  assert.equal(q.length, 1);
-  assert.equal(q[0].id, "rem-1");
+test("Corecturi noi · Punctul 2 și 3: îmbinare element cu element (lastRun, fired, local-only, ștergere server, editare în zbor) și rutină pornită o singură dată din 3 verificări", () => {
+  type Rt = { id: string; title: string; triggerTime: string; days: string; active: boolean; lastRun?: string };
+  type Rem = { id: string; title: string; remindAt: string; repeat: string; active: boolean; fired?: boolean };
 
-  // Sosesc 3 rezultate noi de la server deodată — nu acoperă memento-ul și nu se pierde niciunul
-  q = enqueueDueAlerts(q, [
-    { id: "bg-alert-1", text: "Rezultat 1" },
-    { id: "bg-alert-2", text: "Rezultat 2" },
-    { id: "bg-alert-3", text: "Rezultat 3" },
-  ]);
-  assert.deepEqual(
-    q.map((a) => a.id),
-    ["rem-1", "bg-alert-1", "bg-alert-2", "bg-alert-3"]
-  );
+  // 1. lastRun local mai nou decât serverul (chiar când serverul are updatedAt mai mare)
+  const mergedNewerLastRun = mergeClientItemsWithServer<Rt>({
+    localItems: [{ id: "rt1", title: "Briefing", triggerTime: "08:30", days: "Zilnic", active: true, lastRun: "2026-12-26T08:31" }],
+    localUpdatedAt: { rt1: 100 },
+    serverItems: [{ id: "rt1", title: "Briefing v2", triggerTime: "08:30", days: "Zilnic", active: true, lastRun: "2026-12-25T08:30", updatedAt: 200 }],
+    serverTombstones: {},
+    kind: "routine",
+    nowTs: 300,
+  });
+  assert.equal(mergedNewerLastRun.items.length, 1);
+  assert.equal(mergedNewerLastRun.items[0].title, "Briefing v2", "Serverul cu updatedAt mai mare câștigă celelalte câmpuri.");
+  assert.equal(mergedNewerLastRun.items[0].lastRun, "2026-12-26T08:31", "lastRun rămâne cel mai nou dintre local și server.");
+  assert.equal(mergedNewerLastRun.sources.rt1, "merged_server");
 
-  // Duplicatele după id sunt ignorate
-  q = enqueueDueAlerts(q, [
-    { id: "rem-1", text: "Duplicat memento" },
-    { id: "bg-alert-2", text: "Duplicat rezultat" },
-  ]);
-  assert.equal(q.length, 4);
+  // 2. fired: true local nu revine la false pentru același remindAt
+  const mergedFired = mergeClientItemsWithServer<Rem>({
+    localItems: [{ id: "rem1", title: "Factură", remindAt: "2026-12-26T10:00", repeat: "once", active: true, fired: true }],
+    localUpdatedAt: { rem1: 100 },
+    serverItems: [{ id: "rem1", title: "Factură actualizată", remindAt: "2026-12-26T10:00", repeat: "once", active: true, fired: false, updatedAt: 200 }],
+    serverTombstones: {},
+    kind: "reminder",
+    nowTs: 300,
+  });
+  assert.equal(mergedFired.items[0].fired, true, "Pentru același remindAt, fired true nu revine la false.");
+  assert.equal(mergedFired.items[0].title, "Factură actualizată");
 
-  // Un memento nou intră înaintea alertelor normale (după memento-ul curent)
-  q = enqueueDueAlerts(q, { id: "rem-2", text: "Memento 2" });
-  assert.deepEqual(
-    q.map((a) => a.id),
-    ["rem-1", "rem-2", "bg-alert-1", "bg-alert-2", "bg-alert-3"]
-  );
+  // Pentru alt remindAt, fired: false de pe server se aplică normal
+  const mergedNewRemindAt = mergeClientItemsWithServer<Rem>({
+    localItems: [{ id: "rem1", title: "Factură", remindAt: "2026-12-25T10:00", repeat: "daily", active: true, fired: true }],
+    localUpdatedAt: { rem1: 100 },
+    serverItems: [{ id: "rem1", title: "Factură", remindAt: "2026-12-26T10:00", repeat: "daily", active: true, fired: false, updatedAt: 200 }],
+    serverTombstones: {},
+    kind: "reminder",
+    nowTs: 300,
+  });
+  assert.equal(mergedNewRemindAt.items[0].fired, false);
 
-  // După închidere apare următoarea alertă
-  q = popDueAlert(q);
-  assert.equal(q[0].id, "rem-2");
-  assert.equal(q.length, 4);
+  // 3. Element doar local rămâne dacă nu a fost șters pe server
+  const mergedLocalOnly = mergeClientItemsWithServer<Rt>({
+    localItems: [{ id: "rt-local", title: "Locală", triggerTime: "09:00", days: "Zilnic", active: true }],
+    localUpdatedAt: { "rt-local": 50 },
+    serverItems: [{ id: "rt-srv", title: "Server", triggerTime: "10:00", days: "Zilnic", active: true, updatedAt: 100 }],
+    serverTombstones: {},
+    kind: "routine",
+    nowTs: 300,
+  });
+  assert.deepEqual(mergedLocalOnly.items.map((x) => x.id), ["rt-srv", "rt-local"]);
+  assert.equal(mergedLocalOnly.sources["rt-local"], "local");
 
-  q = popDueAlert(q);
-  assert.equal(q[0].id, "bg-alert-1");
-  assert.equal(q.length, 3);
+  // 4. Element șters pe server (tombstone) se elimină
+  const mergedDeletedOnServer = mergeClientItemsWithServer<Rt>({
+    localItems: [{ id: "rt-del", title: "Veche", triggerTime: "09:00", days: "Zilnic", active: true }],
+    localUpdatedAt: { "rt-del": 100 },
+    serverItems: [],
+    serverTombstones: { "rt-del": 200 },
+    kind: "routine",
+    nowTs: 300,
+  });
+  assert.equal(mergedDeletedOnServer.items.length, 0);
+  assert.deepEqual(mergedDeletedOnServer.deletedIds, ["rt-del"]);
 
-  // Dacă un memento sosește peste un rezultat normal neînchis, memento-ul are prioritate și rezultatul rămâne în coadă
-  const reordered = enqueueDueAlerts(
-    [{ id: "bg-alert-x", text: "Rezultat X", priority: "normal" }],
-    { id: "rem-urgent", text: "Memento urgent" }
-  );
-  assert.deepEqual(
-    reordered.map((a) => a.id),
-    ["rem-urgent", "bg-alert-x"]
-  );
+  // 5. Modificare locală în timpul cererii (detectată prin prevLocalSnapshots înainte să se actualizeze localUpdatedAt)
+  const beforeReq: Rt = { id: "rt-edit", title: "Titlu vechi", triggerTime: "08:00", days: "Zilnic", active: true };
+  const editedDuringReq: Rt = { ...beforeReq, title: "Titlu editat în zbor" };
+  const mergedInFlightEdit = mergeClientItemsWithServer<Rt>({
+    localItems: [editedDuringReq],
+    localUpdatedAt: { "rt-edit": 100 },
+    prevLocalSnapshots: new Map([["rt-edit", JSON.stringify(beforeReq)]]),
+    serverItems: [{ ...beforeReq, title: "Titlu server vechi", updatedAt: 250 }],
+    serverTombstones: {},
+    kind: "routine",
+    nowTs: 300,
+  });
+  assert.equal(mergedInFlightEdit.items[0].title, "Titlu editat în zbor", "Modificarea locală făcută cât cererea era pe drum nu se pierde.");
+  assert.equal(mergedInFlightEdit.sources["rt-edit"], "local");
 
+  // Ștergere locală în timpul cererii nu este anulată de un răspuns vechi de la server
+  const mergedInFlightDelete = mergeClientItemsWithServer<Rt>({
+    localItems: [],
+    localUpdatedAt: { "rt-edit": 100 },
+    prevLocalSnapshots: new Map([["rt-edit", JSON.stringify(beforeReq)]]),
+    serverItems: [{ ...beforeReq, updatedAt: 250 }],
+    serverTombstones: {},
+    kind: "routine",
+    nowTs: 300,
+  });
+  assert.equal(mergedInFlightDelete.items.length, 0);
+
+  // 6. Aceeași rutină verificată de 3 ori (inclusiv dacă serverul trimite lastRun gol) pornește o singură dată
+  const now = new Date(2026, 11, 26, 10, 2, 0); // 2026-12-26 10:02 local
+  const routineFromServer: Rt = { id: "rt-once", title: "Test 3x", triggerTime: "10:00", days: "Zilnic", active: true };
+  let firedKeys: string[] = [];
+  let firedCount = 0;
+
+  for (let i = 0; i < 3; i++) {
+    const check = shouldFireLocalRoutine(routineFromServer, now, new Set(firedKeys));
+    if (check.fire) {
+      firedKeys = addRoutineFiredKey(firedKeys, check.fireKey);
+      firedCount += 1;
+    }
+  }
+  assert.equal(firedCount, 1, "Aceeași rutină verificată de 3 ori trebuie să pornească o singură dată.");
+  assert.deepEqual(firedKeys, [makeRoutineFiredKey("rt-once", "2026-12-26", "10:00")]);
+
+  // Păstrează ultimele 200 de chei
+  let many: string[] = [];
+  for (let i = 0; i < 250; i++) {
+    many = addRoutineFiredKey(many, `rt|2026-12-26|k${i}`);
+  }
+  assert.equal(many.length, MAX_ROUTINE_FIRED_KEYS);
+  assert.equal(many[0], "rt|2026-12-26|k50");
+  assert.equal(many[many.length - 1], "rt|2026-12-26|k249");
+
+  // 7. Contract App.tsx: mergeClientItemsWithServer folosit în applyBgServerPayload și efectele secundare scoase din setRoutines / setReminders
   const appSrc = fs.readFileSync(path.join(ROOT, "src/App.tsx"), "utf8");
-  assert.match(appSrc, /încă \{remainingDueAlerts\}/, "App.tsx trebuie să afișeze „încă N” când mai sunt alerte.");
-  assert.match(appSrc, /enqueueDueAlertBatch\(alertItems\)/, "Toate rezultatele noi trebuie puse în coadă.");
+  assert.match(appSrc, /mergeClientItemsWithServer<Routine>/);
+  assert.match(appSrc, /mergeClientItemsWithServer<Reminder>/);
+  assert.match(appSrc, /shouldFireLocalRoutine\(/);
+  assert.match(appSrc, /rememberLocalFiredRoutine\(check\.fireKey\)/);
+
+  const checkDueStart = appSrc.indexOf("const checkDue = () => {");
+  const checkDueEnd = appSrc.indexOf("const timer = setInterval(checkDue", checkDueStart);
+  const checkDueBlock = appSrc.slice(checkDueStart, checkDueEnd);
+  const setRemIdx = checkDueBlock.indexOf("setReminders((prev) => {");
+  const setRemEnd = checkDueBlock.indexOf("});", setRemIdx);
+  const setRemBody = checkDueBlock.slice(setRemIdx, setRemEnd);
+  assert.equal(/speakText|new Notification|setDueAlert|appendJournal/.test(setRemBody), false, "setReminders din checkDue trebuie să fie pur.");
+
+  const setRtIdx = checkDueBlock.indexOf("setRoutines((prev) => {");
+  const setRtEnd = checkDueBlock.indexOf("});", setRtIdx);
+  const setRtBody = checkDueBlock.slice(setRtIdx, setRtEnd);
+  assert.equal(/handleSendMessageRef|speakText|new Notification|setDueAlert|appendJournal/.test(setRtBody), false, "setRoutines din checkDue trebuie să fie pur.");
 });
+
