@@ -41,7 +41,8 @@ import java.util.Set;
 final class PhotoIndex extends SQLiteOpenHelper {
     private static final int MAX = 4000;
     private static PhotoIndex one;
-    private static volatile boolean running, stop;
+    private static volatile boolean running;
+    static volatile boolean stop;
 
     private PhotoIndex(Context c) { super(c.getApplicationContext(), "poze.db", null, 1); }
     static synchronized PhotoIndex get(Context c) { return one == null ? one = new PhotoIndex(c) : one; }

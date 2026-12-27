@@ -95,7 +95,7 @@ export function runPhotoFind(act: AgentAction): string {
   if (!s.done) return "✗ Nu am citit încă pozele. Pornește citirea din Instrumente → Caută în poze";
   const n = findPhotos(query, period).length;
   photoSearch.set([{ id: "acum", query, period, at: Date.now() }]);
-  const part = s.done < s.total ? ` Am citit ${s.done} din ${s.total} poze` : "";
+  const part = s.done < s.total ? ` Am citit ${s.done} din ${s.total}${s.total >= 20 ? " de" : ""} poze` : "";
   return n ? `✓ Am găsit ${n === 24 ? "cel puțin 24 de poze" : n === 1 ? "o poză" : `${n} ${n >= 20 ? "de " : ""}poze`}.${part}` : `✗ Nu găsesc poze cu „${query}”.${part}`;
 }
 

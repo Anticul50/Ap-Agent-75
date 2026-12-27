@@ -38,7 +38,9 @@ export const MAX_STEPS = 30;
 
 /** Cuvinte de pe butoane care schimbă ceva în afara ecranului. Se caută la început de cuvânt, fără diacritice. */
 const RISKY =
-  /(?:^|[^a-z])(?:trimi|expedi|send|post(?:eaza|ez|are)?(?![a-z])|public|distribu|share|tweet|raspund|reply|plat|achit|pay|cumpar|buy|comand|order|checkout|rezerv|book|finaliz|confirm|accept|semn(?:eaza|are)|sign(?! in)|sterg|delete|elimin|remove|goleste|clear|reset|format|renunt|cancel|anuleaz|abon|subscri|dezabon|unsubscri|urmareste|follow|apel(?:eaza)?(?![a-z])|suna(?![a-z])|call|transfer|deposit|retrage|instal|dezinstal|uninstall|update(?![a-z])|actualiz|permit|allow|activeaz|enable|dezactiveaz|disable|bloche|block|report(?![a-z])|raport(?:eaza)|deconect|log ?out|sign out|inchide contul|like(?![a-z])|apreciaz|invit)/;
+  /(?:^|[^a-z])(?:trimi|expedi|send|poste(?:aza|z|are)|public|distribu|share|tweet|raspund|reply|plat|achit|pay|cumpar|buy|comand|order|checkout|rezerv|book|finaliz|confirm|accept|semn(?:eaza|are)|sign(?! in)|sterg|delete|elimin|remove|goleste|clear|reset|format|renunt|cancel|anuleaz|abon|subscri|dezabon|unsubscri|urmareste|follow|apel(?:eaza)?(?![a-z])|suna(?![a-z])|call|transfer|deposit|retrage|instal|dezinstal|uninstall|update(?![a-z])|actualiz|permit|allow|activeaz|enable|dezactiveaz|disable|bloche|block|report(?![a-z])|raport(?:eaza)|deconect|log ?out|sign out|inchide contul|like(?![a-z])|apreciaz|invit)/;
+/** „Post” e buton doar singur la început („Post”, nu „rețete de post”). */
+const risky = (name: string, id: string) => RISKY.test(name) || /^post(?![a-z])/.test(name) || RISKY.test(id) || /(?:^| )post(?: |$)/.test(id);
 const SETTINGS_APP = /settings|setari/i;
 
 /** De ce cere pasul „da” ("" = nu cere). `typed` = a scris deja ceva în aplicația aceasta. */
@@ -56,7 +58,7 @@ export function needsYes(step: HandStep, screen: Screen, mode: Autonomy, typed: 
     return search && typed.length < 80 && !/[/?=@]/.test(typed) ? "" : what + withText;
   }
   // Rândurile lungi (o conversație, o știre) nu sunt butoane: ne uităm la începutul lor.
-  if (step.risky || SETTINGS_APP.test(screen.pkg) || RISKY.test(foldText(`${(n?.t || "").slice(0, 45)} ${(n?.id || "").replace(/[_-]/g, " ")}`))) return what + withText;
+  if (step.risky || SETTINGS_APP.test(screen.pkg) || risky(foldText((n?.t || "").slice(0, 45)), foldText((n?.id || "").replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[_-]/g, " ")))) return what + withText;
   return !name && typed ? what + withText : "";
 }
 

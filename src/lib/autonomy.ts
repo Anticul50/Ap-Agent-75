@@ -7,7 +7,7 @@ export type Autonomy = "careful" | "balanced" | "auto";
 export const AUTONOMY: Record<Autonomy, { name: string; what: string }> = {
   careful: { name: "Precaut", what: "Întreb înainte de orice schimbare: sarcini, mementouri, calendar, memorie. În alte aplicații întreb la fiecare apăsare." },
   balanced: { name: "Echilibrat", what: "Fac singură ce se poate anula ușor. Întreb când scriu în conturile tale și când citesc de pe telefon." },
-  auto: { name: "Automat", what: "Scriu și în conturile tale fără să întreb: calendar, contacte, foi, documente, ciorne de e-mail." },
+  auto: { name: "Automat", what: "Scriu și în conturile tale fără să întreb: calendar, contacte, foi, documente, ciorne de e-mail. Citesc singură contactele, locația și fișierele când e nevoie." },
 };
 const KEY = "ap_autonomy_v1";
 

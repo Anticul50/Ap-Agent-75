@@ -155,7 +155,7 @@ export function describeAction(action: AgentAction): string {
     case "device_send":
       return `trimit pe ${action.title}: ${action.value || "discuția noastră"}`;
     case "autonomy_set":
-      return action.value === "auto" ? "trec pe „Automat”: scriu în calendar, contacte, foi, documente și ciorne fără să te mai întreb" : `trec pe „${action.value === "careful" ? "Precaut" : "Echilibrat"}”`;
+      return action.value === "auto" ? "trec pe „Automat”: scriu în calendar, contacte, foi, documente și ciorne și citesc contactele, locația și fișierele fără să te mai întreb" : `trec pe „${action.value === "careful" ? "Precaut" : "Echilibrat"}”`;
     case "phone_reply":
       return `răspund lui ${action.title}${action.to ? ` pe ${action.to}` : ""}: „${action.value}”`;
     case "site_offer":

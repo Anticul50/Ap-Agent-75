@@ -51,7 +51,7 @@ export function PhotoFinder({ onAsk }: { onAsk: (image: Blob) => void }) {
           </form>
           {status && (
             <div className="flex flex-col gap-2">
-              <p className="text-sm text-purple-100">Am citit {status.done} din {status.total} poze.</p>
+              <p className="text-sm text-purple-100">Am citit {status.done} din {status.total}{status.total >= 20 ? " de" : ""} poze.</p>
               <div className="flex flex-wrap gap-2">
                 {status.done < status.total &&
                   (status.running ? (

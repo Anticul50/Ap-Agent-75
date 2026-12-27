@@ -20,6 +20,8 @@ import java.io.OutputStream;
 /** Pe un Android adevărat: Aura apasă și scrie în Setări, găsește o poză după ce e în ea și citește starea telefonului. Nu intră în aplicație. */
 final class ProbaMaini {
     private static final String TAG = "ProbaMaini";
+    private static String failed = "";
+    private static int dogs;
 
     static Bundle run(Context c) {
         Bundle out = new Bundle();
@@ -44,6 +46,7 @@ final class ProbaMaini {
             try (OutputStream o = c.getContentResolver().openOutputStream(u)) { b.compress(Bitmap.CompressFormat.PNG, 100, o); }
             PhotoIndex ix = PhotoIndex.get(c);
             ix.forget();
+            PhotoIndex.stop = false;
             Log.i(TAG, "poze citite: " + ix.work(c, 50) + " " + ix.status(c));
             JSONArray bon = new JSONArray(ix.search(c, "{\"groups\":[[\"farmacia\",\"farmac\"],[\"bon\",\"receipt\"]]}"));
             check(bon.length() == 1 && bon.getJSONObject(0).getBoolean("full") && bon.getJSONObject(0).getString("thumb").length() > 500, "bonul: " + bon.length());
@@ -51,6 +54,12 @@ final class ProbaMaini {
             JSONArray dog = new JSONArray(ix.search(c, "{\"groups\":[[\"caine\",\"dog\"]]}"));
             Log.i(TAG, "poze cu câine: " + dog.length());
 
+            dogs = dog.length();
+        } catch (Throwable e) {
+            Log.e(TAG, "a picat", e);
+            failed += " | " + e;
+        }
+        try {
             // Mâinile
             for (int i = 0; HandsService.me == null && i < 90; i++) SystemClock.sleep(1000);
             HandsService h = HandsService.me;
@@ -84,11 +93,11 @@ final class ProbaMaini {
             h.end("");
             check("Oprită de tine.".equals(h.act("{\"do\":\"back\"}")), "după sfârșit nu mai face nimic");
             check(HandsService.offLimits(c, "ro.btrl.mobile") && HandsService.offLimits(c, "com.android.systemui") && !HandsService.offLimits(c, "com.whatsapp"), "unde nu umblă");
-            out.putString("rezultat", "MAINI-OK caine=" + dog.length());
         } catch (Throwable e) {
             Log.e(TAG, "a picat", e);
-            out.putString("rezultat", "PICAT: " + e.getMessage());
+            failed += " | " + e;
         }
+        out.putString("rezultat", failed.isEmpty() ? "MAINI-OK caine=" + dogs : "PICAT: " + failed);
         return out;
     }
 
