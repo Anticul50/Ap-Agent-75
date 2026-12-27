@@ -261,6 +261,123 @@ final class ApBridge {
         return trusted() && name != null && mime != null && base64 != null ? PhoneControls.save(ctx, name, mime, base64) : "Nepermis.";
     }
 
+    // ───────── Starea telefonului, fișierele mari și pozele ─────────
+
+    @JavascriptInterface
+    public String phoneStatus() { return trusted() ? PhoneStatus.read(ctx) : ""; }
+
+    @JavascriptInterface
+    public String phoneBigFiles() { return trusted() ? PhoneStatus.big(ctx) : "[]"; }
+
+    @JavascriptInterface
+    public String deleteFiles(String uris) {
+        MainActivity a = MainActivity.current();
+        return trusted() && a != null ? PhoneStatus.delete(a, uris, MainActivity.REQ_DELETE) : "Nepermis.";
+    }
+
+    @JavascriptInterface
+    public String openStorageManager() {
+        return open(new Intent(android.os.storage.StorageManager.ACTION_MANAGE_STORAGE), "Deschide Setările telefonului → Stocare.");
+    }
+
+    @JavascriptInterface
+    public boolean mediaAccess(String kind) { return trusted() && MediaAccess.has(ctx, kind); }
+
+    @JavascriptInterface
+    public String askMediaAccess(String kind) {
+        MainActivity a = MainActivity.current();
+        if (!trusted() || a == null) return "Nepermis.";
+        a.requestPermissions(MediaAccess.needed(kind), MainActivity.REQ_MEDIA);
+        return "";
+    }
+
+    @JavascriptInterface
+    public String photoIndexStatus() { return trusted() && MediaAccess.has(ctx, "photos") ? PhotoIndex.get(ctx).status(ctx) : ""; }
+
+    @JavascriptInterface
+    public String photoIndexStart() {
+        if (!trusted()) return "Nepermis.";
+        if (!MediaAccess.has(ctx, "photos")) return "Dă-mi întâi voie să văd pozele.";
+        PhotoIndex.get(ctx).start(ctx);
+        return "";
+    }
+
+    @JavascriptInterface
+    public void photoIndexPause() { if (trusted()) PhotoIndex.pause(); }
+
+    @JavascriptInterface
+    public void photoIndexForget() { if (trusted()) PhotoIndex.get(ctx).forget(); }
+
+    @JavascriptInterface
+    public String photoSearch(String query) { return trusted() && MediaAccess.has(ctx, "photos") ? PhotoIndex.get(ctx).search(ctx, query) : "[]"; }
+
+    @JavascriptInterface
+    public String photoImage(String id) { return trusted() ? PhotoIndex.image(ctx, number(id), 1600, 88) : ""; }
+
+    @JavascriptInterface
+    public String openPhoto(String id) {
+        return open(new Intent(Intent.ACTION_VIEW).setDataAndType(PhotoIndex.uri(number(id)), "image/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Nu am putut deschide poza.");
+    }
+
+    private static long number(String s) {
+        try { return Long.parseLong(s); } catch (Exception e) { return -1; }
+    }
+
+    private String open(Intent i, String otherwise) {
+        if (!trusted()) return "Nepermis.";
+        try {
+            ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            return "";
+        } catch (Exception e) {
+            return otherwise;
+        }
+    }
+
+    // ───────── Lucrul în alte aplicații ─────────
+
+    @JavascriptInterface
+    public boolean handsReady() { return trusted() && HandsService.me != null; }
+
+    @JavascriptInterface
+    public String openHandsSettings() {
+        return open(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS), "Deschide Setările telefonului → Accesibilitate și pornește „Aura lucrează în aplicații”.");
+    }
+
+    @JavascriptInterface
+    public String openAppInfo() {
+        return open(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", ctx.getPackageName(), null)), "Deschide Setările telefonului → Aplicații → AP Agent.");
+    }
+
+    @JavascriptInterface
+    public String handsBegin(String text) {
+        HandsService h = HandsService.me;
+        if (!trusted() || h == null) return "Pornește întâi „Aura lucrează în aplicații” din setările de accesibilitate.";
+        if (ctx.getSystemService(android.app.KeyguardManager.class).isKeyguardLocked()) return "Deblochează întâi telefonul.";
+        h.begin(String.valueOf(text));
+        return "";
+    }
+
+    @JavascriptInterface
+    public String handsLook() {
+        HandsService h = HandsService.me;
+        return trusted() && h != null ? h.look() : "{\"error\":\"Serviciul s-a oprit.\"}";
+    }
+
+    @JavascriptInterface
+    public String handsAct(String step) {
+        HandsService h = HandsService.me;
+        return trusted() && h != null ? h.act(step) : "Serviciul s-a oprit.";
+    }
+
+    @JavascriptInterface
+    public void handsSay(String text) { HandsService h = HandsService.me; if (trusted() && h != null) h.say(String.valueOf(text)); }
+
+    @JavascriptInterface
+    public void handsAsk(String text) { HandsService h = HandsService.me; if (trusted() && h != null) h.ask(String.valueOf(text)); }
+
+    @JavascriptInterface
+    public void handsEnd(String text) { HandsService h = HandsService.me; if (trusted() && h != null) h.end(text); }
+
     // ───────── Notificările de pe telefon ─────────
 
     @JavascriptInterface

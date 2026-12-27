@@ -2,8 +2,8 @@
 import type { AgentAction } from "./agent-types";
 import { foldText } from "./local-list";
 
-export type PhoneAction = "phone_open_app" | "phone_torch" | "phone_volume" | "phone_media";
-export const isPhoneAction = (t: string): t is PhoneAction => /^phone_(?:open_app|torch|volume|media)$/.test(t);
+export type PhoneAction = "phone_open_app" | "phone_torch" | "phone_volume" | "phone_media" | "phone_status";
+export const isPhoneAction = (t: string): t is PhoneAction => /^phone_(?:open_app|torch|volume|media|status)$/.test(t);
 export interface PhoneApp {
   name: string;
   pkg: string;
@@ -26,6 +26,11 @@ export function parsePhoneCommand(raw: string): AgentAction | null {
   if (m("(?:da drumul la|porneste|continua|reia) (?:muzica|melodia|piesa)$")) return { type: "phone_media", value: "play" };
   if (m("(?:(?:pune|da|treci la) )?(?:melodia|piesa) urmatoare$") || m("urmatoarea (?:melodie|piesa)$")) return { type: "phone_media", value: "next" };
   if (m("(?:(?:pune|da|treci la) )?(?:melodia|piesa) (?:anterioara|dinainte)$")) return { type: "phone_media", value: "previous" };
+  if (m("(?:cum (?:sta|se simte|e|ii merge la)|care e starea|starea|verifica|cum mai sta) (?:telefonul(?:ui)?|telefonului meu|telefonul meu)$")) return { type: "phone_status", value: "all" };
+  if (m("(?:(?:cat|ce) (?:spatiu|loc|memorie)|mai am (?:spatiu|loc)).{0,30}$") && !/drive|cloud|google/.test(t)) return { type: "phone_status", value: "storage" };
+  if (m("(?:ce temperatura are|cat de cald e|de ce (?:e|se) (?:cald|incalzeste|incinge)|e cald) (?:la )?(?:telefonul|bateria).{0,12}$")) return { type: "phone_status", value: "temp" };
+  if (m("(?:cat(?:a)? (?:mai )?(?:am )?(?:baterie|la baterie|bateria)(?: mai am| am)?|cat e bateria|bateria)$")) return { type: "phone_status", value: "battery" };
+  if (m("(?:ce (?:pot|as putea|sa) (?:sa )?sterg|elibereaza (?:spatiu|loc)|fa (?:loc|spatiu)|ce ocupa (?:spatiu|loc|spatiul)).{0,20}$")) return { type: "phone_status", value: "clean" };
   const app = m("(?:deschide|porneste|intra (?:in|pe))(?:-mi)? (?:aplicatia )?(.{2,40})$");
   if (app && typeof window !== "undefined" && window.APNative?.listApps) {
     // „Deschide harta” pornește o aplicație doar dacă ea chiar există; altfel cererea merge mai departe.
@@ -64,6 +69,10 @@ export function runPhoneAction(act: AgentAction): string {
   const n = typeof window === "undefined" ? undefined : window.APNative;
   if (!n?.phoneTorch || !n.phoneVolume || !n.phoneMedia || !n.openApp) return n ? "✗ Pentru comenzile telefonului instalează versiunea nouă a aplicației Android" : "✗ Comenzile telefonului merg doar în aplicația Android";
   const v = String(act.value || "").trim().toLowerCase();
+  if (act.type === "phone_status") {
+    const s = readPhoneStatus();
+    return s ? `✓ ${statusText(s, v)}` : "✗ Pentru starea telefonului instalează versiunea nouă a aplicației Android";
+  }
   if (act.type === "phone_torch") {
     const on = !/^(?:off|sting|oprit|0|false)/.test(v);
     const e = n.phoneTorch(on);
@@ -84,4 +93,62 @@ export function runPhoneAction(act: AgentAction): string {
   if (hit.length !== 1) return hit.length ? `✗ Găsesc mai multe: ${hit.slice(0, 5).map((a) => a.name).join(", ")}. Spune-mi care` : `✗ Nu găsesc aplicația „${asked}” pe telefon`;
   const e = n.openApp(hit[0]!.pkg);
   return e ? `✗ ${e}` : `✓ Am deschis ${hit[0]!.name}`;
+}
+
+export interface PhoneStatus {
+  total: number;
+  free: number;
+  ram: number;
+  ramFree: number;
+  /** 0 = normal … 6 = se oprește (scara Android). */
+  thermal: number;
+  battery?: number;
+  temp?: number;
+  charging?: boolean;
+  /** 2 = bună; 3 = supraîncălzită; 4 = uzată (scara Android). */
+  health?: number;
+  upHours: number;
+  model: string;
+  android: string;
+}
+export function readPhoneStatus(): PhoneStatus | null {
+  try {
+    const s = JSON.parse(window.APNative?.phoneStatus?.() || "null");
+    return s && s.total > 0 ? s : null;
+  } catch {
+    return null;
+  }
+}
+export const size = (b: number) => (b >= 1e9 ? `${(b / 1e9).toFixed(b >= 1e10 ? 0 : 1).replace(".", ",").replace(",0", "")} GB` : `${Math.max(1, Math.round(b / 1e6))} MB`);
+
+/** Starea spusă pe înțeles, cu sfat doar când chiar e ceva de făcut. */
+export function statusText(s: PhoneStatus, what = "all"): string {
+  const full = 1 - s.free / s.total;
+  const out: string[] = [];
+  const all = !["storage", "temp", "battery", "clean"].includes(what);
+  if (all || what === "storage" || what === "clean") out.push(`Mai ai ${size(s.free)} liberi din ${size(s.total)}${full > 0.9 ? ". E aproape plin și telefonul poate merge greu" : ""}`);
+  if ((all || what === "battery") && s.battery != null) out.push(`Bateria e la ${s.battery}%${s.charging ? " și se încarcă" : ""}${s.health === 4 ? ". Android spune că e uzată" : ""}`);
+  if ((all || what === "temp" || (what === "battery" && (s.temp || 0) >= 42)) && s.temp) {
+    const hot = s.temp >= 45 || s.thermal >= 3;
+    out.push(`Bateria are ${String(s.temp).replace(".", ",")} grade${hot ? ": e prea cald. Scoate-l din husă și de la încărcat și închide jocurile sau camera" : s.temp >= 40 || s.thermal > 0 ? ": e cald, dar nu periculos" : ": normal"}`);
+  }
+  if (all && s.ramFree / s.ram < 0.1) out.push("Memoria de lucru e aproape plină. Închide aplicațiile pe care nu le folosești");
+  if (all && s.upHours > 24 * 14) out.push(`Nu l-ai repornit de ${Math.round(s.upHours / 24)} de zile. O repornire ajută`);
+  if (what === "clean" || (all && full > 0.9)) out.push("Fișierele mari sunt în Instrumente → Starea telefonului; ștergi de acolo ce alegi tu");
+  return out.join(". ").replace(/\.\./g, ".");
+}
+export interface BigFile {
+  uri: string;
+  kind: string;
+  name: string;
+  size: number;
+  at: number;
+}
+export function bigFiles(): BigFile[] {
+  try {
+    const v = JSON.parse(window.APNative?.phoneBigFiles?.() || "[]");
+    return Array.isArray(v) ? v : [];
+  } catch {
+    return [];
+  }
 }

@@ -196,7 +196,12 @@ export interface AgentAction {
     | "video_control"
     | "history_search"
     | "skill_learn"
-    | "phone_reply";
+    | "phone_reply"
+    | "phone_status"
+    | "phone_use"
+    | "photo_find"
+    | "device_send"
+    | "autonomy_set";
   title?: string;
   category?: "Muncă" | "Personal" | "Sănătate" | "Sistem";
   priority?: "ridicată" | "medie" | "scăzută";

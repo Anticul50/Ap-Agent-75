@@ -66,6 +66,11 @@ const SAFE: ReadonlySet<string> = new Set([
   "phone_torch",
   "phone_volume",
   "phone_media",
+  "phone_status", // doar citește starea telefonului
+  "phone_use", // lucrează în altă aplicație, cu bara „Oprește”; trimiterile, plățile și ștergerile întreabă pe loc (src/lib/hands.ts)
+  "photo_find", // caută în indexul de pe telefon
+  "device_send", // pune treaba la rând pe alt dispozitiv al tău; acolo trece prin aceleași reguli
+  "autonomy_set", // devine „confirm” când îi dai mai multă libertate (mai jos)
   "ui_set", // mărimea textului, contrast, temă, meniu
   "teach_start",
   "teach_stop",
@@ -107,6 +112,7 @@ const CONFIRM: ReadonlySet<string> = new Set([
 
 export function classifyAction(action: AgentAction): ActionRisk {
   const type = String(action?.type || "");
+  if (type === "autonomy_set") return action.value === "auto" ? "confirm" : "safe";
   if (CONFIRM.has(type)) return "confirm";
   if (SAFE.has(type)) return "safe";
   return "blocked"; // tip necunoscut: nu se execută
@@ -140,6 +146,16 @@ export function describeAction(action: AgentAction): string {
       return `caut în discuțiile vechi${action.query ? ` „${action.query}”` : ""}${action.value ? ` (${action.value})` : ""}`;
     case "skill_learn":
       return action.value === "list" ? "spun ce am învățat" : "notez cum am făcut";
+    case "phone_status":
+      return "verific starea telefonului";
+    case "phone_use":
+      return `lucrez${action.title ? ` în ${action.title}` : " pe telefon"}: ${action.value}`;
+    case "photo_find":
+      return `caut poze cu „${action.query || action.title}”`;
+    case "device_send":
+      return `trimit pe ${action.title}: ${action.value || "discuția noastră"}`;
+    case "autonomy_set":
+      return action.value === "auto" ? "trec pe „Automat”: scriu în calendar, contacte, foi, documente și ciorne fără să te mai întreb" : `trec pe „${action.value === "careful" ? "Precaut" : "Echilibrat"}”`;
     case "phone_reply":
       return `răspund lui ${action.title}${action.to ? ` pe ${action.to}` : ""}: „${action.value}”`;
     case "site_offer":

@@ -1,0 +1,111 @@
+package ro.accesspower.agent;
+
+import android.content.ContentValues;
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.net.Uri;
+import android.os.Bundle;
+import android.os.SystemClock;
+import android.provider.MediaStore;
+import android.util.Log;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.OutputStream;
+
+/** Pe un Android adevărat: Aura apasă și scrie în Setări, găsește o poză după ce e în ea și citește starea telefonului. Nu intră în aplicație. */
+final class ProbaMaini {
+    private static final String TAG = "ProbaMaini";
+
+    static Bundle run(Context c) {
+        Bundle out = new Bundle();
+        try {
+            // Starea telefonului
+            JSONObject s = new JSONObject(PhoneStatus.read(c));
+            check(s.getLong("total") > s.getLong("free") && s.getLong("free") > 0 && s.has("battery") && s.has("temp"), "starea: " + s);
+
+            // O poză cu text: se găsește după ce scrie în ea
+            Bitmap b = Bitmap.createBitmap(1000, 700, Bitmap.Config.ARGB_8888);
+            Canvas k = new Canvas(b);
+            k.drawColor(Color.WHITE);
+            Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+            p.setTextSize(90);
+            k.drawText("BON FISCAL", 120, 200, p);
+            k.drawText("FARMACIA TEI", 120, 360, p);
+            k.drawText("TOTAL 45 LEI", 120, 520, p);
+            ContentValues v = new ContentValues();
+            v.put(MediaStore.Images.Media.DISPLAY_NAME, "proba-bon.png");
+            v.put(MediaStore.Images.Media.MIME_TYPE, "image/png");
+            Uri u = c.getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v);
+            try (OutputStream o = c.getContentResolver().openOutputStream(u)) { b.compress(Bitmap.CompressFormat.PNG, 100, o); }
+            PhotoIndex ix = PhotoIndex.get(c);
+            ix.forget();
+            Log.i(TAG, "poze citite: " + ix.work(c, 50) + " " + ix.status(c));
+            JSONArray bon = new JSONArray(ix.search(c, "{\"groups\":[[\"farmacia\",\"farmac\"],[\"bon\",\"receipt\"]]}"));
+            check(bon.length() == 1 && bon.getJSONObject(0).getBoolean("full") && bon.getJSONObject(0).getString("thumb").length() > 500, "bonul: " + bon.length());
+            check(new JSONArray(ix.search(c, "{\"groups\":[[\"elefant\"]]}")).length() == 0, "nimic pentru ce nu există");
+            JSONArray dog = new JSONArray(ix.search(c, "{\"groups\":[[\"caine\",\"dog\"]]}"));
+            Log.i(TAG, "poze cu câine: " + dog.length());
+
+            // Mâinile
+            for (int i = 0; HandsService.me == null && i < 90; i++) SystemClock.sleep(1000);
+            HandsService h = HandsService.me;
+            check(h != null, "serviciul de accesibilitate a pornit");
+            check("Oprită de tine.".equals(h.act("{\"do\":\"home\"}")), "fără o treabă pornită nu face nimic");
+            h.begin("Aura: caută „battery” în Setări");
+            check("".equals(h.act("{\"do\":\"open\",\"pkg\":\"com.android.settings\"}")), "deschide Setări");
+            SystemClock.sleep(6000);
+            JSONObject look = look(h);
+            check(look.getString("pkg").contains("settings"), "vede aplicația Setări: " + look.optString("pkg") + " " + look.optString("error"));
+            check(look.getJSONArray("nodes").length() > 4, "vede elementele");
+            JSONObject search = find(look, "(?i).*search.*");
+            check(search != null, "vede căutarea");
+            check("".equals(h.act("{\"do\":\"tap\",\"i\":" + search.getInt("i") + "}")), "apasă căutarea");
+            SystemClock.sleep(5000);
+            look = look(h);
+            JSONObject field = null;
+            for (int i = 0; i < look.getJSONArray("nodes").length(); i++) if (look.getJSONArray("nodes").getJSONObject(i).optBoolean("edit")) field = look.getJSONArray("nodes").getJSONObject(i);
+            check(field != null, "vede câmpul de scris");
+            String typed = h.act("{\"do\":\"type\",\"i\":" + field.getInt("i") + ",\"text\":\"battery\"}");
+            check("".equals(typed), "scrie: " + typed);
+            SystemClock.sleep(5000);
+            look = look(h);
+            check(find(look, "(?i).*battery.*") != null, "textul scris se vede");
+            check("Elementul nu mai e pe ecran.".equals(h.act("{\"do\":\"tap\",\"i\":999}")), "element inexistent");
+            check("".equals(h.act("{\"do\":\"scroll\",\"dir\":\"down\"}")), "derulează");
+            check("".equals(h.act("{\"do\":\"back\"}")), "înapoi");
+            h.ask("Setări. Apăs „Șterge tot”. Da?");
+            Log.i(TAG, "INTREB");
+            SystemClock.sleep(9000);
+            h.end("");
+            check("Oprită de tine.".equals(h.act("{\"do\":\"back\"}")), "după sfârșit nu mai face nimic");
+            check(HandsService.offLimits(c, "ro.btrl.mobile") && HandsService.offLimits(c, "com.android.systemui") && !HandsService.offLimits(c, "com.whatsapp"), "unde nu umblă");
+            out.putString("rezultat", "MAINI-OK caine=" + dog.length());
+        } catch (Throwable e) {
+            Log.e(TAG, "a picat", e);
+            out.putString("rezultat", "PICAT: " + e.getMessage());
+        }
+        return out;
+    }
+
+    private static JSONObject look(HandsService h) throws Exception {
+        String s = h.look();
+        Log.i(TAG, s.length() > 1500 ? s.substring(0, 1500) : s);
+        return new JSONObject(s);
+    }
+
+    private static JSONObject find(JSONObject look, String re) throws Exception {
+        JSONArray l = look.getJSONArray("nodes");
+        for (int i = 0; i < l.length(); i++) if (l.getJSONObject(i).getString("t").matches(re)) return l.getJSONObject(i);
+        return null;
+    }
+
+    private static void check(boolean ok, String what) {
+        if (!ok) throw new AssertionError(what);
+        Log.i(TAG, "✓ " + (what.length() > 200 ? what.substring(0, 200) : what));
+    }
+}

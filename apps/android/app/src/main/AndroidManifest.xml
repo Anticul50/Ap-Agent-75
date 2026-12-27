@@ -10,6 +10,12 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <!-- Căutarea în poze și fișierele mari: cerute doar când apeși butonul din Instrumente. -->
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
+    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
 
     <!-- Fără acestea, Android ascunde aplicației recunoașterea vorbirii, vocile telefonului și aplicațiile cu iconiță. -->
     <queries>
@@ -97,6 +103,19 @@
             <intent-filter>
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
+        </service>
+
+        <!-- Aura lucrează în alte aplicații (doar după ce utilizatorul pornește serviciul din setările de accesibilitate). -->
+        <service
+            android:name=".HandsService"
+            android:exported="true"
+            android:icon="@drawable/ic_agent"
+            android:label="@string/maini"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/maini" />
         </service>
 
         <!-- Echipa AP Agent cu aplicația închisă (o dată pe oră, când Android permite). -->

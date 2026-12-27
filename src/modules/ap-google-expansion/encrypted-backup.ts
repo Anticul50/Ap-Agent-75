@@ -43,7 +43,7 @@ export interface EncryptedBackupEnvelope {
 }
 
 /** Rămân pe dispozitiv: cheile, sesiunile, copiile temporare și urmele de sincronizare. */
-const PRIVATE_KEY = /access_key|token|secret|password|parola|cache|session|server_base|fired_keys|tombstones|updated_at/i;
+const PRIVATE_KEY = /access_key|token|secret|password|parola|cache|session|server_base|fired_keys|tombstones|updated_at|device_(?:group|id|name|done)/i;
 export const isBackupKey = (key: string) => /^(?:ap|aura)_[a-z0-9_]+$/i.test(key) && !PRIVATE_KEY.test(key);
 const MAX_VALUE = 5_000_000;
 

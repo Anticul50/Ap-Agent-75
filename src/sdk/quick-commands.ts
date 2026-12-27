@@ -18,6 +18,10 @@ import { parseDiscussionCommand } from "../lib/discussion";
 import { parseTeachCommand } from "../lib/taught-tasks";
 import { parseUiCommand } from "../lib/ui-prefs";
 import { parseVideoCommand } from "../lib/video";
+import { parseAutonomyCommand } from "../lib/autonomy";
+import { parseDeviceCommand } from "../lib/devices";
+import { parseHandsCommand } from "../lib/hands";
+import { parsePhotoCommand } from "../lib/photos";
 import { parsePhoneCommand } from "../lib/phone-controls";
 import { parseTimerCommand } from "../lib/timers";
 import { isUndoCommand } from "../lib/undo";
@@ -256,6 +260,8 @@ export function tryQuickCommand(
 
   // Anulare, cronometre și „Spune-mi când răspunde X”: răspunsul vine din rezultatul acțiunii
   if (isUndoCommand(t)) return { reply: "", actions: [{ type: "undo_last" }], command: "anulare" };
+  const direct = parseAutonomyCommand(raw) || parseDeviceCommand(raw) || parsePhotoCommand(raw) || parseHandsCommand(raw);
+  if (direct) return { reply: "", actions: [direct], command: direct.type.replace("_", " ") };
   const old = parseHistoryCommand(raw) || parseSkillCommand(raw);
   if (old) return { reply: "", actions: [old], command: old.type === "skill_learn" ? "ce am învățat" : "discuții vechi" };
   const answer = parseReplyCommand(raw);

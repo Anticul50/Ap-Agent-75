@@ -32,6 +32,15 @@ import { ReceiptScanner } from "./components/ReceiptScanner";
 import { PhotoTools, QrTool } from "./components/PhotoTools";
 import type { SiteRequest } from "./components/OffersView";
 import { isPhoneAction, runPhoneAction } from "./lib/phone-controls";
+import { AUTONOMY, getAutonomy, setAutonomy, withAutonomy, type Autonomy } from "./lib/autonomy";
+import { devicesNow, findDevice, finishJob, linked, sendJob, thisDevice, watchDevices, type DeviceJob } from "./lib/devices";
+import { handsBlocked, startHands } from "./lib/hands";
+import { runPhotoFind } from "./lib/photos";
+import { AutonomySettings } from "./components/AutonomySettings";
+import { DevicesPanel } from "./components/DevicesPanel";
+import { HandsPanel } from "./components/HandsPanel";
+import { PhoneHealth } from "./components/PhoneHealth";
+import { PhotoFinder } from "./components/PhotoFinder";
 import { parseReceipt, sameReceipt } from "./lib/receipt";
 import { newId } from "./lib/local-list";
 import { recognizeImageLocally } from "./lib/local-ocr";
@@ -2077,6 +2086,47 @@ export default function App() {
     }
   };
 
+  // ───────── Lucrul în alte aplicații de pe telefon și treburile între dispozitive ─────────
+  const usePhone = async (act: AgentAction): Promise<void> => {
+    const result = await startHands(
+      act,
+      getAutonomy(),
+      async (body: any) => {
+        const r = await fetch("/api/phone-step", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...body, screen: sanitizeForAi(body.screen, privacyConfig).sanitizedText }) });
+        const d = await r.json().catch(() => null);
+        if (!r.ok) throw new Error(d?.error || "Serverul nu răspunde");
+        return d;
+      },
+      (cb) => onNativeEvent((ev) => void (ev.type === "hands" && cb(ev.op)))
+    ).catch((e) => `✗ ${e?.message || "Nu am reușit"}`);
+    addModelNote(result);
+    if (!sendLiveTextRef.current?.(`[Aplicația AP Agent] Lucrul pe telefon s-a încheiat: ${result}`) && autoSpeakRef.current && !liveActiveRef.current) void speakTextRef.current?.(result.slice(2), null, true);
+  };
+  const deviceQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const deviceJobRef = useRef<(j: DeviceJob, from: string) => void>(() => {});
+  deviceJobRef.current = (j, from) => {
+    // Pe rând: a doua treabă începe după ce prima are răspuns.
+    deviceQueueRef.current = deviceQueueRef.current.then(async () => {
+      addModelNote(`Am primit de pe ${from}: „${j.text.slice(0, 300)}”`);
+      const before = new Set(messagesRef.current.map((m) => m.id));
+      await handleSendMessageRef.current?.(j.text, j.context ? { context: `[Discuția începută pe ${from}, pentru context:\n${j.context}\n]` } : undefined);
+      await new Promise((r) => setTimeout(r, 1500));
+      const answer = messagesRef.current.filter((m) => !before.has(m.id) && m.role === "model" && !m.text.startsWith("Am primit de pe ")).map((m) => m.text).join("\n");
+      const waits = pendingActionsRef.current.length ? "\nAșteaptă „da”-ul tău pe dispozitivul acela." : "";
+      await finishJob(j.id, (answer || "Am pornit treaba; rezultatul e pe dispozitivul acela.") + waits);
+    }).catch(() => {});
+  };
+  useEffect(
+    () =>
+      isHeadless()
+        ? undefined
+        : watchDevices({
+            job: (j, from) => deviceJobRef.current(j, from),
+            result: (j, by) => addModelNote(`**${by}**, la „${j.text.slice(0, 80)}”:\n${j.result || "Gata."}`),
+          }),
+    []
+  );
+
   const askInDiscussion = (question: string, heard = getDiscussion().heard.map((h) => h.text).join("\n").slice(-6000)) =>
     void handleSendMessageRef.current?.(question, {
       speak: true,
@@ -2215,6 +2265,35 @@ export default function App() {
         summaries.push(videoCommand(String(act.value || "")));
       } else if (isPhoneAction(act.type)) {
         summaries.push(runPhoneAction(act));
+        if (act.type === "phone_status" && act.value === "clean") navigateView("tools");
+      } else if (act.type === "photo_find") {
+        const found = runPhotoFind(act);
+        summaries.push(found);
+        if (window.APNative?.photoSearch) navigateView("tools");
+      } else if (act.type === "autonomy_set") {
+        const mode: Autonomy = act.value === "auto" || act.value === "careful" ? act.value : "balanced";
+        setAutonomy(mode);
+        summaries.push(`✓ ${AUTONOMY[mode].name}: ${AUTONOMY[mode].what}`);
+      } else if (act.type === "phone_use") {
+        const why = handsBlocked(act);
+        if (why) summaries.push(`✗ ${why}`);
+        else {
+          summaries.push(`⏳ Mă apuc de lucru${act.title ? ` în ${act.title}` : ""}. Sus ai butonul „Oprește”`);
+          appendJournal("phone_use", describeAction(act));
+          void usePhone(act);
+        }
+      } else if (act.type === "device_send") {
+        const to = findDevice(String(act.title || ""), devicesNow(), thisDevice().id);
+        if (!linked()) summaries.push("✗ Leagă întâi dispozitivele între ele: meniul Dispozitive");
+        else if (!to) summaries.push(`✗ Nu văd „${act.title || "dispozitivul"}” printre dispozitivele tale legate`);
+        else {
+          summaries.push(`⏳ Trimit pe ${to.name}`);
+          const talk = messagesRef.current.slice(-9).filter((m) => m.text.trim()).map((m) => `${m.role === "user" ? "Utilizatorul" : "Aura"}: ${m.text.slice(0, 1200)}`).join("\n");
+          void sendJob(to, String(act.value || "").trim() || "Continuă de unde am rămas.", talk).then(
+            () => addModelNote(`✓ E pe ${to.name}. Pornește când Aura e deschisă acolo, iar răspunsul vine și aici.`),
+            (e) => addModelNote(`✗ ${e?.message || "Nu am putut trimite."}`)
+          );
+        }
       } else if (act.type === "site_offer") {
         const url = String(act.value || "").trim();
         if (!/\S\.\S/.test(url)) {
@@ -3121,8 +3200,9 @@ export default function App() {
           });
         continue;
       }
-      let risk = classifyAction(act);
-      if (act.type === "create_calendar_event" && (googleConnected().connected || googleToken)) risk = "confirm";
+      const mode = getAutonomy();
+      let risk = withAutonomy(classifyAction(act), act, mode, opts?.fromInternalData);
+      if (act.type === "create_calendar_event" && mode !== "auto" && (googleConnected().connected || googleToken)) risk = "confirm";
       // Unealta externă care doar citește (așa o declară serverul ei) nu mai cere „da”.
       if (act.type === "mcp_call" && findMcpTool(String(act.title || ""), String(act.value || ""))?.tool.readOnly) risk = "safe";
       // Acces dat deja (ținut minte): nu mai cerem confirmare de fiecare dată.
@@ -5133,7 +5213,7 @@ export default function App() {
     { view: "models", label: "Modele AI", Icon: Cpu },
     { view: "control_center", label: "Centru AP AGENT", Icon: Shield },
     { view: "library", label: "Bibliotecă", Icon: BookOpen },
-    { view: "devices", label: "Dispozitive", Icon: Smartphone, badge: "În curând" },
+    { view: "devices", label: "Dispozitive", Icon: Smartphone },
   ];
   const goTo = (view: string) => {
     navigateView(view);
@@ -6333,6 +6413,9 @@ export default function App() {
                 }}
               />
               <ReceiptScanner onBeforeSave={(what) => trackUndo(what)} />
+              <HandsPanel />
+              <PhotoFinder onAsk={(blob) => setAskImage({ blob, title: "Întreabă despre poză" })} />
+              <PhoneHealth />
               <PhoneHelpers onImage={(blob) => setAskImage({ blob, title: "Întreabă despre poză" })} />
               <PhotoTools />
               <QrTool />
@@ -6345,17 +6428,11 @@ export default function App() {
             <div className="flex items-center justify-between border-b border-purple-900/30 pb-3">
               <div>
                 <h2 className="text-xl font-bold text-white">Dispozitive</h2>
-                <p className="text-xs text-purple-300/70">Managementul dispozitivelor și hardware conectat (În curând)</p>
+                <p className="text-xs text-purple-300/70">Începi o treabă pe unul și o termini pe altul</p>
               </div>
               <button onClick={() => setActiveView("home")} className="text-xs text-purple-400 hover:text-white">Înapoi</button>
             </div>
-            <div className="p-8 bg-[#120f24] border border-purple-900/40 rounded-3xl flex flex-col items-center justify-center text-center gap-4">
-              <div className="w-16 h-16 rounded-2xl bg-purple-950/80 border border-purple-800/40 flex items-center justify-center text-purple-400 shadow-xl shadow-purple-900/20">
-                <Smartphone className="w-8 h-8 animate-pulse" />
-              </div>
-              <h3 className="text-xl font-bold text-white">Modulul Dispozitive este în curs de activare</h3>
-              <p className="text-sm text-purple-300/80 max-w-md">Sincronizarea multi-dispozitiv avansată, bridge-ul IoT și comenzi hardware dedicate vor fi activate în curând.</p>
-            </div>
+            <DevicesPanel />
           </div>
         )}
 
@@ -6865,6 +6942,7 @@ export default function App() {
 
             {/* Privacy Filter Panel */}
             {settingsSection === "privacy" && <AccessKeySettings />}
+            {settingsSection === "privacy" && <AutonomySettings />}
             {settingsSection === "privacy" && <DeviceGrantsSettings />}
             {settingsSection === "privacy" && <ServerDataStatus />}
             {settingsSection === "privacy" && <WipeDataSettings />}

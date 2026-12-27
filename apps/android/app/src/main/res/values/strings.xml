@@ -3,5 +3,8 @@
     <string name="app_name">AP Agent</string>
     <string name="dictare">Dictare AP Agent</string>
     <string name="dictare_limba">Română</string>
+    <string name="maini">Aura lucrează în aplicații</string>
+    <string name="maini_scurt">Apasă, derulează și scrie în alte aplicații, doar când îi ceri tu.</string>
+    <string name="maini_descriere">Când îi ceri Aurei ceva într-o altă aplicație, ea citește ecranul, apasă, derulează și scrie în locul tău. Textul de pe ecran merge la modelul AI, ca să aleagă pasul următor. Sus apare o bară cu „Oprește”. Înainte să trimită, să plătească sau să șteargă ceva, te întreabă. În restul timpului nu citește nimic. Nu lucrează în aplicații de bancă, plăți și parole.</string>
     <string name="ecran">Întreabă Aura</string>
 </resources>

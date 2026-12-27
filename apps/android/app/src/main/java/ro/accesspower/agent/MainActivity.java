@@ -42,6 +42,10 @@ public class MainActivity extends Activity {
     private static final String KEY_URL = "server_url";
     private static final int REQ_PERMS = 10;
     private static final int REQ_FILES = 11;
+    static final int REQ_MEDIA = 12;
+    static final int REQ_DELETE = 13;
+    private static java.lang.ref.WeakReference<MainActivity> current = new java.lang.ref.WeakReference<>(null);
+    static MainActivity current() { return current.get(); }
 
     /** Aplicația e pe ecran: memento-urile apar în interfață, nu ca notificare. */
     static volatile boolean inForeground = false;
@@ -58,6 +62,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        current = new java.lang.ref.WeakReference<>(this);
         LocalLlm.init(this);
         if (getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean("team_bg", true)) TeamJobService.schedule(this);
         talkPending = isTalkIntent(getIntent());
@@ -313,6 +318,12 @@ public class MainActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(requestCode, permissions, results);
+        if (requestCode == REQ_MEDIA) {
+            boolean ok = false;
+            for (int r : results) ok |= r == PackageManager.PERMISSION_GRANTED;
+            try { ApEvents.emit(new org.json.JSONObject().put("type", "media_access").put("ok", ok)); } catch (Exception ignored) {}
+            return;
+        }
         if (pendingWebPermission == null) return;
         PermissionRequest req = pendingWebPermission;
         pendingWebPermission = null;
@@ -326,6 +337,10 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQ_DELETE) {
+            try { ApEvents.emit(new org.json.JSONObject().put("type", "deleted").put("ok", resultCode == RESULT_OK)); } catch (Exception ignored) {}
+            return;
+        }
         if (requestCode != REQ_FILES || fileCallback == null) return;
         Uri[] result = null;
         if (resultCode == RESULT_OK && data != null) {

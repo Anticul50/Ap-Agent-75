@@ -17,8 +17,8 @@ android {
         minSdk = 29
         targetSdk = 35
         testInstrumentationRunner = "ro.accesspower.agent.ProbaRaspunsuri" // doar pentru proba de pe emulator
-        versionCode = 5
-        versionName = "0.4.0"
+        versionCode = 6
+        versionName = "0.5.0"
         // Doar telefoane moderne (ARM 64): APK-ul e mult mai mic (motorul AI are ~22 MB per arhitectură).
         // apAbi=x86_64: doar pentru proba de pe emulator.
         ndk { abiFilters += listOf((project.findProperty("apAbi") as String?) ?: "arm64-v8a") }
@@ -65,4 +65,7 @@ dependencies {
     implementation("com.google.ai.edge.litertlm:litertlm-android:0.18.0")
     // Interfața web inclusă în APK, servită de la https://appassets.androidplatform.net
     implementation("androidx.webkit:webkit:1.12.1")
+    // Ce e în poze și ce scrie în ele, recunoscut pe telefon; modelele sunt în APK, pozele nu pleacă nicăieri.
+    implementation("com.google.mlkit:image-labeling:17.0.9")
+    implementation("com.google.mlkit:text-recognition:16.0.1")
 }

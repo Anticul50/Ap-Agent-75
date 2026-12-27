@@ -25,11 +25,15 @@ public class ProbaRaspunsuri extends Instrumentation {
     @Override
     public void onCreate(Bundle args) {
         super.onCreate(args);
+        maini = args != null && "maini".equals(args.getString("proba"));
         start();
     }
 
+    private boolean maini;
+
     @Override
     public void onStart() {
+        if (maini) { finish(Activity.RESULT_OK, ProbaMaini.run(getTargetContext())); return; }
         Bundle out = new Bundle();
         try {
             Context c = getTargetContext();

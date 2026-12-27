@@ -29,6 +29,10 @@ export type NativeEvent =
   | { type: "notification"; item: PhoneNotification }
   | { type: "lock_reply" } // ai apăsat sau ai scris într-o notificare a Aurei; se ia cu takeLockReplies()
   | { type: "shared" } // ecranul prins sau ceva trimis cu „Distribuie”; se ia cu takeShared()
+  | { type: "hands"; op: "yes" | "no" | "stop" } // apăsat în bara de peste altă aplicație
+  | { type: "photos"; status: { done: number; total: number; running: boolean } }
+  | { type: "media_access"; ok: boolean }
+  | { type: "deleted"; ok: boolean }
   | { type: "voicecheck"; report: Record<string, any> }
   | { type: "offline_voice"; phase: "listening" | "partial" | "result" | "error" | "spoken" | "speak_error"; text: string };
 
@@ -73,6 +77,32 @@ interface APNativeApi {
   phoneTorch?(on: boolean): string;
   phoneVolume?(level: number): string;
   phoneMedia?(op: string): string;
+  // Starea telefonului și fișierele mari; ștergerea o confirmă fereastra Android
+  phoneStatus?(): string;
+  phoneBigFiles?(): string;
+  deleteFiles?(urisJson: string): string;
+  openStorageManager?(): string;
+  /** kind: "photos" sau "files" (și videouri, sunete). true = are deja voie. */
+  mediaAccess?(kind: string): boolean;
+  askMediaAccess?(kind: string): string;
+  // Căutarea în poze, făcută pe telefon
+  photoIndexStatus?(): string;
+  photoIndexStart?(): string;
+  photoIndexPause?(): void;
+  photoIndexForget?(): void;
+  photoSearch?(queryJson: string): string;
+  photoImage?(id: string): string;
+  openPhoto?(id: string): string;
+  // Lucrul în alte aplicații (serviciul de accesibilitate „Aura lucrează în aplicații”)
+  handsReady?(): boolean;
+  openHandsSettings?(): string;
+  openAppInfo?(): string;
+  handsBegin?(text: string): string;
+  handsLook?(): string;
+  handsAct?(stepJson: string): string;
+  handsSay?(text: string): void;
+  handsAsk?(text: string): void;
+  handsEnd?(text: string): void;
   saveFile?(name: string, mime: string, base64: string): string;
   localModelDownload?(modelId: string, allowMobileData: boolean): string;
   localModelCancel?(modelId: string): void;
