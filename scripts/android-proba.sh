@@ -53,6 +53,8 @@ echo "== permisiunea pentru ecran"; ui | texte
 apasa "Start now|Start|Share screen"
 asteapta "Întreabă despre ecran"; ECRAN=$?
 echo "== după „Întreabă Aura”"; texte < ui.xml
+echo "== fereastra, așa cum o vede cititorul de ecran"; grep -oE '<node[^>]*>' ui.xml | grep -iE "poza|nchide|treab|dialog" | cut -c1-420
+adb shell input swipe 500 1500 500 1450; sleep 2; ui > ui2.xml; echo "== după o atingere"; grep -oE '<node[^>]*>' ui2.xml | grep -iE "poza|nchide|treab|dialog" | cut -c1-420; grep -c "<node" ui.xml ui2.xml
 adb exec-out screencap -p > ecran.png
 python3 -c "
 import base64,io
