@@ -38,6 +38,7 @@ import { recognizeImageLocally } from "./lib/local-ocr";
 import { TimerBar } from "./components/TimerBar";
 import { VideoPlayer } from "./components/VideoPlayer";
 import { DiscussionBar } from "./components/DiscussionBar";
+import { AddSkillPanel } from "./components/AddSkillPanel";
 import { HistoryPanel } from "./components/HistoryPanel";
 import { OwnSkillsPanel } from "./components/OwnSkillsPanel";
 import { allOldMessages, findTalks, parseHistoryCommand, periodOf, rememberMessages, talksText } from "./lib/chat-history";
@@ -6767,6 +6768,14 @@ export default function App() {
             )}
 
             {settingsSection === "skills" && <OwnSkillsPanel />}
+            {settingsSection === "skills" && (
+              <AddSkillPanel
+                onChange={() => {
+                  setEnabledSkillsState(getEnabledSkills());
+                  setSkillCatalog([]); // lista se cere din nou de pe server
+                }}
+              />
+            )}
             {settingsSection === "skills" && (
               <section aria-label="Competențe" className="bg-[#120f24] border border-purple-900/40 p-5 rounded-2xl flex flex-col gap-4">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-purple-900/30 pb-3">

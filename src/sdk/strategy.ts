@@ -7,7 +7,7 @@
  *
  * Fără infrastructură nouă: folosește aceleași funcții de model / căutare ca „Lucrul în fundal”.
  */
-import type { DeepWorkDeps, WorkJob, WorkSource } from "./deep-work";
+import { fitNotes, inParallel, MAX_HELPERS, type DeepWorkDeps, type WorkJob, type WorkSource } from "./deep-work";
 
 // ───────────────────────── Tipuri ─────────────────────────
 
@@ -460,25 +460,32 @@ export async function runStrategy(job: WorkJob & { strategy?: StrategyOutcome },
     touch("Cercetez");
 
     // 2. Cercetare
-    const notes: string[] = [];
-    for (const step of job.steps) {
-      step.status = "running";
-      touch(`Cercetez: ${step.input.slice(0, 60)}`);
-      try {
-        const r = await deps.llm(
-          `Caută pe internet și notează fapte și cifre utile, fiecare cu sursa (titlu + adresă) și data.\nÎntrebarea: ${job.goal.slice(0, 1200)}\nCăutare: ${step.input}\nSpune clar ce n-ai găsit.`,
-          { system: sys, search: true, timeoutMs: 90000 }
-        );
-        notes.push(`[Căutare: ${step.input}]\n${r.text.slice(0, 5000)}`);
-        addSources(r.sources);
-        step.status = "done";
-        step.note = `${r.sources?.length || 0} surse`;
-      } catch (e: any) {
-        step.status = "failed";
-        step.note = String(e?.message || e).slice(0, 160);
-      }
-      touch();
-    }
+    const phase = () => {
+      const n = job.steps.filter((x) => x.status === "running").length;
+      return n > 1 ? `Cercetează ${n} ajutoare deodată` : "Cercetez";
+    };
+    const notes = (
+      await inParallel(job.steps, MAX_HELPERS, async (step) => {
+        step.status = "running";
+        touch(phase());
+        try {
+          const r = await deps.llm(
+            `Caută pe internet și notează fapte și cifre utile, fiecare cu sursa (titlu + adresă) și data.\nÎntrebarea: ${job.goal.slice(0, 1200)}\nCăutare: ${step.input}\nSpune clar ce n-ai găsit.`,
+            { system: sys, search: true, timeoutMs: 90000 }
+          );
+          addSources(r.sources);
+          step.status = "done";
+          step.note = `${r.sources?.length || 0} surse`;
+          return `[Căutare: ${step.input}]\n${r.text.slice(0, 5000)}`;
+        } catch (e: any) {
+          step.status = "failed";
+          step.note = String(e?.message || e).slice(0, 160);
+          return "";
+        } finally {
+          touch(phase());
+        }
+      })
+    ).filter(Boolean);
     const sourcesList = job.sources.map((s, i) => `[${i + 1}] ${s.title} — ${s.url}`).join("\n") || "(niciuna)";
 
     // 3. Dovezi
@@ -489,7 +496,7 @@ export async function runStrategy(job: WorkJob & { strategy?: StrategyOutcome },
           await deps.llm(
             `Din notele de mai jos extrage dovezile relevante pentru întrebare. Fiecare: afirmația (scurtă, cu cifra), sursa (numărul [n] din lista de surse, sau null), data dacă există, ` +
               `tipul ("fapt" = confirmat de sursă, "estimare" = cifră aproximativă dintr-o sursă, "ipoteză" = fără sursă) și încrederea ("ridicată"/"medie"/"scăzută"). Nu inventa surse.\n\n` +
-              `Întrebarea: ${job.goal.slice(0, 1200)}\n\nNote:\n${notes.join("\n\n").slice(-20000)}\n\nSurse:\n${sourcesList}\n\n` +
+              `Întrebarea: ${job.goal.slice(0, 1200)}\n\nNote:\n${fitNotes(notes, 20_000)}\n\nSurse:\n${sourcesList}\n\n` +
               `Răspunde DOAR JSON: {"evidence":[{"claim":"...","source":1,"date":"...","type":"fapt","confidence":"medie"}]}`,
             { json: true, timeoutMs: 60000 }
           )

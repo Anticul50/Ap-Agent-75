@@ -28,11 +28,18 @@ function parseFrontmatter(text: string): { meta: Record<string, unknown>; body: 
   const m = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/.exec(text.replace(/^\uFEFF/, ""));
   if (!m) return null;
   const meta: Record<string, unknown> = {};
-  for (const line of m[1]!.split(/\r?\n/)) {
-    const kv = /^([A-Za-z][\w-]*):\s*(.*)$/.exec(line);
+  const lines = m[1]!.split(/\r?\n/);
+  for (let i = 0; i < lines.length; i++) {
+    const kv = /^([A-Za-z][\w-]*):\s*(.*)$/.exec(lines[i]!);
     if (!kv) continue;
     const key = kv[1]!;
     let raw = kv[2]!.trim();
+    // Text pe mai multe rânduri: „description: >” sau continuat cu rânduri retrase.
+    if (/^[>|][+-]?$/.test(raw) || (raw && !raw.startsWith("["))) {
+      const more: string[] = [];
+      while (i + 1 < lines.length && /^\s+\S/.test(lines[i + 1]!)) more.push(lines[++i]!.trim());
+      raw = [/^[>|][+-]?$/.test(raw) ? "" : raw, ...more].join(" ").trim();
+    }
     if (raw.startsWith("[")) {
       try {
         meta[key] = JSON.parse(raw);
@@ -49,7 +56,7 @@ function parseFrontmatter(text: string): { meta: Record<string, unknown>; body: 
 
 const strList = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string").map((x) => x.trim()).filter(Boolean) : []);
 
-export function parseSkillFile(dirName: string, text: string): CatalogSkill | string {
+export function parseSkillFile(dirName: string, text: string, maxBody = MAX_BODY): CatalogSkill | string {
   const parsed = parseFrontmatter(text);
   if (!parsed) return `${dirName}: lipsește antetul ---`;
   const { meta, body } = parsed;
@@ -65,7 +72,7 @@ export function parseSkillFile(dirName: string, text: string): CatalogSkill | st
     name: String(meta.title || name).slice(0, 80),
     l0: String(meta.summary || description).slice(0, 180),
     l1: description.slice(0, 500),
-    body: body.slice(0, MAX_BODY),
+    body: body.slice(0, maxBody),
     categories: strList(meta.categories),
     triggers: strList(meta.triggers),
     source,

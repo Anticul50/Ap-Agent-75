@@ -51,6 +51,7 @@ import { MEMORY_ENGINE_DIRECTIVE, buildMemoryIntelHint } from "./src/sdk/memory-
 import { KNOWLEDGE_ENGINE_DIRECTIVE, buildKnowledgeIntelHint } from "./src/sdk/knowledge-intelligence";
 import { SKILL_CATALOG, publicCatalog, registerFileSkills, renderSkillsForPrompt, selectSkillsForTurn } from "./src/sdk/skills-catalog";
 import { loadSkillsFromDir } from "./src/sdk/skills-loader.server";
+import { registerUserSkillRoutes } from "./src/server/user-skills.server";
 import { renderPreferencesForPrompt } from "./src/sdk/preferences-profile";
 import { renderAmendmentsForPrompt } from "./src/sdk/constitution-prefs";
 import { newJob, runJob, type LlmOptions, type WorkJob, type WorkSource } from "./src/sdk/deep-work";
@@ -2509,6 +2510,7 @@ app.get("/api/constitution", async (_req, res) => {
 });
 
 // Catalogul de competențe (pentru Setări → Competențe).
+registerUserSkillRoutes(app);
 app.get("/api/skills", (_req, res) => {
   res.json({ skills: publicCatalog() });
 });
