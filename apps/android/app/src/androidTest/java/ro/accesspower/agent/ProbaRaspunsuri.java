@@ -45,6 +45,9 @@ public class ProbaRaspunsuri extends Instrumentation {
             n.actions[0].actionIntent.send();
             check(wait(c).contains("\"op\":\"yes\"") && last.contains("\"id\":\"abc\""), "„Da” ajunge la Aura: " + last);
 
+            SystemClock.sleep(1500); // „Bine, fac acum” ia locul întrebării
+            nm.cancelAll();
+            SystemClock.sleep(1500);
             LockReplies.show(c, "answer", "def", "Aura", "Ai două întâlniri.");
             Notification.Action a = find(nm).actions[0];
             Intent fill = new Intent();
@@ -53,7 +56,9 @@ public class ProbaRaspunsuri extends Instrumentation {
             RemoteInput.addResultsToIntent(a.getRemoteInputs(), fill, typed);
             a.actionIntent.send(c, 0, fill);
             check(wait(c).contains("mută prima"), "textul scris ajunge la Aura: " + last);
+            SystemClock.sleep(1500);
             nm.cancelAll();
+            SystemClock.sleep(1500);
 
             // Un memento care sună, cu „Amână” și „Gata”.
             MainActivity.inForeground = false;
@@ -69,6 +74,9 @@ public class ProbaRaspunsuri extends Instrumentation {
             find(nm).actions[0].actionIntent.send();
             check(wait(c).contains("\"op\":\"done\""), "„Gata” ajunge la Aura: " + last);
 
+            SystemClock.sleep(1500);
+            nm.cancelAll();
+            SystemClock.sleep(1500);
             // Răspuns la mesajul altei aplicații, prin căsuța ei.
             CountDownLatch got = new CountDownLatch(1);
             String[] text = {""};
