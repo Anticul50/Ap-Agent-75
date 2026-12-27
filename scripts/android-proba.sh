@@ -54,7 +54,17 @@ apasa "Start now|Start|Share screen"
 asteapta "Întreabă despre ecran"; ECRAN=$?
 echo "== după „Întreabă Aura”"; texte < ui.xml
 echo "== fereastra, așa cum o vede cititorul de ecran"; grep -oE '<node[^>]*>' ui.xml | grep -iE "poza|nchide|treab|dialog" | cut -c1-420
-adb shell input swipe 500 1500 500 1450; sleep 2; ui > ui2.xml; echo "== după o atingere"; grep -oE '<node[^>]*>' ui2.xml | grep -iE "poza|nchide|treab|dialog" | cut -c1-420; grep -c "<node" ui.xml ui2.xml
+vede() { ui > ui2.xml 2>/dev/null; echo "## $1: $(grep -oE '<node' ui2.xml | wc -l) noduri; $(grep -oE '(text|content-desc|class)="[^"]*(nchide|Poza despre|treab|Scrie|Caut|rezultat)[^"]*"' ui2.xml | sort -u | tr '\n' ' ')"; }
+vede "acum"
+adb shell input tap 540 1790; sleep 3; vede "după atingerea câmpului"; adb shell input text abc; sleep 2; vede "după scris"
+grep -oE '<node[^>]*>' ui2.xml | grep -E 'abc|WebView|EditText' | cut -c1-400
+adb shell input keyevent KEYCODE_HOME; sleep 3; adb shell am start -n $PKG/.MainActivity >/dev/null; sleep 5; vede "după acasă și înapoi"
+adb exec-out screencap -p > e3.png; python3 -c "
+import base64,io
+from PIL import Image
+i=Image.open('e3.png').convert('RGB'); i.thumbnail((360,800)); b=io.BytesIO(); i.save(b,'JPEG',quality=55); print('ECRAN3:'+base64.b64encode(b.getvalue()).decode())"
+adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.MainActivity >/dev/null; sleep 20; vede "repornită"; apasa "Caută"; sleep 4; vede "căutarea deschisă"
+grep -oE '<node[^>]*>' ui2.xml | head -30 | cut -c1-260
 adb exec-out screencap -p > ecran.png
 python3 -c "
 import base64,io
