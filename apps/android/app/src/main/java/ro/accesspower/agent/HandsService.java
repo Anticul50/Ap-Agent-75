@@ -145,6 +145,8 @@ public class HandsService extends AccessibilityService {
             seen.clear();
             labels.clear();
             AccessibilityNodeInfo root = appRoot();
+            // Aplicația cerută se deschide uneori greu: o așteptăm, nu citim ecranul Aurei.
+            for (int k = 0; k < 20 && working && root != null && getPackageName().contentEquals(String.valueOf(root.getPackageName())); k++) { SystemClock.sleep(300); root = appRoot(); }
             if (root == null) return new JSONObject().put("error", "Nu pot citi ecranul acesta.").toString();
             String pkg = String.valueOf(root.getPackageName());
             JSONObject o = new JSONObject().put("pkg", pkg);

@@ -19,6 +19,10 @@ final class ApEvents {
         webRef = new WeakReference<>(web);
     }
 
+    static WebView web() {
+        return webRef.get();
+    }
+
     static boolean alive() {
         return webRef.get() != null;
     }

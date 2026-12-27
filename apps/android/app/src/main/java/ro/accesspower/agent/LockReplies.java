@@ -116,7 +116,7 @@ public class LockReplies extends BroadcastReceiver {
         if (open) try { ApEvents.emit(new JSONObject().put("type", "lock_reply")); } catch (Exception ignored) {}
     }
 
-    private static synchronized void put(Context ctx, JSONObject o) throws Exception {
+    static synchronized void put(Context ctx, JSONObject o) throws Exception {
         SharedPreferences p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         JSONArray q = new JSONArray(p.getString(KEY, "[]"));
         q.put(o);

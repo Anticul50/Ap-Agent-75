@@ -2,6 +2,7 @@ package ro.accesspower.agent;
 
 import android.content.ContentValues;
 import android.content.Context;
+import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -92,6 +93,7 @@ final class ProbaMaini {
             SystemClock.sleep(9000);
             h.end("");
             check("Oprită de tine.".equals(h.act("{\"do\":\"back\"}")), "după sfârșit nu mai face nimic");
+            wholeWay(c);
             check(HandsService.offLimits(c, "ro.btrl.mobile") && HandsService.offLimits(c, "com.android.systemui") && !HandsService.offLimits(c, "com.whatsapp"), "unde nu umblă");
         } catch (Throwable e) {
             Log.e(TAG, "a picat", e);
@@ -99,6 +101,29 @@ final class ProbaMaini {
         }
         out.putString("rezultat", failed.isEmpty() ? "MAINI-OK caine=" + dogs : "PICAT: " + failed);
         return out;
+    }
+
+    /** Drumul întreg, cu interfața adevărată rămasă în fundal: comanda, bucla, apăsatul, scrisul și răspunsul în conversație. Doar modelul e înlocuit. */
+    private static void wholeWay(Context c) throws Exception {
+        c.startActivity(new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        SystemClock.sleep(25000);
+        js("(()=>{const o=window.fetch;window.fetch=(u,i)=>{if(!String(u).includes('/api/phone-step'))return o(u,i);const b=JSON.parse(i.body);const at=r=>{const m=b.screen.match(r);return m?Number(m[1]):-1};"
+                + "const f=at(/(\\d+) c\u00e2mp[^\\n]*: Search/),t=at(/(\\d+) buton[^\\n]*: Search settings/),d=/battery/i.test(b.past.join(' '));"
+                + "const s=d?{do:'done',say:'Gata din fundal'}:f>=0?{do:'type',i:f,text:'battery'}:t>=0?{do:'tap',i:t}:{do:'wait'};return Promise.resolve(new Response(JSON.stringify(s),{status:200}))}})()");
+        LockReplies.put(c, new JSONObject().put("op", "say").put("id", "proba").put("text", "Intră în Settings și caută battery").put("at", System.currentTimeMillis()));
+        ApEvents.emit(new JSONObject().put("type", "lock_reply"));
+        String all = "";
+        for (int i = 0; i < 40 && !all.contains("Gata din fundal"); i++) { SystemClock.sleep(1500); all = js("localStorage.ap_agent_chat_messages"); }
+        check(all.contains("Gata din fundal"), "drumul întreg din fundal: " + (all.length() > 500 ? all.substring(all.length() - 500) : all));
+        check(!MainActivity.inForeground, "interfața a rămas în fundal");
+    }
+
+    private static String js(String code) throws Exception {
+        final String[] out = {""};
+        final java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
+        new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> ApEvents.web().evaluateJavascript(code, r -> { out[0] = String.valueOf(r); done.countDown(); }));
+        done.await(10, java.util.concurrent.TimeUnit.SECONDS);
+        return out[0];
     }
 
     private static JSONObject look(HandsService h) throws Exception {
