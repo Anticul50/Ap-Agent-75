@@ -51,6 +51,11 @@ import { DiscussionBar } from "./components/DiscussionBar";
 import { AddSkillPanel } from "./components/AddSkillPanel";
 import { HistoryPanel } from "./components/HistoryPanel";
 import { OwnSkillsPanel } from "./components/OwnSkillsPanel";
+import { SelfHealPanel } from "./components/SelfHealPanel";
+import { ThingsPanel } from "./components/ThingsPanel";
+import { DynamicScreenModal } from "./components/DynamicScreenModal";
+import { buildScreenForQuery, type DynamicScreenSpec } from "./lib/dynamic-screen";
+import { checkDailySelfHeal } from "./lib/self-heal";
 import { allOldMessages, findTalks, parseHistoryCommand, periodOf, rememberMessages, talksText } from "./lib/chat-history";
 import { notifyIfAway, replyToPerson, takeLockReplies } from "./lib/lock-replies";
 import { learnFrom, learningOn, lessonFromChat, ownSkills, skillsForTurn, skillText, type Lesson } from "./lib/own-skills";
@@ -461,7 +466,10 @@ export default function App() {
     | "custom_commands"
     | "voice_nlp"
     | "memory"
+    | "self_heal"
+    | "things"
   >("voice");
+  const [activeScreenModal, setActiveScreenModal] = useState<DynamicScreenSpec | null>(null);
   // Competențe: catalogul vine de pe server; ce oprești rămâne pe dispozitiv.
   const [skillCatalog, setSkillCatalog] = useState<Array<{ id: string; name: string; l0: string; l1: string; body: string; source: string; defaultOff?: boolean; origin?: string }>>([]);
   const [disabledSkills, setDisabledSkillsState] = useState<string[]>(() => getDisabledSkills());
@@ -478,6 +486,12 @@ export default function App() {
   useEffect(() => {
     try {
       if (getLocalMode() === "always" && localReady()) window.APNative?.localModelWarmUp?.();
+    } catch {}
+  }, []);
+
+  useEffect(() => {
+    try {
+      checkDailySelfHeal();
     } catch {}
   }, []);
 
@@ -2275,6 +2289,12 @@ export default function App() {
         const found = runPhotoFind(act);
         summaries.push(found);
         if (window.APNative?.photoSearch) navigateView("tools");
+      } else if (act.type === "screen_make") {
+        const tasks = tasksRef.current || [];
+        const reminders = remindersRef.current || [];
+        const spec = act.screenSpec || buildScreenForQuery(act.query || act.title || "Prezentare", tasks, reminders, []);
+        setActiveScreenModal(spec);
+        summaries.push(`✓ Am creat și deschis ecranul „${spec.title}”.`);
       } else if (act.type === "autonomy_set") {
         const mode: Autonomy = act.value === "auto" || act.value === "careful" ? act.value : "balanced";
         setAutonomy(mode);
@@ -6525,6 +6545,8 @@ export default function App() {
                   ["custom_commands", "Comenzi vocale"],
                   ["voice_nlp", "Recunoaștere vocală"],
                   ["memory", "Memorie"],
+                  ["self_heal", "Autovindecare"],
+                   ["things", "Lucrurile mele"],
                 ] as const
               ).map(([id, label]) => (
                 <button
@@ -6859,6 +6881,8 @@ export default function App() {
             )}
 
             {settingsSection === "skills" && <OwnSkillsPanel />}
+            {settingsSection === "self_heal" && <SelfHealPanel />}
+            {settingsSection === "things" && <ThingsPanel />}
             {settingsSection === "skills" && (
               <AddSkillPanel
                 onChange={() => {
@@ -7114,6 +7138,13 @@ export default function App() {
 
 
       </nav>
+      {activeScreenModal && (
+        <DynamicScreenModal
+          spec={activeScreenModal}
+          onClose={() => setActiveScreenModal(null)}
+          onExecuteAction={(a) => executeAgentActions([a])}
+        />
+      )}
       <OfflineIndicator />
       {typeof window !== "undefined" && window.location.search.includes("debug=voice") && (
         <div style={{ position: "fixed", bottom: 16, right: 16, zIndex: 99999, background: "#1e1b4b", color: "#e2e8f0", padding: "12px 16px", borderRadius: "8px", maxWidth: "450px", maxHeight: "300px", overflowY: "auto", border: "1px solid #6366f1", fontSize: "12px", fontFamily: "monospace" }}>

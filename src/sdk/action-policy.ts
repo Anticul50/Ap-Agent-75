@@ -82,6 +82,7 @@ const SAFE: ReadonlySet<string> = new Set([
   "skill_learn", // notează metoda (sub plafon AI)
   "undo_last", // pune la loc ultima schimbare
   "jules_preview", // plan + previzualizare diff Jules (nu scrie nimic)
+  "self_heal_analyze", // analizează jurnalul și propune reparații
 ]);
 
 /** Acțiuni care cer confirmarea explicită a utilizatorului. */
@@ -108,6 +109,8 @@ const CONFIRM: ReadonlySet<string> = new Set([
   "team_agent_delete",
   "mcp_call", // devine „safe” doar pentru uneltele externe care numai citesc (vezi App)
   "jules_rollback", // anulează schimbarea Jules după previzualizare/aplicare
+  "self_heal_apply", // aplică reparația propusă (cere „da”)
+  "self_heal_rollback", // anulează reparația aplicată (cere „da”)
 ]);
 
 export function classifyAction(action: AgentAction): ActionRisk {
@@ -343,6 +346,14 @@ export function describeAction(action: AgentAction): string {
       const target = action.filePath || action.title || action.previewId || "previzualizare";
       return `anulez (rollback) modificarea Jules pentru „${target}”${action.previewId ? ` (previzualizare ${action.previewId})` : ""}`;
     }
+    case "self_heal_analyze":
+      return "analizez jurnalul de greșeli și propun reparații sub plafon";
+    case "self_heal_apply":
+      return `aplic reparația propusă${action.repairId ? ` (${action.repairId})` : ""}`;
+    case "self_heal_rollback":
+      return `anulez reparația aplicată${action.repairId ? ` (${action.repairId})` : ""}`;
+    case "screen_make":
+      return `creez ecranul dinamic „${action.title || action.query || "personalizat"}”`;
     default:
       return `acțiunea „${String((action as any)?.type || "necunoscută")}”`;
   }

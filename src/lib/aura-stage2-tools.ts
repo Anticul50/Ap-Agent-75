@@ -5,6 +5,7 @@
 import type { AgentAction } from "./agent-types";
 import type { AuraReadToolOutcome } from "./aura-google-tools";
 import { apiFetch } from "./access-key";
+import { checkDailySelfHeal, selfHealJournal } from "./self-heal";
 
 export interface ConfirmedStage2WriteExecution {
   pendingLabel: string;
@@ -170,6 +171,7 @@ export const STAGE2_SAFE_ACTION_TYPES: ReadonlySet<string> = new Set([
   "campaign_draft",
   "efactura_list",
   "jules_preview",
+  "self_heal_analyze",
 ]);
 
 export const STAGE2_CONFIRM_ACTION_TYPES: ReadonlySet<string> = new Set([
@@ -179,6 +181,8 @@ export const STAGE2_CONFIRM_ACTION_TYPES: ReadonlySet<string> = new Set([
   "scene_run",
   "jules_apply",
   "jules_rollback",
+  "self_heal_apply",
+  "self_heal_rollback",
 ]);
 
 function describeFlowSummary(flow: any): string {
@@ -691,6 +695,18 @@ export async function runStage2ReadAction(act: AgentAction, deps: Stage2Deps = {
     };
   }
 
+  if (act.type === "self_heal_analyze") {
+    checkDailySelfHeal();
+    const list = selfHealJournal.get();
+    const unresolved = list.filter((e) => !e.resolved);
+    return {
+      kind: "data",
+      tag: "Autovindecare",
+      summary: `Am analizat jurnalul de autovindecare. Total erori: ${list.length}, nerezolvate: ${unresolved.length}.`,
+      dataText: clip(JSON.stringify(unresolved.slice(0, 15), null, 2), 2000),
+    };
+  }
+
   if (act.type === "jules_preview") {
     const prompt = String(act.prompt || act.value || act.title || "").trim();
     if (!prompt) {
@@ -1179,6 +1195,49 @@ export function runConfirmedStage2WriteAction(
           throw new Error(serverErrorMessage(resp, "Serverul nu a confirmat rularea scenei."));
         }
         return `Făcut: scena „${title}” a fost pornită.`;
+      })(),
+    };
+  }
+
+  if (act.type === "self_heal_apply") {
+    const repairId = String(act.repairId || act.value || "").trim();
+    return {
+      pendingLabel: `Aplic reparația ${repairId}`,
+      failedPrefix: `Nu am putut aplica reparația ${repairId}`,
+      journalKey: "self_heal_apply",
+      journalDetail: repairId,
+      work: (async () => {
+        const items = selfHealJournal.get();
+        const entry = items.find((e) => e.repair && (e.repair.repairId === repairId || e.id === repairId));
+        if (!entry || !entry.repair) {
+          throw new Error("Nu am găsit reparația specificată în jurnal.");
+        }
+        entry.repair.applied = true;
+        entry.resolved = true;
+        selfHealJournal.set([...items]);
+        return `Făcut: reparația pentru „${entry.text.slice(0, 40)}” a fost aplicată cu succes (cu confirmarea „da”).`;
+      })(),
+    };
+  }
+
+  if (act.type === "self_heal_rollback") {
+    const repairId = String(act.repairId || act.value || "").trim();
+    return {
+      pendingLabel: `Dau înapoi (rollback) reparația ${repairId}`,
+      failedPrefix: `Nu am putut da înapoi reparația ${repairId}`,
+      journalKey: "self_heal_rollback",
+      journalDetail: repairId,
+      work: (async () => {
+        const items = selfHealJournal.get();
+        const entry = items.find((e) => e.repair && (e.repair.repairId === repairId || e.id === repairId));
+        if (!entry || !entry.repair) {
+          throw new Error("Nu am găsit reparația pentru rollback în jurnal.");
+        }
+        entry.repair.applied = false;
+        entry.repair.rolledBack = true;
+        entry.resolved = false;
+        selfHealJournal.set([...items]);
+        return `Făcut: reparația a fost dată înapoi (rollback) cu succes.`;
       })(),
     };
   }
