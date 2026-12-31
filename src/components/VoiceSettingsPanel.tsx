@@ -13,8 +13,11 @@ import {
   Zap
 } from "lucide-react";
 import { VoiceDiagnostics } from "./VoiceDiagnostics";
+import type { VoiceEngineMode } from "../voice-hybrid/voice-mode";
 
 export interface VoiceSettingsPanelProps {
+  voiceEngine?: VoiceEngineMode;
+  onVoiceEngineChange?: (engine: VoiceEngineMode) => void;
   voiceName: string;
   onVoiceChange: (voice: string) => void;
   voiceSpeed: number;
@@ -78,6 +81,8 @@ const VOICE_PROFILES = [
 ];
 
 export function VoiceSettingsPanel({
+  voiceEngine = "local",
+  onVoiceEngineChange,
   voiceName,
   onVoiceChange,
   voiceSpeed,
@@ -99,6 +104,71 @@ export function VoiceSettingsPanel({
 }: VoiceSettingsPanelProps) {
   return (
     <div className="flex flex-col gap-6">
+      {/* 0. Selector motor vocal principal: Vocea locală vs Gemini Live */}
+      {!voiceLiveOnly && onVoiceEngineChange && (
+        <div className="bg-[#120f24] border border-purple-900/40 p-5 rounded-2xl flex flex-col gap-3">
+          <div>
+            <h3 className="text-base font-bold text-white flex items-center gap-2">
+              <Mic className="w-5 h-5 text-emerald-400" />
+              <span>Motor vocal principal (butonul central de microfon)</span>
+            </h3>
+            <p className="text-xs text-purple-200 mt-0.5">
+              Alege ce motor pornește când apeși cercul de vorbire. Poți comuta oricând între vocea locală și Gemini Live.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3" role="radiogroup" aria-label="Motor vocal principal">
+            <button
+              type="button"
+              role="radio"
+              aria-checked={voiceEngine === "local"}
+              onClick={() => onVoiceEngineChange("local")}
+              className={`min-h-[68px] p-4 rounded-xl border text-left flex items-start justify-between gap-3 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300 ${
+                voiceEngine === "local"
+                  ? "bg-emerald-950/50 border-emerald-400 ring-2 ring-emerald-500/30"
+                  : "bg-[#181330] border-purple-900/40 hover:border-purple-700/60"
+              }`}
+            >
+              <div>
+                <span className="text-sm font-bold text-white block">Vocea locală (Mihai + Whisper)</span>
+                <span className="text-xs text-purple-200 block mt-1">
+                  Gratuită, nu consumă cota zilnică Gemini Live. Cu rezervă pe browser dacă modelul se descarcă.
+                </span>
+              </div>
+              {voiceEngine === "local" ? (
+                <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
+              ) : (
+                <div className="w-5 h-5 rounded-full border border-purple-600 shrink-0 mt-0.5" />
+              )}
+            </button>
+
+            <button
+              type="button"
+              role="radio"
+              aria-checked={voiceEngine === "live"}
+              onClick={() => onVoiceEngineChange("live")}
+              className={`min-h-[68px] p-4 rounded-xl border text-left flex items-start justify-between gap-3 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-300 ${
+                voiceEngine === "live"
+                  ? "bg-purple-950/60 border-purple-400 ring-2 ring-purple-500/40"
+                  : "bg-[#181330] border-purple-900/40 hover:border-purple-700/60"
+              }`}
+            >
+              <div>
+                <span className="text-sm font-bold text-white block">Gemini Live (cloud)</span>
+                <span className="text-xs text-purple-200 block mt-1">
+                  Dialog bidirecțional în cloud (limitat la 10 minute/zi din cota zilnică).
+                </span>
+              </div>
+              {voiceEngine === "live" ? (
+                <CheckCircle2 className="w-5 h-5 text-purple-300 shrink-0 mt-0.5" />
+              ) : (
+                <div className="w-5 h-5 rounded-full border border-purple-600 shrink-0 mt-0.5" />
+              )}
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* 1. Casete de selecție profil voce (TTS) */}
       <div className="bg-[#120f24] border border-purple-900/40 p-5 rounded-2xl flex flex-col gap-4">
         <div className="flex items-center justify-between">

@@ -106,3 +106,13 @@ test("voice-hybrid: WAV citit corect pentru Whisper local (16 kHz și 48 kHz)", 
   assert.equal(resampleLinear(back!.samples, 48000, 16000).length, 1600);
   assert.equal(decodeWav(Buffer.from("nu e wav")), null);
 });
+
+test("voice-hybrid: modul local este implicit și prioritizarea STT/TTS locală pune sherpa-local + piper-mihai primele", async () => {
+  const { BROWSER_VOICE_FALLBACK, getVoiceEnginePref } = await import("../src/voice-hybrid/voice-mode");
+  const { sttOrder, ttsOrder } = await import("../src/voice-hybrid/config");
+
+  assert.equal(BROWSER_VOICE_FALLBACK, true);
+  assert.equal(getVoiceEnginePref(), "local");
+  assert.deepEqual(sttOrder(true), ["sherpa-local", "groq-whisper", "gemini"]);
+  assert.deepEqual(ttsOrder(true), ["piper-mihai", "browser"]);
+});

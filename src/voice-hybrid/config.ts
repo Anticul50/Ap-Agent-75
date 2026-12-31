@@ -17,10 +17,12 @@ export type TtsProviderId = "piper-mihai" | "gemini" | "browser";
 
 // Auzul: Groq (rapid), apoi Whisper local (fără internet, gratuit), apoi Gemini ca ultimă rezervă.
 const DEFAULT_STT_ORDER: SttProviderId[] = ["groq-whisper", "sherpa-local", "gemini"];
+export const LOCAL_STT_ORDER: SttProviderId[] = ["sherpa-local", "groq-whisper", "gemini"];
 import { serverVoiceLiveOnly } from "./voice-mode";
 
-// În modul „doar Gemini Live”, citirea răspunsurilor scrise se face doar cu Gemini (fără Mihai, fără telefon).
-const DEFAULT_TTS_ORDER: TtsProviderId[] = serverVoiceLiveOnly() ? ["gemini"] : ["piper-mihai", "gemini"];
+// În modul „doar Gemini Live”, citirea răspunsurilor scrise se face doar cu Gemini; altfel Piper -> Gemini -> browser.
+const DEFAULT_TTS_ORDER: TtsProviderId[] = serverVoiceLiveOnly() ? ["gemini"] : ["piper-mihai", "gemini", "browser"];
+export const LOCAL_TTS_ORDER: TtsProviderId[] = serverVoiceLiveOnly() ? ["gemini"] : ["piper-mihai", "browser"];
 
 function readOrder<T extends string>(envName: string, allowed: readonly T[], fallback: T[]): T[] {
   const raw = typeof process !== "undefined" ? process.env?.[envName] : undefined;
@@ -32,12 +34,14 @@ function readOrder<T extends string>(envName: string, allowed: readonly T[], fal
   return parsed.length > 0 ? parsed : fallback;
 }
 
-export function sttOrder(): SttProviderId[] {
-  return readOrder("VOICE_STT_ORDER", ["groq-whisper", "sherpa-local", "gemini"] as const, DEFAULT_STT_ORDER);
+export function sttOrder(preferLocal = false): SttProviderId[] {
+  const fallback = preferLocal ? LOCAL_STT_ORDER : DEFAULT_STT_ORDER;
+  return readOrder("VOICE_STT_ORDER", ["groq-whisper", "sherpa-local", "gemini"] as const, fallback);
 }
 
-export function ttsOrder(): TtsProviderId[] {
-  return readOrder("VOICE_TTS_ORDER", ["piper-mihai", "gemini", "browser"] as const, DEFAULT_TTS_ORDER);
+export function ttsOrder(preferLocal = false): TtsProviderId[] {
+  const fallback = preferLocal ? LOCAL_TTS_ORDER : DEFAULT_TTS_ORDER;
+  return readOrder("VOICE_TTS_ORDER", ["piper-mihai", "gemini", "browser"] as const, fallback);
 }
 
 /** Limite de timp per furnizor (ms). */

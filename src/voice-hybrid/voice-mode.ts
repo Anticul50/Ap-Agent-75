@@ -14,10 +14,36 @@ export const VOICE_MODE: VoiceMode = "hybrid";
 export const VOICE_LIVE_ONLY: boolean = (VOICE_MODE as VoiceMode) === "live-only";
 
 /**
- * Vocea telefonului ca ultimă rezervă. Oprită: răspunsul rămâne scris pe ecran dacă nici Mihai,
- * nici Gemini nu pot vorbi (evită o a treia voce, care suna ca un alt asistent).
+ * Vocea telefonului/browserului ca ultimă rezervă când Piper Mihai e încă în descărcare
+ * sau TTS-ul de pe server nu e disponibil.
  */
-export const BROWSER_VOICE_FALLBACK = false;
+export const BROWSER_VOICE_FALLBACK = true;
+
+export type VoiceEngineMode = "local" | "live";
+
+export const VOICE_ENGINE_STORAGE_KEY = "ap_voice_engine_v1";
+
+/** Preferința salvată pentru motorul vocal principal: implicit "local" (vocea locală). */
+export function getVoiceEnginePref(): VoiceEngineMode {
+  if (VOICE_LIVE_ONLY) return "live";
+  try {
+    if (typeof localStorage !== "undefined") {
+      const saved = localStorage.getItem(VOICE_ENGINE_STORAGE_KEY);
+      if (saved === "live" || saved === "local") return saved;
+    }
+  } catch {}
+  return "local";
+}
+
+export function setVoiceEnginePref(mode: VoiceEngineMode): VoiceEngineMode {
+  const next: VoiceEngineMode = VOICE_LIVE_ONLY ? "live" : mode;
+  try {
+    if (typeof localStorage !== "undefined") {
+      localStorage.setItem(VOICE_ENGINE_STORAGE_KEY, next);
+    }
+  } catch {}
+  return next;
+}
 
 /** Pe server, se poate schimba din variabila de mediu VOICE_MODE fără cod. */
 export function serverVoiceLiveOnly(): boolean {

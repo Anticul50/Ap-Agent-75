@@ -5,7 +5,6 @@
  *   POST /api/voice/tts     — { text } -> { audioBase64, mimeType, provider, ttsUnavailable }
  *   POST /api/voice/stt     — { audio (base64), mimeType, interim? } -> { text, provider }
  *                             interim: true = text provizoriu, doar Groq (fără rezervă Gemini)
- *   GET|PUT|DELETE /api/voice/owner, POST …/clip, …/test — vocea stăpânului („răspunde doar mie”)
  *   POST /api/voice/wake    — { audio (WAV scurt) } -> { wake, rest, heard } pentru ascultarea în fundal
  */
 import type { Express } from "express";
@@ -13,8 +12,7 @@ import { sttOrder, ttsOrder } from "../config";
 import { groqAvailable, transcribeGroq } from "./groq-stt";
 import { hybridSpeak, hybridTranscribe } from "./hybrid";
 import { prepareWhisper, transcribeSherpaLocal, whisperFilesPresent, whisperStatus } from "./sherpa-stt";
-import { piperStatus, preparePiper, synthesizePiper } from "./piper-tts";
-import { ownerSpoke, registerSpeakerRoutes } from "./speaker.server";
+import { piperFilesPresent, piperStatus, preparePiper, synthesizePiper } from "./piper-tts";
 import { matchWakePhrase } from "../wake-phrase";
 import { serverVoiceLiveOnly } from "../voice-mode";
 import { analyzeComplexVoiceCommand } from "../../sdk/voice-nlp-engine";
@@ -28,7 +26,15 @@ export type GeminiVoiceDeps = {
 
 export function makeTtsProviders(deps: GeminiVoiceDeps) {
   return {
-    "piper-mihai": synthesizePiper,
+    "piper-mihai": async (text: string) => {
+      const st = piperStatus();
+      // Prima dată sau în timp ce se descarcă (~64 MB), pornim pregătirea în fundal și cedăm imediat către rezervă/browser.
+      if (!piperFilesPresent() || st.status === "downloading" || st.status === "loading") {
+        void preparePiper();
+        return null;
+      }
+      return synthesizePiper(text);
+    },
     gemini: deps.geminiTts,
   };
 }
@@ -37,8 +43,9 @@ export function makeSttProviders(deps: GeminiVoiceDeps) {
   return {
     "groq-whisper": (audio: Buffer, mime: string) => transcribeGroq(audio, mime),
     "sherpa-local": async (audio: Buffer, mime: string) => {
-      // Prima dată, modelul (~208 MB) se descarcă în fundal, iar cererea trece imediat la Gemini.
-      if (!whisperFilesPresent()) {
+      const st = whisperStatus();
+      // Prima dată, modelul (~208 MB) se descarcă în fundal, iar cererea trece imediat la rezervă fără timeout de 10s.
+      if (!whisperFilesPresent() || st.status === "downloading" || st.status === "loading") {
         void prepareWhisper();
         return null;
       }
@@ -49,15 +56,12 @@ export function makeSttProviders(deps: GeminiVoiceDeps) {
 }
 
 export function registerVoiceHybridRoutes(app: Express, deps: GeminiVoiceDeps): void {
-  // Vocea locală Piper se încarcă lazy la prima cerere /api/voice/tts pentru a nu bloca ~425 MB RAM la pornirea serverului.
-  // La fel Whisper: se pregătește doar când Groq nu răspunde (vezi makeSttProviders).
-  void serverVoiceLiveOnly;
-  registerSpeakerRoutes(app);
-
   app.get("/api/voice/status", (_req, res) => {
+    const liveOnly = serverVoiceLiveOnly();
     res.json({
-      sttOrder: sttOrder(),
-      ttsOrder: ttsOrder(),
+      activeEngine: liveOnly ? "live" : "local",
+      sttOrder: sttOrder(!liveOnly),
+      ttsOrder: ttsOrder(!liveOnly),
       piper: piperStatus(),
       groq: { configured: groqAvailable() },
       whisperLocal: whisperStatus(),
@@ -65,10 +69,22 @@ export function registerVoiceHybridRoutes(app: Express, deps: GeminiVoiceDeps): 
     });
   });
 
+  /** Pornește pregătirea modelelor locale (Piper Mihai + Whisper local) în fundal fără a bloca cererea. */
+  app.post("/api/voice/prepare-local", (_req, res) => {
+    void preparePiper();
+    void prepareWhisper();
+    res.json({
+      ok: true,
+      piper: piperStatus(),
+      whisperLocal: whisperStatus(),
+    });
+  });
+
   app.post("/api/voice/tts", async (req, res) => {
     const text = typeof req.body?.text === "string" ? req.body.text : "";
     if (!text.trim()) return res.status(400).json({ error: "Textul lipsește." });
-    const result = await hybridSpeak(text, makeTtsProviders(deps));
+    const preferLocal = req.body?.preferLocal === true;
+    const result = await hybridSpeak(text, makeTtsProviders(deps), ttsOrder(preferLocal));
     res.json(result);
   });
 
@@ -88,9 +104,6 @@ export function registerVoiceHybridRoutes(app: Express, deps: GeminiVoiceDeps): 
     if (!groqAvailable()) {
       return res.status(503).json({ error: "Ascultarea în fundal are nevoie de GROQ_API_KEY.", wake: false, rest: "" });
     }
-    // „Răspunde doar mie”: verificăm vocea aici, înainte ca sunetul să plece la Groq. Vocea altcuiva nu iese de pe server.
-    const owner = await ownerSpoke(clean);
-    if (owner !== "da") return res.json({ wake: false, rest: "", heard: "", owner });
     const providers = makeSttProviders(deps);
     const result = await hybridTranscribe(bytes, mime, { "groq-whisper": providers["groq-whisper"] }, ["groq-whisper"], 4000);
     const heard = String(result.text || "").trim();
@@ -102,6 +115,7 @@ export function registerVoiceHybridRoutes(app: Express, deps: GeminiVoiceDeps): 
   app.post("/api/voice/stt", async (req, res) => {
     const audio = typeof req.body?.audio === "string" ? req.body.audio : "";
     const mime = typeof req.body?.mimeType === "string" ? req.body.mimeType : "audio/webm";
+    const preferLocal = req.body?.preferLocal === true;
     const clean = audio.includes(",") ? audio.split(",").pop() || "" : audio;
     const bytes = Buffer.from(clean.trim(), "base64");
     if (bytes.length < 512) return res.status(400).json({ error: "Înregistrarea audio e prea scurtă." });
@@ -110,7 +124,7 @@ export function registerVoiceHybridRoutes(app: Express, deps: GeminiVoiceDeps): 
     const result =
       req.body?.interim === true
         ? await hybridTranscribe(bytes, mime, { "groq-whisper": providers["groq-whisper"] }, ["groq-whisper"], 4000)
-        : await hybridTranscribe(bytes, mime, providers);
+        : await hybridTranscribe(bytes, mime, providers, sttOrder(preferLocal));
 
     if (req.body?.includeNlp && result.text) {
       const nlp = analyzeComplexVoiceCommand(result.text, {

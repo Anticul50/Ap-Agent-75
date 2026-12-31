@@ -1,8 +1,8 @@
 {
   "directiveId": "028-P0-GEMINI-LIVE-PROTECTION",
   "baselineStatus": "PROTECTED_BASELINE",
-  "generatedAtIso": "2026-12-31T04:18:31.673Z",
-  "gitRevision": "269dd4df0664fcdccaebaf86a34b978533fceebb",
+  "generatedAtIso": "2026-12-29T02:03:19.098Z",
+  "gitRevision": "NO_GIT_COMMIT",
   "detectedGeminiLiveConfig": {
     "sdkPackage": "@google/genai",
     "apiVersion": "v1beta",
@@ -26,8 +26,8 @@
       "path": "server.ts",
       "role": "Proxy WebSocket Gemini Live (`gemini-4-live` / `gemini-4-live-translate`, ro-RO, tools & sesiuni)",
       "subsystem": "BACKEND_LIVE_SESSION",
-      "sha256": "cc51de380f5edb038cda19c348d16579d674539f15692d1368bfdd5b2f308b39",
-      "sizeBytes": 211705
+      "sha256": "172675d248dbc5d0b01b319c52d726742097fa9c0df887e435d2ef0f41b9a0a3",
+      "sizeBytes": 209478
     },
     {
       "path": "src/hooks/use-gemini-live.ts",
@@ -54,15 +54,15 @@
       "path": "src/components/VoiceDiagnostics.tsx",
       "role": "Diagnosticul sesiunilor vocale existente",
       "subsystem": "VOICE_UI",
-      "sha256": "129e0a6ab58e6a72de6fac436e737903143c4050456f0cb2279c32ea62df5e86",
-      "sizeBytes": 6826
+      "sha256": "eda2d1deef6747d58aafb3d305b4d33c58f6b1f67427880b5a17126e5a7aee26",
+      "sizeBytes": 9983
     },
     {
       "path": "src/hooks/use-agent-voice.ts",
       "role": "Integrarea vocii agentului cu interfața AURA",
       "subsystem": "CLIENT_LIVE_HOOK",
-      "sha256": "ca81ec58c904dacd027afd0bb6ab9a9c55502c34cc584a2c7e3fae2ca2bd21a5",
-      "sizeBytes": 66321
+      "sha256": "09aae30f4f92881242be05ae8af91f6edd4e76c0a615e38afe85f8d1e33e7440",
+      "sizeBytes": 66937
     },
     {
       "path": "src/lib/server-base.ts",
@@ -75,22 +75,22 @@
       "path": "src/voice-hybrid/voice-mode.ts",
       "role": "Configurația modului vocal existent",
       "subsystem": "VOICE_MODE_CONFIG",
-      "sha256": "cf17d8144718586c6922837a4c171f099aa498c7d5ac36dd724f0b89e68e482e",
-      "sizeBytes": 1258
+      "sha256": "1920b3ebd37494b1797a1a644a0e8e67995c77eb71e597ab8e4dcc5cf074b2cc",
+      "sizeBytes": 2030
     },
     {
       "path": "src/voice-hybrid/config.ts",
       "role": "Configurația ordinii furnizorilor și timeout-urilor vocale",
       "subsystem": "VOICE_MODE_CONFIG",
-      "sha256": "21503638dc8ffc1d06bfeebd41fa97b8b106a3b2d439197d5650318b243bc48d",
-      "sizeBytes": 2238
+      "sha256": "345e599ae584f33c50e0ef16aa516f4e3b398e0b3a68e9c9aa6ee640990519be",
+      "sizeBytes": 2618
     },
     {
       "path": "src/App.tsx",
       "role": "Conectarea butonului vocal, LiveVoiceModal și nucleului cognitiv/memoriei AURA",
       "subsystem": "AURA_CORE_WIRING",
-      "sha256": "4c9c01b9cc188314e95245004f9e42818c435f22cf3d1c6ea777f2386ff3d045",
-      "sizeBytes": 340408
+      "sha256": "46482903025ccec7aace4bb49434d99c129954e3a6c65b3173b2b0cc19407776",
+      "sizeBytes": 336634
     }
   ]
 }

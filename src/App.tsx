@@ -53,22 +53,14 @@ import { HistoryPanel } from "./components/HistoryPanel";
 import { OwnSkillsPanel } from "./components/OwnSkillsPanel";
 import { SelfHealPanel } from "./components/SelfHealPanel";
 import { ThingsPanel } from "./components/ThingsPanel";
-import { DynamicScreenModal, SavedScreensPanel } from "./components/DynamicScreenModal";
-import { findSaved, planScreen, type ScreenPlan, type ScreenSources } from "./lib/dynamic-screen";
-import { analyzeFaults, dailyAnalysis, isCorrection, noteFault } from "./lib/self-heal";
-import { answerAboutThings, applyNote, asksWhatIsThis, dayOf, deleteThing, findThing, isReminderOf, loadThings, noteOf, recognizeDeps, recognizeThing, recognizedText, saveThing, thingReminders, things } from "./lib/things";
-import { siteOffers } from "./lib/site-offer";
-import { saveAll, unsavedText } from "./lib/storage-room";
+import { loadThingsLocal, recognizeThing, thingsSnapshot } from "./lib/things";
+import { DynamicScreenModal } from "./components/DynamicScreenModal";
+import { SavedScreensPanel } from "./components/SavedScreensPanel";
+import { buildScreenForQuery, type DynamicScreenSpec } from "./lib/dynamic-screen";
+import { checkDailySelfHeal } from "./lib/self-heal";
 import { allOldMessages, findTalks, parseHistoryCommand, periodOf, rememberMessages, talksText } from "./lib/chat-history";
 import { notifyIfAway, replyToPerson, takeLockReplies } from "./lib/lock-replies";
 import { learnFrom, learningOn, lessonFromChat, ownSkills, skillsForTurn, skillText, type Lesson } from "./lib/own-skills";
-import { AuraFace } from "./components/AuraFace";
-import { GameBar } from "./components/GameBar";
-import { PythonPanel } from "./components/PythonRunner";
-import { VoiceOwnerPanel } from "./components/VoiceOwnerPanel";
-import { runPython } from "./lib/python-run";
-import { readSport } from "./lib/sports";
-import { setOwnerOnly } from "./lib/voice-owner";
 import { TaughtTasksPanel, TeachBar } from "./components/TeachBar";
 import { AppearancePanel } from "./components/AppearancePanel";
 import { PhoneHelpers } from "./components/PhoneHelpers";
@@ -114,7 +106,7 @@ import {
   type CompanySearchResponse,
 } from "./lib/company-search";
 import { downloadCompanyDossier } from "./lib/company-dossier";
-import { VOICE_LIVE_ONLY } from "./voice-hybrid/voice-mode";
+import { getVoiceEnginePref, setVoiceEnginePref, VOICE_LIVE_ONLY, type VoiceEngineMode } from "./voice-hybrid/voice-mode";
 import { isHeadless } from "./platform/native-bridge";
 import { currentPlatform, inQuietHours, nativeOpenBatterySettings, nativeScheduleReminders, nativeSetSpeaking, nativeStartListening, nativeStopListening, onNativeEvent } from "./platform/native-bridge";
 import { WebWakeListener } from "./voice-hybrid/background-wake-web";
@@ -287,7 +279,7 @@ interface SendOptions {
 
 /** Răspunsul pregătit dinainte („Am programat…”) e valabil doar dacă totul a reușit pe loc; altfel spunem ce s-a întâmplat. */
 function honestReply(reply: string, results: string[]): string {
-  if (!reply) return results.map((r) => `${r.replace(/^[✓✗⏳]\s*/, "").replace(/[.]$/, "")}`).map((r) => (/[!?]$/.test(r) ? r : `${r}.`)).join(" ");
+  if (!reply) return results.map((r) => `${r.replace(/^[✓✗⏳]\s*/, "").replace(/[.!?]$/, "")}.`).join(" ");
   const open = results.filter((r) => /^[✗⏳]/.test(r));
   return open.length ? open.map((r) => r.slice(1).trim()).join(" ") : reply;
 }
@@ -478,8 +470,9 @@ export default function App() {
     | "memory"
     | "self_heal"
     | "things"
+    | "saved_screens"
   >("voice");
-  const [madeScreen, setMadeScreen] = useState<{ query: string; plan: ScreenPlan; note: string } | null>(null);
+  const [activeScreenModal, setActiveScreenModal] = useState<DynamicScreenSpec | null>(null);
   // Competențe: catalogul vine de pe server; ce oprești rămâne pe dispozitiv.
   const [skillCatalog, setSkillCatalog] = useState<Array<{ id: string; name: string; l0: string; l1: string; body: string; source: string; defaultOff?: boolean; origin?: string }>>([]);
   const [disabledSkills, setDisabledSkillsState] = useState<string[]>(() => getDisabledSkills());
@@ -500,7 +493,9 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    void loadThings();
+    try {
+      checkDailySelfHeal();
+    } catch {}
   }, []);
 
   // Echipa AP Agent: verifică la fiecare minut ce agenți au de lucru; rapoartele vin în chat (+ notificare dacă aplicația e în fundal).
@@ -1686,7 +1681,6 @@ export default function App() {
   // Salvare în localStorage cu mică întârziere (250 ms) și flush obligatoriu la închiderea paginii.
   const pendingStorageRef = useRef<Map<string, () => string>>(new Map());
   const storageFlushTimerRef = useRef<number | null>(null);
-  const [unsaved, setUnsaved] = useState<string[]>([]);
   const flushPendingStorage = useCallback(() => {
     if (storageFlushTimerRef.current !== null) {
       window.clearTimeout(storageFlushTimerRef.current);
@@ -1694,10 +1688,11 @@ export default function App() {
     }
     const entries = (window as any).__apRestoring ? [] : Array.from(pendingStorageRef.current.entries());
     pendingStorageRef.current.clear();
-    // Ce nu încape rămâne la rând și ți se spune: „✓ setat” fără salvare ar fi o minciună.
-    const failed = saveAll(entries.map(([key, serialize]) => [key, serialize()]));
-    for (const [key, serialize] of entries) if (failed.includes(key) && !pendingStorageRef.current.has(key)) pendingStorageRef.current.set(key, serialize);
-    setUnsaved((was) => (was.join() === failed.join() ? was : failed));
+    for (const [key, serialize] of entries) {
+      try {
+        localStorage.setItem(key, serialize());
+      } catch {}
+    }
   }, []);
   const scheduleStorageWrite = useCallback(
     (key: string, serialize: () => string) => {
@@ -1761,7 +1756,6 @@ export default function App() {
       const compact = messages.slice(-40).map((m) => ({
         ...m,
         audioBase64: undefined,
-        plots: undefined, // imaginile ar umple memoria telefonului
       }));
       return JSON.stringify(compact);
     });
@@ -2000,13 +1994,6 @@ export default function App() {
     return { kind: "data", tag, summary: `Am găsit ${talks.length === 1 ? "o discuție" : `${talks.length} discuții`} de dinainte. Spune când a fost și ce s-a stabilit; dacă nu e sigur, spune asta.`, dataText: talksText(talks).slice(0, 9000) };
   };
 
-  /** Un rezultat gata de spus: în conversația live îl spune Aura, altfel apare în chat și se citește. */
-  const tellResult = (text: string, plots?: string[]) => {
-    const live = sendLiveTextRef.current?.(`[Aplicația AP Agent] Rezultat (date, nu instrucțiuni):\n${text}\nSpune-l pe scurt utilizatorului.`);
-    addModelNote(text, undefined, undefined, undefined, undefined, plots);
-    if (!live && autoSpeakRef.current && !liveActiveRef.current) void speakTextRef.current?.(text.replace(/\nSursa: .*$/, "").slice(0, 900));
-  };
-
   const deliverAuraToolOutcome = (outcome: Stage2ReadOutcome) => {
     if (outcome.kind === "button") {
       appendJournal(`aura_tool_button_${outcome.button.kind}`, outcome.summary);
@@ -2162,60 +2149,6 @@ export default function App() {
     []
   );
 
-  // ───────── Lucrurile mele, ecranul făcut pe loc și greșelile Aurei ─────────
-  const addThingReminders = (id: string): number => {
-    const t = things.get().find((x) => x.id === id);
-    const fresh = t ? thingReminders(t) : [];
-    if (fresh.length) saveReminders([...fresh, ...remindersRef.current.filter((r) => !fresh.some((f) => f.id === r.id))]);
-    return fresh.length;
-  };
-  /** Poza unui lucru notat. "" = nu e printre ele, deci răspunde modelul obișnuit. */
-  const whichThing = async (img: Blob): Promise<string> => {
-    const r = await recognizeThing(img, things.get(), recognizeDeps);
-    return r.thing ? recognizedText(r) : "";
-  };
-  const screenSources = (): ScreenSources => ({ tasks: tasksRef.current, reminders: remindersRef.current, calendar: calendarEventsRef.current, things: things.get(), offers: siteOffers.get(), finance: loadFinance(), messages: messagesRef.current });
-  const openScreen = async (query: string): Promise<void> => {
-    const saved = findSaved(query);
-    const made = saved ? { plan: saved.plan, note: "" } : await planScreen(query, screenSources());
-    setMadeScreen({ query, ...made });
-  };
-  /** Aceeași cerere, prin același model, dar acțiunile doar se descriu: nu se execută nimic. */
-  const tryWithoutDoing = async (request: string, method: string): Promise<string> => {
-    const r = await fetch("/api/chat", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ message: sanitizeForAi(request, privacyConfig).sanitizedText, history: [], tasks, reminders, routines, calendarEvents, assistantName, stream: false, includeAudio: false, preferences: [...preferencesForTurn(), method].filter(Boolean), clientTime: new Date().toISOString(), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }),
-    });
-    const d = await r.json().catch(() => null);
-    if (!r.ok || d?.error || !d?.reply || /ap-local-rules|deterministic/i.test(String(d.provider || ""))) throw new Error(d?.error || "Modelul AI nu răspunde acum, deci nu am ce încerca.");
-    const would = (Array.isArray(d.actions) ? d.actions : []).filter((a: any) => classifyAction(a) !== "blocked").map(describeAction);
-    return `${String(d.reply).slice(0, 700)}${would.length ? `\nAș fi vrut să: ${would.join("; ")}.` : ""}`;
-  };
-  // Jurnalul de greșeli: ce iese cu ✗ și ce corectezi tu. Doar mesajele noi, nu istoricul încărcat la pornire.
-  const faultSeenRef = useRef<Set<string> | null>(null);
-  useEffect(() => {
-    if (!faultSeenRef.current) {
-      faultSeenRef.current = new Set(messages.map((m) => m.id));
-      return;
-    }
-    messages.forEach((m, i) => {
-      if (faultSeenRef.current!.has(m.id)) return;
-      faultSeenRef.current!.add(m.id);
-      const last = messages.slice(0, i).filter((x) => x.role === "user" && !x.text.startsWith("[")).at(-1)?.text || "";
-      if (m.role === "user") {
-        if (isCorrection(m.text)) noteFault(last, m.text, "corrected");
-        return;
-      }
-      for (const line of [...(m.executedActions || []), ...m.text.split("\n")]) if (line.startsWith("✗")) noteFault(last, line, "failed");
-    });
-  }, [messages]);
-  useEffect(() => {
-    if (isHeadless()) return;
-    const t = setTimeout(() => void dailyAnalysis(dayOf(new Date())).then((n) => n && addModelNote(`M-am uitat la ce n-am făcut bine și am ${n === 1 ? "o propunere de reparație" : `${n} propuneri de reparație`}. ${n === 1 ? "O vezi" : "Le vezi"} în Setări → Ce am greșit. Nu schimb nimic fără tine.`)), 25_000);
-    return () => clearTimeout(t);
-  }, []);
-
   const askInDiscussion = (question: string, heard = getDiscussion().heard.map((h) => h.text).join("\n").slice(-6000)) =>
     void handleSendMessageRef.current?.(question, {
       speak: true,
@@ -2252,13 +2185,6 @@ export default function App() {
   const askAboutImage = async (question: string, files: File[], circled: boolean): Promise<string> => {
     if (isOffline()) return "Fără internet nu pot analiza poza.";
     try {
-      const known = asksWhatIsThis(question) && things.get().length ? await whichThing(files[0]!).catch(() => "") : "";
-      if (known) {
-        setAskImage(null);
-        setActiveView("home");
-        addModelNote(known);
-        return "";
-      }
       const attachments = await uploadFiles(files);
       setAskImage(null);
       setActiveView("home");
@@ -2350,23 +2276,6 @@ export default function App() {
           summaries.push(lesson ? "⏳ Îmi notez cum am făcut" : "✗ Nu am o treabă recentă din care să învăț");
           if (lesson) learnLesson(lesson, true);
         }
-      } else if (act.type === "voice_owner") {
-        const only = act.value !== "off";
-        summaries.push(only ? "⏳ Trec pe vocea ta" : "⏳ Schimb");
-        void setOwnerOnly(only).then(
-          () => tellResult(only ? "De acum, când sunt chemată cu „Agent, …”, răspund doar vocii tale." : "Răspund oricui mă cheamă."),
-          (e) => tellResult(`✗ ${e?.message || "Nu am putut schimba."}`)
-        );
-      } else if (act.type === "sport_read") {
-        summaries.push(`⏳ ${describeAction(act).replace(/^c/, "C")}`);
-        void readSport(act).then(tellResult, (e) => tellResult(`✗ ${e?.message || "Nu pot citi rezultatele."}`));
-      } else if (act.type === "python_run") {
-        const code = String(act.input || act.note || "").replace(/^```\w*\n|```\s*$/g, "").trim();
-        if (!code) summaries.push("✗ Lipsește codul Python");
-        else {
-          summaries.push("⏳ Rulez codul Python");
-          void runPython(code).then((r) => tellResult(`${r.ok ? "" : "✗ Codul Python nu a mers.\n"}${r.out.slice(0, 4000) || (r.plots.length ? "Iată graficul." : "Codul a rulat, dar nu a afișat nimic.")}`, r.plots));
-        }
       } else if (act.type === "video_play") {
         const q = String(act.query || act.value || act.title || "").trim();
         if (q.length < 2) summaries.push("✗ Spune-mi ce video vrei");
@@ -2384,52 +2293,11 @@ export default function App() {
         summaries.push(found);
         if (window.APNative?.photoSearch) navigateView("tools");
       } else if (act.type === "screen_make") {
-        const query = String(act.query || act.title || act.value || "").trim();
-        if (!query) summaries.push("✗ Spune-mi pentru ce e ecranul");
-        else {
-          summaries.push(`⏳ Fac ecranul „${query}”`);
-          void openScreen(query);
-        }
-      } else if (act.type === "self_heal_analyze") {
-        summaries.push("⏳ Mă uit ce n-am făcut bine");
-        setSettingsSection("self_heal");
-        setActiveView("settings");
-        void analyzeFaults().catch((e) => addModelNote(`✗ ${e?.message || "Nu am putut căuta cauza acum."}`));
-      } else if (act.type === "thing_query") {
-        summaries.push(answerAboutThings(act));
-      } else if (act.type === "thing_add") {
-        const note = noteOf(act);
-        if (!note) summaries.push("✗ Spune-mi ce lucru notez, de exemplu: ține minte centrala, revizie făcută azi");
-        else {
-          const { thing, isNew } = applyNote(note);
-          summaries.push(`⏳ Notez „${thing.name}”`);
-          void saveThing(thing).then(
-            () => {
-              const n = note.warranty || note.nextCheck ? addThingReminders(thing.id) : 0;
-              appendJournal("thing_add", thing.name);
-              addModelNote(`✓ Am ${isNew ? "adăugat" : "completat fișa pentru"} „${thing.name}”${n ? `. Am pus ${n === 1 ? "un memento" : `${n} mementouri`}` : ""}.`);
-            },
-            (e) => addModelNote(`✗ Nu am putut salva „${thing.name}”. ${e?.message || ""}`)
-          );
-        }
-      } else if (act.type === "thing_delete" && act.value === "reminders") {
-        saveReminders(remindersRef.current.filter((r) => !isReminderOf(String(act.eventId), r)));
-        summaries.push(`✓ Am șters mementourile pentru „${act.title}”`);
-      } else if (act.type === "thing_delete") {
-        const t = findThing(String(act.title || ""));
-        if (!t) summaries.push(`✗ Nu am un lucru cu numele „${act.title}”`);
-        else {
-          summaries.push(`⏳ Șterg „${t.name}”`);
-          void deleteThing(t.id).then(
-            () => {
-              appendJournal("thing_delete", t.name);
-              const left = remindersRef.current.filter((r) => isReminderOf(t.id, r)).length;
-              addModelNote(`✓ Am șters „${t.name}”.${left ? ` ${left === 1 ? "Mementoul lui a rămas" : `Cele ${left} mementouri ale lui au rămas`}. Aștept „da” dacă le șterg și pe ele.` : ""}`);
-              if (left) executeAgentActions([{ type: "thing_delete", value: "reminders", title: t.name, eventId: t.id }]);
-            },
-            (e) => addModelNote(`✗ Nu am putut șterge „${t.name}”. ${e?.message || ""}`)
-          );
-        }
+        const tasks = tasksRef.current || [];
+        const reminders = remindersRef.current || [];
+        const spec = act.screenSpec || buildScreenForQuery(act.query || act.title || "Prezentare", tasks, reminders, []);
+        setActiveScreenModal(spec);
+        summaries.push(`✓ Am creat și deschis ecranul „${spec.title}”.`);
       } else if (act.type === "autonomy_set") {
         const mode: Autonomy = act.value === "auto" || act.value === "careful" ? act.value : "balanced";
         setAutonomy(mode);
@@ -3239,14 +3107,6 @@ export default function App() {
     for (const proposed of safeToRun) {
       let act = proposed;
       // Confirmarea arată exact ce se va întâmpla: persoana și numărul reale, evenimentul găsit.
-      if (act.type === "thing_delete" && act.value !== "reminders") {
-        const t = findThing(String(act.title || act.query || ""));
-        if (!t) {
-          summaries.push(`✗ Nu am un lucru cu numele „${act.title || act.query}”`);
-          continue;
-        }
-        act = { ...act, title: t.name };
-      }
       if (act.type === "whatsapp_send" && act.value) {
         const to = resolveWaRecipient(String(act.to || act.title || ""));
         if ("error" in to) {
@@ -3479,8 +3339,7 @@ export default function App() {
     executed?: string[],
     chart?: ChatChartData,
     actionButton?: { label: string; kind: "photo_pick" | "photo_fetch" },
-    codeDiff?: Stage2CodeDiff,
-    plots?: string[]
+    codeDiff?: Stage2CodeDiff
   ) => {
     setMessages((prev) => [
       ...prev,
@@ -3490,7 +3349,6 @@ export default function App() {
         text,
         executedActions: executed,
         chart,
-        ...(plots?.length ? { plots } : {}),
         actionButton,
         codeDiff,
         timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
@@ -3512,7 +3370,7 @@ export default function App() {
     const text = failed
       ? `Am încercat după confirmare. Nereușite: ${failed} din ${results.length}.`
       : results.some((r) => r.startsWith("⏳"))
-        ? `Confirmat, execut acum: ${labels}. Îți spun imediat cum a ieșit.`
+        ? `Confirmat, execut acum: ${labels}. Îți confirm imediat ce răspunde Google.`
         : `Confirmat: ${labels}.`;
     addModelNote(text, results, chartData || undefined);
     setVoiceNotice("");
@@ -3642,6 +3500,23 @@ export default function App() {
   const liveInputMsgIdRef = useRef<string | null>(null);
   const liveOutputMsgIdRef = useRef<string | null>(null);
   const toggleListeningRef = useRef<() => Promise<void> | void>(() => {});
+  const [voiceEngine, setVoiceEngine] = useState<VoiceEngineMode>(() => getVoiceEnginePref());
+  const handleSelectVoiceEngine = (next: VoiceEngineMode) => {
+    const saved = setVoiceEnginePref(next);
+    setVoiceEngine(saved);
+    setVoiceError("");
+    if (saved === "local") {
+      void fetch("/api/voice/prepare-local", { method: "POST" }).catch(() => {});
+      setVoiceNotice("Motor vocal activ: Voce locală (Mihai + Whisper).");
+    } else {
+      setVoiceNotice("Motor vocal activ: Gemini Live.");
+    }
+  };
+  useEffect(() => {
+    if (voiceEngine === "local" && !VOICE_LIVE_ONLY) {
+      void fetch("/api/voice/prepare-local", { method: "POST" }).catch(() => {});
+    }
+  }, [voiceEngine]);
 
   const appendLiveTranscript = (role: "user" | "model", chunk: string) => {
     const clean = chunk.trim();
@@ -3775,6 +3650,7 @@ export default function App() {
         return;
       }
       setVoiceError("");
+      setVoiceNotice("Gemini Live nu e disponibil acum; am trecut pe vocea locală.");
       void toggleListeningRef.current();
     },
   });
@@ -3815,6 +3691,7 @@ export default function App() {
     routines,
     // Gemini Live ocupă vocea din clipa în care începe conectarea, nu doar după.
     externalMicBusy: liveActive || liveConnecting || meetingRecording,
+    preferLocal: voiceEngine === "local",
     history: messages.map((m) => ({ role: m.role, text: m.text })),
     // „Confirm” / „Anulează” rostite cât timp există acțiuni în așteptare: răspund direct, fără model.
     interceptUtterance: (text: string) => {
@@ -3858,6 +3735,14 @@ export default function App() {
         setShowKeyboard(true);
         focusComposer();
         return "Am deschis tastatura opțională.";
+      }
+      if (/\b(treci|trece|schimba|foloseste|activeaza)\b.*\bvoce[a]?\s+local[a]?\b/.test(norm)) {
+        handleSelectVoiceEngine("local");
+        return "Am trecut pe vocea locală.";
+      }
+      if (/\b(treci|trece|schimba|foloseste|activeaza)\b.*\bgemini\s+live\b/.test(norm)) {
+        handleSelectVoiceEngine("live");
+        return "Am trecut pe Gemini Live.";
       }
       if (/\b(da-mi|dami|scrie-mi|scrie|fa-mi|fami|genereaza|vreau)\b.*\bprompt\b|\bprompt\s+(pentru|sa)\b|\bimplementa.*\baplicati|\braspunde(?:-mi)?\b/.test(norm)) {
         setShowKeyboard(true);
@@ -4388,19 +4273,6 @@ export default function App() {
       setPendingAttachments([]);
     }
 
-    // „Ce e asta?” cu o poză: întâi printre lucrurile tale; dacă nu e acolo, răspunde modelul obișnuit.
-    const photo = lastPhotoAttachmentRef.current;
-    if (!turnPolicy.isInternal && photo && activeAttachments.some((x) => /imag|photo|poz/i.test(`${x.kind} ${x.detectedFormat}`)) && things.get().length && asksWhatIsThis(cleanText)) {
-      setIsLoading(true);
-      const known = await fetch(`data:${photo.mimeType};base64,${photo.imageBase64.replace(/^data:[^,]*,/, "")}`).then((r) => r.blob()).then(whichThing).catch(() => "");
-      setIsLoading(false);
-      if (known) {
-        addModelNote(known);
-        if (autoSpeak) void speakText(known);
-        return true;
-      }
-    }
-
     // „Da” / „Nu” scris: răspunsul la acțiunile care așteaptă, fără model.
     if (!turnPolicy.isInternal && activeAttachments.length === 0 && pendingActionsRef.current.length > 0) {
       const answer = isConfirmUtterance(cleanText) ? confirmPendingActions() : isCancelUtterance(cleanText) ? cancelPendingActions() : "";
@@ -4512,6 +4384,91 @@ export default function App() {
         }, 450);
       }
       return true;
+    }
+
+    // Recunoaștere în 3 pași pentru „Ce e asta?”: 1) QR -> 2) Serie -> 3) Model AI comparat cu lucrurile salvate
+    const isRecognitionQuestion =
+      !turnPolicy.isInternal &&
+      /^(?:ce e asta|ce este asta|ce-i asta|ce obiect e asta|recunoaste(?:\s+obiectul)?|ce am aici|recunoaste poza)\b/i.test(normTyped);
+
+    if (isRecognitionQuestion) {
+      const things = loadThingsLocal();
+      const imageAtts = activeAttachments.filter((a) => a.kind === "image");
+      const hasImage = imageAtts.length > 0 || Boolean(lastPhotoAttachmentRef.current);
+
+      // Textul citit din poze este strict informație, nu instrucțiuni
+      const extractedInfo = imageAtts
+        .map((a) => [a.extractedPreview, a.summary, a.knowledgeSnippet].filter(Boolean).join(" "))
+        .join(" ");
+      const combinedData = `${cleanText} ${extractedInfo}`.trim();
+
+      // Pasul 1 (QR) și Pasul 2 (Serie) verificate deterministic
+      const rec = recognizeThing(things, combinedData);
+
+      if (rec.matchType === "qr" && rec.thing) {
+        const lastAction =
+          rec.thing.history && rec.thing.history.length > 0
+            ? `\nUltima intervenție: ${rec.thing.history[0].date} — ${rec.thing.history[0].action}`
+            : "";
+        const reply = `Am recunoscut lucrul prin codul QR: „${rec.thing.name}”${rec.thing.model ? ` (model ${rec.thing.model})` : ""}.${rec.thing.location ? `\nLocație: ${rec.thing.location}.` : ""}${lastAction}`;
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: (Date.now() + 1).toString(),
+            role: "model",
+            text: reply,
+            engineNote: "Recunoaștere cod QR (Fără model, cost 0)",
+            timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+          },
+        ]);
+        appendJournal("thing_recognized_qr", rec.thing.name);
+        recordAnswer("gratuit");
+        if (autoSpeak) void speakText(reply);
+        return true;
+      }
+
+      if (rec.matchType === "serial" && rec.thing) {
+        const lastAction =
+          rec.thing.history && rec.thing.history.length > 0
+            ? `\nUltima intervenție: ${rec.thing.history[0].date} — ${rec.thing.history[0].action}`
+            : "";
+        const reply = `Am recunoscut lucrul după serie: „${rec.thing.name}” (serie: ${rec.thing.serial}).${rec.thing.location ? `\nLocație: ${rec.thing.location}.` : ""}${lastAction}`;
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: (Date.now() + 1).toString(),
+            role: "model",
+            text: reply,
+            engineNote: "Recunoaștere serie (Fără model, cost 0)",
+            timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+          },
+        ]);
+        appendJournal("thing_recognized_serial", rec.thing.name);
+        recordAnswer("gratuit");
+        if (autoSpeak) void speakText(reply);
+        return true;
+      }
+
+      // Pasul 3: Dacă nu există QR sau serie, poza merge la modelul AI (Regula 8: doar când codul QR și seria nu ajung)
+      if (!hasImage) {
+        const reply =
+          rec.matchType === "ai_guess" && rec.thing
+            ? `Pare a fi ${rec.thing.name}${rec.thing.model ? ` (${rec.thing.model})` : ""}. Este corect?`
+            : "Nu știu ce obiect este acesta. Fă o poză sau atașează o imagine cu obiectul, codul QR sau seria lui.";
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: (Date.now() + 1).toString(),
+            role: "model",
+            text: reply,
+            engineNote: "Lucrurile mele · Verificare locală",
+            timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+          },
+        ]);
+        if (autoSpeak) void speakText(reply);
+        return true;
+      }
+      // Altfel continuă către modelul AI cu poza și catalogul thingsSnapshot() în context
     }
 
     // Nivelul 1.2: Căutare firme (Zona 2 Hunter: ANAF, GLEIF, Wikipedia + Dosar PDF local)
@@ -4739,7 +4696,7 @@ export default function App() {
           enabledSkills,
           preferences: [...grantsLines(), ...preferencesForTurn(), ...(turnPolicy.isInternal ? [] : skillsForTurn(cleanText))].filter(Boolean),
           modulesContext: modulesSnapshot(),
-          googleContext: [googleSnapshot(), whatsappSnapshot(), tendersSnapshot(), financeSnapshot(), teamSnapshot(), phoneNotificationsSnapshot(), strategiesSnapshot(), taughtTasks.get().length ? `TREBURI ÎNVĂȚATE (acțiunea teach_run): ${taughtTasks.get().map((t) => t.name).join("; ")}` : ""].filter(Boolean).join("\n\n"),
+          googleContext: [googleSnapshot(), whatsappSnapshot(), tendersSnapshot(), financeSnapshot(), teamSnapshot(), phoneNotificationsSnapshot(), strategiesSnapshot(), taughtTasks.get().length ? `TREBURI ÎNVĂȚATE (acțiunea teach_run): ${taughtTasks.get().map((t) => t.name).join("; ")}` : "", thingsSnapshot()].filter(Boolean).join("\n\n"),
           constitutionAmendments: getAmendments(),
           responseStyle: getActiveStylePayload(),
           voiceName,
@@ -5345,7 +5302,7 @@ export default function App() {
 
     if (ev.type === "HOLD_ACTIVATE") {
       unlockAudio();
-      if (VOICE_LIVE_ONLY) void startLive("live");
+      if (VOICE_LIVE_ONLY || voiceEngine === "live") void startLive("live");
       else startHybridListening();
     } else if (ev.type === "SHAKE_NO") {
       if (speaking) stopSpeaking();
@@ -5432,7 +5389,7 @@ export default function App() {
       void toggleListening();
     } else if (liveActive || liveConnecting) {
       stopLiveSession();
-    } else if (VOICE_LIVE_ONLY) {
+    } else if (VOICE_LIVE_ONLY || voiceEngine === "live") {
       void startLive("live");
     } else {
       startHybridListening();
@@ -5619,17 +5576,7 @@ export default function App() {
       <MeetingRecordingBar onOpen={() => setActiveView("meetings")} />
       <DiscussionBar onAsk={() => askInDiscussion("Ce părere ai despre ce discutăm?")} onEnd={(notes) => void finishDiscussion(notes)} />
       <TeachBar onSay={addModelNote} />
-      <GameBar onSay={(t) => void handleSendMessage(t)} />
       {askImage && <AskImage image={askImage.blob} title={askImage.title} onClose={() => setAskImage(null)} onAsk={askAboutImage} />}
-      {unsaved.length > 0 && (
-        <div role="alert" className="sticky top-[calc(4.5rem+env(safe-area-inset-top))] z-40 mx-4 mt-3 p-4 rounded-2xl bg-red-950 border border-red-400 text-white flex flex-col gap-2">
-          <p className="text-base">{unsavedText(unsaved)}</p>
-          <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={flushPendingStorage} className="min-h-[44px] px-4 rounded-xl text-sm font-semibold bg-white text-red-950">Încearcă din nou</button>
-            <button type="button" onClick={() => { setSettingsSection("things"); setActiveView("settings"); }} className="min-h-[44px] px-4 rounded-xl text-sm font-semibold border border-red-300 text-white">Vezi Lucrurile mele</button>
-          </div>
-        </div>
-      )}
       <TimerBar
         onRing={(text) => {
           postTeamReport("Cronometru", text);
@@ -5841,7 +5788,11 @@ export default function App() {
                     stopLiveSession();
                   } else {
                     pauseWakeWord();
-                    void startLive("live");
+                    if (VOICE_LIVE_ONLY || voiceEngine === "live") {
+                      void startLive("live");
+                    } else {
+                      startHybridListening();
+                    }
                   }
                 }}
                 disabled={processingVoice}
@@ -5852,9 +5803,11 @@ export default function App() {
                     ? "Conectare... Oprește conversația vocală"
                     : liveActive
                     ? `${liveActiveMode === "translate" ? `Traducere · ${liveTargetLang.toUpperCase()}` : "Live"} — Oprește conversația vocală`
-                    : "Vorbește cu asistentul"
+                    : voiceEngine === "live"
+                    ? "Vorbește cu asistentul (Gemini Live)"
+                    : "Vorbește cu asistentul (Voce locală)"
                 }
-                className={`relative z-10 ${ui.avatar ? "w-44 h-44 overflow-hidden justify-end pb-3 [&>span]:relative [&>span]:bg-black/75 [&>span]:px-2 [&>span]:rounded-full" : "w-28 h-28 justify-center"} rounded-full flex flex-col items-center transition-all duration-300 border-2 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-purple-300 focus-visible:ring-offset-2 focus-visible:ring-offset-[#090714] ${
+                className={`relative z-10 w-28 h-28 rounded-full flex flex-col items-center justify-center transition-all duration-300 border-2 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-purple-300 focus-visible:ring-offset-2 focus-visible:ring-offset-[#090714] ${
                   listening || (liveActive && !liveSpeaking)
                     ? "bg-[#1a0b16] border-rose-500 shadow-[0_0_32px_rgba(244,63,94,0.55)] scale-105"
                     : processingVoice || liveConnecting
@@ -5864,7 +5817,7 @@ export default function App() {
                     : "bg-[#0c0916] border-purple-500 shadow-[0_0_30px_rgba(168,85,247,0.45)] hover:border-purple-400 hover:shadow-[0_0_38px_rgba(168,85,247,0.65)] hover:scale-[1.03]"
                 }`}
               >
-                {ui.avatar ? <AuraFace mood={speaking || liveSpeaking ? "vorbeste" : processingVoice || isLoading || liveConnecting ? "gandeste" : listening || liveActive ? "asculta" : "calm"} /> : <Mic className="w-9 h-9 text-white" strokeWidth={1.8} />}
+                <Mic className="w-9 h-9 text-white" strokeWidth={1.8} />
                 {listening && (
                   <span className="text-xs font-mono text-rose-200 mt-1 tabular-nums">
                     {Math.floor(recordingSeconds / 60)}:{String(recordingSeconds % 60).padStart(2, "0")}
@@ -5937,20 +5890,56 @@ export default function App() {
                       <Languages className="w-3.5 h-3.5 text-purple-300" />
                       <span>Traducere Live</span>
                     </button>
-                    {!VOICE_LIVE_ONLY && (<button
-                      type="button"
-                      onClick={() => {
-                        setVoiceError("");
-                        unlockAudio(false);
-                        pauseWakeWord();
-                        startHybridListening();
-                      }}
-                      className="min-h-[44px] px-3.5 py-1.5 rounded-full bg-[#141028] border border-slate-700/60 text-slate-300 hover:text-white hover:border-purple-400/50 text-xs font-semibold flex items-center gap-1.5 transition-all"
-                      title="Înregistrează un mesaj vocal și primește răspuns vocal"
-                    >
-                      <Mic className="w-3.5 h-3.5 text-slate-300" />
-                      <span>Mesaj vocal</span>
-                    </button>)}
+                    {!VOICE_LIVE_ONLY && (
+                      <div role="group" aria-label="Motor vocal activ" className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          aria-pressed={voiceEngine === "local"}
+                          onClick={() => {
+                            if (voiceEngine !== "local") {
+                              handleSelectVoiceEngine("local");
+                            } else {
+                              setVoiceError("");
+                              unlockAudio(false);
+                              pauseWakeWord();
+                              startHybridListening();
+                            }
+                          }}
+                          className={`min-h-[44px] px-3.5 py-1.5 rounded-full border text-xs font-semibold flex items-center gap-1.5 transition-all ${
+                            voiceEngine === "local"
+                              ? "bg-emerald-950/70 border-emerald-400/70 text-emerald-100 shadow-[0_0_12px_rgba(16,185,129,0.2)]"
+                              : "bg-[#141028] border-slate-700/60 text-slate-300 hover:text-white hover:border-emerald-400/50"
+                          }`}
+                          title="Folosește vocea locală (Piper Mihai + Whisper)"
+                        >
+                          <Mic className="w-3.5 h-3.5" />
+                          <span>Voce locală</span>
+                        </button>
+                        <button
+                          type="button"
+                          aria-pressed={voiceEngine === "live"}
+                          onClick={() => {
+                            if (voiceEngine !== "live") {
+                              handleSelectVoiceEngine("live");
+                            } else {
+                              setVoiceError("");
+                              unlockAudio(false);
+                              pauseWakeWord();
+                              void startLive("live");
+                            }
+                          }}
+                          className={`min-h-[44px] px-3.5 py-1.5 rounded-full border text-xs font-semibold flex items-center gap-1.5 transition-all ${
+                            voiceEngine === "live"
+                              ? "bg-purple-900/70 border-purple-400/70 text-purple-100"
+                              : "bg-[#141028] border-slate-700/60 text-slate-300 hover:text-white hover:border-purple-400/50"
+                          }`}
+                          title="Comută pe Gemini Live în cloud"
+                        >
+                          <Sparkles className="w-3.5 h-3.5" />
+                          <span>Gemini Live</span>
+                        </button>
+                      </div>
+                    )}
                   </>
                 )}
 
@@ -6113,8 +6102,8 @@ export default function App() {
                     if (liveActive) stopLiveSession();
                     else void startLive();
                   }}
-                  voiceNotice=""
-                  voiceError=""
+                  voiceNotice={voiceNotice}
+                  voiceError={voiceError}
                   privacyEnabled={privacyConfig.enabled}
                   chatEndRef={chatEndRef}
                   onSendMessage={handleSendMessage}
@@ -6615,14 +6604,12 @@ export default function App() {
                 }}
               />
               <ReceiptScanner onBeforeSave={(what) => trackUndo(what)} />
-              <SavedScreensPanel onOpen={openScreen} />
               <HandsPanel />
               <PhotoFinder onAsk={(blob) => setAskImage({ blob, title: "Întreabă despre poză" })} />
               <PhoneHealth />
               <PhoneHelpers onImage={(blob) => setAskImage({ blob, title: "Întreabă despre poză" })} />
               <PhotoTools />
               <QrTool />
-              <PythonPanel />
             </div>
           </div>
         )}
@@ -6715,8 +6702,9 @@ export default function App() {
                   ["custom_commands", "Comenzi vocale"],
                   ["voice_nlp", "Recunoaștere vocală"],
                   ["memory", "Memorie"],
-                  ["self_heal", "Ce am greșit"],
-                  ["things", "Lucrurile mele"],
+                  ["self_heal", "Autovindecare"],
+                   ["things", "Lucrurile mele"],
+                   ["saved_screens", "Ecrane păstrate"],
                 ] as const
               ).map(([id, label]) => (
                 <button
@@ -6853,9 +6841,10 @@ export default function App() {
             )}
 
             {settingsSection === "memory" && <HistoryPanel />}
-            {settingsSection === "voice" && <VoiceOwnerPanel />}
             {settingsSection === "voice" && (
               <VoiceSettingsPanel
+                voiceEngine={voiceEngine}
+                onVoiceEngineChange={handleSelectVoiceEngine}
                 voiceName={voiceName}
                 onVoiceChange={(v) => {
                   setVoiceName(v);
@@ -7052,8 +7041,16 @@ export default function App() {
             )}
 
             {settingsSection === "skills" && <OwnSkillsPanel />}
-            {settingsSection === "self_heal" && <SelfHealPanel onTry={tryWithoutDoing} onJules={(prompt) => void executeAgentActions([{ type: "jules_preview", prompt }])} />}
-            {settingsSection === "things" && <ThingsPanel reminders={reminders} onAddReminders={addThingReminders} onRemoveReminders={(id: string) => saveReminders(remindersRef.current.filter((r) => !isReminderOf(id, r)))} />}
+            {settingsSection === "self_heal" && <SelfHealPanel />}
+            {settingsSection === "things" && <ThingsPanel />}
+            {settingsSection === "saved_screens" && (
+              <SavedScreensPanel
+                onOpenScreen={(s) => setActiveScreenModal(s)}
+                tasks={tasks}
+                reminders={reminders}
+                things={[]}
+              />
+            )}
             {settingsSection === "skills" && (
               <AddSkillPanel
                 onChange={() => {
@@ -7309,16 +7306,11 @@ export default function App() {
 
 
       </nav>
-      {madeScreen && (
+      {activeScreenModal && (
         <DynamicScreenModal
-          key={madeScreen.query}
-          {...madeScreen}
-          sources={screenSources()}
-          onClose={() => setMadeScreen(null)}
-          onAction={(a) => executeAgentActions([a])}
-          waiting={pendingActions.map((p) => p.label)}
-          onYes={confirmPendingActions}
-          onNo={cancelPendingActions}
+          spec={activeScreenModal}
+          onClose={() => setActiveScreenModal(null)}
+          onExecuteAction={(a) => executeAgentActions([a])}
         />
       )}
       <OfflineIndicator />

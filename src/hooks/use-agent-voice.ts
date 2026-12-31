@@ -189,6 +189,7 @@ export function useAgentVoice({
   history = [],
   autoStopOnSilence = true,
   externalMicBusy = false,
+  preferLocal = true,
   interceptUtterance,
 }: {
   onText: (text: string) => void;
@@ -214,6 +215,7 @@ export function useAgentVoice({
   history?: Array<{ role: "user" | "model"; text: string }>;
   autoStopOnSilence?: boolean;
   externalMicBusy?: boolean;
+  preferLocal?: boolean;
   /**
    * Interceptează o replică înainte de model (ex. „confirm”/„anulează” pentru acțiuni în așteptare).
    * Întoarce textul de rostit dacă a tratat-o, altfel null.
@@ -244,6 +246,8 @@ export function useAgentVoice({
   continuousConversationRef.current = continuousConversation;
   const externalMicBusyRef = useRef(false);
   externalMicBusyRef.current = externalMicBusy;
+  const preferLocalRef = useRef(true);
+  preferLocalRef.current = preferLocal;
   const voiceTurnActiveRef = useRef(false);
   const userCanceledSpeechRef = useRef(false);
   const startingMicRef = useRef(false);
@@ -1054,7 +1058,7 @@ export function useAgentVoice({
       const res = await fetch("/api/voice/tts", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: sentence }),
+        body: JSON.stringify({ text: sentence, preferLocal: preferLocalRef.current }),
         signal,
       });
       if (!res.ok) return null;
@@ -1350,19 +1354,29 @@ export function useAgentVoice({
           });
           if (stale()) return;
 
-          // 1. Ascultare: lanțul hibrid de pe server (Groq Whisper -> Gemini).
+          // 1. Ascultare: lanțul local/hibrid de pe server (Whisper local / Groq -> Gemini).
           callbacks.current.onInfo?.(`${assistantName} ascultă ce ai spus...`);
           let heard = "";
           try {
             const sttRes = await fetch("/api/voice/stt", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ audio: base64Audio, mimeType: uploadMime }),
+              body: JSON.stringify({
+                audio: base64Audio,
+                mimeType: uploadMime,
+                preferLocal: preferLocalRef.current,
+              }),
               signal: controller.signal,
             });
             if (sttRes.ok) {
               const stt = await sttRes.json();
               heard = String(stt?.text || "").trim();
+            } else if (sttRes.status === 401 || sttRes.status === 429) {
+              const errData = await sttRes.json().catch(() => ({}));
+              callbacks.current.onError(
+                errData?.error || "Cheie de acces lipsă sau greșită. Scrie-o în Setări → Confidențialitate."
+              );
+              return;
             }
           } catch (sttErr: any) {
             if (sttErr?.name === "AbortError") return;

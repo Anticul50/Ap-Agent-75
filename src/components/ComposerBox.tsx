@@ -65,7 +65,7 @@ export interface ComposerBoxProps {
   fullWidth?: boolean;
 }
 
-type AttachmentKind = "camera" | "photos" | "google_photos" | "files" | "audio" | "video";
+type AttachmentKind = "what_is_this" | "camera" | "photos" | "google_photos" | "files" | "audio" | "video";
 
 interface MenuItemConfig {
   id: AttachmentKind;
@@ -74,6 +74,7 @@ interface MenuItemConfig {
 }
 
 const MENU_ITEMS: MenuItemConfig[] = [
+  { id: "what_is_this", label: "Ce e asta? (Fotografiază obiect)", Icon: Camera },
   { id: "camera", label: "Cameră", Icon: Camera },
   { id: "photos", label: "Fotografii locale", Icon: ImageIcon },
   { id: "google_photos", label: "Google Foto (Cloud)", Icon: Sparkles },
@@ -241,7 +242,10 @@ export function ComposerBox({
   const triggerAttachmentPicker = (kind: AttachmentKind) => {
     setMenuOpen(false);
     setStatusNotice(null);
-    if (kind === "camera") cameraInputRef.current?.click();
+    if (kind === "what_is_this") {
+      onChange("Ce e asta?");
+      cameraInputRef.current?.click();
+    } else if (kind === "camera") cameraInputRef.current?.click();
     else if (kind === "photos") photosInputRef.current?.click();
     else if (kind === "google_photos") {
       void handleGooglePhotosPick();
@@ -661,6 +665,18 @@ export function ComposerBox({
 
             {/* Quick document analysis shortcuts */}
             <div className="flex flex-wrap gap-1.5 pt-0.5">
+              {attachments.some((a) => a.kind === "image") && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onChange("Ce e asta?");
+                    window.setTimeout(() => textareaRef.current?.focus(), 40);
+                  }}
+                  className="text-xs px-2 py-0.5 rounded-lg bg-indigo-500/20 border border-indigo-500/40 text-indigo-200 hover:bg-indigo-500/30 transition-colors"
+                >
+                  🔍 Ce e asta? (Recunoaște obiect)
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => {
@@ -712,30 +728,45 @@ export function ComposerBox({
         />
 
         <div className="flex items-center justify-between pt-2">
-          <button
-            ref={plusBtnRef}
-            type="button"
-            aria-label="Atașează conținut"
-            aria-expanded={menuOpen}
-            aria-haspopup="menu"
-            onClick={() => {
-              setMenuOpen((prev) => {
-                const next = !prev;
-                if (next) setActiveMenuIdx(0);
-                return next;
-              });
-            }}
-            className={`w-11 h-11 rounded-full border-[1.5px] flex items-center justify-center transition-all ${
-              menuOpen
-                ? "border-[#b57eff] bg-purple-600/30 text-white shadow-[0_0_14px_rgba(157,92,255,0.4)]"
-                : "border-[#9d5cff]/80 bg-[#120d22] hover:bg-purple-900/40 text-white"
-            }`}
-          >
-            <Plus
-              className={`w-5 h-5 transition-transform duration-200 ${menuOpen ? "rotate-45" : ""}`}
-              strokeWidth={2}
-            />
-          </button>
+          <div className="flex items-center gap-1.5 sm:gap-2">
+            <button
+              ref={plusBtnRef}
+              type="button"
+              aria-label="Atașează conținut"
+              aria-expanded={menuOpen}
+              aria-haspopup="menu"
+              onClick={() => {
+                setMenuOpen((prev) => {
+                  const next = !prev;
+                  if (next) setActiveMenuIdx(0);
+                  return next;
+                });
+              }}
+              className={`w-11 h-11 rounded-full border-[1.5px] flex items-center justify-center transition-all ${
+                menuOpen
+                  ? "border-[#b57eff] bg-purple-600/30 text-white shadow-[0_0_14px_rgba(157,92,255,0.4)]"
+                  : "border-[#9d5cff]/80 bg-[#120d22] hover:bg-purple-900/40 text-white"
+              }`}
+            >
+              <Plus
+                className={`w-5 h-5 transition-transform duration-200 ${menuOpen ? "rotate-45" : ""}`}
+                strokeWidth={2}
+              />
+            </button>
+
+            <button
+              type="button"
+              aria-label="Fotografiază obiect (Ce e asta?)"
+              title="Ce e asta? (Fotografiază obiect)"
+              onClick={() => {
+                onChange("Ce e asta?");
+                cameraInputRef.current?.click();
+              }}
+              className="w-11 h-11 rounded-full border-[1.5px] border-[#9d5cff]/80 bg-[#120d22] hover:bg-purple-900/40 text-white flex items-center justify-center transition-all"
+            >
+              <Camera className="w-5 h-5" strokeWidth={1.9} />
+            </button>
+          </div>
 
           <div className="flex items-center gap-2 sm:gap-2.5">
             <span aria-hidden="true" className="h-7 w-px bg-white/15" />
