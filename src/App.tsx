@@ -53,9 +53,11 @@ import { HistoryPanel } from "./components/HistoryPanel";
 import { OwnSkillsPanel } from "./components/OwnSkillsPanel";
 import { SelfHealPanel } from "./components/SelfHealPanel";
 import { ThingsPanel } from "./components/ThingsPanel";
-import { DynamicScreenModal } from "./components/DynamicScreenModal";
-import { buildScreenForQuery, type DynamicScreenSpec } from "./lib/dynamic-screen";
-import { checkDailySelfHeal } from "./lib/self-heal";
+import { DynamicScreenModal, SavedScreensPanel } from "./components/DynamicScreenModal";
+import { findSaved, planScreen, type ScreenPlan, type ScreenSources } from "./lib/dynamic-screen";
+import { analyzeFaults, dailyAnalysis, isCorrection, noteFault } from "./lib/self-heal";
+import { answerAboutThings, applyNote, asksWhatIsThis, dayOf, deleteThing, findThing, isReminderOf, loadThings, noteOf, recognizeDeps, recognizeThing, recognizedText, saveThing, thingReminders, things } from "./lib/things";
+import { siteOffers } from "./lib/site-offer";
 import { allOldMessages, findTalks, parseHistoryCommand, periodOf, rememberMessages, talksText } from "./lib/chat-history";
 import { notifyIfAway, replyToPerson, takeLockReplies } from "./lib/lock-replies";
 import { learnFrom, learningOn, lessonFromChat, ownSkills, skillsForTurn, skillText, type Lesson } from "./lib/own-skills";
@@ -469,7 +471,7 @@ export default function App() {
     | "self_heal"
     | "things"
   >("voice");
-  const [activeScreenModal, setActiveScreenModal] = useState<DynamicScreenSpec | null>(null);
+  const [madeScreen, setMadeScreen] = useState<{ query: string; plan: ScreenPlan; note: string } | null>(null);
   // Competențe: catalogul vine de pe server; ce oprești rămâne pe dispozitiv.
   const [skillCatalog, setSkillCatalog] = useState<Array<{ id: string; name: string; l0: string; l1: string; body: string; source: string; defaultOff?: boolean; origin?: string }>>([]);
   const [disabledSkills, setDisabledSkillsState] = useState<string[]>(() => getDisabledSkills());
@@ -490,9 +492,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    try {
-      checkDailySelfHeal();
-    } catch {}
+    void loadThings();
   }, []);
 
   // Echipa AP Agent: verifică la fiecare minut ce agenți au de lucru; rapoartele vin în chat (+ notificare dacă aplicația e în fundal).
@@ -2146,6 +2146,60 @@ export default function App() {
     []
   );
 
+  // ───────── Lucrurile mele, ecranul făcut pe loc și greșelile Aurei ─────────
+  const addThingReminders = (id: string): number => {
+    const t = things.get().find((x) => x.id === id);
+    const fresh = t ? thingReminders(t) : [];
+    if (fresh.length) saveReminders([...fresh, ...remindersRef.current.filter((r) => !fresh.some((f) => f.id === r.id))]);
+    return fresh.length;
+  };
+  /** Poza unui lucru notat. "" = nu e printre ele, deci răspunde modelul obișnuit. */
+  const whichThing = async (img: Blob): Promise<string> => {
+    const r = await recognizeThing(img, things.get(), recognizeDeps);
+    return r.thing ? recognizedText(r) : "";
+  };
+  const screenSources = (): ScreenSources => ({ tasks: tasksRef.current, reminders: remindersRef.current, calendar: calendarEventsRef.current, things: things.get(), offers: siteOffers.get(), finance: loadFinance(), messages: messagesRef.current });
+  const openScreen = async (query: string): Promise<void> => {
+    const saved = findSaved(query);
+    const made = saved ? { plan: saved.plan, note: "" } : await planScreen(query, screenSources());
+    setMadeScreen({ query, ...made });
+  };
+  /** Aceeași cerere, prin același model, dar acțiunile doar se descriu: nu se execută nimic. */
+  const tryWithoutDoing = async (request: string, method: string): Promise<string> => {
+    const r = await fetch("/api/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message: sanitizeForAi(request, privacyConfig).sanitizedText, history: [], tasks, reminders, routines, calendarEvents, assistantName, stream: false, includeAudio: false, preferences: [...preferencesForTurn(), method].filter(Boolean), clientTime: new Date().toISOString(), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }),
+    });
+    const d = await r.json().catch(() => null);
+    if (!r.ok || d?.error || !d?.reply || /ap-local-rules|deterministic/i.test(String(d.provider || ""))) throw new Error(d?.error || "Modelul AI nu răspunde acum, deci nu am ce încerca.");
+    const would = (Array.isArray(d.actions) ? d.actions : []).filter((a: any) => classifyAction(a) !== "blocked").map(describeAction);
+    return `${String(d.reply).slice(0, 700)}${would.length ? `\nAș fi vrut să: ${would.join("; ")}.` : ""}`;
+  };
+  // Jurnalul de greșeli: ce iese cu ✗ și ce corectezi tu. Doar mesajele noi, nu istoricul încărcat la pornire.
+  const faultSeenRef = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    if (!faultSeenRef.current) {
+      faultSeenRef.current = new Set(messages.map((m) => m.id));
+      return;
+    }
+    messages.forEach((m, i) => {
+      if (faultSeenRef.current!.has(m.id)) return;
+      faultSeenRef.current!.add(m.id);
+      const last = messages.slice(0, i).filter((x) => x.role === "user" && !x.text.startsWith("[")).at(-1)?.text || "";
+      if (m.role === "user") {
+        if (isCorrection(m.text)) noteFault(last, m.text, "corrected");
+        return;
+      }
+      for (const line of [...(m.executedActions || []), ...m.text.split("\n")]) if (line.startsWith("✗")) noteFault(last, line, "failed");
+    });
+  }, [messages]);
+  useEffect(() => {
+    if (isHeadless()) return;
+    const t = setTimeout(() => void dailyAnalysis(dayOf(new Date())).then((n) => n && addModelNote(`M-am uitat la ce n-am făcut bine și am ${n === 1 ? "o propunere de reparație" : `${n} propuneri de reparație`}. ${n === 1 ? "O vezi" : "Le vezi"} în Setări → Ce am greșit. Nu schimb nimic fără tine.`)), 25_000);
+    return () => clearTimeout(t);
+  }, []);
+
   const askInDiscussion = (question: string, heard = getDiscussion().heard.map((h) => h.text).join("\n").slice(-6000)) =>
     void handleSendMessageRef.current?.(question, {
       speak: true,
@@ -2182,6 +2236,13 @@ export default function App() {
   const askAboutImage = async (question: string, files: File[], circled: boolean): Promise<string> => {
     if (isOffline()) return "Fără internet nu pot analiza poza.";
     try {
+      const known = asksWhatIsThis(question) && things.get().length ? await whichThing(files[0]!).catch(() => "") : "";
+      if (known) {
+        setAskImage(null);
+        setActiveView("home");
+        addModelNote(known);
+        return "";
+      }
       const attachments = await uploadFiles(files);
       setAskImage(null);
       setActiveView("home");
@@ -2290,11 +2351,52 @@ export default function App() {
         summaries.push(found);
         if (window.APNative?.photoSearch) navigateView("tools");
       } else if (act.type === "screen_make") {
-        const tasks = tasksRef.current || [];
-        const reminders = remindersRef.current || [];
-        const spec = act.screenSpec || buildScreenForQuery(act.query || act.title || "Prezentare", tasks, reminders, []);
-        setActiveScreenModal(spec);
-        summaries.push(`✓ Am creat și deschis ecranul „${spec.title}”.`);
+        const query = String(act.query || act.title || act.value || "").trim();
+        if (!query) summaries.push("✗ Spune-mi pentru ce e ecranul");
+        else {
+          summaries.push(`⏳ Fac ecranul „${query}”`);
+          void openScreen(query);
+        }
+      } else if (act.type === "self_heal_analyze") {
+        summaries.push("⏳ Mă uit ce n-am făcut bine");
+        setSettingsSection("self_heal");
+        setActiveView("settings");
+        void analyzeFaults().catch((e) => addModelNote(`✗ ${e?.message || "Nu am putut căuta cauza acum."}`));
+      } else if (act.type === "thing_query") {
+        summaries.push(answerAboutThings(act));
+      } else if (act.type === "thing_add") {
+        const note = noteOf(act);
+        if (!note) summaries.push("✗ Spune-mi ce lucru notez, de exemplu: ține minte centrala, revizie făcută azi");
+        else {
+          const { thing, isNew } = applyNote(note);
+          summaries.push(`⏳ Notez „${thing.name}”`);
+          void saveThing(thing).then(
+            () => {
+              const n = note.warranty || note.nextCheck ? addThingReminders(thing.id) : 0;
+              appendJournal("thing_add", thing.name);
+              addModelNote(`✓ Am ${isNew ? "adăugat" : "completat fișa pentru"} „${thing.name}”${n ? `. Am pus ${n === 1 ? "un memento" : `${n} mementouri`}` : ""}.`);
+            },
+            (e) => addModelNote(`✗ Nu am putut salva „${thing.name}”. ${e?.message || ""}`)
+          );
+        }
+      } else if (act.type === "thing_delete" && act.value === "reminders") {
+        saveReminders(remindersRef.current.filter((r) => !isReminderOf(String(act.eventId), r)));
+        summaries.push(`✓ Am șters mementourile pentru „${act.title}”`);
+      } else if (act.type === "thing_delete") {
+        const t = findThing(String(act.title || ""));
+        if (!t) summaries.push(`✗ Nu am un lucru cu numele „${act.title}”`);
+        else {
+          summaries.push(`⏳ Șterg „${t.name}”`);
+          void deleteThing(t.id).then(
+            () => {
+              appendJournal("thing_delete", t.name);
+              const left = remindersRef.current.filter((r) => isReminderOf(t.id, r)).length;
+              addModelNote(`✓ Am șters „${t.name}”.${left ? ` ${left === 1 ? "Mementoul lui a rămas" : `Cele ${left} mementouri ale lui au rămas`}. Aștept „da” dacă le șterg și pe ele.` : ""}`);
+              if (left) executeAgentActions([{ type: "thing_delete", value: "reminders", title: t.name, eventId: t.id }]);
+            },
+            (e) => addModelNote(`✗ Nu am putut șterge „${t.name}”. ${e?.message || ""}`)
+          );
+        }
       } else if (act.type === "autonomy_set") {
         const mode: Autonomy = act.value === "auto" || act.value === "careful" ? act.value : "balanced";
         setAutonomy(mode);
@@ -3104,6 +3206,14 @@ export default function App() {
     for (const proposed of safeToRun) {
       let act = proposed;
       // Confirmarea arată exact ce se va întâmpla: persoana și numărul reale, evenimentul găsit.
+      if (act.type === "thing_delete" && act.value !== "reminders") {
+        const t = findThing(String(act.title || act.query || ""));
+        if (!t) {
+          summaries.push(`✗ Nu am un lucru cu numele „${act.title || act.query}”`);
+          continue;
+        }
+        act = { ...act, title: t.name };
+      }
       if (act.type === "whatsapp_send" && act.value) {
         const to = resolveWaRecipient(String(act.to || act.title || ""));
         if ("error" in to) {
@@ -4241,6 +4351,19 @@ export default function App() {
     if (!textToSend) {
       setInputMessage("");
       setPendingAttachments([]);
+    }
+
+    // „Ce e asta?” cu o poză: întâi printre lucrurile tale; dacă nu e acolo, răspunde modelul obișnuit.
+    const photo = lastPhotoAttachmentRef.current;
+    if (!turnPolicy.isInternal && photo && activeAttachments.some((x) => /imag|photo|poz/i.test(`${x.kind} ${x.detectedFormat}`)) && things.get().length && asksWhatIsThis(cleanText)) {
+      setIsLoading(true);
+      const known = await fetch(`data:${photo.mimeType};base64,${photo.imageBase64.replace(/^data:[^,]*,/, "")}`).then((r) => r.blob()).then(whichThing).catch(() => "");
+      setIsLoading(false);
+      if (known) {
+        addModelNote(known);
+        if (autoSpeak) void speakText(known);
+        return true;
+      }
     }
 
     // „Da” / „Nu” scris: răspunsul la acțiunile care așteaptă, fără model.
@@ -6447,6 +6570,7 @@ export default function App() {
                 }}
               />
               <ReceiptScanner onBeforeSave={(what) => trackUndo(what)} />
+              <SavedScreensPanel onOpen={openScreen} />
               <HandsPanel />
               <PhotoFinder onAsk={(blob) => setAskImage({ blob, title: "Întreabă despre poză" })} />
               <PhoneHealth />
@@ -6545,8 +6669,8 @@ export default function App() {
                   ["custom_commands", "Comenzi vocale"],
                   ["voice_nlp", "Recunoaștere vocală"],
                   ["memory", "Memorie"],
-                  ["self_heal", "Autovindecare"],
-                   ["things", "Lucrurile mele"],
+                  ["self_heal", "Ce am greșit"],
+                  ["things", "Lucrurile mele"],
                 ] as const
               ).map(([id, label]) => (
                 <button
@@ -6881,8 +7005,8 @@ export default function App() {
             )}
 
             {settingsSection === "skills" && <OwnSkillsPanel />}
-            {settingsSection === "self_heal" && <SelfHealPanel />}
-            {settingsSection === "things" && <ThingsPanel />}
+            {settingsSection === "self_heal" && <SelfHealPanel onTry={tryWithoutDoing} onJules={(prompt) => void executeAgentActions([{ type: "jules_preview", prompt }])} />}
+            {settingsSection === "things" && <ThingsPanel reminders={reminders} onAddReminders={addThingReminders} onRemoveReminders={(id: string) => saveReminders(remindersRef.current.filter((r) => !isReminderOf(id, r)))} />}
             {settingsSection === "skills" && (
               <AddSkillPanel
                 onChange={() => {
@@ -7138,11 +7262,16 @@ export default function App() {
 
 
       </nav>
-      {activeScreenModal && (
+      {madeScreen && (
         <DynamicScreenModal
-          spec={activeScreenModal}
-          onClose={() => setActiveScreenModal(null)}
-          onExecuteAction={(a) => executeAgentActions([a])}
+          key={madeScreen.query}
+          {...madeScreen}
+          sources={screenSources()}
+          onClose={() => setMadeScreen(null)}
+          onAction={(a) => executeAgentActions([a])}
+          waiting={pendingActions.map((p) => p.label)}
+          onYes={confirmPendingActions}
+          onNo={cancelPendingActions}
         />
       )}
       <OfflineIndicator />

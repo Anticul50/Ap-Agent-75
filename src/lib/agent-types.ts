@@ -203,10 +203,7 @@ export interface AgentAction {
     | "device_send"
     | "autonomy_set"
     | "self_heal_analyze"
-    | "self_heal_apply"
-    | "self_heal_rollback"
     | "thing_add"
-    | "thing_edit"
     | "thing_delete"
     | "thing_query"
     | "screen_make";
@@ -242,10 +239,6 @@ export interface AgentAction {
   newTitle?: string;
   eventId?: string;
   reminderId?: string;
-  repairId?: string;
-  thingName?: string;
-  thingId?: string;
-  screenSpec?: any;
   query?: string;
   date?: string;
   /** Google Maps / Contacts / Sheets / Alpha / Charts */

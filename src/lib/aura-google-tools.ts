@@ -865,7 +865,7 @@ export function createAuraActionGuard(dedupeWindowMs = 30_000) {
           continue;
         }
         // Datele citite dintr-o unealtă externă nu pot porni altă unealtă externă.
-        if (opts.fromInternalData && (type === "mcp_call" || type === "discussion" || type === "teach_run" || type === "skill_learn" || type === "phone_reply" || type === "phone_use" || type === "device_send" || type === "autonomy_set")) {
+        if (opts.fromInternalData && (type === "mcp_call" || type === "discussion" || type === "teach_run" || type === "skill_learn" || type === "phone_reply" || type === "phone_use" || type === "device_send" || type === "autonomy_set" || type === "thing_add" || type === "thing_delete" || type === "screen_make" || type === "self_heal_analyze")) {
           blockedLoop.push(act);
           continue;
         }

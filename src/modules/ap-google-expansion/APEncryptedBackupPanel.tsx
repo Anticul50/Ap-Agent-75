@@ -7,6 +7,7 @@
  */
 
 import React, { useEffect, useState } from "react";
+import { loadThings, restoreThings } from "../../lib/things";
 import { onAuthStateChanged, type User } from "firebase/auth";
 import {
   CheckCircle2,
@@ -101,6 +102,7 @@ export function APEncryptedBackupPanel() {
         cloudArchive,
         localPreferences: collectAllowedLocalPreferences(),
         history: await collectHistory(),
+        things: await loadThings(),
       };
 
       const envelope = await encryptBackupPayload(payload, exportPass);
@@ -212,9 +214,11 @@ export function APEncryptedBackupPanel() {
 
       // 3. Restore allowlisted local preferences
       const oldTalks = await restoreHistory(payload.history);
+      await loadThings();
+      const oldThings = await restoreThings(payload.things);
       (window as any).__apRestoring = true; // aplicația deschisă nu mai scrie peste datele puse la loc
       const localCount = applyAllowedLocalPreferences(payload.localPreferences || {});
-      parts.push(`${localCount} secțiuni de pe dispozitiv`, `${oldTalks} mesaje din discuții`);
+      parts.push(`${localCount} secțiuni de pe dispozitiv`, `${oldTalks} mesaje din discuții`, `${oldThings} lucruri`);
       if (localCount > 0) setTimeout(() => window.location.reload(), 2500);
 
       setNotice(`Am pus la loc, fără să șterg nimic: ${parts.join(", ")}. Repornesc aplicația…`);

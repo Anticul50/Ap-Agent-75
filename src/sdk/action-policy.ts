@@ -3,6 +3,7 @@
  * și ce e blocat. Modelul de conversație doar PROPUNE acțiuni; AP Agent decide aici.
  */
 import type { AgentAction } from "../lib/agent-types";
+import { thingAddLabel } from "../lib/things";
 
 export type ActionRisk = "safe" | "confirm" | "blocked";
 
@@ -82,11 +83,15 @@ const SAFE: ReadonlySet<string> = new Set([
   "skill_learn", // notează metoda (sub plafon AI)
   "undo_last", // pune la loc ultima schimbare
   "jules_preview", // plan + previzualizare diff Jules (nu scrie nimic)
-  "self_heal_analyze", // analizează jurnalul și propune reparații
+  "self_heal_analyze", // caută cauza greșelilor și arată propunerile; nu schimbă nimic
+  "thing_query",
+  "screen_make", // doar arată; butoanele trec din nou pe aici
 ]);
 
 /** Acțiuni care cer confirmarea explicită a utilizatorului. */
 const CONFIRM: ReadonlySet<string> = new Set([
+  "thing_add", // confirmarea arată fișa întreagă și mementourile puse
+  "thing_delete",
   "delete_memory", // ștergere ireversibilă
   "delete_calendar_event",
   "request_device_access", // contacte, locație, clipboard, fișiere de pe telefon
@@ -109,8 +114,6 @@ const CONFIRM: ReadonlySet<string> = new Set([
   "team_agent_delete",
   "mcp_call", // devine „safe” doar pentru uneltele externe care numai citesc (vezi App)
   "jules_rollback", // anulează schimbarea Jules după previzualizare/aplicare
-  "self_heal_apply", // aplică reparația propusă (cere „da”)
-  "self_heal_rollback", // anulează reparația aplicată (cere „da”)
 ]);
 
 export function classifyAction(action: AgentAction): ActionRisk {
@@ -347,13 +350,15 @@ export function describeAction(action: AgentAction): string {
       return `anulez (rollback) modificarea Jules pentru „${target}”${action.previewId ? ` (previzualizare ${action.previewId})` : ""}`;
     }
     case "self_heal_analyze":
-      return "analizez jurnalul de greșeli și propun reparații sub plafon";
-    case "self_heal_apply":
-      return `aplic reparația propusă${action.repairId ? ` (${action.repairId})` : ""}`;
-    case "self_heal_rollback":
-      return `anulez reparația aplicată${action.repairId ? ` (${action.repairId})` : ""}`;
+      return "caut ce n-am făcut bine";
+    case "thing_add":
+      return thingAddLabel(action);
+    case "thing_delete":
+      return action.value === "reminders" ? `șterg și mementourile puse pentru „${action.title}”` : `șterg „${action.title}” din Lucrurile mele, cu tot istoricul`;
+    case "thing_query":
+      return "caut în Lucrurile mele";
     case "screen_make":
-      return `creez ecranul dinamic „${action.title || action.query || "personalizat"}”`;
+      return `fac ecranul „${action.query || action.title}”`;
     default:
       return `acțiunea „${String((action as any)?.type || "necunoscută")}”`;
   }

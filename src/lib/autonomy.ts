@@ -32,7 +32,7 @@ export function setAutonomy(v: Autonomy): void {
 const OWN: ReadonlySet<string> = new Set(["request_device_access", "calendar_add", "create_calendar_event", "gmail_draft", "gtask_add", "contact_add", "sheet_add_row", "doc_create"]);
 /** Ce doar citește, arată sau oprește: nici „Precaut” nu întreabă. */
 const HARMLESS =
-  /^(?:read_|open_|maps_|timer_|phone_(?:open_app|torch|volume|media|status|use)$|photo_|video_|teach_|history_|contact_find|gtask_list|drive_find|document_scan|receipt_scan|options_compare|chart_show|decision_check|protein_find|briefing_read|efactura_list|undo_last|restore_chat|clear_chat|ui_set|discussion|watch_stop|autonomy_set|jules_preview|revoke_permission)/;
+  /^(?:read_|open_|maps_|timer_|phone_(?:open_app|torch|volume|media|status|use)$|photo_|video_|teach_|history_|contact_find|gtask_list|drive_find|document_scan|receipt_scan|options_compare|chart_show|decision_check|protein_find|briefing_read|efactura_list|undo_last|restore_chat|clear_chat|ui_set|discussion|watch_stop|autonomy_set|jules_preview|revoke_permission|thing_query|screen_make|self_heal_analyze)/;
 
 export function withAutonomy(risk: ActionRisk, act: AgentAction, mode: Autonomy, fromOutside = false): ActionRisk {
   if (mode === "careful" && risk === "safe" && !HARMLESS.test(act.type)) return "confirm";

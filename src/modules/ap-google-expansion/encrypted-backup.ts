@@ -6,6 +6,7 @@
  */
 
 import { addOldMessages, allOldMessages, type OldMessage } from "../../lib/chat-history";
+import type { ThingRecord } from "../../lib/things";
 import type { BusinessArchiveRecord } from "./contracts";
 
 export const BACKUP_FORMAT_TAG = "aura-encrypted-backup-v1";
@@ -20,6 +21,8 @@ export interface AuraBackupPayload {
   localPreferences: Record<string, string>;
   /** Discuțiile vechi (lipsesc din arhivele făcute înainte de 27.12.2026). */
   history?: OldMessage[];
+  /** Lucrurile mele, cu poze. */
+  things?: ThingRecord[];
 }
 
 export interface EncryptedBackupEnvelope {
