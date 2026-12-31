@@ -8,6 +8,9 @@ import path from "node:path";
 import { calculateCostEur } from "../src/sdk/pricing.config";
 import { readChatResponse, ReplyCutError } from "../src/sdk/reply-stream";
 
+/** Ca în aplicația publicată: serverul are cheie, iar aplicația o trimite. */
+const KEY = "cheie-proba";
+
 /** Un model nou se adaugă aici numai după ce proprietarul l-a cerut. */
 const APPROVED = [
   "gemini-4-live", // convorbirea vocală
@@ -137,7 +140,7 @@ globalThis.fetch = async (input, init) => {
 };
 `
   );
-  const env: NodeJS.ProcessEnv = { ...process.env, PORT: String(PORT), NODE_ENV: "production", GEMINI_API_KEY: "cheie-test", GROQ_API_KEY: groq === "lipsă" ? "" : "cheie-test", AP_ACCESS_KEY: "", OPENAI_API_KEY: "", OPENROUTER_API_KEY: "", AP_DAILY_BUDGET_EUR: "5", ...extra };
+  const env: NodeJS.ProcessEnv = { ...process.env, PORT: String(PORT), NODE_ENV: "production", GEMINI_API_KEY: "cheie-test", GROQ_API_KEY: groq === "lipsă" ? "" : "cheie-test", AP_ACCESS_KEY: KEY, OPENAI_API_KEY: "", OPENROUTER_API_KEY: "", AP_DAILY_BUDGET_EUR: "5", ...extra };
   const child = spawn(process.execPath, ["--import", preload, "--import", "tsx", "server.ts"], { env, stdio: "ignore" });
   try {
     for (let i = 0; i < 80 && !(await fetch(`${base}/api/health`).then((r) => r.ok, () => false)); i++) await new Promise((r) => setTimeout(r, 250));
@@ -151,7 +154,7 @@ globalThis.fetch = async (input, init) => {
 }
 
 const post = (url: string, body: unknown) =>
-  fetch(base + url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).then((r) => r.json() as any);
+  fetch(base + url, { method: "POST", headers: { "content-type": "application/json", "x-ap-key": KEY }, body: JSON.stringify(body) }).then((r) => r.json() as any);
 
 test("conversația și comenzile merg pe Groq; scanările, pe Qwen", { timeout: 60_000 }, () =>
   withServer("ok", async (calls) => {
@@ -202,7 +205,7 @@ test("cu cheia OpenRouter: DeepSeek și Kimi doar la gazde din SUA, iar memoria 
 
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 const LUNA = { OPENAI_API_KEY: "cheie-test" };
-const spent = () => fetch(`${base}/api/sdk/budget`).then((r) => r.json() as any);
+const spent = () => fetch(`${base}/api/sdk/budget`, { headers: { "x-ap-key": KEY } }).then((r) => r.json() as any);
 
 test("cu cheia OpenAI: imaginile merg pe Luna, chatul rămâne pe Groq, iar costul se numără", { timeout: 60_000 }, () =>
   withServer("ok", async (calls) => {
@@ -221,7 +224,7 @@ test("o poză atașată în chat merge pe Luna; dacă Luna cade, pe Qwen", { tim
   const ask = async () => {
     const form = new FormData();
     form.append("files", new Blob([Buffer.from(PNG, "base64")], { type: "image/png" }), "poza.png");
-    const up = (await fetch(`${base}/api/media/ingest`, { method: "POST", body: form }).then((r) => r.json())) as any;
+    const up = (await fetch(`${base}/api/media/ingest`, { method: "POST", headers: { "x-ap-key": KEY }, body: form }).then((r) => r.json())) as any;
     return post("/api/chat", { message: "Ce se vede aici?", attachmentIds: up.attachments.map((a: any) => a.id) });
   };
   await withServer("ok", async (calls) => {
@@ -258,7 +261,7 @@ test("cercetarea caută pe server și scrie pe Groq; YouTube trimite videoul la 
 
 test("backupul serverului cere cheia de acces", { timeout: 60_000 }, async () => {
   const url = `${base}/api/integrations/google-expansion/backup/export`;
-  await withServer("lipsă", async () => assert.equal((await fetch(url)).status, 403));
+  await withServer("lipsă", async () => assert.equal((await fetch(url)).status, 503), { AP_ACCESS_KEY: "" });
   await withServer("lipsă", async () => {
     assert.equal((await fetch(url)).status, 401);
     assert.equal((await fetch(url, { headers: { "x-ap-key": "parola" } })).status, 200);
@@ -268,7 +271,7 @@ test("backupul serverului cere cheia de acces", { timeout: 60_000 }, async () =>
 /** Trimite un mesaj în flux; `stopAfter` închide conexiunea după atâtea bucăți de text. */
 async function stream(message: string, stopAfter = Infinity) {
   const abort = new AbortController();
-  const res = await fetch(`${base}/api/chat`, { method: "POST", signal: abort.signal, headers: { "content-type": "application/json", "accept-encoding": "gzip" }, body: JSON.stringify({ message, stream: true, includeAudio: false }) });
+  const res = await fetch(`${base}/api/chat`, { method: "POST", signal: abort.signal, headers: { "content-type": "application/json", "accept-encoding": "gzip", "x-ap-key": KEY }, body: JSON.stringify({ message, stream: true, includeAudio: false }) });
   const seen: Array<{ text: string; at: number }> = [];
   const data = await readChatResponse(res, (text) => {
     seen.push({ text, at: Date.now() });

@@ -122,6 +122,8 @@ export interface DataRows {
 }
 const when = (iso?: string) => (iso ? `${dayText(iso)}${/T\d/.test(iso) ? `, ${iso.slice(11, 16)}` : ""}` : "");
 const isoDay = (s?: string) => (/^\d{4}-\d{2}-\d{2}/.test(s || "") ? s!.slice(0, 10) : "");
+/** Termenul unei sarcini poate fi și un cuvânt: „Astăzi”. */
+const taskDay = (s: string | undefined, today: string) => isoDay(s) || (/^(?:azi|astazi)$/.test(foldText(s || "").trim()) ? today : "");
 export function periodDays(p: Period | undefined, now: Date): [string, string] | null {
   if (!p) return null;
   const d = (n: number) => dayOf(new Date(now.getFullYear(), now.getMonth(), now.getDate() + n));
@@ -149,7 +151,7 @@ export function rowsFor(p: Extract<Piece, { type: "data" }>, s: ScreenSources, n
   switch (p.source) {
     case "tasks":
       columns = ["Sarcină", "Termen", "Prioritate"];
-      rows = pick(s.tasks.filter((t) => !t.completed).map((t) => ({ day: isoDay(t.dueDate), cells: [t.title, isoDay(t.dueDate) ? when(t.dueDate) : t.dueDate || "fără termen", t.priority] })));
+      rows = pick(s.tasks.filter((t) => !t.completed).map((t) => ({ day: taskDay(t.dueDate, today), cells: [t.title, isoDay(t.dueDate) ? when(t.dueDate) : t.dueDate || "fără termen", t.priority] })));
       break;
     case "reminders":
       columns = ["Memento", "Când"];

@@ -90,7 +90,7 @@ test("backupul aduce înapoi lucrurile și nu strică o fișă mai nouă", async
 });
 
 const sources = (): any => ({
-  tasks: [{ id: "1", title: "Trimite oferta Mariei", completed: false, dueDate: "2026-12-20", priority: "ridicată" }, { id: "2", title: "Gata", completed: true, dueDate: "2026-12-28" }, { id: "3", title: "Cumpără hârtie", completed: false, dueDate: "Fără termen", priority: "medie" }],
+  tasks: [{ id: "1", title: "Trimite oferta Mariei", completed: false, dueDate: "2026-12-20", priority: "ridicată" }, { id: "2", title: "Gata", completed: true, dueDate: "2026-12-28" }, { id: "3", title: "Cumpără hârtie", completed: false, dueDate: "Fără termen", priority: "medie" }, { id: "4", title: "Sună notarul", completed: false, dueDate: "Astăzi", priority: "medie" }],
   reminders: [{ id: "r", title: "Sună la bancă", remindAt: "2026-12-28T17:00", repeat: "once", active: true, fired: false }],
   calendar: [{ id: "e", title: "Întâlnire cu Maria Pop", startIso: "2026-12-29T10:00", location: "Birou" }],
   things: [],
@@ -100,13 +100,13 @@ const sources = (): any => ({
 });
 
 test("ecranul: comanda → plan verificat → numai date reale", async () => {
-  const act = spoken("Fă-mi un ecran pentru întâlnirea cu Maria");
-  assert.deepEqual(act, { type: "screen_make", query: "întâlnirea cu Maria" });
+  const act: any = spoken("Fă-mi un ecran pentru întâlnirea cu Maria");
+  assert.deepEqual({ ...act }, { type: "screen_make", query: "întâlnirea cu Maria" });
   assert.equal(classifyAction(act), "safe");
   assert.equal(spoken("arată-mi ziua de azi").query, "ziua de azi");
   const s = sources();
   const rows = (p: any) => S.rowsFor({ type: "data", label: "", view: "list", ...p }, s, NOW).rows.map((r) => r[0]);
-  assert.deepEqual(rows({ source: "tasks", period: "azi" }), ["Trimite oferta Mariei"], "restanțele se văd la azi; cele făcute nu");
+  assert.deepEqual(rows({ source: "tasks", period: "azi" }), ["Trimite oferta Mariei", "Sună notarul"], "restanțele se văd la azi; cele făcute nu");
   assert.deepEqual(rows({ source: "calendar", query: "Maria" }), ["Întâlnire cu Maria Pop"]);
   assert.deepEqual(rows({ source: "calendar", period: "azi" }), []);
   assert.equal(S.rowsFor({ type: "data", label: "", source: "invoices", view: "number" }, s, NOW).total, 1200);
@@ -118,8 +118,8 @@ test("ecranul: comanda → plan verificat → numai date reale", async () => {
 
 test("ecranul: ce nu e în listă se refuză; butonul nu scutește de „da”", () => {
   const ok = S.readPlan({ title: "Factură", pieces: [{ type: "field", name: "suma", label: "Suma" }, { type: "button", label: "Trimite", action: { type: "gmail_send", to: "a@b.ro", body: "Suma: {{suma}}", ascuns: { rau: 1 } } }] });
-  const a = (ok.pieces[1] as any).action;
-  assert.deepEqual(a, { type: "gmail_send", to: "a@b.ro", body: "Suma: {{suma}}" });
+  const a: any = (ok.pieces[1] as any).action;
+  assert.deepEqual({ ...a }, { type: "gmail_send", to: "a@b.ro", body: "Suma: {{suma}}" });
   assert.deepEqual(S.missingFields(a, {}), ["suma"]);
   assert.equal((S.fillAction(a, { suma: "100" }) as any).body, "Suma: 100");
   assert.equal(withAutonomy(classifyAction(a), a, "auto"), "confirm");
@@ -148,7 +148,7 @@ test("greșelile: se notează, fără secrete și fără refuzurile normale", ()
   assert.ok(H.noteFault("pune întâlnirea cu Ana mâine", "✗ Google nu a răspuns: 500", "failed", NOW));
   assert.ok(H.noteFault("pune întâlnirea cu Ion", "✗ Google nu a răspuns: 503", "failed", NOW));
   assert.deepEqual([H.faults.get().length, H.faults.get()[0]!.times], [1, 2], "aceeași greșeală se numără");
-  for (const w of ["✗ M-ai oprit", "✗ Ai spus nu, așa că m-am oprit", "✗ Pentru asta instalează versiunea nouă a aplicației Android", "✗ Nu am nicio garanție notată"]) assert.equal(H.noteFault("ceva", w, "failed"), false, w);
+  for (const w of ["✗ M-ai oprit", "✗ Ai spus nu, așa că m-am oprit", "✗ Pentru asta instalează versiunea nouă a aplicației Android", "✗ Nu am nicio garanție notată", "✗ Nu am un lucru cu numele „bicicleta”"]) assert.equal(H.noteFault("ceva", w, "failed"), false, w);
   assert.equal(H.noteFault("[Date Drive] conținut străin", "✗ eroare", "failed"), false);
   assert.ok(H.noteFault("intră pe site, parola este Secret123!", "nu ai înțeles, cont 4111 1111 1111 1111, ana@x.ro, cheia sk-abcdefghijklmnop", "corrected", NOW));
   const all = store.get("ap_faults_v1")!;

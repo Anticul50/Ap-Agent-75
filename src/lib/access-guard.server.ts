@@ -1,5 +1,6 @@
 /**
- * Protecția serverului cu AP_ACCESS_KEY. Fără variabilă: deschis (compatibil cu ce era).
+ * Protecția serverului cu AP_ACCESS_KEY. Fără variabilă merg conversația și uneltele care nu țin date;
+ * ce păstrează datele tale sau trimite în numele tău rămâne închis.
  * Cu variabilă: /api/* cere antetul x-ap-key (sau ?k= la WebSocket), comparat în timp constant.
  */
 import crypto from "node:crypto";
@@ -84,6 +85,12 @@ export function isPublicApsBadgePath(method: string | undefined, normalizedPath:
   return PUBLIC_APS_BADGE_PATHS.some((re) => re.test(normalizedPath));
 }
 
+// Unelte care nu păstrează nimic despre tine și nu trimit nimic: singurele integrări deschise fără cheie.
+const STATELESS = /^\/api\/integrations\/(?:public|creative|lookout|alpha|ai-stack|google-official|claude-mcp|jules)(?:\/|$)/;
+const PRIVATE = /^\/api\/(?:whatsapp|integrations|tenders|tender-dossier|work|meetings|mcp-client|agency)(?:\/|$)/;
+/** Fără cheie, oricine știe adresa ar putea citi mesaje și facturi sau trimite în numele tău. */
+export const privateWithoutKey = (path: string): boolean => PRIVATE.test(path) && !STATELESS.test(path);
+
 export function accessGuard(req: Request, res: Response, next: NextFunction) {
   // Express nu ține cont de litere mari: /API/chat ajunge la aceeași rută ca /api/chat, deci comparăm cu litere mici.
   const path = req.path.toLowerCase();
@@ -91,10 +98,13 @@ export function accessGuard(req: Request, res: Response, next: NextFunction) {
   if (
     !normalizedPath.startsWith("/api/") ||
     OPEN_PATHS.has(normalizedPath) ||
-    isPublicApsBadgePath(req.method, normalizedPath) ||
-    !accessKeyConfigured()
+    isPublicApsBadgePath(req.method, normalizedPath)
   ) {
     return next();
+  }
+  if (!accessKeyConfigured()) {
+    if (!privateWithoutKey(normalizedPath)) return next();
+    return res.status(503).json({ ok: false, error: "Închis până pui o parolă: în AI Studio, la Secrets, adaugă AP_ACCESS_KEY. Fără ea, oricine știe adresa ți-ar putea citi datele.", accessKeyMissing: true });
   }
   const result = tryKey(req, req.get("x-ap-key"));
   if (result === "ok") return next();

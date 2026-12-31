@@ -277,7 +277,7 @@ export function AgentChat({
           <button
             type="button"
             onClick={onBackHome}
-            className="min-h-[44px] px-3 text-sm text-purple-300 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400 rounded-xl"
+            className="min-h-[44px] min-w-[44px] px-3 text-sm text-purple-300 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400 rounded-xl"
           >
             {backLabel}
           </button>

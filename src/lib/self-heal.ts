@@ -48,7 +48,7 @@ export const withoutSecrets = (s: string) =>
     .trim();
 
 /** Refuzuri normale, nu greșeli: ai spus tu nu, lipsește un pas al tău sau nu există ce ai cerut. */
-const NOT_FAULT = /m-ai oprit|ai spus nu|anulat|nu am internet|failed to fetch|instaleaza versiunea|da-mi (?:intai )?voie|porneste intai|leaga intai|spune-mi|alege intai|pune intai|limita (?:de|zilnica)|plafon|deja|nu am notat|nu am nici|nu ascultam|nu gasesc poze|in aplicatia android/;
+const NOT_FAULT = /m-ai oprit|ai spus nu|anulat|nu am internet|failed to fetch|instaleaza versiunea|da-mi (?:intai )?voie|porneste intai|leaga intai|spune-mi|alege intai|pune intai|limita (?:de|zilnica)|plafon|deja|nu am (?:notat|nici|un lucru)|nu ascultam|nu gasesc poze|in aplicatia android/;
 export const isFault = (what: string) => !NOT_FAULT.test(foldText(what));
 const CORRECTION = /^(?:nu asta (?:am cerut|voiam|vreau)|n-ai inteles|nu ai inteles|ai inteles gresit|ai gresit|gresit|nu e (?:bine|corect|asta)|refa\b|mai incearca o data|iar ai gresit)|\b(?:nu asta am cerut|n-ai inteles|nu ai inteles|ai inteles gresit|ai gresit)\b/;
 export const isCorrection = (text: string) => text.length < 300 && CORRECTION.test(foldText(text).trim());

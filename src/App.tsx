@@ -58,6 +58,7 @@ import { findSaved, planScreen, type ScreenPlan, type ScreenSources } from "./li
 import { analyzeFaults, dailyAnalysis, isCorrection, noteFault } from "./lib/self-heal";
 import { answerAboutThings, applyNote, asksWhatIsThis, dayOf, deleteThing, findThing, isReminderOf, loadThings, noteOf, recognizeDeps, recognizeThing, recognizedText, saveThing, thingReminders, things } from "./lib/things";
 import { siteOffers } from "./lib/site-offer";
+import { saveAll, unsavedText } from "./lib/storage-room";
 import { allOldMessages, findTalks, parseHistoryCommand, periodOf, rememberMessages, talksText } from "./lib/chat-history";
 import { notifyIfAway, replyToPerson, takeLockReplies } from "./lib/lock-replies";
 import { learnFrom, learningOn, lessonFromChat, ownSkills, skillsForTurn, skillText, type Lesson } from "./lib/own-skills";
@@ -1678,6 +1679,7 @@ export default function App() {
   // Salvare în localStorage cu mică întârziere (250 ms) și flush obligatoriu la închiderea paginii.
   const pendingStorageRef = useRef<Map<string, () => string>>(new Map());
   const storageFlushTimerRef = useRef<number | null>(null);
+  const [unsaved, setUnsaved] = useState<string[]>([]);
   const flushPendingStorage = useCallback(() => {
     if (storageFlushTimerRef.current !== null) {
       window.clearTimeout(storageFlushTimerRef.current);
@@ -1685,11 +1687,10 @@ export default function App() {
     }
     const entries = (window as any).__apRestoring ? [] : Array.from(pendingStorageRef.current.entries());
     pendingStorageRef.current.clear();
-    for (const [key, serialize] of entries) {
-      try {
-        localStorage.setItem(key, serialize());
-      } catch {}
-    }
+    // Ce nu încape rămâne la rând și ți se spune: „✓ setat” fără salvare ar fi o minciună.
+    const failed = saveAll(entries.map(([key, serialize]) => [key, serialize()]));
+    for (const [key, serialize] of entries) if (failed.includes(key) && !pendingStorageRef.current.has(key)) pendingStorageRef.current.set(key, serialize);
+    setUnsaved((was) => (was.join() === failed.join() ? was : failed));
   }, []);
   const scheduleStorageWrite = useCallback(
     (key: string, serialize: () => string) => {
@@ -3477,7 +3478,7 @@ export default function App() {
     const text = failed
       ? `Am încercat după confirmare. Nereușite: ${failed} din ${results.length}.`
       : results.some((r) => r.startsWith("⏳"))
-        ? `Confirmat, execut acum: ${labels}. Îți confirm imediat ce răspunde Google.`
+        ? `Confirmat, execut acum: ${labels}. Îți spun imediat cum a ieșit.`
         : `Confirmat: ${labels}.`;
     addModelNote(text, results, chartData || undefined);
     setVoiceNotice("");
@@ -5585,6 +5586,15 @@ export default function App() {
       <DiscussionBar onAsk={() => askInDiscussion("Ce părere ai despre ce discutăm?")} onEnd={(notes) => void finishDiscussion(notes)} />
       <TeachBar onSay={addModelNote} />
       {askImage && <AskImage image={askImage.blob} title={askImage.title} onClose={() => setAskImage(null)} onAsk={askAboutImage} />}
+      {unsaved.length > 0 && (
+        <div role="alert" className="sticky top-[calc(4.5rem+env(safe-area-inset-top))] z-40 mx-4 mt-3 p-4 rounded-2xl bg-red-950 border border-red-400 text-white flex flex-col gap-2">
+          <p className="text-base">{unsavedText(unsaved)}</p>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={flushPendingStorage} className="min-h-[44px] px-4 rounded-xl text-sm font-semibold bg-white text-red-950">Încearcă din nou</button>
+            <button type="button" onClick={() => { setSettingsSection("things"); setActiveView("settings"); }} className="min-h-[44px] px-4 rounded-xl text-sm font-semibold border border-red-300 text-white">Vezi Lucrurile mele</button>
+          </div>
+        </div>
+      )}
       <TimerBar
         onRing={(text) => {
           postTeamReport("Cronometru", text);
