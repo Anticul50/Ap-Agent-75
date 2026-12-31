@@ -1,4 +1,6 @@
 import React, { useEffect, useState } from "react";
+import { pythonIn } from "../lib/python-run";
+import { RunPythonButton } from "./PythonRunner";
 import { FeedbackBox } from "./FeedbackBox";
 import { ExportButtons } from "./ExportButtons";
 import { RuleSuggestion } from "./RuleSuggestion";
@@ -83,6 +85,8 @@ export interface ChatMessage {
   ruleSuggestion?: string;
   attachments?: Array<{ id: string; name: string; kind: string; detectedFormat: string }>;
   chart?: ChatChartData;
+  /** Grafice PNG (base64) făcute de cod Python. */
+  plots?: string[];
   codeDiff?: Stage2CodeDiff;
   actionButton?: { label: string; kind: "photo_pick" | "photo_fetch" };
 }
@@ -324,6 +328,8 @@ export function AgentChat({
 
               <div className={`p-4 rounded-2xl text-sm sm:text-base leading-relaxed whitespace-pre-wrap break-words ${m.role === "user" ? "bg-purple-600 text-white rounded-tr-xs" : "bg-[#1a1533] border border-purple-950 text-purple-100 rounded-tl-xs"}`}>
                 {m.text}
+                {m.role === "model" && pythonIn(m.text).map((code, i) => <RunPythonButton key={i} code={code} />)}
+                {m.plots?.map((p, i) => <img key={i} src={`data:image/png;base64,${p}`} alt={`Graficul ${i + 1}`} className="ap-keep-colors mt-2 rounded-xl max-w-full bg-white" />)}
               </div>
 
               {m.chart && (
@@ -584,7 +590,7 @@ export function AgentChat({
                       <button
                         type="button"
                         onClick={() => void handleCopy(pKey, promptBlock)}
-                        aria-label="Copiază doar promptul"
+                        aria-label={copiedKey === pKey ? "Prompt copiat!" : "Copiază promptul"}
                         className={`min-h-[44px] px-3.5 rounded-xl border text-sm font-semibold self-start flex items-center gap-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400 ${
                           copiedKey === pKey
                             ? "bg-emerald-950/60 border-emerald-500/50 text-emerald-200"

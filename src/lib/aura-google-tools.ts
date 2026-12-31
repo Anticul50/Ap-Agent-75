@@ -770,6 +770,8 @@ export const READ_COMPUTE_ACTION_TYPES: ReadonlySet<string> = new Set([
   "efactura_list",
   "jules_preview",
   "history_search",
+  "sport_read",
+  "python_run",
 ]);
 
 export function isInternalDataContextMessage(text: string): boolean {
@@ -865,7 +867,7 @@ export function createAuraActionGuard(dedupeWindowMs = 30_000) {
           continue;
         }
         // Datele citite dintr-o unealtă externă nu pot porni altă unealtă externă.
-        if (opts.fromInternalData && (type === "mcp_call" || type === "discussion" || type === "teach_run" || type === "skill_learn" || type === "phone_reply" || type === "phone_use" || type === "device_send" || type === "autonomy_set" || type === "thing_add" || type === "thing_delete" || type === "screen_make" || type === "self_heal_analyze")) {
+        if (opts.fromInternalData && (type === "mcp_call" || type === "discussion" || type === "teach_run" || type === "skill_learn" || type === "phone_reply" || type === "voice_owner" || type === "phone_use" || type === "device_send" || type === "autonomy_set" || type === "thing_add" || type === "thing_delete" || type === "screen_make" || type === "self_heal_analyze")) {
           blockedLoop.push(act);
           continue;
         }

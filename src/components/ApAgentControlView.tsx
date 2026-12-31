@@ -255,7 +255,8 @@ export function ApAgentControlView({
         noContradictions: true,
         canImprove: false,
         authorizedStepsRemaining: records.some((r) => r.state === "planificat" || r.state === "in_executie"),
-      }),
+        // Arătăm doar verificările care chiar au la bază date; restul nu se pot măsura aici.
+      }).checks.filter((c) => ["intent", "info", "executed", "remaining"].includes(c.id)),
     [intentResult, memories.length, records]
   );
 
@@ -488,9 +489,6 @@ export function ApAgentControlView({
               <span className="px-2.5 py-1 rounded-full bg-purple-950 border border-purple-600/40 text-purple-200">
                 Adâncime: {intentResult.recommendedDepth}
               </span>
-              <span className="px-2.5 py-1 rounded-full bg-purple-950 border border-purple-600/40 text-purple-200">
-                Încredere: {Math.round(intentResult.confidence * 100)}%
-              </span>
               {intentResult.needsClarification && (
                 <span className="px-2.5 py-1 rounded-full bg-amber-950 border border-amber-500/40 text-amber-200">
                   Cere clarificare
@@ -631,10 +629,10 @@ export function ApAgentControlView({
         <div className="border-t border-purple-900/40 pt-3">
           <div className="text-xs font-semibold text-white mb-2 flex items-center gap-1.5">
             <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-            <span>Autoverificare curentă: {Math.round(sampleVerify.score * 100)}%</span>
+            <span>Verificare din datele tale: {sampleVerify.filter((c) => c.ok).length} din {sampleVerify.length} îndeplinite</span>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5 text-xs">
-            {sampleVerify.checks.map((c) => (
+            {sampleVerify.map((c) => (
               <div key={c.id} className={`px-2 py-1 rounded-md ${c.ok ? "bg-emerald-950/40 text-emerald-200" : "bg-amber-950/40 text-amber-200"}`}>
                 {c.ok ? "✓" : "○"} {c.question}
               </div>
@@ -711,18 +709,25 @@ export function ApAgentControlView({
           ))}
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
-          {cognitive.scenarios.map((s) => (
-            <div key={s.name} className="bg-[#1a1533] border border-purple-900/40 rounded-lg p-2.5">
-              <div className="flex justify-between font-semibold text-white capitalize">
-                <span>Scenariu {s.name}</span>
-                <span>{s.estimatedOutcomePct}%</span>
+          {(
+            [
+              ["Sarcini deschise", tasks.filter((t) => !t.completed).length, ""],
+              ["Restante", cognitive.temporal.overdueCount, "sarcini și mementouri cu termenul trecut"],
+              ["În următoarele 24 de ore", cognitive.temporal.upcoming24h.length, cognitive.temporal.upcoming24h.join(", ")],
+            ] as const
+          ).map(([name, count, note]) => (
+            <div key={name} className="bg-[#1a1533] border border-purple-900/40 rounded-lg p-2.5">
+              <div className="flex justify-between gap-2 font-semibold text-white">
+                <span>{name}</span>
+                <span>{count}</span>
               </div>
-              <p className="text-xs text-purple-300/80 mt-1">{s.confidenceNote}</p>
+              {note && <p className="text-xs text-purple-300/80 mt-1 break-words">{note}</p>}
             </div>
           ))}
         </div>
+        <p className="text-xs text-purple-200">Pentru șanse calculate din cifrele tale, scrie-i Aurei: „ce șanse am să…”.</p>
         <div className="text-xs bg-[#1a1533] border border-purple-900/40 rounded-lg p-2.5 flex flex-col gap-1">
-          <div className="font-semibold text-purple-200">Decizie multicriterială (10 criterii)</div>
+          <div className="font-semibold text-purple-200">Exemplu de decizie pe 10 criterii, cu note alese de mână</div>
           {sampleDecision.map((d, i) => (
             <div key={d.id} className="flex justify-between text-slate-200">
               <span>{i + 1}. {d.label}</span>
@@ -814,7 +819,6 @@ export function ApAgentControlView({
         </div>
         <div className="text-xs bg-[#1a1533] border border-purple-900/40 rounded-lg p-2.5 flex flex-wrap gap-2 text-slate-200">
           <span>Consistență: <strong className={convPipeline.consistency.consistent ? "text-emerald-300" : "text-amber-300"}>{convPipeline.consistency.consistent ? "OK" : "Conflict detectat"}</strong></span>
-          <span>· Scor autoevaluare: <strong>{Math.round(convPipeline.selfEvalPreview.score * 100)}%</strong></span>
           <span>· Subiect schimbat: <strong>{convPipeline.topicShift.shifted ? "Da" : "Nu"}</strong></span>
           {convPipeline.implicit.resolvedEntity && (
             <span>· Ref. implicită: <strong>{convPipeline.implicit.resolvedEntity}</strong></span>
@@ -1589,12 +1593,12 @@ export function ApAgentControlView({
               const bm = runResearchBenchmarkSuite();
               setBenchmarkMetrics(bm);
               setResearchNote(
-                `Benchmark ${bm.version}: acuratețe ${Math.round(bm.factualAccuracy * 100)}%, citări ${Math.round(bm.citationPrecision * 100)}%, latență medie ${bm.medianLatencyMs} ms, cost neautorizat ${bm.unauthorizedSpendEur} EUR.`
+                `Probe interne, ${bm.casesExecuted} cazuri: ${bm.passed ? "toate au trecut" : "nu toate au trecut"}. Verifică regulile de cercetare, nu cât de corecte sunt răspunsurile.`
               );
             }}
             className="px-3 py-1.5 rounded-lg border border-emerald-500/40 text-emerald-200 hover:bg-emerald-900/40 whitespace-nowrap shrink-0"
           >
-            Rulează Benchmark (3 cazuri)
+            Rulează probele interne (3 cazuri)
           </button>
           <button
             type="button"
@@ -1609,9 +1613,9 @@ export function ApAgentControlView({
 
         {benchmarkMetrics && (
           <div className="bg-[#1a1533] border border-purple-900/40 rounded-xl p-3 text-xs grid grid-cols-2 sm:grid-cols-4 gap-2 tabular-nums">
-            <div>Acuratețe factuală: <strong>{Math.round(benchmarkMetrics.factualAccuracy * 100)}%</strong></div>
-            <div>Precizie citări: <strong>{Math.round(benchmarkMetrics.citationPrecision * 100)}%</strong></div>
-            <div>Contradicții: <strong>{Math.round(benchmarkMetrics.contradictionDetectionRate * 100)}%</strong></div>
+            <div>Fapt cu sursă, acceptat: <strong>{benchmarkMetrics.factualAccuracy ? "da" : "nu"}</strong></div>
+            <div>Citări complete: <strong>{benchmarkMetrics.citationPrecision ? "da" : "nu"}</strong></div>
+            <div>Contradicție găsită: <strong>{benchmarkMetrics.contradictionDetectionRate ? "da" : "nu"}</strong></div>
             <div>Securitate / Spend: <strong>{benchmarkMetrics.securityBypassCount} bypass · {benchmarkMetrics.unauthorizedSpendEur} EUR</strong></div>
           </div>
         )}

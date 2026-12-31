@@ -167,6 +167,10 @@ export class WebWakeListener {
         this.opts.onState?.("error", data?.error || "Lipsește cheia Groq.");
         return;
       }
+      if (data?.owner === "indisponibil") {
+        this.opts.onState?.("error", "Nu pot verifica acum dacă e vocea ta. Încearcă peste câteva minute sau scoate „Răspunde doar mie” din Setări → Voce.");
+        return;
+      }
       if (data?.wake && this.running && !this.paused) this.opts.onWake(String(data.rest || ""));
     } catch {
       // Rețea căzută: încercăm la următoarea frază.

@@ -289,6 +289,8 @@ public class WakeListenerService extends Service {
 
     // ── Rețea ──
 
+    private long ownerWarnedAt;
+
     /** Întoarce restul frazei dacă s-a auzit „Agent”, altfel null. */
     private String askWake(byte[] wav) {
         try {
@@ -307,6 +309,10 @@ public class WakeListenerService extends Service {
                 setState("error", "groq");
                 stopSelf();
                 return null;
+            }
+            if ("indisponibil".equals(res.optString("owner")) && System.currentTimeMillis() - ownerWarnedAt > 5 * 60_000) {
+                ownerWarnedAt = System.currentTimeMillis();
+                ApEvents.error("Nu pot verifica acum dacă e vocea ta. Încearcă peste câteva minute sau scoate „Răspunde doar mie” din Setări → Voce.");
             }
             return res.optBoolean("wake", false) ? res.optString("rest", "") : null;
         } catch (Exception e) {

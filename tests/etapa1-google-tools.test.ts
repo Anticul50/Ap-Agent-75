@@ -366,7 +366,9 @@ test("Fix 1 — BUCLĂ: un AI care repetă mereu options_compare produce o singu
       "photo_pick",
       "plan_improve",
       "protein_find",
+      "python_run",
       "report_make",
+      "sport_read",
     ]
   );
 

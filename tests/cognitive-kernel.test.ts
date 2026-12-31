@@ -16,7 +16,6 @@ import {
   rollbackProcedure,
   runCognitiveLoop,
   selectReasoningModes,
-  simulateScenarios,
 } from "../src/sdk/cognitive-kernel";
 
 test("Cognitive Kernel V1.0: exposes 10 context axes, 14 reasoning modes, 10 criteria, and 17 loop stages", () => {
@@ -47,18 +46,13 @@ test("Cognitive Kernel V1.0: world model separates observed vs estimated and foc
   assert.equal(attn.selectedMemoryKeys[0], "CUI Client");
 });
 
-test("Cognitive Kernel V1.0: multicriteria decision engine, 3-scenario simulation, tone & temporal intelligence", () => {
+test("Cognitive Kernel V1.0: multicriteria decision engine, tone & temporal intelligence", () => {
   const ranked = evaluateDecisionAlternatives([
     { id: "a", label: "Optiune buna", scores: { relevanta: 9, beneficiu: 9, cost: 10, timp: 8, risc: 9, reversibilitate: 9, complexitate: 8, accesibilitate: 9, impact_imediat: 8, impact_termen_lung: 9 } },
     { id: "b", label: "Optiune scumpa", scores: { relevanta: 6, beneficiu: 6, cost: 2, timp: 4, risc: 3, reversibilitate: 3, complexitate: 3, accesibilitate: 5, impact_imediat: 5, impact_termen_lung: 4 } },
   ]);
   assert.equal(ranked[0]?.id, "a");
   assert.ok(ranked[0]!.totalScore > ranked[1]!.totalScore);
-
-  const sims = simulateScenarios("Lansare modul", 70, "medium");
-  assert.equal(sims.length, 3);
-  assert.ok(sims[0]!.estimatedOutcomePct > sims[1]!.estimatedOutcomePct);
-  assert.ok(sims[1]!.estimatedOutcomePct > sims[2]!.estimatedOutcomePct);
 
   assert.equal(assessEmotionalToneCautiously("URGENT! blocat!!").urgency, "urgent");
   assert.equal(assessEmotionalToneCautiously("Mă simt cam obosit azi").communicationStyle, "suportiv");

@@ -206,7 +206,10 @@ export interface AgentAction {
     | "thing_add"
     | "thing_delete"
     | "thing_query"
-    | "screen_make";
+    | "screen_make"
+    | "voice_owner"
+    | "sport_read"
+    | "python_run";
   title?: string;
   category?: "Muncă" | "Personal" | "Sănătate" | "Sistem";
   priority?: "ridicată" | "medie" | "scăzută";

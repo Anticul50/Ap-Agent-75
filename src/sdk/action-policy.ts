@@ -81,6 +81,9 @@ const SAFE: ReadonlySet<string> = new Set([
   "video_control",
   "history_search", // caută în discuțiile de pe dispozitiv
   "skill_learn", // notează metoda (sub plafon AI)
+  "voice_owner", // răspunde doar vocii tale / oricui (vezi și garda pentru date din afară)
+  "sport_read",
+  "python_run", // izolat pe dispozitiv: fără datele aplicației și fără rețea liberă
   "undo_last", // pune la loc ultima schimbare
   "jules_preview", // plan + previzualizare diff Jules (nu scrie nimic)
   "self_heal_analyze", // caută cauza greșelilor și arată propunerile; nu schimbă nimic
@@ -164,6 +167,12 @@ export function describeAction(action: AgentAction): string {
       return action.value === "auto" ? "trec pe „Automat”: scriu în calendar, contacte, foi, documente și ciorne și citesc contactele, locația și fișierele fără să te mai întreb" : `trec pe „${action.value === "careful" ? "Precaut" : "Echilibrat"}”`;
     case "phone_reply":
       return `răspund lui ${action.title}${action.to ? ` pe ${action.to}` : ""}: „${action.value}”`;
+    case "voice_owner":
+      return action.value === "off" ? "răspund oricui mă cheamă" : "răspund doar vocii tale";
+    case "sport_read":
+      return `caut ${action.value === "table" ? "clasamentul" : action.value === "team" ? "meciurile" : "scorurile"} ${action.query || ""}`.trim();
+    case "python_run":
+      return `rulez cod Python${action.title ? `: ${action.title}` : ""}`;
     case "site_offer":
       return `verific site-ul ${action.value || action.title} și fac oferta`;
     case "tender_dossier":

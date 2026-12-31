@@ -273,44 +273,6 @@ export function evaluateDecisionAlternatives(
     .sort((a, b) => b.totalScore - a.totalScore);
 }
 
-// ────────────── 12. Cognitive Simulation (3 scenarios) ──────────────
-
-export interface ScenarioProjection {
-  name: "optimist" | "realist" | "pesimist";
-  estimatedOutcomePct: number;
-  confidenceNote: string;
-  sideEffects: string[];
-}
-
-export function simulateScenarios(
-  objective: string,
-  baseSuccessPct = 65,
-  riskLevel: "low" | "medium" | "high" = "medium"
-): ScenarioProjection[] {
-  const spread = riskLevel === "high" ? 28 : riskLevel === "medium" ? 18 : 10;
-  const clamp = (n: number) => Math.max(5, Math.min(98, Math.round(n)));
-  return [
-    {
-      name: "optimist",
-      estimatedOutcomePct: clamp(baseSuccessPct + spread),
-      confidenceNote: "Estimare condiționată de execuție fără blocaje externe.",
-      sideEffects: [`Creștere rapidă a progresului pentru „${objective}”`, "Risc de suprasolicitare dacă nu se păstrează prioritățile"],
-    },
-    {
-      name: "realist",
-      estimatedOutcomePct: clamp(baseSuccessPct),
-      confidenceNote: "Estimare de referință pe baza datelor curente (nu certitudine).",
-      sideEffects: ["Necesită 1–2 ajustări incrementale pe parcurs", "Cost menținut aproape de 0 EUR suplimentar"],
-    },
-    {
-      name: "pesimist",
-      estimatedOutcomePct: clamp(baseSuccessPct - spread),
-      confidenceNote: "Scenariu de reziliență: presupune întârzieri sau surse indisponibile.",
-      sideEffects: ["Activare fallback local / replanificare", "Impact minim dacă decizia este reversibilă"],
-    },
-  ];
-}
-
 // ────────────── 14. Adaptive Learning (versioned procedures + rollback) ──────────────
 
 export interface ProcedureVersion {
@@ -467,7 +429,6 @@ export interface CognitiveLoopResult {
   attention: AttentionState;
   tone: ToneCue;
   temporal: TemporalDigest;
-  scenarios: ScenarioProjection[];
   hybridMode: ReturnType<typeof selectHybridMode>;
   selfCheck: ReturnType<typeof selfVerifyOutcome>;
   durationMs: number;
@@ -507,7 +468,6 @@ export function runCognitiveLoop(input: {
   const attention = focusAttention(intent.normalizedInput || input.prompt, input.memories, input.previousFocus);
   const tone = assessEmotionalToneCautiously(input.prompt);
   const temporal = detectTemporalPatterns(input.tasks, input.reminders, input.routines);
-  const scenarios = simulateScenarios(intent.normalizedInput || "obiectiv curent", intent.needsClarification ? 45 : 70, intent.isHypothesis ? "high" : "medium");
   const hybridMode = selectHybridMode({
     online: input.online ?? true,
     complexity: intent.recommendedDepth,
@@ -537,7 +497,6 @@ export function runCognitiveLoop(input: {
     attention,
     tone,
     temporal,
-    scenarios,
     hybridMode,
     selfCheck,
     durationMs: Date.now() - t0,
