@@ -3,7 +3,13 @@ import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { createRequire } from "node:module";
 import { spawn } from "node:child_process";
+import os from "node:os";
 import { pipeline } from "node:stream/promises";
+
+/** Memoria liberă, în MB, ținând cont și de limita pusă containerului (Cloud Run), nu doar de calculatorul de sub el. */
+export function freeMemoryMb(): number {
+  return Math.round(Math.min(os.freemem(), process.availableMemory?.() ?? Infinity) / 1048576);
+}
 
 /** Dezarhivează un .tar.bz2. Fără programul bzip2 (cum e în AI Studio), decomprimarea se face în Node. */
 export async function runTar(archive: string, dest: string, nativeBzip2?: boolean): Promise<void> {

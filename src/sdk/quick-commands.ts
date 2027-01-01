@@ -32,8 +32,6 @@ import { parsePhoneCommand } from "../lib/phone-controls";
 import { parseTimerCommand } from "../lib/timers";
 import { isUndoCommand } from "../lib/undo";
 import { parseWatchCommand } from "../lib/watches";
-import { parseThingVoiceCommand } from "../lib/things";
-import { parseScreenVoiceCommand } from "../lib/dynamic-screen";
 
 export interface QuickResult {
   reply: string;
@@ -298,12 +296,6 @@ export function tryQuickCommand(
   const who = parseWatchCommand(raw);
   if (who) return { reply: "", actions: [{ type: "watch_add", title: who }], command: "urmărire" };
   if (/^(?:pregateste|scrie|fa)(?:-mi)? (?:raspunsuri|ciorne)(?:le)?(?: la (?:mesaje|mailuri|emailuri))?$/.test(t)) return { reply: "", actions: [{ type: "reply_drafts" }], command: "ciorne" };
-
-  const screenCmd = parseScreenVoiceCommand(raw);
-  if (screenCmd) return { reply: screenCmd.reply, actions: [screenCmd.action], command: "ecran făcut pe loc" };
-
-  const thingCmd = parseThingVoiceCommand(raw);
-  if (thingCmd) return { reply: thingCmd.reply, actions: thingCmd.action ? [thingCmd.action] : [], command: "lucrurile mele" };
 
   // Calcule și date, exacte, fără model
   const dateReply = tryDate(t, now);

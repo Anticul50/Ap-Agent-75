@@ -24,6 +24,7 @@ const MAX_PARTS = 10;
 
 const dataDir = () => path.resolve(process.cwd(), ".ap-agent-data");
 const sideFile = () => path.join(dataDir(), ".sync-state.json");
+const baseFile = (name: string) => path.join(dataDir(), ".sync-base", name);
 const sha = (text: string) => crypto.createHash("sha256").update(text).digest("hex");
 
 export type Remote = { rev: number; text: string };
@@ -34,7 +35,8 @@ export interface DurableBackend {
   write(id: string, text: string, expectedRev: number): Promise<WriteResult>;
 }
 
-type Merge = (remote: string, local: string) => string;
+/** `base` = ultima variantă pe care o aveau și serverul, și Firebase; arată ce s-a șters între timp. */
+type Merge = (remote: string, local: string, base?: string) => string;
 type Entry = { name: string; reload?: () => void; merge: Merge; chain: Promise<void>; timer: NodeJS.Timeout | null; error: string; savedAt: string; synced: boolean };
 
 const entries = new Map<string, Entry>();
@@ -212,7 +214,7 @@ async function syncOnce(entry: Entry): Promise<void> {
 
     const res = await backend!.write(id, local, side?.rev ?? 0);
     if (res.ok) {
-      writeSide(entry.name, res.rev, sha(local));
+      writeSide(entry.name, res.rev, sha(local), local);
       entry.savedAt = new Date().toISOString();
       if (readText(file) === local) return;
       continue;
@@ -221,15 +223,15 @@ async function syncOnce(entry: Entry): Promise<void> {
       writeSide(entry.name, 0, "");
       continue;
     }
-    const merged = entry.merge(res.remote.text, readText(file) ?? local);
-    accept(entry, file, merged, res.remote.rev, merged === res.remote.text ? sha(merged) : "");
+    const merged = entry.merge(res.remote.text, readText(file) ?? local, readText(baseFile(entry.name)) || undefined);
+    accept(entry, file, merged, res.remote.rev, merged === res.remote.text ? sha(merged) : "", res.remote.text);
   }
   throw new Error("Datele se schimbă prea des; salvarea se reia.");
 }
 
-function accept(entry: Entry, file: string, text: string, rev: number, syncedSha: string): void {
+function accept(entry: Entry, file: string, text: string, rev: number, syncedSha: string, inCloud = text): void {
   writeLocal(file, text);
-  writeSide(entry.name, rev, syncedSha);
+  writeSide(entry.name, rev, syncedSha, inCloud);
   entry.reload?.();
 }
 
@@ -254,7 +256,8 @@ function readSide(): Record<string, { rev: number; sha: string }> {
   }
 }
 
-function writeSide(name: string, rev: number, syncedSha: string): void {
+function writeSide(name: string, rev: number, syncedSha: string, inCloud = ""): void {
+  writeLocal(baseFile(name), inCloud);
   writeLocal(sideFile(), JSON.stringify({ ...readSide(), [name]: { rev, sha: syncedSha } }));
 }
 
@@ -262,29 +265,52 @@ function writeSide(name: string, rev: number, syncedSha: string): void {
 
 const TIME_KEYS = ["at", "timestamp", "createdAt", "startedAt", "receivedAt", "foundAt", "uploadedAt"];
 
-/** Unește două fișiere JSON: listele cu `id` se completează reciproc; unde diferă aceeași valoare, câștigă cea locală. */
-export function mergeJson(remote: string, local: string): string {
-  const [r, l] = [remote, local].map((text) => {
+/**
+ * Unește două fișiere JSON: listele cu `id` se completează reciproc; unde diferă aceeași valoare, câștigă cea locală.
+ * Cu varianta comună de dinainte (`base`), ce s-a șters într-o parte rămâne șters, iar ce s-a schimbat doar într-o parte se păstrează.
+ */
+export function mergeJson(remote: string, local: string, base?: string): string {
+  const [r, l, b] = [remote, local, base].map((text) => {
     try {
-      return JSON.parse(text);
+      return text === undefined ? undefined : JSON.parse(text);
     } catch {
       return undefined; // fișier stricat: rămâne cealaltă variantă
     }
   });
   if (l === undefined) return remote;
-  return r === undefined ? local : JSON.stringify(mergeValue(r, l));
+  return r === undefined ? local : JSON.stringify(mergeValue(r, l, b));
 }
 
-function mergeValue(remote: any, local: any): any {
-  if (Array.isArray(remote) && Array.isArray(local)) {
-    const keyOf = (v: any) => (v && typeof v === "object" ? (v.id !== undefined ? `id:${v.id}` : JSON.stringify(v)) : JSON.stringify(v));
-    const have = new Set(local.map(keyOf));
-    const extra = remote.filter((v) => !have.has(keyOf(v)));
-    return extra.length ? sortLike(local.length > 1 ? local : remote, [...local, ...extra]) : local;
+const same = (a: any, b: any) => JSON.stringify(a) === JSON.stringify(b);
+const isObject = (v: any) => Boolean(v) && typeof v === "object" && !Array.isArray(v);
+const keyOf = (v: any) => (isObject(v) && v.id !== undefined ? `id:${v.id}` : JSON.stringify(v));
+
+/** undefined = lipsește din varianta aceea. */
+function mergeValue(remote: any, local: any, base?: any): any {
+  if (base !== undefined) {
+    if (same(local, base)) return remote;
+    if (same(remote, base)) return local;
   }
-  if (remote && local && typeof remote === "object" && typeof local === "object" && !Array.isArray(remote) && !Array.isArray(local)) {
-    const out: Record<string, any> = { ...remote };
-    for (const k of Object.keys(local)) out[k] = k in remote ? mergeValue(remote[k], local[k]) : local[k];
+  if (Array.isArray(remote) && Array.isArray(local)) {
+    const map = (list: any) => new Map<string, any>(Array.isArray(list) ? list.map((v) => [keyOf(v), v]) : []);
+    const [inRemote, inLocal, before] = [map(remote), map(local), map(base)];
+    const kept: any[] = [];
+    for (const v of local) {
+      const k = keyOf(v);
+      const was = before.get(k);
+      if (was === undefined) kept.push(v);
+      else if (inRemote.has(k)) kept.push(mergeValue(inRemote.get(k), v, was));
+      else if (!same(v, was)) kept.push(v); // șters dincolo, dar schimbat aici: schimbarea nu se pierde
+    }
+    const extra = remote.filter((v) => !inLocal.has(keyOf(v)) && (!before.has(keyOf(v)) || !same(v, before.get(keyOf(v)))));
+    return extra.length ? sortLike(local.length > 1 ? local : remote, [...kept, ...extra]) : kept;
+  }
+  if (isObject(remote) && isObject(local)) {
+    const out: Record<string, any> = {};
+    for (const k of new Set([...Object.keys(remote), ...Object.keys(local)])) {
+      const v = mergeValue(remote[k], local[k], isObject(base) ? base[k] : undefined);
+      if (v !== undefined) out[k] = v;
+    }
     return out;
   }
   return local === undefined ? remote : local;

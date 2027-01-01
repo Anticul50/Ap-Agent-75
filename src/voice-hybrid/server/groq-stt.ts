@@ -4,6 +4,8 @@
  * dacă lipsește, din lista reală de modele Groq (primul care conține „whisper”).
  * Nu se inventează nume de modele.
  */
+import { trackAi } from "../../lib/ai.server";
+import { defaultBudgetGuard } from "../../sdk/security-cost-guard";
 const GROQ_BASE = "https://api.groq.com/openai/v1";
 
 let cachedModel: string | null | undefined;
@@ -51,13 +53,16 @@ const EXT_BY_MIME: Record<string, string> = {
 };
 
 /** Întoarce textul transcris sau null (fără cheie, fără model, eroare sau liniște). */
+export const groqWithinBudget = () => defaultBudgetGuard.canSpend(0.0005, "voice-stt").allowed;
+
 export async function transcribeGroq(
   audio: Buffer,
   mimeType: string,
-  opts: { timeoutMs?: number; fetchImpl?: typeof fetch } = {}
+  opts: { timeoutMs?: number; fetchImpl?: typeof fetch; seconds?: number; taskId?: string } = {}
 ): Promise<string | null> {
   const key = process.env.GROQ_API_KEY;
   if (!key) return null;
+  if (!groqWithinBudget()) return null; // la plafon: auzul trece la Whisper local
   const fetchImpl = opts.fetchImpl || fetch;
   const model = await resolveGroqSttModel(fetchImpl);
   if (!model) return null;
@@ -67,7 +72,7 @@ export async function transcribeGroq(
   form.append("file", new Blob([new Uint8Array(audio)], { type: mime }), `audio.${EXT_BY_MIME[mime] || "webm"}`);
   form.append("model", model);
   form.append("language", "ro");
-  form.append("response_format", "json");
+  form.append("response_format", "verbose_json") /* aduce și durata, pentru cost */;
   form.append("temperature", "0");
 
   const controller = new AbortController();
@@ -83,7 +88,10 @@ export async function transcribeGroq(
       console.warn(`[voice-hybrid] Groq STT HTTP ${res.status}`);
       return null;
     }
-    const data = (await res.json()) as { text?: string };
+    const data = (await res.json()) as { text?: string; duration?: number };
+    // Groq taxează cel puțin 10 secunde pe cerere. Fără durată în răspuns, o estimăm din mărime (WAV 16 kHz sau comprimat).
+    const seconds = Number(data.duration) || opts.seconds || audio.length / (mime.includes("wav") ? 32_000 : 4_000);
+    trackAi(model, { audioInSeconds: Math.max(10, seconds) }, opts.taskId || "voice-stt");
     const text = (data.text || "").trim();
     return text || null;
   } catch (err: any) {

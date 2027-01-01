@@ -6,6 +6,7 @@
  * Suportă descărcare directă fără bzip2 (Hugging Face raw ONNX + JSON) sau arhivă sherpa-onnx.
  * Licența vocii: MIT (rhasspy/piper-voices).
  */
+import { freeMemoryMb } from "./model-download";
 import { createHash } from "node:crypto";
 import { createReadStream, createWriteStream, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { rm, stat } from "node:fs/promises";
@@ -234,8 +235,7 @@ export function preparePiper(): Promise<boolean> {
   if (readyPromise) return readyPromise;
   readyPromise = (async () => {
     try {
-      const osMod = await import("node:os");
-      const freeMb = Math.round(osMod.freemem() / (1024 * 1024));
+      const freeMb = freeMemoryMb();
       if (process.env.AP_FORCE_LOCAL_PIPER !== "1" && freeMb < 750) {
         throw new Error(`Memorie RAM liberă insuficientă pentru Piper local (${freeMb} MB); se folosește Gemini TTS.`);
       }

@@ -21,11 +21,8 @@ export interface MeetingDeps {
 
 export async function transcribe(audio: Buffer, mimeType: string, seconds: number, taskId: string): Promise<string> {
   if (groqAvailable()) {
-    const t = await transcribeGroq(audio, mimeType, { timeoutMs: 60_000 });
-    if (t) {
-      trackAi("groq", { audioInSeconds: seconds }, taskId);
-      return t;
-    }
+    const t = await transcribeGroq(audio, mimeType, { timeoutMs: 60_000, seconds, taskId });
+    if (t) return t;
   }
   if (!process.env.GEMINI_API_KEY)
     throw new Error(groqAvailable() ? "Nu am putut transcrie bucata asta. Încearcă din nou." : "Transcrierea nu e pornită: lipsește GEMINI_API_KEY sau GROQ_API_KEY în AI Studio.");

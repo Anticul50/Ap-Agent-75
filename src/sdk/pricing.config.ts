@@ -47,6 +47,9 @@ export const MODEL_PRICING: Record<string, ModelPricing> = {
     inputAudioUsdPer1M: 3.00,
     outputAudioUsdPer1M: 12.00,
   },
+  // Groq cere 0,111 și 0,04 USD pe ora de sunet (console.groq.com/docs/speech-to-text, 1.01.2027); aici, la 25 de tokeni pe secundă.
+  "whisper-large-v3": { ...textPrice(0, 0), inputAudioUsdPer1M: 1.2334 },
+  "whisper-large-v3-turbo": { ...textPrice(0, 0), inputAudioUsdPer1M: 0.4445 },
   "groq": {
     inputTextUsdPer1M: null, // DE COMPLETAT
     outputTextUsdPer1M: null, // DE COMPLETAT

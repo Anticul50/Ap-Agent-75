@@ -5,14 +5,16 @@
  *   POST /api/voice/tts     — { text } -> { audioBase64, mimeType, provider, ttsUnavailable }
  *   POST /api/voice/stt     — { audio (base64), mimeType, interim? } -> { text, provider }
  *                             interim: true = text provizoriu, doar Groq (fără rezervă Gemini)
+ *   GET|PUT|DELETE /api/voice/owner, POST …/clip, …/test — vocea stăpânului („răspunde doar mie”)
  *   POST /api/voice/wake    — { audio (WAV scurt) } -> { wake, rest, heard } pentru ascultarea în fundal
  */
 import type { Express } from "express";
 import { sttOrder, ttsOrder } from "../config";
-import { groqAvailable, transcribeGroq } from "./groq-stt";
+import { groqAvailable, groqWithinBudget, transcribeGroq } from "./groq-stt";
 import { hybridSpeak, hybridTranscribe } from "./hybrid";
 import { prepareWhisper, transcribeSherpaLocal, whisperFilesPresent, whisperStatus } from "./sherpa-stt";
 import { piperFilesPresent, piperStatus, preparePiper, synthesizePiper } from "./piper-tts";
+import { ownerSpoke, registerSpeakerRoutes } from "./speaker.server";
 import { matchWakePhrase } from "../wake-phrase";
 import { serverVoiceLiveOnly } from "../voice-mode";
 import { analyzeComplexVoiceCommand } from "../../sdk/voice-nlp-engine";
@@ -56,6 +58,9 @@ export function makeSttProviders(deps: GeminiVoiceDeps) {
 }
 
 export function registerVoiceHybridRoutes(app: Express, deps: GeminiVoiceDeps): void {
+  // Modelele locale nu se încarcă la pornirea serverului: se pregătesc la prima folosire sau din /api/voice/prepare-local.
+  registerSpeakerRoutes(app);
+
   app.get("/api/voice/status", (_req, res) => {
     const liveOnly = serverVoiceLiveOnly();
     res.json({
@@ -71,8 +76,8 @@ export function registerVoiceHybridRoutes(app: Express, deps: GeminiVoiceDeps): 
 
   /** Pornește pregătirea modelelor locale (Piper Mihai + Whisper local) în fundal fără a bloca cererea. */
   app.post("/api/voice/prepare-local", (_req, res) => {
-    void preparePiper();
-    void prepareWhisper();
+    // Pe rând, nu deodată: fiecare verifică întâi dacă mai e loc în memorie.
+    void preparePiper().then(prepareWhisper);
     res.json({
       ok: true,
       piper: piperStatus(),
@@ -104,6 +109,10 @@ export function registerVoiceHybridRoutes(app: Express, deps: GeminiVoiceDeps): 
     if (!groqAvailable()) {
       return res.status(503).json({ error: "Ascultarea în fundal are nevoie de GROQ_API_KEY.", wake: false, rest: "" });
     }
+    if (!groqWithinBudget()) return res.status(503).json({ error: "S-a atins limita de cost stabilită, deci ascultarea cu mâinile libere e oprită.", wake: false, rest: "" });
+    // „Răspunde doar mie”: verificăm vocea aici, înainte ca sunetul să plece la Groq. Vocea altcuiva nu iese de pe server.
+    const owner = await ownerSpoke(clean);
+    if (owner !== "da") return res.json({ wake: false, rest: "", heard: "", owner });
     const providers = makeSttProviders(deps);
     const result = await hybridTranscribe(bytes, mime, { "groq-whisper": providers["groq-whisper"] }, ["groq-whisper"], 4000);
     const heard = String(result.text || "").trim();

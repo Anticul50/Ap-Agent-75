@@ -14,7 +14,7 @@ import path from "node:path";
 import { spawn } from "node:child_process";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
-import { hasCommand, runTar, sha256File } from "./model-download";
+import { freeMemoryMb, hasCommand, runTar, sha256File } from "./model-download";
 
 export const WHISPER_MODEL_NAME = "sherpa-onnx-whisper-base";
 export const WHISPER_TARBALL_URL = `https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/${WHISPER_MODEL_NAME}.tar.bz2`;
@@ -106,7 +106,13 @@ export function prepareWhisper(): Promise<boolean> {
   if (readyPromise) return readyPromise;
   readyPromise = (async () => {
     try {
-      if (!whisperFilesPresent()) await downloadModel();
+      const present = whisperFilesPresent();
+      const freeMb = freeMemoryMb();
+      // Măsurat la 1.01.2027: ~170 MB încărcat. Pe Cloud Run discul e tot memorie, deci și arhiva cu fișierele ei (~700 MB la dezarhivare).
+      if (process.env.AP_FORCE_LOCAL_WHISPER !== "1" && freeMb < (present ? 350 : 1100)) {
+        throw new Error(`Prea puțină memorie liberă pe server (${freeMb} MB); auzul trece la Groq sau Gemini.`);
+      }
+      if (!present) await downloadModel();
       loadEngine();
       state.status = "ready";
       state.error = undefined;

@@ -1,8 +1,8 @@
 {
   "directiveId": "028-P0-GEMINI-LIVE-PROTECTION",
   "baselineStatus": "PROTECTED_BASELINE",
-  "generatedAtIso": "2026-12-29T02:03:19.098Z",
-  "gitRevision": "NO_GIT_COMMIT",
+  "generatedAtIso": "2027-01-01T00:52:41.845Z",
+  "gitRevision": "f0fe23d3f865167b281ab7a432b49c457b0f2847",
   "detectedGeminiLiveConfig": {
     "sdkPackage": "@google/genai",
     "apiVersion": "v1beta",
@@ -26,8 +26,8 @@
       "path": "server.ts",
       "role": "Proxy WebSocket Gemini Live (`gemini-4-live` / `gemini-4-live-translate`, ro-RO, tools & sesiuni)",
       "subsystem": "BACKEND_LIVE_SESSION",
-      "sha256": "172675d248dbc5d0b01b319c52d726742097fa9c0df887e435d2ef0f41b9a0a3",
-      "sizeBytes": 209478
+      "sha256": "cc51de380f5edb038cda19c348d16579d674539f15692d1368bfdd5b2f308b39",
+      "sizeBytes": 211705
     },
     {
       "path": "src/hooks/use-gemini-live.ts",
@@ -89,8 +89,8 @@
       "path": "src/App.tsx",
       "role": "Conectarea butonului vocal, LiveVoiceModal și nucleului cognitiv/memoriei AURA",
       "subsystem": "AURA_CORE_WIRING",
-      "sha256": "46482903025ccec7aace4bb49434d99c129954e3a6c65b3173b2b0cc19407776",
-      "sizeBytes": 336634
+      "sha256": "e1616493ff96bff221442edc7ee81494aeebfd8d4c8189257c1be755d19394fd",
+      "sizeBytes": 344156
     }
   ]
 }
